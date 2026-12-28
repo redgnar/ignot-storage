@@ -65,20 +65,20 @@ final class DefinitionRulesTest extends DefinitionTestCase
             self::field(['name' => 'number', 'kind' => 'integer', 'filterable' => true]),
             self::field(['name' => 'day', 'kind' => 'date', 'filterable' => true]),
             self::field(['name' => 'choice', 'kind' => 'choice', 'options' => ['a'], 'filterable' => true]),
-            ...array_map(static fn(int $number): \stdClass => self::field(['name' => 'f' . $number, 'max_length' => 255, 'filterable' => true]), range(1, 11)),
+            ...array_map(static fn(int $number): \stdClass => self::field(['name' => 'f' . $number, 'max_length' => 255, 'filterable' => true]), range(1, 5)),
         ];
 
         // WHEN
-        $accepted = self::parse([...$fields, self::field(['name' => 'last', 'max_length' => 131, 'filterable' => true])]);
+        $accepted = self::parse([...$fields, self::field(['name' => 'last', 'max_length' => 161, 'filterable' => true])]);
         $refusal = self::assertRefused(
             ['/fields definition.too_much_filterable_text'],
-            self::document(['fields' => [...$fields, self::field(['name' => 'last', 'max_length' => 132, 'filterable' => true])]]),
+            self::document(['fields' => [...$fields, self::field(['name' => 'last', 'max_length' => 162, 'filterable' => true])]]),
         );
 
         // THEN
-        self::assertCount(17, $accepted->fields);
+        self::assertCount(11, $accepted->fields);
         self::assertSame(
-            'Filterable texts, by max_length, and choices, at 64 each, can have 3000 characters together; these have 3001.',
+            'Filterable texts, by max_length, and choices, at 64 each, can have 1500 characters together; these have 1501.',
             $refusal->findings->errors[0]->message,
         );
     }

@@ -3,5 +3,8 @@ services:
         autowire: true
         autoconfigure: true
 
+    App\Infrastructure\:
+        resource: ../src/Infrastructure/
+
     App\UserInterface\:
         resource: ../src/UserInterface/

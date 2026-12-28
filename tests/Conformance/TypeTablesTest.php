@@ -1,0 +1,247 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Conformance;
+
+use App\Domain\Types\TypeDefinition;
+use App\Domain\Types\TypeDefinitionParser;
+use App\Infrastructure\Persistence\DbalTypeTables;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
+use Doctrine\DBAL\Exception\NotNullConstraintViolationException;
+use Doctrine\DBAL\Exception\TableExistsException;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+final class TypeTablesTest extends ConformanceTestCase
+{
+    private DbalTypeTables $tables;
+
+    /** @var list<array{string, int}> */
+    private array $created = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->tables = new DbalTypeTables($this->connection);
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->created as [$type, $major]) {
+            $this->tables->drop($type, $major);
+        }
+
+        parent::tearDown();
+    }
+
+    public function testItKeepsAValueOfEveryKind(): void
+    {
+        // GIVEN
+        $this->create(self::definition('order', [
+            ['name' => 'text', 'kind' => 'text'],
+            ['name' => 'short', 'kind' => 'text', 'max_length' => 5, 'filterable' => true],
+            ['name' => 'integer', 'kind' => 'integer'],
+            ['name' => 'decimal', 'kind' => 'decimal', 'precision' => 15, 'scale' => 2],
+            ['name' => 'date', 'kind' => 'date'],
+            ['name' => 'moment', 'kind' => 'datetime'],
+            ['name' => 'boolean', 'kind' => 'boolean'],
+            ['name' => 'choice', 'kind' => 'choice', 'options' => ['a']],
+            ['name' => 'address', 'kind' => 'external_address'],
+        ]));
+        $values = [
+            'text' => str_repeat('😀', 20_000),
+            'short' => 'żółć ',
+            'integer' => \PHP_INT_MIN,
+            'decimal' => '-9999999999999.99',
+            'date' => '2026-02-28',
+            'moment' => '2026-12-28 23:59:59',
+            'boolean' => 1,
+            'choice' => 'a',
+            'address' => 'https://example.com/?q=ą',
+        ];
+
+        // WHEN
+        $this->insert('data_order_v1', ['id' => $this->plantObject(1)] + $values);
+
+        // THEN
+        $row = $this->connection->fetchAssociative('SELECT * FROM data_order_v1');
+        self::assertIsArray($row);
+        $decimal = $row['decimal'];
+        self::assertSame($values['decimal'], \is_float($decimal) ? var_export($decimal, true) : $decimal);
+        unset($row['id'], $row['decimal'], $values['decimal']);
+        self::assertEquals($values, $row);
+    }
+
+    #[DataProvider('columnsOfText')]
+    public function testTextIsComparedAndOrderedExactly(bool $filterable): void
+    {
+        // GIVEN
+        $this->create(self::definition('order', [['name' => 'word', 'kind' => 'text', 'max_length' => 20, 'filterable' => $filterable]]));
+
+        foreach (['ąbc', 'abc ', 'abc', 'Abc', '😀', "\u{FFFD}"] as $number => $word) {
+            $this->insert('data_order_v1', ['id' => $this->plantObject($number), 'word' => $word]);
+        }
+
+        // WHEN
+        $equal = $this->connection->fetchFirstColumn("SELECT word FROM data_order_v1 WHERE word = 'abc'");
+        $ordered = $this->connection->fetchFirstColumn('SELECT word FROM data_order_v1 ORDER BY word');
+
+        // THEN
+        self::assertSame(['abc'], $equal);
+        self::assertSame(['Abc', 'abc', 'abc ', 'ąbc', "\u{FFFD}", '😀'], $ordered);
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function columnsOfText(): iterable
+    {
+        yield 'indexed' => [true];
+        yield 'not indexed' => [false];
+    }
+
+    public function testARequiredFieldNeedsAValueAndAnotherDoesNot(): void
+    {
+        // GIVEN
+        $this->create(self::definition('order', [['name' => 'must', 'kind' => 'integer', 'required' => true], ['name' => 'may', 'kind' => 'integer']]));
+        $this->insert('data_order_v1', ['id' => $this->plantObject(1), 'must' => 1]);
+
+        // THEN
+        $this->expectException(NotNullConstraintViolationException::class);
+
+        // WHEN
+        $this->insert('data_order_v1', ['id' => $this->plantObject(2), 'must' => null]);
+    }
+
+    public function testARowNeedsItsObject(): void
+    {
+        // GIVEN
+        $this->create(self::definition('order', [['name' => 'a', 'kind' => 'integer']]));
+
+        // THEN
+        $this->expectException(ForeignKeyConstraintViolationException::class);
+
+        // WHEN
+        $this->insert('data_order_v1', ['id' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b99']);
+    }
+
+    public function testOnlyFilterableFieldsAreIndexed(): void
+    {
+        // GIVEN
+        $this->create(self::definition('order', [['name' => 'a', 'kind' => 'integer', 'filterable' => true], ['name' => 'b', 'kind' => 'integer']]));
+
+        // WHEN
+        $indexes = $this->connection->createSchemaManager()->introspectTable('data_order_v1')->getIndexes();
+
+        // THEN
+        self::assertSame(['a', 'id'], $indexes['data_order_v1_a_idx']->getColumns());
+        self::assertCount(2, $indexes);
+    }
+
+    public function testNamesMayBeWordsOfSqlAndAsLongAsAllowed(): void
+    {
+        // GIVEN
+        $long = str_repeat('a', 23);
+        $fields = array_map(
+            static fn(string $name): array => ['name' => $name, 'kind' => 'integer', 'filterable' => true],
+            ['select', 'group', 'order', 'user', 'rowid', $long . 'x', $long . 'y'],
+        );
+
+        // WHEN
+        $this->create(self::definition(str_repeat('t', 24), $fields), 999);
+
+        // THEN
+        $table = $this->connection->createSchemaManager()->introspectTable('data_' . str_repeat('t', 24) . '_v999');
+        self::assertCount(8, $table->getColumns());
+        self::assertCount(8, $table->getIndexes());
+    }
+
+    /** @param list<array{string, int}> $filterable a kind and a length for each */
+    #[DataProvider('widest')]
+    public function testARowOfTheWidestDefinitionCanBeWrittenAndChanged(array $filterable, int $others, int $length): void
+    {
+        // GIVEN
+        $fields = $lengths = [];
+
+        foreach ([...$filterable, ...array_fill(0, $others, ['text', null])] as $number => [$kind, $characters]) {
+            $options = $kind === 'choice' ? ['options' => ['a']] : ['max_length' => $characters ?? 1000];
+            $fields[] = ['name' => 'f' . $number, 'kind' => $kind, 'filterable' => $characters !== null] + $options;
+            $lengths['f' . $number] = $characters ?? $length;
+        }
+
+        $this->create(self::definition('order', $fields));
+        $values = static fn(string $character): array => array_map(static fn(int $length): string => str_repeat($character, $length), $lengths);
+        $id = $this->plantObject(1);
+        $this->insert('data_order_v1', ['id' => $id] + $values('😀'));
+
+        // WHEN
+        $changed = $this->connection->update('data_order_v1', $values('😎'), ['id' => $id]);
+
+        // THEN
+        self::assertSame(1, $changed);
+    }
+
+    /** @return iterable<string, array{list<array{string, int}>, int, int}> */
+    public static function widest(): iterable
+    {
+        $filterable = [
+            'long texts' => [...array_fill(0, 5, ['text', 255]), ['text', 225]],
+            'choices' => array_fill(0, 23, ['choice', 64]),
+            'short texts' => array_fill(0, 32, ['text', 46]),
+        ];
+
+        foreach ($filterable as $name => $fields) {
+            foreach ([[10, 175], [20, 87], [68, 26], [68, 64], [68, 120], [68, 1000]] as [$others, $length]) {
+                yield \sprintf('%s and %d others of %d', $name, $others, $length) => [$fields, $others, $length];
+            }
+        }
+    }
+
+    public function testDroppingOneVersionLeavesTheOther(): void
+    {
+        // GIVEN
+        $definition = self::definition('order', [['name' => 'a', 'kind' => 'integer', 'filterable' => true]]);
+        $this->create($definition, 1);
+        $this->create($definition, 2);
+
+        // WHEN
+        $this->tables->drop('order', 1);
+        $this->tables->drop('order', 1);
+
+        // THEN
+        $manager = $this->connection->createSchemaManager();
+        self::assertFalse($manager->tablesExist(['data_order_v1']));
+        self::assertTrue($manager->tablesExist(['data_order_v2']));
+    }
+
+    public function testATableIsNotReplacedByAccident(): void
+    {
+        // GIVEN
+        $definition = self::definition('order', [['name' => 'a', 'kind' => 'integer']]);
+        $this->create($definition);
+
+        // THEN
+        $this->expectException(TableExistsException::class);
+
+        // WHEN
+        $this->create($definition);
+    }
+
+    private function create(TypeDefinition $definition, int $major = 1): void
+    {
+        $this->created[] = [$definition->name, $major];
+        $this->tables->create($definition, $major);
+    }
+
+    /** @param array<string, mixed> $values */
+    private function insert(string $table, array $values): void
+    {
+        $this->connection->insert($table, array_combine(array_map($this->connection->quoteSingleIdentifier(...), array_keys($values)), $values));
+    }
+
+    /** @param list<array<string, mixed>> $fields */
+    private static function definition(string $name, array $fields): TypeDefinition
+    {
+        $fields = array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'], $fields);
+
+        return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields], \JSON_THROW_ON_ERROR));
+    }
+}

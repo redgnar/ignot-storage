@@ -69,8 +69,8 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
   One schema for the document hid the missing options of a field behind its other errors.
 - **Limits that later blocks need are set here**, because tightening one after types exist would
   refuse them: 100 fields, 32 of them filterable, a filterable text of 255 characters, 200 options
-  of 64, and 3000 characters in all filterable texts and choices together. The last one was measured:
-  from about 3450 characters of four bytes, MariaDB creates the table and refuses to update a row.
+  of 64, and 1500 characters in all filterable texts and choices together. Beyond the last one
+  MariaDB creates the table and may refuse to update a row; block 3 corrected it from 3000.
 - **A repeated option is looked for by the rules, not by the schema**, which compares every pair and
   took seconds on a few thousand options.
 - **Names the databases keep for themselves are reserved** (`xmin`, `db_row_id` and the like).
@@ -91,6 +91,19 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
   three can run side by side. Every later adapter behaviour is added here first.
 - The suite drops what it creates. It cannot rely on rollback, see "Traps".
 
+**What the building corrected:**
+
+- **One adapter, not three.** The schema library covers the differences between the databases,
+  except how text is compared, and that is one condition in the adapter.
+- **1500 filterable characters, not 3000.** MariaDB logs an update on one page: what the old row
+  kept in place, and every indexed value in full. Texts of middling length stay in place, which the
+  first measurement had not tried. The conformance suite now updates such rows.
+- **SQLite checks foreign keys only when asked**, by each connection.
+- **`objects` has no archive or deletion marker yet.** They come with the stages that set them, as
+  does the identity of the caller, in block 5.
+- **The conformance suite has a PostgreSQL database of its own**, because it starts by dropping
+  every table.
+
 ### 4. Types over HTTP
 
 - `POST /types`, `GET /types` (search over name and description), `GET /types/{name}`.
@@ -107,6 +120,7 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
   refused.
 - "The same content" is compared after normalising, so `1.50` and `1.5` are one decimal and two
   offsets of one moment are one moment.
+- A moment is stored in UTC and to the second, so a fraction of a second is refused, not cut.
 - Registry row, data row and change number in one transaction. An id taken by another type is a
   `409`.
 - The caller's identity arrives in a header and is stored with the object.
@@ -116,6 +130,7 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
 - `GET /objects/{type}/{id}` and `GET /objects/{type}?sort=…&limit=…&cursor=…&fields=…`.
 - Both build the internal query tree, and one compiler turns it into SQL. Nothing else reads a
   data table.
+- SQLite hands a decimal back as a float, and a plain cast to text drops digits beyond the 14th.
 - Paging by key: the sort value, then the id. Sorting only by the id and by filterable fields.
   The page limit is enforced, and a request above it is refused.
 

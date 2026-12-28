@@ -5,14 +5,14 @@ RUN     := docker compose run --rm --no-deps -T php
 PHPUNIT := php -d pcov.enabled=0 vendor/bin/phpunit
 
 DATABASES         := postgresql mariadb sqlite
-URL_postgresql    := postgresql://app:app@postgresql:5432/storage?charset=utf8
+URL_postgresql    := postgresql://app:app@postgresql:5432/storage_test?charset=utf8
 URL_mariadb       := mysql://app:app@mariadb:3306/storage?charset=utf8mb4
 URL_sqlite        := sqlite:////app/var/conformance.db
 
 INFECTION_THREADS ?= 4
 
 .DEFAULT_GOAL := help
-.PHONY: help image install update require up down shell console databases \
+.PHONY: help image install update require up down shell console migrate databases \
 	test test-unit test-integration test-conformance test-conformance-all test-filter test-file \
 	mutation docs openapi stan cs cs-fix deptrac validate audit check ci
 
@@ -45,6 +45,9 @@ console: ## make console CMD="debug:router"
 	@[ -n "$(CMD)" ] || { echo 'Set CMD'; exit 1; }
 	$(RUN) bin/console $(CMD)
 
+migrate: databases ## Bring the development database up to date
+	$(RUN) bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+
 databases: ## Start the database servers and wait for them
 	docker compose up -d --wait postgresql mariadb
 
@@ -59,6 +62,8 @@ test-integration: ## Adapters and endpoints
 test-conformance: ## One database: make test-conformance DB=postgresql|mariadb|sqlite
 	@[ -n "$(filter $(DB),$(DATABASES))" ] || { echo 'Set DB to one of: $(DATABASES)'; exit 1; }
 	@[ "$(DB)" = sqlite ] || docker compose up -d --wait $(DB)
+	@[ "$(DB)" != postgresql ] || docker compose exec -T postgresql sh -c \
+		"psql -U app -d storage -tAc \"SELECT 1 FROM pg_database WHERE datname = 'storage_test'\" | grep -q 1 || createdb -U app storage_test"
 	docker compose run --rm --no-deps -T -e DATABASE_URL='$(URL_$(DB))' -e CONFORMANCE_DATABASE=$(DB) php \
 		$(PHPUNIT) --testsuite conformance --cache-directory .cache/phpunit-$(DB)
 
