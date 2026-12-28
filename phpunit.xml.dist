@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         cacheDirectory=".cache/phpunit"
+         beStrictAboutOutputDuringTests="true"
+         failOnDeprecation="true"
+         failOnEmptyTestSuite="true"
+         failOnNotice="true"
+         failOnRisky="true"
+         failOnSkipped="true"
+         failOnWarning="true"
+         colors="true">
+    <php>
+        <env name="APP_ENV" value="test" force="true"/>
+        <env name="KERNEL_CLASS" value="App\Kernel" force="true"/>
+        <!-- Keeps the debug log out of the test output. -->
+        <env name="SHELL_VERBOSITY" value="-1" force="true"/>
+        <env name="DATABASE_URL" value="sqlite:///:memory:"/>
+    </php>
+    <testsuites>
+        <testsuite name="unit">
+            <directory>tests/Domain</directory>
+            <directory>tests/Application</directory>
+        </testsuite>
+        <testsuite name="integration">
+            <directory>tests/Infrastructure</directory>
+            <directory>tests/UserInterface</directory>
+        </testsuite>
+        <testsuite name="conformance">
+            <directory>tests/Conformance</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>src</directory>
+        </include>
+    </source>
+</phpunit>

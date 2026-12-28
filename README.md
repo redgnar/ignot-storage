@@ -1,0 +1,21 @@
+# ignot-storage
+
+A standalone service where data types are defined at runtime, and objects of those types are
+written, versioned and read through a generic API. Requirements: [`docs/prd.md`](docs/prd.md).
+
+**Status:** the foundation. The service answers `GET /health` and nothing else yet; what comes
+next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
+
+## Working on it
+
+You need Docker with Compose, and `make`. Every tool runs in the image.
+
+```sh
+make install   # build the image, install the locked dependencies
+make up        # http://localhost:8000/health
+make ci        # every gate
+make           # every target
+```
+
+The endpoint reference is [`docs/openapi.yaml`](docs/openapi.yaml), written by `make docs`.
+The rules the code keeps are in [`CLAUDE.md`](CLAUDE.md).

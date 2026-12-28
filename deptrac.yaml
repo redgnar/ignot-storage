@@ -1,0 +1,43 @@
+# A dependency in no layer is "uncovered" rather than a violation, hence the Framework layer:
+# without it the domain could import anything from vendor/.
+deptrac:
+  paths:
+    - src
+  layers:
+    - name: Domain
+      collectors:
+        - type: classLike
+          value: ^App\\Domain\\
+    - name: Application
+      collectors:
+        - type: classLike
+          value: ^App\\Application\\
+    - name: Infrastructure
+      collectors:
+        - type: classLike
+          value: ^App\\Infrastructure\\
+    - name: UserInterface
+      collectors:
+        - type: classLike
+          value: ^App\\UserInterface\\
+    - name: Kernel
+      collectors:
+        - type: classLike
+          value: ^App\\Kernel$
+    # Allowed nothing, so that a new directory in src/ has to be given a layer.
+    - name: Unassigned
+      collectors:
+        - type: classLike
+          value: ^App\\(?!(Domain|Application|Infrastructure|UserInterface)\\|Kernel$)
+    - name: Framework
+      collectors:
+        - type: classLike
+          value: ^(?!App\\)[^\\]+\\
+  ruleset:
+    Domain: ~
+    Application: [Domain]
+    Infrastructure: [Domain, Application, Framework]
+    UserInterface: [Domain, Application, Framework]
+    Kernel: [Framework]
+    Unassigned: ~
+    Framework: ~

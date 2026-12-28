@@ -1,0 +1,52 @@
+{
+    "name": "redgnar/ignot-storage",
+    "description": "A store whose data types are defined at runtime",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.5",
+        "ext-pdo_mysql": "*",
+        "ext-pdo_pgsql": "*",
+        "ext-pdo_sqlite": "*",
+        "doctrine/dbal": "^4.6",
+        "doctrine/doctrine-bundle": "^3.4",
+        "nelmio/api-doc-bundle": "^5.14",
+        "symfony/console": "^8.2",
+        "symfony/dotenv": "^8.2",
+        "symfony/framework-bundle": "^8.2",
+        "symfony/runtime": "^8.2",
+        "symfony/yaml": "^8.2",
+        "zircote/swagger-php": "^7.16"
+    },
+    "require-dev": {
+        "deptrac/deptrac": "^4.7",
+        "devizzent/cebe-php-openapi": "^1.1",
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "infection/infection": "^0.35",
+        "phpstan/phpstan": "^2.4",
+        "phpstan/phpstan-phpunit": "^2.0",
+        "phpstan/phpstan-strict-rules": "^2.0",
+        "phpunit/phpunit": "^13.5",
+        "symfony/browser-kit": "^8.2"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "App\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "infection/extension-installer": true,
+            "symfony/runtime": true
+        },
+        "platform": {
+            "php": "8.5.0"
+        },
+        "sort-packages": true
+    }
+}
