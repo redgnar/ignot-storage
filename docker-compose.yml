@@ -37,7 +37,7 @@ services:
     environment:
       MARIADB_USER: app
       MARIADB_PASSWORD: app
-      MARIADB_DATABASE: storage
+      MARIADB_DATABASE: storage_test
       MARIADB_RANDOM_ROOT_PASSWORD: "1"
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]

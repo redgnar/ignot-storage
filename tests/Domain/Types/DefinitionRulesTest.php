@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Domain\Types;
 
+use App\Domain\Types\TypeDefinitionParser;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class DefinitionRulesTest extends DefinitionTestCase
@@ -39,6 +40,42 @@ final class DefinitionRulesTest extends DefinitionTestCase
         foreach (['id', 'owner_id', 'archived_at', 'archive_rule', 'xmin', 'xmax', 'cmin', 'cmax', 'ctid', 'tableoid', 'db_row_id', 'db_trx_id', 'db_roll_ptr', 'fts_doc_id', 'and', 'or', 'xor', 'not', 'in', 'contains', 'matches', 'starts', 'ends', 'true', 'false', 'null'] as $name) {
             yield $name => [$name];
         }
+    }
+
+    #[DataProvider('versionedNames')]
+    public function testATypeNameCannotContainAVersion(string $name): void
+    {
+        // WHEN
+        $refusal = self::assertRefused(['/name definition.reserved_name'], self::document(['name' => $name]));
+
+        // THEN
+        self::assertSame('The name of a type cannot contain a version, such as "_v1".', $refusal->findings->errors[0]->message);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function versionedNames(): iterable
+    {
+        yield 'inside' => ['a_v1_b'];
+        yield 'at the end' => ['a_v12'];
+    }
+
+    #[DataProvider('namesLikeAVersion')]
+    public function testOnlyAWholeVersionIsRefused(string $name): void
+    {
+        // WHEN
+        $definition = new TypeDefinitionParser()->parse(self::document(['name' => $name, 'fields' => [self::field(['name' => 'b_v1_c'])]]));
+
+        // THEN
+        self::assertSame($name, $definition->name);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function namesLikeAVersion(): iterable
+    {
+        yield 'at the start' => ['v1_order'];
+        yield 'without a separator' => ['order_v1b'];
+        yield 'without a number' => ['order_v'];
+        yield 'as a part of a word' => ['rev1'];
     }
 
     public function testItLimitsHowManyFieldsAreFilterable(): void

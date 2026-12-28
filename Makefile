@@ -6,7 +6,7 @@ PHPUNIT := php -d pcov.enabled=0 vendor/bin/phpunit
 
 DATABASES         := postgresql mariadb sqlite
 URL_postgresql    := postgresql://app:app@postgresql:5432/storage_test?charset=utf8
-URL_mariadb       := mysql://app:app@mariadb:3306/storage?charset=utf8mb4
+URL_mariadb       := mysql://app:app@mariadb:3306/storage_test?charset=utf8mb4
 URL_sqlite        := sqlite:////app/var/conformance.db
 
 INFECTION_THREADS ?= 4

@@ -101,7 +101,9 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
 - **SQLite checks foreign keys only when asked**, by each connection.
 - **`objects` has no archive or deletion marker yet.** They come with the stages that set them, as
   does the identity of the caller, in block 5.
-- **The conformance suite has a PostgreSQL database of its own**, because it starts by dropping
+- **A type name cannot contain a version**: type `a` with a field `b_v1_c`, and type `a_v1_b` with a
+  field `c`, would share the name of an index.
+- **The conformance suite has databases of its own**, because it starts by dropping
   every table.
 
 ### 4. Types over HTTP
@@ -123,6 +125,8 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
 - A moment is stored in UTC and to the second, so a fraction of a second is refused, not cut.
 - Registry row, data row and change number in one transaction. An id taken by another type is a
   `409`.
+- A limit on the size of a document, below what MariaDB takes in one packet: a larger one breaks the
+  connection.
 - The caller's identity arrives in a header and is stored with the object.
 
 ### 6. Reading and listing

@@ -51,6 +51,7 @@ choices, counted as 64, can have 1500 characters together.
 
 Names of the store's own columns, names the databases keep for themselves and words of the filter
 language are reserved. The refusal says so.
+The name of the type cannot contain a version, such as `_v1`, because the names of its tables do.
 
 ## Kinds
 
