@@ -105,6 +105,18 @@ Deptrac enforces it, including what the inner layers may lean on: a dependency i
 - **A cached artifact is only as current as the code that derived it.** Clearing the cache is part
   of a change to the rules behind it, not an afterthought.
 
+## Comments
+
+Code explains itself: prefer a better name, a smaller method or a value object to a comment.
+
+- **Comment only what the code cannot say**: a trap, a constraint from outside, a decision against
+  the obvious. None is the normal case, and **three lines is the maximum**.
+- **Describe only the code it stands on**, never what happens in another class, file or system.
+- **Never explain the change.** A comment has to make sense to somebody who did not see the diff;
+  why something was changed belongs in the commit message and the merge request.
+- The same holds in every file: YAML, Makefile, Dockerfile, CI. PHPDoc that PHPStan needs and the
+  GIVEN / WHEN / THEN markers are exempt.
+
 ## Testing (PHPUnit)
 
 - **While working, run the narrowest thing that covers the change**, picked by what was changed.
@@ -139,7 +151,7 @@ phpstan, composer or `bin/console` directly, and never on the host. If an isolat
 target, add one rather than reaching for a raw command. `make ci` covers code style, static
 analysis, layer boundaries, every suite, mutation testing over the domain, and the dependency
 audit. **The pipeline only calls make targets**: `make ci` on the lowest supported PHP, and
-`make check` (the same without mutation testing) on the next one. A gate that is not in `make ci`
+`make check` (the same without the coding standard and mutation testing) on the next one. A gate that is not in `make ci`
 does not exist.
 
 PHPStan: level `max` with strict rules, no baseline, no `@phpstan-ignore` unless truly unavoidable
@@ -164,6 +176,8 @@ Putting something in the wrong place is how two documents start disagreeing:
 
 ## Repo conventions
 
+- **No reference to any project outside the `ingot`/`ignot` family**, in code, comments, documents
+  or commit messages. Third-party packages the code uses are not projects in this sense.
 - **Never commit or push on your own initiative** — finish with a green `make ci`, report,
   and leave git to the user unless explicitly asked in the current conversation. Being asked to
   execute a plan block is being asked: it covers that block's branch, commits, pushes and merge

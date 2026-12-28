@@ -14,9 +14,8 @@
     <php>
         <env name="APP_ENV" value="test" force="true"/>
         <env name="KERNEL_CLASS" value="App\Kernel" force="true"/>
-        <!-- Without it the framework writes its debug log into the test output. -->
+        <!-- Keeps the debug log out of the test output. -->
         <env name="SHELL_VERBOSITY" value="-1" force="true"/>
-        <!-- Not forced: the conformance targets of the Makefile name the database. -->
         <env name="DATABASE_URL" value="sqlite:///:memory:"/>
     </php>
     <testsuites>

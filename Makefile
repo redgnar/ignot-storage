@@ -105,6 +105,6 @@ validate: ## composer.json and the lock agree
 audit: ## Known vulnerabilities in the dependencies
 	$(RUN) composer audit --abandoned=report
 
-check: validate cs stan deptrac openapi test audit ## Everything but the mutation tests
+check: validate stan deptrac openapi test audit ## What is worth repeating on another PHP version
 
-ci: check mutation ## Everything the pipeline checks
+ci: check cs mutation ## Everything the pipeline checks

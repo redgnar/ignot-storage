@@ -32,7 +32,6 @@ services:
     volumes:
       - postgresql:/var/lib/postgresql
 
-  # Only the conformance suite uses it, so nothing in it outlives the container.
   mariadb:
     image: mariadb:11.8
     environment:

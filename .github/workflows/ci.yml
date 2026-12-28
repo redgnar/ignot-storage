@@ -22,7 +22,7 @@ jobs:
       matrix:
         include:
           - { php: '8.5', target: ci }
-          # No coverage driver for 8.6 yet, see docker/Dockerfile.
+          # php-cs-fixer and pcov do not support 8.6 yet.
           - { php: '8.6', target: check }
     env:
       PHP_VERSION: ${{ matrix.php }}

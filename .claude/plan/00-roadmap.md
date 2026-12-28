@@ -39,8 +39,11 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
 
 **What the building corrected:**
 
-- **Mutation tests do not run on PHP 8.6.** pcov 1.0.12 does not compile there. `make check` is
-  `make ci` without them, and everything else runs on both versions.
+- **The coding standard and the mutation tests do not run on PHP 8.6.** php-cs-fixer 3.95 refuses
+  to, and pcov 1.0.12 does not compile. `make check` is `make ci` without those two, and
+  everything else runs on both versions.
+- **A database URL names its charset.** Without it DoctrineBundle picks the platform before asking
+  the server, and fails on PostgreSQL. The conformance suite found it on its first run.
 - **`Name` arrived one block early.** The unit suite, the layer rules and the mutation tests need
   some domain code to act on, and the naming rule was already decided.
 

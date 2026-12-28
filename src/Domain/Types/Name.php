@@ -6,10 +6,9 @@ namespace App\Domain\Types;
 
 use App\Domain\Types\Exception\NameNotValid;
 
-/** The name of a type or a field. It becomes part of SQL identifiers, so nothing else may. */
 final readonly class Name
 {
-    /** Leaves room for data_<type>_v<major>_<field> in the 63 bytes PostgreSQL keeps. */
+    /** data_<type>_v<major>_<field> has to fit in the 63 bytes of a PostgreSQL identifier. */
     public const int MAX_LENGTH = 24;
 
     public function __construct(public string $value)
