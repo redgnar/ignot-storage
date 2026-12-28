@@ -80,10 +80,10 @@ mutation: ## Mutation testing over src/Domain
 	$(RUN) vendor/bin/infection --threads=$(INFECTION_THREADS) --no-progress --test-framework-options="--testsuite=unit"
 
 docs: ## Write docs/openapi.yaml from the code
-	$(RUN) sh -c 'bin/console nelmio:apidoc:dump --format=yaml > .cache/openapi.yaml && cp .cache/openapi.yaml docs/openapi.yaml'
+	$(RUN) sh -c 'mkdir -p .cache && bin/console nelmio:apidoc:dump --format=yaml > .cache/openapi.yaml && cp .cache/openapi.yaml docs/openapi.yaml'
 
 openapi: ## docs/openapi.yaml is valid and says what the code says
-	$(RUN) sh -c 'bin/console nelmio:apidoc:dump --format=yaml > .cache/openapi.yaml \
+	$(RUN) sh -c 'mkdir -p .cache && bin/console nelmio:apidoc:dump --format=yaml > .cache/openapi.yaml \
 		&& vendor/bin/php-openapi validate .cache/openapi.yaml \
 		&& { diff -u docs/openapi.yaml .cache/openapi.yaml || { echo "Run make docs"; exit 1; }; }'
 
