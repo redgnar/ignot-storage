@@ -1,0 +1,148 @@
+# 00 — roadmap: the PRD in stages, stage 1 in blocks
+
+**Status: approved on 2026-12-28.** Requirements: [`docs/prd.md`](../../docs/prd.md).
+
+Only stage 1 is planned in detail. The PRD connects the store to one real system after it, and
+the later stages should be planned from what that use shows.
+
+## Stage 1 in blocks
+
+One block, one merge request. How a block is executed (review rounds, gates, who merges) is in
+`CLAUDE.md`, "Executing a plan".
+
+| # | Block | Done when |
+|---|---|---|
+| 1 | **Foundation** | `make ci` is green locally and in the pipeline, on an application that only answers a health check |
+| 2 | **Type definition** | a definition is accepted, or refused with every finding at its own pointer; no database involved |
+| 3 | **Tables from a definition** | the same definition becomes a working table on all three databases |
+| 4 | **Types over HTTP** | a type can be defined, read and searched for |
+| 5 | **Writing an object** | repeating a write changes nothing; every real change gets a change number |
+| 6 | **Reading and listing** | one object, and a sorted list paged by cursor |
+| 7 | **Filters** | a filter expression is refused at the door or compiled to SQL |
+| 8 | **Running it** | served by RoadRunner, documented, measured at a million rows |
+
+After block 6 the store is usable for a first try. Blocks 7 and 8 complete the stage.
+
+### 1. Foundation
+
+- Pinned image on PHP 8.5; compose with PostgreSQL and MariaDB; SQLite needs no service.
+- Symfony 8.2, the four layers, `GET /health`.
+- `Makefile`: `install`, `up`, `down`, `cs`, `cs-fix`, `stan`, `deptrac`, `test`, `test-unit`,
+  `test-integration`, `test-conformance DB=…`, `test-filter`, `test-file`, `mutation`, `openapi`,
+  `validate`, `audit`, `ci`.
+- PHPStan `max` with strict rules and no baseline; php-cs-fixer; deptrac, vendor layers included;
+  Infection over `src/Domain`, minimum MSI 90 and covered MSI 100; `composer.lock` committed.
+- Pipeline, for every merge request and for `main`: `make install`, then `make ci` on PHP 8.5 and
+  `make check` on 8.6.
+- **Proof that the gates bite**: before the block is ready, each gate is seen failing once on a
+  deliberate violation.
+
+**What the building corrected:**
+
+- **Mutation tests do not run on PHP 8.6.** pcov 1.0.12 does not compile there. `make check` is
+  `make ci` without them, and everything else runs on both versions.
+- **`Name` arrived one block early.** The unit suite, the layer rules and the mutation tests need
+  some domain code to act on, and the naming rule was already decided.
+
+### 2. Type definition
+
+- Kinds in this stage: text, integer, decimal, date, date and time, boolean, choice, external
+  address. Lists, structures, references and files are refused as unknown until stage 3.
+- A field: name, kind, required, classification, description, filterable. Description and
+  classification are mandatory.
+- Mapped and validated by `ingot`; findings carry a JSON Pointer and a code.
+- Names match `[a-z][a-z0-9_]*`, at most 24 characters, and the store's own column names are
+  reserved. PostgreSQL cuts an identifier at 63 bytes, and the later child tables
+  (`data_<type>_v<major>_<field>`) have to fit.
+- `audited`, `versioned` and archiving are refused until the stage that builds them: an option
+  that is accepted and ignored would be a false promise.
+
+### 3. Tables from a definition
+
+- System tables `types`, `type_versions`, `objects`, `change_log`, as migrations built through the
+  schema API.
+- A port for creating a type's table and one DBAL adapter per database behind it.
+- **The conformance suite**: one set of tests, run against each database by its own target, so the
+  three can run side by side. Every later adapter behaviour is added here first.
+- The suite drops what it creates. It cannot rely on rollback, see "Traps".
+
+### 4. Types over HTTP
+
+- `POST /types`, `GET /types` (search over name and description), `GET /types/{name}`.
+- One error format, OpenAPI generated from the code, contract tests over real traffic.
+- **Defining a type survives a crash in the middle**: the version is stored as `creating`, the
+  table is created, the version becomes `active`. Repeating the same definition finishes the job.
+- A type cannot be changed yet; a different definition under a taken name is a `409`.
+
+### 5. Writing an object
+
+- `PUT /objects/{type}/{id}`, with a version 7 UUID from the caller. `201` when created, `204`
+  when changed and when there was nothing to change.
+- The document is validated against a schema derived from the definition; unknown members are
+  refused.
+- "The same content" is compared after normalising, so `1.50` and `1.5` are one decimal and two
+  offsets of one moment are one moment.
+- Registry row, data row and change number in one transaction. An id taken by another type is a
+  `409`.
+- The caller's identity arrives in a header and is stored with the object.
+
+### 6. Reading and listing
+
+- `GET /objects/{type}/{id}` and `GET /objects/{type}?sort=…&limit=…&cursor=…&fields=…`.
+- Both build the internal query tree, and one compiler turns it into SQL. Nothing else reads a
+  data table.
+- Paging by key: the sort value, then the id. Sorting only by the id and by filterable fields.
+  The page limit is enforced, and a request above it is refused.
+
+### 7. Filters
+
+- `filter=status == 'closed' and total > 100`: the ExpressionLanguage subset the PRD fixes for row
+  filters. One parser then serves clients now, profiles in stage 4 and archiving in stage 6.
+- Only filterable fields; values are always bound parameters; nothing is filtered in PHP.
+- A limit on the length and depth of an expression, and a query timeout where the database has one.
+
+### 8. Running it
+
+- RoadRunner with a test that two requests handled by one worker share no state.
+- `README.md` and `docs/architecture.md`, with a walk from an empty checkout to a listed object.
+- One million generated rows per database: the query plan of a filtered, sorted page uses the
+  index. A `make` target, run by hand and not in `make ci`, because it takes minutes.
+
+## Traps, and what is decided about them
+
+The first three were measured on 2026-12-28 while writing this plan.
+
+| Trap | Decision |
+|---|---|
+| **MariaDB commits on DDL.** A row inserted before `CREATE TABLE` survived the rollback | hence `creating` → `active` in block 4, and a conformance suite that cleans up after itself |
+| **MariaDB compares text loosely.** By default `Abc`, `abc` and `ąbc` are all equal | a binary collation on every database, so equality and order are the same everywhere |
+| **SQLite has no exact decimal.** `1234567890123456.7891` came back as `1234567890123456.8` | a decimal is limited to 15 significant digits in total, checked in the definition, on every database |
+| **A sequence is not in commit order.** Number 11 can become visible before number 10, and a reader of "changes since" then skips 10 for ever | the change number comes from one locked counter row, taken last in the transaction. It serialises the end of every write; that is the price |
+| **`NULL` sorts first or last depending on the database** | the compiler always states it, and the cursor knows it |
+
+## Later stages
+
+Outlines, not commitments. Each gets a plan of its own when it starts.
+
+| Stage | Content | To settle in its plan |
+|---|---|---|
+| 2. History | revisions, audit, expected revision, changes since N | the header for the expected revision; the shape of an audit diff |
+| 3. References | references, sub-objects, dependent objects, deletion, `object_refs`, `select`, files | probably three plans: sub-objects; references with deletion and expansion; files |
+| 4. Profiles | row filters, hidden and masked fields, rules by classification | how the caller passes a profile |
+| 5. Type evolution | changes in place, migrations, dry run, cutover, drift check | what stays readable and writable at each step |
+| 6. Extensions | chosen by real use | — |
+
+**Until stage 4 there is no access control.** Whoever reaches the service reads everything, so
+until then it is not exposed beyond trusted callers.
+
+## Deliberately left out of stage 1
+
+- **Deleting an object.** Its rules are about references, so it arrives with them in stage 3.
+- **Changing a type.** Stage 5.
+- **The changes-since endpoint.** Numbers are recorded from block 5; the endpoint is stage 2.
+
+## Before block 1
+
+- **A new release of `ingot`.** The full proposed dependency set resolves on PHP 8.5 and 8.6, but
+  with `ingot` 0.1.0, and `main` is 12 commits ahead. Among them are bounds on dates and moments
+  and reporting every finding at its own pointer, which block 2 relies on.
