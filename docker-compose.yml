@@ -1,0 +1,52 @@
+services:
+  php:
+    build:
+      context: docker
+      args:
+        PHP_VERSION: ${PHP_VERSION:-8.5}
+    image: ignot-storage-dev:${PHP_VERSION:-8.5}
+    working_dir: /app
+    command: php -S 0.0.0.0:8000 -t public
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8000}:8000"
+    volumes:
+      - .:/app
+    cpus: ${DOCKER_CPUS:-4}
+    mem_limit: ${DOCKER_MEMORY:-3g}
+    depends_on:
+      postgresql:
+        condition: service_healthy
+
+  postgresql:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: storage
+    healthcheck:
+      # Over TCP: the socket already answers while the image is still initialising.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app", "-d", "storage"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+    volumes:
+      - postgresql:/var/lib/postgresql
+
+  # Only the conformance suite uses it, so nothing in it outlives the container.
+  mariadb:
+    image: mariadb:11.8
+    environment:
+      MARIADB_USER: app
+      MARIADB_PASSWORD: app
+      MARIADB_DATABASE: storage
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+    tmpfs:
+      - /var/lib/mysql
+
+volumes:
+  postgresql:

@@ -1,0 +1,110 @@
+# Every tool runs in the image from docker/Dockerfile, never on the host.
+# PHP_VERSION=8.6 make install check   runs the checks on another PHP version.
+RUN     := docker compose run --rm --no-deps -T php
+# pcov instruments every file it sees, so it is off wherever coverage is not asked for.
+PHPUNIT := php -d pcov.enabled=0 vendor/bin/phpunit
+
+DATABASES         := postgresql mariadb sqlite
+URL_postgresql    := postgresql://app:app@postgresql:5432/storage?charset=utf8
+URL_mariadb       := mysql://app:app@mariadb:3306/storage?charset=utf8mb4
+URL_sqlite        := sqlite:////app/var/conformance.db
+
+INFECTION_THREADS ?= 4
+
+.DEFAULT_GOAL := help
+.PHONY: help image install update require up down shell console databases \
+	test test-unit test-integration test-conformance test-conformance-all test-filter test-file \
+	mutation docs openapi stan cs cs-fix deptrac validate audit check ci
+
+help: ## List the targets
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-22s %s\n", $$1, $$2}'
+
+image: ## Build the image
+	docker compose build php
+
+install: image ## Install the locked dependencies
+	$(RUN) composer install --no-interaction --no-progress
+
+update: image ## Move composer.lock on purpose
+	$(RUN) composer update --no-interaction --no-progress
+
+require: ## Add a dependency: make require PACKAGES="vendor/name" [DEV=1]
+	@[ -n "$(PACKAGES)" ] || { echo 'Set PACKAGES'; exit 1; }
+	$(RUN) composer require --no-interaction $(if $(DEV),--dev,) $(PACKAGES)
+
+up: ## Serve on http://localhost:8000 (HTTP_PORT to change it)
+	docker compose up -d --wait php
+
+down: ## Stop everything; the PostgreSQL volume stays
+	docker compose down
+
+shell: ## A shell in the image
+	docker compose run --rm --no-deps -it php sh
+
+console: ## make console CMD="debug:router"
+	@[ -n "$(CMD)" ] || { echo 'Set CMD'; exit 1; }
+	$(RUN) bin/console $(CMD)
+
+databases: ## Start the database servers and wait for them
+	docker compose up -d --wait postgresql mariadb
+
+test: test-unit test-integration test-conformance-all ## Every suite
+
+test-unit: ## Domain and application: no kernel, no database
+	$(RUN) $(PHPUNIT) --testsuite unit
+
+test-integration: ## Adapters and endpoints
+	$(RUN) $(PHPUNIT) --testsuite integration
+
+test-conformance: ## One database: make test-conformance DB=postgresql|mariadb|sqlite
+	@[ -n "$(filter $(DB),$(DATABASES))" ] || { echo 'Set DB to one of: $(DATABASES)'; exit 1; }
+	@[ "$(DB)" = sqlite ] || docker compose up -d --wait $(DB)
+	docker compose run --rm --no-deps -T -e DATABASE_URL='$(URL_$(DB))' -e CONFORMANCE_DATABASE=$(DB) php \
+		$(PHPUNIT) --testsuite conformance --cache-directory .cache/phpunit-$(DB)
+
+test-conformance-all: databases ## Every database, side by side
+	@$(MAKE) --no-print-directory -j --output-sync=target $(DATABASES:%=conformance-%)
+
+conformance-%:
+	@$(MAKE) --no-print-directory test-conformance DB=$*
+
+test-filter: ## make test-filter FILTER=HealthActionTest (unit and integration)
+	@[ -n "$(FILTER)" ] || { echo 'Set FILTER'; exit 1; }
+	$(RUN) $(PHPUNIT) --testsuite unit,integration --filter '$(FILTER)'
+
+test-file: ## make test-file FILE=tests/Domain (unit and integration)
+	@[ -n "$(FILE)" ] || { echo 'Set FILE'; exit 1; }
+	$(RUN) $(PHPUNIT) '$(FILE)'
+
+mutation: ## Mutation testing over src/Domain
+	$(RUN) vendor/bin/infection --threads=$(INFECTION_THREADS) --no-progress --test-framework-options="--testsuite=unit"
+
+docs: ## Write docs/openapi.yaml from the code
+	$(RUN) sh -c 'bin/console nelmio:apidoc:dump --format=yaml > .cache/openapi.yaml && cp .cache/openapi.yaml docs/openapi.yaml'
+
+openapi: ## docs/openapi.yaml is valid and says what the code says
+	$(RUN) sh -c 'bin/console nelmio:apidoc:dump --format=yaml > .cache/openapi.yaml \
+		&& vendor/bin/php-openapi validate .cache/openapi.yaml \
+		&& { diff -u docs/openapi.yaml .cache/openapi.yaml || { echo "Run make docs"; exit 1; }; }'
+
+stan: ## PHPStan
+	$(RUN) vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
+cs: ## Coding standard, check only
+	$(RUN) vendor/bin/php-cs-fixer fix --dry-run --diff
+
+cs-fix: ## Coding standard, apply
+	$(RUN) vendor/bin/php-cs-fixer fix
+
+deptrac: ## Layer boundaries
+	$(RUN) vendor/bin/deptrac analyse --no-progress --fail-on-uncovered --report-uncovered --cache-file=.cache/deptrac.cache
+
+validate: ## composer.json and the lock agree
+	$(RUN) composer validate --strict
+
+audit: ## Known vulnerabilities in the dependencies
+	$(RUN) composer audit --abandoned=report
+
+check: validate cs stan deptrac openapi test audit ## Everything but the mutation tests
+
+ci: check mutation ## Everything the pipeline checks

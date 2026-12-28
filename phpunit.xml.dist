@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         cacheDirectory=".cache/phpunit"
+         beStrictAboutOutputDuringTests="true"
+         failOnDeprecation="true"
+         failOnEmptyTestSuite="true"
+         failOnNotice="true"
+         failOnRisky="true"
+         failOnSkipped="true"
+         failOnWarning="true"
+         colors="true">
+    <php>
+        <env name="APP_ENV" value="test" force="true"/>
+        <env name="KERNEL_CLASS" value="App\Kernel" force="true"/>
+        <!-- Without it the framework writes its debug log into the test output. -->
+        <env name="SHELL_VERBOSITY" value="-1" force="true"/>
+        <!-- Not forced: the conformance targets of the Makefile name the database. -->
+        <env name="DATABASE_URL" value="sqlite:///:memory:"/>
+    </php>
+    <testsuites>
+        <testsuite name="unit">
+            <directory>tests/Domain</directory>
+        </testsuite>
+        <testsuite name="integration">
+            <directory>tests/UserInterface</directory>
+        </testsuite>
+        <testsuite name="conformance">
+            <directory>tests/Conformance</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>src</directory>
+        </include>
+    </source>
+</phpunit>

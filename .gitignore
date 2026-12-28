@@ -1,0 +1,7 @@
+/vendor/
+/var/
+/.cache/
+/.env
+/config/reference.php
+/config/schema.json
+/.idea/
