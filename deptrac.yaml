@@ -24,6 +24,10 @@ deptrac:
       collectors:
         - type: classLike
           value: ^App\\Kernel$
+    - name: Ingot
+      collectors:
+        - type: classLike
+          value: ^Ingot\\
     # Allowed nothing, so that a new directory in src/ has to be given a layer.
     - name: Unassigned
       collectors:
@@ -32,12 +36,13 @@ deptrac:
     - name: Framework
       collectors:
         - type: classLike
-          value: ^(?!App\\)[^\\]+\\
+          value: ^(?!App\\|Ingot\\)[^\\]+\\
   ruleset:
-    Domain: ~
-    Application: [Domain]
-    Infrastructure: [Domain, Application, Framework]
-    UserInterface: [Domain, Application, Framework]
+    Domain: [Ingot]
+    Application: [Domain, Ingot]
+    Infrastructure: [Domain, Application, Framework, Ingot]
+    UserInterface: [Domain, Application, Framework, Ingot]
     Kernel: [Framework]
     Unassigned: ~
+    Ingot: ~
     Framework: ~

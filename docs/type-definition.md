@@ -1,0 +1,70 @@
+# Defining a type
+
+A type is described by one JSON document:
+
+```json
+{
+  "name": "customer",
+  "description": "A person or a company we sell to.",
+  "fields": [
+    {
+      "name": "email",
+      "kind": "text",
+      "max_length": 200,
+      "classification": "pii",
+      "description": "Where to send the invoice.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "credit_limit",
+      "kind": "decimal",
+      "precision": 10,
+      "scale": 2,
+      "classification": "internal",
+      "description": "The highest unpaid total we accept, in euro."
+    },
+    {
+      "name": "status",
+      "kind": "choice",
+      "options": ["active", "blocked"],
+      "classification": "public",
+      "description": "Whether new orders are accepted."
+    }
+  ]
+}
+```
+
+## Every field
+
+| Member | | Meaning |
+|---|---|---|
+| `name` | mandatory | a lowercase letter, then lowercase letters, digits and underscores; unique in the type |
+| `kind` | mandatory | see below |
+| `classification` | mandatory | a word of your own, written like a name; access rules refer to it |
+| `description` | mandatory | what somebody searching for a type needs to know |
+| `required` | default `false` | every object has to carry a value |
+| `filterable` | default `false` | the field is indexed, and lists can be filtered and sorted by it |
+
+Names of the store's own columns and words of the filter language are reserved. The refusal says so.
+
+## Kinds
+
+| Kind | Options | Can be filterable |
+|---|---|---|
+| `text` | `max_length`, in characters; without it, the highest one allowed | up to 255 characters |
+| `integer` | | yes |
+| `decimal` | `precision`, significant digits in total, at most 15; `scale`, digits after the point | yes |
+| `date` | | yes |
+| `datetime` | | yes |
+| `boolean` | | yes |
+| `choice` | `options`, up to 200 different texts of up to 64 characters | yes |
+| `external_address` | | no |
+
+## Refusals
+
+A refused definition comes back with a list of findings. Each has a JSON Pointer to what is wrong,
+a code and a message.
+
+The shape of the whole document is judged first, and everything wrong with it is reported at once.
+Rules between members, such as a name used twice, are judged once the shape is right.

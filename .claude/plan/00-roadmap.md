@@ -60,8 +60,26 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
 - `audited`, `versioned` and archiving are refused until the stage that builds them: an option
   that is accepted and ignored would be a false promise.
 
+**What the building corrected:**
+
+- **Findings come in two rounds, not one.** The shape of the whole document is reported at once,
+  and the rules between members (a name used twice, a scale over the precision) only when the shape
+  is right: they are questions about a definition, and until then there is none.
+- **Each field is judged by the schema of its own kind**, generated from the class of that kind.
+  One schema for the document hid the missing options of a field behind its other errors.
+- **Limits that later blocks need are set here**, because tightening one after types exist would
+  refuse them: 100 fields, 32 of them filterable, a filterable text of 255 characters, an option of
+  64, 200 options. Together they keep a row within what MariaDB allows, provided longer texts and external
+  addresses become text columns.
+- **200 options, not 1000**: a definition of 100 choices took 7.6 seconds to judge with the higher
+  limit, because looking for a repeated option is quadratic.
+- **`ingot` is required as `dev-main`, pinned by the lock.** No release carries what this block
+  relies on yet.
+
 ### 3. Tables from a definition
 
+- Text columns use a binary collation **without padding**: MariaDB's `utf8mb4_bin` ignores trailing
+  spaces when it compares.
 - System tables `types`, `type_versions`, `objects`, `change_log`, as migrations built through the
   schema API.
 - A port for creating a type's table and one DBAL adapter per database behind it.
@@ -144,8 +162,6 @@ until then it is not exposed beyond trusted callers.
 - **Changing a type.** Stage 5.
 - **The changes-since endpoint.** Numbers are recorded from block 5; the endpoint is stage 2.
 
-## Before block 1
+## Before the first release
 
-- **A new release of `ingot`.** The full proposed dependency set resolves on PHP 8.5 and 8.6, but
-  with `ingot` 0.1.0, and `main` is 12 commits ahead. Among them are bounds on dates and moments
-  and reporting every finding at its own pointer, which block 2 relies on.
+- **A release of `ingot`** to require instead of `dev-main`.
