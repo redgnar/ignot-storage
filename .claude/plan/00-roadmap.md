@@ -68,11 +68,12 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
 - **Each field is judged by the schema of its own kind**, generated from the class of that kind.
   One schema for the document hid the missing options of a field behind its other errors.
 - **Limits that later blocks need are set here**, because tightening one after types exist would
-  refuse them: 100 fields, 32 of them filterable, a filterable text of 255 characters, an option of
-  64, 200 options. Together they keep a row within what MariaDB allows, provided longer texts and external
-  addresses become text columns.
-- **200 options, not 1000**: a definition of 100 choices took 7.6 seconds to judge with the higher
-  limit, because looking for a repeated option is quadratic.
+  refuse them: 100 fields, 32 of them filterable, a filterable text of 255 characters, 200 options
+  of 64, and 3000 characters in all filterable texts and choices together. The last one was measured:
+  from about 3450 characters of four bytes, MariaDB creates the table and refuses to update a row.
+- **A repeated option is looked for by the rules, not by the schema**, which compares every pair and
+  took seconds on a few thousand options.
+- **Names the databases keep for themselves are reserved** (`xmin`, `db_row_id` and the like).
 - **`ingot` is required as `dev-main`, pinned by the lock.** No release carries what this block
   relies on yet.
 
@@ -80,6 +81,9 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
 
 - Text columns use a binary collation **without padding**: MariaDB's `utf8mb4_bin` ignores trailing
   spaces when it compares.
+- Filterable texts and choices become `varchar` of at least 64 characters, whatever their limit, and
+  every other text a text column. MariaDB cannot move a shorter column off the page, and refuses a
+  table with too many of them.
 - System tables `types`, `type_versions`, `objects`, `change_log`, as migrations built through the
   schema API.
 - A port for creating a type's table and one DBAL adapter per database behind it.

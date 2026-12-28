@@ -46,7 +46,11 @@ A type is described by one JSON document:
 | `required` | default `false` | every object has to carry a value |
 | `filterable` | default `false` | the field is indexed, and lists can be filtered and sorted by it |
 
-Names of the store's own columns and words of the filter language are reserved. The refusal says so.
+At most 100 fields, 32 of them filterable. Filterable texts, counted by `max_length`, and filterable
+choices, counted as 64, can have 3000 characters together.
+
+Names of the store's own columns, names the databases keep for themselves and words of the filter
+language are reserved. The refusal says so.
 
 ## Kinds
 

@@ -87,6 +87,7 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
     public static function refused(): iterable
     {
         yield 'not JSON' => ['{', [' source.malformed_json']];
+        yield 'a number beyond any float' => ['{"name": 1e999}', [' source.malformed_json']];
         yield 'not an object' => ['[]', [' schema.type']];
         yield 'nothing' => ['{}', ['/name schema.required', '/description schema.required', '/fields schema.required']];
         yield 'fields that are not a list' => [self::document(['fields' => 'a']), ['/fields schema.type']];

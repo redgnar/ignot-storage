@@ -95,7 +95,7 @@ final class FieldKindsTest extends DefinitionTestCase
         yield 'choice without options' => [['kind' => 'choice'], ['/fields/0/options schema.required']];
         yield 'choice of nothing' => [['kind' => 'choice', 'options' => []], ['/fields/0/options schema.minItems']];
         yield 'too many options' => [['kind' => 'choice', 'options' => array_map(strval(...), range(0, 200))], ['/fields/0/options schema.maxItems']];
-        yield 'the same option twice' => [['kind' => 'choice', 'options' => ['a', 'a']], ['/fields/0/options schema.uniqueItems']];
+        yield 'the same option twice' => [['kind' => 'choice', 'options' => ['1', '01', '1']], ['/fields/0/options/2 definition.duplicate_option']];
         yield 'options that cannot be stored' => [
             ['kind' => 'choice', 'options' => ['a', '', str_repeat('ż', 65), "a\0", "a\n"]],
             ['/fields/0/options/1 definition.option_not_valid', '/fields/0/options/2 definition.option_not_valid', '/fields/0/options/3 definition.option_not_valid', '/fields/0/options/4 definition.option_not_valid'],

@@ -13,6 +13,6 @@ final class ChoiceField extends Field
     public const int MAX_OPTION_LENGTH = 64;
 
     /** @var non-empty-list<string> */
-    #[Constraints(minItems: 1, maxItems: self::MAX_OPTIONS, uniqueItems: true)]
+    #[Constraints(minItems: 1, maxItems: self::MAX_OPTIONS)]
     public private(set) array $options;
 }

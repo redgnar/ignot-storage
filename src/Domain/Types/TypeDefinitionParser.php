@@ -39,6 +39,8 @@ final class TypeDefinitionParser
 
         try {
             $document = $source->data();
+            // A number too large for a float is read as infinity, and only writing it back says so.
+            json_encode($document, \JSON_THROW_ON_ERROR);
         } catch (\JsonException $exception) {
             throw new DefinitionNotValid(ErrorReport::of(new MappingError(JsonPointer::root(), 'source.malformed_json', $exception->getMessage())));
         }
@@ -64,21 +66,23 @@ final class TypeDefinitionParser
      */
     private function shape(mixed $document): ErrorReport
     {
-        $findings = $this->validator->validate($document, self::envelope());
+        $report = $this->validator->validate($document, self::envelope());
 
         if (!$document instanceof \stdClass || !\is_array($document->fields ?? null)) {
-            return $findings;
+            return $report;
         }
+
+        $findings = $report->errors;
 
         foreach (\array_slice($document->fields, 0, TypeDefinition::MAX_FIELDS) as $index => $field) {
             $at = JsonPointer::fromSegments(['fields', $index]);
 
             foreach ($this->field($field) as $finding) {
-                $findings = $findings->merge(ErrorReport::of(new MappingError($at->join($finding->pointer), $finding->code, $finding->message, $finding->input)));
+                $findings[] = new MappingError($at->join($finding->pointer), $finding->code, $finding->message, $finding->input);
             }
         }
 
-        return $findings;
+        return ErrorReport::of(...$findings);
     }
 
     private function field(mixed $field): ErrorReport

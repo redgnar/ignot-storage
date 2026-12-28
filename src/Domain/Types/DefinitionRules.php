@@ -22,6 +22,12 @@ final class DefinitionRules implements ObjectValidator
     /** Columns of a generated table that are not fields. */
     private const array STORE_COLUMNS = ['id', 'owner_id', 'archived_at', 'archive_rule'];
 
+    /** Names a database keeps for itself, even quoted: PostgreSQL first, then MariaDB. */
+    private const array DATABASE_COLUMNS = [
+        'xmin', 'xmax', 'cmin', 'cmax', 'ctid', 'tableoid',
+        'db_row_id', 'db_trx_id', 'db_roll_ptr', 'fts_doc_id',
+    ];
+
     /** Words of the expression language: a field of that name could never be filtered on. */
     private const array EXPRESSION_WORDS = ['and', 'or', 'xor', 'not', 'in', 'contains', 'matches', 'starts', 'ends', 'true', 'false', 'null'];
 
@@ -29,6 +35,7 @@ final class DefinitionRules implements ObjectValidator
     {
         $seen = [];
         $filterable = 0;
+        $characters = 0;
 
         foreach ($object->fields as $index => $field) {
             $at = '/fields/' . $index;
@@ -39,7 +46,7 @@ final class DefinitionRules implements ObjectValidator
 
             $seen[$field->name] ??= $index;
 
-            if (\in_array($field->name, [...self::STORE_COLUMNS, ...self::EXPRESSION_WORDS], true)) {
+            if (\in_array($field->name, [...self::STORE_COLUMNS, ...self::DATABASE_COLUMNS, ...self::EXPRESSION_WORDS], true)) {
                 $context->addError($at . '/name', 'definition.reserved_name', \sprintf('"%s" is reserved by the store.', $field->name), $field->name);
             }
 
@@ -47,8 +54,27 @@ final class DefinitionRules implements ObjectValidator
                 $context->addError($at . '/filterable', 'definition.too_many_filterable', \sprintf('At most %d fields can be filterable.', TypeDefinition::MAX_FILTERABLE_FIELDS), true);
             }
 
+            $characters += $field->filterable ? self::characters($field) : 0;
             $this->field($field, $at, $context);
         }
+
+        if ($characters > TypeDefinition::MAX_FILTERABLE_CHARACTERS) {
+            $context->addError('/fields', 'definition.too_much_filterable_text', \sprintf(
+                'Filterable texts, by max_length, and choices, at %d each, can have %d characters together; these have %d.',
+                ChoiceField::MAX_OPTION_LENGTH,
+                TypeDefinition::MAX_FILTERABLE_CHARACTERS,
+                $characters,
+            ));
+        }
+    }
+
+    private static function characters(Field $field): int
+    {
+        return match (true) {
+            $field instanceof TextField => min($field->maxLength, TextField::MAX_FILTERABLE_LENGTH),
+            $field instanceof ChoiceField => ChoiceField::MAX_OPTION_LENGTH,
+            default => 0,
+        };
     }
 
     private function field(Field $field, string $at, ValidationContext $context): void
@@ -66,7 +92,15 @@ final class DefinitionRules implements ObjectValidator
         }
 
         if ($field instanceof ChoiceField) {
+            $seen = [];
+
             foreach ($field->options as $index => $option) {
+                if (isset($seen[$option])) {
+                    $context->addError($at . '/options/' . $index, 'definition.duplicate_option', \sprintf('It is the same as option %d.', $seen[$option]), $option);
+                }
+
+                $seen[$option] ??= $index;
+
                 if (preg_match(\sprintf('/^\P{Cc}{1,%d}$/Du', ChoiceField::MAX_OPTION_LENGTH), $option) !== 1) {
                     $context->addError($at . '/options/' . $index, 'definition.option_not_valid', \sprintf('An option has 1 to %d characters and no control characters.', ChoiceField::MAX_OPTION_LENGTH), $option);
                 }
