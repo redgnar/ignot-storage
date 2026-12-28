@@ -60,8 +60,30 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
 - `audited`, `versioned` and archiving are refused until the stage that builds them: an option
   that is accepted and ignored would be a false promise.
 
+**What the building corrected:**
+
+- **Findings come in two rounds, not one.** The shape of the whole document is reported at once,
+  and the rules between members (a name used twice, a scale over the precision) only when the shape
+  is right: they are questions about a definition, and until then there is none.
+- **Each field is judged by the schema of its own kind**, generated from the class of that kind.
+  One schema for the document hid the missing options of a field behind its other errors.
+- **Limits that later blocks need are set here**, because tightening one after types exist would
+  refuse them: 100 fields, 32 of them filterable, a filterable text of 255 characters, 200 options
+  of 64, and 3000 characters in all filterable texts and choices together. The last one was measured:
+  from about 3450 characters of four bytes, MariaDB creates the table and refuses to update a row.
+- **A repeated option is looked for by the rules, not by the schema**, which compares every pair and
+  took seconds on a few thousand options.
+- **Names the databases keep for themselves are reserved** (`xmin`, `db_row_id` and the like).
+- **`ingot` is required as `dev-main`, pinned by the lock.** No release carries what this block
+  relies on yet.
+
 ### 3. Tables from a definition
 
+- Text columns use a binary collation **without padding**: MariaDB's `utf8mb4_bin` ignores trailing
+  spaces when it compares.
+- Filterable texts and choices become `varchar` of at least 64 characters, whatever their limit, and
+  every other text a text column. MariaDB cannot move a shorter column off the page, and refuses a
+  table with too many of them.
 - System tables `types`, `type_versions`, `objects`, `change_log`, as migrations built through the
   schema API.
 - A port for creating a type's table and one DBAL adapter per database behind it.
@@ -144,8 +166,6 @@ until then it is not exposed beyond trusted callers.
 - **Changing a type.** Stage 5.
 - **The changes-since endpoint.** Numbers are recorded from block 5; the endpoint is stage 2.
 
-## Before block 1
+## Before the first release
 
-- **A new release of `ingot`.** The full proposed dependency set resolves on PHP 8.5 and 8.6, but
-  with `ingot` 0.1.0, and `main` is 12 commits ahead. Among them are bounds on dates and moments
-  and reporting every finding at its own pointer, which block 2 relies on.
+- **A release of `ingot`** to require instead of `dev-main`.

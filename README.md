@@ -3,7 +3,7 @@
 A standalone service where data types are defined at runtime, and objects of those types are
 written, versioned and read through a generic API. Requirements: [`docs/prd.md`](docs/prd.md).
 
-**Status:** the foundation. The service answers `GET /health` and nothing else yet; what comes
+**Status:** in progress. The service answers `GET /health` and nothing else yet; what comes
 next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
 
 ## Working on it
@@ -16,6 +16,8 @@ make up        # http://localhost:8000/health
 make ci        # every gate
 make           # every target
 ```
+
+How a type is described: [`docs/type-definition.md`](docs/type-definition.md).
 
 The endpoint reference is [`docs/openapi.yaml`](docs/openapi.yaml), written by `make docs`.
 The rules the code keeps are in [`CLAUDE.md`](CLAUDE.md).
