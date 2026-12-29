@@ -271,6 +271,7 @@ type of `min` depends on the kind.
   every worker a request answered with `500`. The bundle checks, and a test on PostgreSQL and MariaDB holds it to that.
 - **A page is still held in memory as a whole.** With 256 MB for a worker, 50 objects of 1 MB fit and 60 do not; the
   request then fails with `500` and the worker is replaced. Reading a page in pieces waits for somebody who needs it.
+- **A definition has at most 512 KiB.** One of 5 MB, made of nothing but mistakes, held a worker for a minute.
 - **Every page of a million objects uses an index, which does not make every page fast.** A filter on one field in the
   order of another reads until it has met enough objects.
 - **Every filter that can be written is compared with its SQL**, each operator on each kind of field and each way to

@@ -51,7 +51,7 @@ whose name or description contains every word.
 | `required` | default `false` | every object has to carry a value |
 | `filterable` | default `false` | the field is indexed, and lists can be filtered and sorted by it |
 
-At most 100 fields, 32 of them filterable. Filterable texts, counted by `max_length`, and filterable
+A definition has at most 512 KiB; a larger one is refused with `413`. At most 100 fields, 32 of them filterable. Filterable texts, counted by `max_length`, and filterable
 choices, counted as 64, can have 1500 characters together.
 
 Names of the store's own columns, names the databases keep for themselves and words of the filter
