@@ -203,6 +203,24 @@ final class WriteObjectTest extends ApiTestCase
         self::assertSame('5', $response->headers->get('Retry-After'));
     }
 
+    public function testAnInterruptedRestoreAsksToTryAgain(): void
+    {
+        // GIVEN
+        self::getContainer()->set(WriteTransaction::class, new class implements WriteTransaction {
+            public function run(callable $work): mixed
+            {
+                throw new WriteInterrupted(new \RuntimeException());
+            }
+        });
+        $this->send('POST', '/types', '{"name": "page", "description": "A page.", "versioned": true, "fields": [{"name": "number", "kind": "integer", "classification": "public", "description": "A number."}]}');
+
+        // WHEN
+        $response = $this->send('POST', '/objects/page/0195c1a2-7b3e-7f10-9c44-000000000001/revisions/1/restore', caller: 'anna');
+
+        // THEN
+        self::assertProblem(503, [], $response);
+    }
+
     /** @param array<string, string> $headers */
     private function write(string $body, string $uri = self::ADDRESS, array $headers = []): Response
     {
