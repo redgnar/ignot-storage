@@ -153,7 +153,7 @@ final readonly class DbalTypeTables implements TypeTables
         $table->addColumn('created_by', 'string', ['length' => CallerIdentity::MAX_LENGTH]);
         $table->setPrimaryKey(['seq']);
         $table->addIndex(['object_id', 'seq'], $name . '_object_idx');
-        $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $name . '_fk');
+        self::addReference($table, $objects, $name . '_fk');
     }
 
     /** @return array{string, array<string, mixed>} */
