@@ -145,6 +145,7 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
   offsets of one moment are one moment.
 - A moment is stored in UTC and to the second, so a fraction of a second is refused, not cut.
 - Registry row, data row and change number in one transaction.
+- `rev` grows with every change, of any type: revisions kept in stage 2 are numbered by it.
 - A limit on the size of a document, below what MariaDB takes in one packet: a larger one breaks the
   connection.
 - The caller's identity arrives in a header and is stored with the object.
@@ -190,7 +191,7 @@ Outlines, not commitments. Each gets a plan of its own when it starts.
 
 | Stage | Content | To settle in its plan |
 |---|---|---|
-| 2. History | revisions, audit, expected revision, changes since N | the header for the expected revision; the shape of an audit diff |
+| 2. History | revisions, **restoring them**, audit, expected revision, changes since N | who says that a write keeps no revision: the caller, or a rule of the type (proposed: the caller, and a revision is kept unless they say otherwise); restoring a revision of an older type version; the header for the expected revision; the shape of an audit diff |
 | 3. References | references, sub-objects, dependent objects, deletion, who points at an object, `select`, files | probably three plans: sub-objects; references with deletion and expansion; files. A list named `b_idx` would share a name with the index of a field `b` |
 | 4. Profiles | row filters, hidden and masked fields, rules by classification | how the caller passes a profile |
 | 5. Type evolution | changes in place, migrations, dry run, cutover, drift check | what stays readable and writable at each step |
