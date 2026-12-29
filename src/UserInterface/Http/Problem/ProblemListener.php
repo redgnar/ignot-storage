@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Problem;
 
+use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
+use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
 use Ingot\Error\MappingError;
@@ -25,10 +27,11 @@ final class ProblemListener
     {
         $exception = $event->getThrowable();
         $response = match (true) {
-            $exception instanceof DefinitionNotValid => self::definitionNotValid($exception)->toResponse(),
+            $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid => self::bodyNotValid($exception)->toResponse(),
+            $exception instanceof RequestNotValid => new Problem(Response::HTTP_BAD_REQUEST, $exception->getMessage(), $exception->errors)->toResponse(),
             $exception instanceof TypeAlreadyDefined => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
             $exception instanceof TypeNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
-            $exception instanceof DefinitionLockTaken => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),
+            $exception instanceof DefinitionLockTaken, $exception instanceof WriteInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),
             $exception instanceof ExtraAttributesException => self::unknownParameters($exception)->toResponse(),
             $exception instanceof HttpExceptionInterface && $exception->getStatusCode() < 500 => self::http($exception)->toResponse($exception->getHeaders()),
             default => null,
@@ -50,7 +53,7 @@ final class ProblemListener
         $event->setResponse(new Problem($status, 'The service failed to answer.')->toResponse($headers));
     }
 
-    private static function definitionNotValid(DefinitionNotValid $exception): Problem
+    private static function bodyNotValid(DefinitionNotValid|ObjectNotValid $exception): Problem
     {
         $errors = array_map(
             static fn(MappingError $finding): array => ['pointer' => $finding->pointer->toString(), 'code' => $finding->code, 'message' => $finding->message],

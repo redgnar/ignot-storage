@@ -3,8 +3,8 @@
 A standalone service where data types are defined at runtime, and objects of those types are
 written, versioned and read through a generic API. Requirements: [`docs/prd.md`](docs/prd.md).
 
-**Status:** in progress. Types can be defined, read and searched for; objects cannot be written yet. What comes
-next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
+**Status:** in progress. Types can be defined, read and searched for, and objects can be written but not read
+yet. What comes next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
 
 ## Working on it
 
@@ -19,6 +19,7 @@ make           # every target
 ```
 
 How a type is described: [`docs/type-definition.md`](docs/type-definition.md).
+How an object is written: [`docs/writing-objects.md`](docs/writing-objects.md).
 
 The endpoint reference is [`docs/openapi.yaml`](docs/openapi.yaml), written by `make docs`.
 The rules the code keeps are in [`CLAUDE.md`](CLAUDE.md).

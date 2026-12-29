@@ -19,6 +19,73 @@ paths:
                 properties:
                   status: { type: string, enum: [ok] }
                 type: object
+  '/objects/{type}/{id}':
+    put:
+      summary: 'Creates an object, or replaces its content.'
+      description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards.'
+      operationId: put_write_object
+      parameters:
+        -
+          name: id
+          in: path
+          description: 'A UUID of version 7, chosen by the caller.'
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: Caller-Identity
+          in: header
+          description: 'Who writes. It is kept with the object and not checked.'
+          required: true
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      requestBody:
+        description: 'The values, by the name of the field.'
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: 'The object is new.'
+          headers:
+            Location:
+              description: 'The address of the object.'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                required:
+                  - id
+                properties:
+                  id: { type: string, format: uuid }
+                type: object
+        '204':
+          description: 'The object existed, and has the content that was sent.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /types:
     get:
       summary: 'Types, by name.'
@@ -409,7 +476,10 @@ components:
                 description: 'A JSON Pointer to what is wrong in the body.'
                 type: string
               parameter:
-                description: 'The query parameter that is wrong.'
+                description: 'The parameter of the path or of the query that is wrong.'
+                type: string
+              header:
+                description: 'The header that is wrong.'
                 type: string
               code:
                 type: string

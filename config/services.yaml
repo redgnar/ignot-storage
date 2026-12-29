@@ -17,6 +17,9 @@ services:
     App\Application\Types\Port\TypeCatalogue: '@App\Infrastructure\Persistence\DbalTypeCatalogue'
     App\Application\Types\Port\TypeTables: '@App\Infrastructure\Persistence\DbalTypeTables'
 
+    App\Domain\Objects\ObjectRepository: '@App\Infrastructure\Persistence\DbalObjectRepository'
+    App\Application\Objects\Port\WriteTransaction: '@App\Infrastructure\Persistence\DbalWriteTransaction'
+
     App\UserInterface\:
         resource: ../src/UserInterface/
 

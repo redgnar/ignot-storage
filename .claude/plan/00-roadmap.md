@@ -180,6 +180,24 @@ its own.
   connection.
 - The caller's identity arrives in a header and is stored with the object.
 
+**What the building corrected:**
+
+- **No schema is generated.** Each kind of field reads its own value, and the value refuses what the field
+  does not allow. A schema would have repeated those rules, and could not say half of them: a day that
+  is not in the calendar, digits beyond the scale.
+- **A stored row is read as a document**, by the same parser, so "the same content" is decided in one place.
+- **A write runs at `READ COMMITTED` on MariaDB.** By default it refuses to change a row that changed after
+  the transaction first read anything (error 1020), which the row with the change number always is under
+  load. Its default also blocks the creation of other objects while one is looked for. Measured with eight
+  writers at once.
+- **Two writes that create one object both find nothing**, and the second is run again.
+- **The caller is mandatory**, in the header `Caller-Identity`. It can be made optional later, not the other
+  way round. The registry keeps who created an object and who changed it last.
+- **A fraction of zero is accepted**: `.000` loses nothing, and many clients always write it.
+- **An external address is `http` or `https`**, so that nobody can plant a `javascript:` link.
+- **The limit is 4 MiB**: one text of the highest length fits, and MariaDB takes it with every character
+  escaped.
+
 ### 6. Reading and listing
 
 - `GET /objects/{type}/{id}` and `GET /objects/{type}?sort=…&limit=…&cursor=…&fields=…`.
