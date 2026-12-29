@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Conformance;
 
 use App\Application\Objects\Exception\WriteInterrupted;
+use App\Application\Objects\KeepRevision;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectViews;
@@ -102,6 +103,52 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         // The clock of the test is an hour ahead of UTC.
         self::assertSame(['anna', '2026-12-29T09:00:00+00:00'], [$object->created->by->value, $object->created->at->format(\DATE_ATOM)]);
         self::assertSame(['ola', '2026-12-29T11:45:00+00:00'], [$object->changed->by->value, $object->changed->at->format(\DATE_ATOM)]);
+    }
+
+    public function testAKeptRevisionHoldsTheWholeContentAndWhoMadeIt(): void
+    {
+        // GIVEN
+        $type = $this->define('order', [['name' => 'number', 'kind' => 'integer'], ['name' => 'note', 'kind' => 'text']], versioned: true);
+        $this->write($this->connection, 'order', 2, '{"number": 5}');
+
+        // WHEN
+        $this->write($this->connection, 'order', 1, '{"number": 1, "note": "ż/\"\\\\ 😀"}', 'anna', '10:00:00');
+        $this->write($this->connection, 'order', 1, '{"number": 2}', 'jan', '11:00:00', keepRevision: KeepRevision::No);
+        $before = $this->find($type, 1)->revisionKept;
+        $this->write($this->connection, 'order', 1, '{"number": 3}', 'ewa', '12:00:00', keepRevision: KeepRevision::No);
+        $this->write($this->connection, 'order', 1, '{"number": 3}', 'ola', '13:00:00');
+        $this->write($this->connection, 'order', 1, '{"number": 3}', 'ola', '14:00:00');
+
+        // THEN
+        self::assertFalse($before);
+        self::assertTrue($this->find($type, 1)->revisionKept);
+        self::assertCount(4, $this->changes('order'));
+        self::assertEquals(
+            [
+                [1, 1, 0, '{"number":1,"note":"ż/\"\\\\ 😀"}', '2026-12-29 09:00:00', 'anna'],
+                [3, 1, 0, '{"number":3}', '2026-12-29 11:00:00', 'ewa'],
+            ],
+            $this->connection->fetchAllNumeric('SELECT rev, type_major, type_minor, content, created_at, created_by FROM data_order_revisions WHERE object_id = ? ORDER BY rev', [self::id(1)]),
+        );
+    }
+
+    public function testAWriteWhoseRevisionCannotBeKeptLeavesNothing(): void
+    {
+        // GIVEN
+        $type = $this->define('order', self::oneNumber(), versioned: true);
+        $this->write($this->connection, 'order', 1, '{"number": 1}');
+        $this->connection->insert('data_order_revisions', ['object_id' => self::id(1), 'rev' => 2, 'type_major' => 1, 'type_minor' => 0, 'content' => '{}', 'created_at' => '2026-12-29 12:00:00', 'created_by' => 'nobody']);
+
+        // WHEN
+        try {
+            $this->write($this->connection, 'order', 1, '{"number": 2}');
+            self::fail('A revision was replaced.');
+        } catch (WriteInterrupted) {
+        }
+
+        // THEN
+        self::assertSame(1, $this->find($type, 1)->revision->value);
+        self::assertCount(1, $this->changes('order'));
     }
 
     public function testAnInterruptedWriteLeavesNothing(): void
@@ -215,7 +262,7 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
     public function testTheLargestObjectFits(): void
     {
         // GIVEN
-        $this->define('order', array_map(static fn(int $number): array => ['name' => 'f' . $number, 'kind' => 'text'], range(1, 5)));
+        $this->define('order', array_map(static fn(int $number): array => ['name' => 'f' . $number, 'kind' => 'text'], range(1, 5)), versioned: true);
         // Every character is escaped on its way to MariaDB.
         $text = str_repeat("'", 838_850);
         $document = static fn(string $last): string => json_encode(['f1' => $text, 'f2' => $text, 'f3' => $text, 'f4' => $text, 'f5' => $text . $last], \JSON_THROW_ON_ERROR);
@@ -228,6 +275,7 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         // THEN
         self::assertCount(2, $this->changes('order'));
         self::assertSame(838_851, $this->connection->fetchOne('SELECT LENGTH(f5) FROM data_order_v1'));
+        self::assertEquals(\strlen($document("'")), $this->connection->fetchOne('SELECT LENGTH(content) FROM data_order_revisions WHERE rev = 2'));
     }
 
     private function find(Type $type, int $number): DataObject

@@ -7,7 +7,9 @@ namespace App\Tests\Domain\Objects;
 use App\Domain\Objects\NamedValue;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Types\Exception\ValueNotValid;
+use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldName;
+use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Value\IntegerValue;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -32,6 +34,35 @@ final class ObjectContentTest extends ObjectsTestCase
         yield 'a value and none' => [false, '{"integer": 1, "text": ""}', '{"integer": 1}'];
         yield 'values of different fields' => [false, '{"integer": 1, "text": "a"}', '{"integer": 1, "choice": "a"}'];
         yield 'texts that are equal as numbers' => [false, '{"integer": 1, "text": "1e1"}', '{"integer": 1, "text": "10"}'];
+    }
+
+    #[DataProvider('documents')]
+    public function testItIsWrittenAsADocumentThatReadsBackTheSame(string $written, string $document): void
+    {
+        // GIVEN
+        $content = self::content($document);
+
+        // WHEN
+        $json = $content->toJson();
+
+        // THEN
+        self::assertSame($written, $json);
+        self::assertTrue($content->equals(self::content($json)));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function documents(): iterable
+    {
+        yield 'a field without a value' => ['{"integer":1}', '{"integer": 1, "text": null}'];
+        yield 'every kind, in the order of the fields' => [
+            '{"text":"a/ż\"","integer":-1,"decimal":1.5,"date":"2026-12-31","datetime":"2026-12-30T23:00:00Z","boolean":false,"choice":"a","external_address":"https://example.com/ą"}',
+            '{"external_address": "https://example.com/ą", "choice": "a", "boolean": false, "datetime": "2026-12-31T00:00:00+01:00", "date": "2026-12-31", "decimal": 1.50, "integer": -1, "text": "a/ż\""}',
+        ];
+    }
+
+    public function testContentWithoutValuesIsAnEmptyObject(): void
+    {
+        self::assertSame('{}', new ObjectContent(new Fields(...array_filter(iterator_to_array(self::fields()), static fn(Field $field): bool => !$field->required)))->toJson());
     }
 
     public function testARequiredFieldNeedsAValue(): void

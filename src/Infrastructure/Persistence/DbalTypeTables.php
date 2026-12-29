@@ -47,7 +47,7 @@ final readonly class DbalTypeTables implements TypeTables
 
     public function drop(TypeName $type, MajorVersion $major): void
     {
-        foreach ([TypeTableNames::data($type, $major), TypeTableNames::changes($type), TypeTableNames::objects($type)] as $table) {
+        foreach ([TypeTableNames::data($type, $major), TypeTableNames::changes($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)] as $table) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS ' . $this->connection->quoteSingleIdentifier($table));
         }
     }
@@ -86,6 +86,10 @@ final readonly class DbalTypeTables implements TypeTables
         $table->addIndex(['object_id'], $changes . '_object_idx');
         $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $changes . '_fk');
 
+        if ($definition->versioned) {
+            self::addRevisions($schema, TypeTableNames::revisions($definition->name), $objects);
+        }
+
         $name = TypeTableNames::data($definition->name, $major);
         $table = $schema->createTable($name);
         $table->addColumn(self::quoted('id'), 'guid');
@@ -103,6 +107,20 @@ final readonly class DbalTypeTables implements TypeTables
         }
 
         return $schema;
+    }
+
+    private static function addRevisions(Schema $schema, string $name, string $objects): void
+    {
+        $table = $schema->createTable($name);
+        $table->addColumn('object_id', 'guid');
+        $table->addColumn('rev', 'integer');
+        $table->addColumn('type_major', 'integer');
+        $table->addColumn('type_minor', 'integer');
+        $table->addColumn('content', 'text');
+        $table->addColumn('created_at', 'datetime_immutable');
+        $table->addColumn('created_by', 'string', ['length' => CallerIdentity::MAX_LENGTH]);
+        $table->setPrimaryKey(['object_id', 'rev']);
+        $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $name . '_fk');
     }
 
     /** @return array{string, array<string, mixed>} */

@@ -31,10 +31,20 @@ abstract class ApiTestCase extends WebTestCase
         self::migrate();
     }
 
-    /** Every answer of an endpoint but a failure is checked against docs/openapi.yaml. */
-    protected function send(string $method, string $uri, ?string $body = null, string $type = 'application/json', ?string $caller = null): Response
+    /**
+     * Every answer of an endpoint but a failure is checked against docs/openapi.yaml.
+     *
+     * @param array<string, string> $headers
+     */
+    protected function send(string $method, string $uri, ?string $body = null, string $type = 'application/json', ?string $caller = null, array $headers = []): Response
     {
-        $this->client->request($method, $uri, server: ['CONTENT_TYPE' => $type] + ($caller === null ? [] : ['HTTP_CALLER_IDENTITY' => $caller]), content: $body);
+        $server = ['CONTENT_TYPE' => $type] + ($caller === null ? [] : ['HTTP_CALLER_IDENTITY' => $caller]);
+
+        foreach ($headers as $name => $value) {
+            $server['HTTP_' . strtr(strtoupper($name), '-', '_')] = $value;
+        }
+
+        $this->client->request($method, $uri, server: $server, content: $body);
         $response = $this->client->getResponse();
         $route = $this->client->getRequest()->attributes->get('_route');
 

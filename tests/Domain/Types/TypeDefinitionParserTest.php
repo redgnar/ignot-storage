@@ -96,8 +96,8 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
         yield 'no fields' => [self::document(['fields' => []]), ['/fields schema.minItems']];
         yield 'too many fields, of which only the allowed ones are judged' => [self::document(['fields' => [...self::fields(100), 7]]), ['/fields schema.maxItems']];
         yield 'members of the wrong type' => [
-            self::document(['name' => 1, 'description' => 2, 'fields' => [self::field(['name' => 3, 'required' => 'yes'])]]),
-            ['/name schema.type', '/description schema.type', '/fields/0/name schema.type', '/fields/0/required schema.type'],
+            self::document(['name' => 1, 'description' => 2, 'versioned' => 'yes', 'fields' => [self::field(['name' => 3, 'required' => 'yes'])]]),
+            ['/name schema.type', '/description schema.type', '/versioned schema.type', '/fields/0/name schema.type', '/fields/0/required schema.type'],
         ];
         yield 'names too long' => [
             self::document(['name' => str_repeat('a', 25), 'fields' => [self::field(['name' => str_repeat('a', 25), 'classification' => str_repeat('a', 25)])]]),
@@ -156,6 +156,23 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
         // THEN
         self::assertTrue($one->equals($other));
         self::assertSame($parser->write($one), $parser->write($other));
+    }
+
+    public function testATypeIsVersionedOnlyWhenItSaysSo(): void
+    {
+        // GIVEN
+        $parser = new TypeDefinitionParser();
+
+        // WHEN
+        $silent = $parser->parse(self::document([]));
+        $not = $parser->parse(self::document(['versioned' => false]));
+        $versioned = $parser->parse(self::document(['versioned' => true]));
+
+        // THEN
+        self::assertSame([false, true], [$silent->versioned, $versioned->versioned]);
+        self::assertTrue($silent->equals($not));
+        self::assertFalse($silent->equals($versioned));
+        self::assertTrue($versioned->equals($parser->parse($parser->write($versioned))));
     }
 
     public function testItWritesTextAsItIsAndLeavesDefaultsOut(): void

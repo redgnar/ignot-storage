@@ -7,8 +7,13 @@ namespace App\Infrastructure\Persistence;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
+use App\Domain\Objects\Event\ObjectChanged;
+use App\Domain\Objects\Event\ObjectCreated;
+use App\Domain\Objects\Event\RevisionKept;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
+use App\Domain\Objects\ObjectRevision;
+use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Type;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -25,25 +30,70 @@ final readonly class DbalObjectRepository implements ObjectRepository
         // One created since then would be read without its lock.
         $object = $locked === false ? null : $this->objects->read(ObjectQuery::one($type, $id))->last();
 
-        return $object === null ? null : new DataObject($object->id, $object->revision, $object->content, $object->created, $object->changed);
+        return $object === null ? null : new DataObject(
+            $object->id,
+            $object->revision,
+            $object->content,
+            $object->created,
+            $object->changed,
+            $type->definition->versioned && $this->isKept($type, $id, $object->revision),
+        );
     }
 
-    public function add(Type $type, DataObject $object): void
+    public function save(Type $type, DataObject $object): void
+    {
+        $change = null;
+
+        foreach ($object->releaseEvents() as $event) {
+            match (true) {
+                $event instanceof ObjectCreated => $this->insert($type, $object),
+                $event instanceof ObjectChanged => $this->update($type, $object),
+                $event instanceof RevisionKept => $this->keep($type, $object->id, $event->revision),
+                default => throw new \LogicException(\sprintf('Nothing is written for %s.', $event::class)),
+            };
+            $change = $event instanceof RevisionKept ? $change : $event;
+        }
+
+        if ($change !== null) {
+            $this->recordChange($type, $object, $change instanceof ObjectCreated ? 'create' : 'update');
+        }
+    }
+
+    private function isKept(Type $type, ObjectId $id, RevisionNumber $revision): bool
+    {
+        return $this->connection->fetchOne(
+            \sprintf('SELECT 1 FROM %s WHERE object_id = ? AND rev = ?', TypeTableNames::revisions($type->definition->name)),
+            [$id->value, $revision->value],
+        ) !== false;
+    }
+
+    private function insert(Type $type, DataObject $object): void
     {
         $id = ['id' => $object->id->value];
         $this->connection->insert(TypeTableNames::objects($type->definition->name), $id + RegistryRow::write($object));
         $row = $this->quoted($id + self::dataRow($type, $object));
         $this->connection->insert(self::dataTable($type), $row, self::types($row));
-        $this->recordChange($type, $object, 'create');
     }
 
-    public function update(Type $type, DataObject $object): void
+    private function update(Type $type, DataObject $object): void
     {
         $id = ['id' => $object->id->value];
         $this->connection->update(TypeTableNames::objects($type->definition->name), RegistryRow::write($object), $id);
         $row = $this->quoted(self::dataRow($type, $object));
         $this->connection->update(self::dataTable($type), $row, $id, self::types($row));
-        $this->recordChange($type, $object, 'update');
+    }
+
+    private function keep(Type $type, ObjectId $id, ObjectRevision $revision): void
+    {
+        $this->connection->insert(TypeTableNames::revisions($type->definition->name), [
+            'object_id' => $id->value,
+            'rev' => $revision->number->value,
+            'type_major' => $type->version->major->value,
+            'type_minor' => $type->version->minor->value,
+            'content' => $revision->content->toJson(),
+            'created_at' => RegistryRow::moment($revision->authorship),
+            'created_by' => $revision->authorship->by->value,
+        ]);
     }
 
     /** Last in the transaction: from here on, every other write to the type waits. */

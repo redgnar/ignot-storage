@@ -15,6 +15,8 @@ use App\Application\Objects\ObjectView;
 use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
+use App\Domain\Objects\Event\ObjectCreated;
+use App\Domain\Objects\Event\RevisionKept;
 use App\Domain\Objects\NamedValue;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
@@ -28,6 +30,9 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
     /** @var list<string> the operation, the type and the revision */
     public array $changes = [];
 
+    /** @var list<string> the number, who made it and the content */
+    public array $revisions = [];
+
     /** @var array<string, DataObject> */
     private array $objects = [];
 
@@ -38,14 +43,17 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
         return $object === null ? null : clone $object;
     }
 
-    public function add(Type $type, DataObject $object): void
+    public function save(Type $type, DataObject $object): void
     {
-        $this->keep('create', $type, $object);
-    }
+        foreach ($object->releaseEvents() as $event) {
+            if ($event instanceof RevisionKept) {
+                $this->revisions[] = \sprintf('%d %s %s', $event->revision->number->value, $event->revision->authorship->by->value, $event->revision->content->toJson());
+            } else {
+                $this->changes[] = \sprintf('%s %s %d', $event instanceof ObjectCreated ? 'create' : 'update', $type->definition->name->value, $object->revision->value);
+            }
+        }
 
-    public function update(Type $type, DataObject $object): void
-    {
-        $this->keep('update', $type, $object);
+        $this->objects[self::key($type, $object->id)] = clone $object;
     }
 
     public function read(ObjectQuery $query): ObjectViews
@@ -136,12 +144,6 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
         }
 
         return new ObjectContent($fields, ...$values);
-    }
-
-    private function keep(string $operation, Type $type, DataObject $object): void
-    {
-        $this->objects[self::key($type, $object->id)] = clone $object;
-        $this->changes[] = \sprintf('%s %s %d', $operation, $type->definition->name->value, $object->revision->value);
     }
 
     private static function key(Type $type, ObjectId $id): string

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Objects\KeepRevision;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\DefineType;
@@ -41,10 +42,10 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     }
 
     /** @param list<array<string, mixed>> $fields */
-    protected function define(string $name, array $fields): Type
+    protected function define(string $name, array $fields, bool $versioned = false): Type
     {
         $fields = array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'], $fields);
-        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields], \JSON_THROW_ON_ERROR));
+        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned], \JSON_THROW_ON_ERROR));
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
         $this->defined[] = $definition->name;
         new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new MockClock())($definition);
@@ -53,7 +54,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     }
 
     /** @param (callable(): void)|null $meanwhile what happens after the write found what is stored */
-    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null): bool
+    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, KeepRevision $keepRevision = KeepRevision::ByDefault): bool
     {
         $clock = new class ('2026-12-29 ' . $time . ' +01:00', $meanwhile) implements ClockInterface {
             /** @param (callable(): void)|null $meanwhile */
@@ -74,7 +75,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new DbalWriteTransaction($connection, 1),
             self::repository($connection),
             $clock,
-        )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller));
+        )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $keepRevision);
     }
 
     protected static function id(int $number): string

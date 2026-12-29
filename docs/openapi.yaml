@@ -72,6 +72,12 @@ paths:
             maxLength: 200
             minLength: 1
         -
+          name: Keep-Revision
+          in: header
+          description: 'Whether the state after the write is kept as a revision. Without it, a versioned type keeps one. "true" is refused for a type that is not versioned.'
+          schema:
+            type: boolean
+        -
           name: type
           in: path
           required: true
@@ -106,6 +112,8 @@ paths:
         '400':
           $ref: '#/components/responses/Problem'
         '404':
+          $ref: '#/components/responses/Problem'
+        '409':
           $ref: '#/components/responses/Problem'
         '413':
           $ref: '#/components/responses/Problem'
@@ -312,6 +320,8 @@ components:
           $ref: '#/components/schemas/Description'
         fields:
           $ref: '#/components/schemas/Fields'
+        versioned:
+          type: boolean
       type: object
       additionalProperties: false
     TypeName:

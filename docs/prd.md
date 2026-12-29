@@ -164,7 +164,7 @@ One set per type, kept when the version of the type changes:
 | --- | --- | --- |
 | `data_<type>_objects` | object id, current revision number, archived marker, deletion marker, who created it and who changed it last, and when | `id` (UUIDv7) |
 | `data_<type>_changes` | the change number, increasing within the type, with the operation and the object | `seq` |
-| `data_<type>_revisions` | the full object document as JSON, type version, change number, who and when | `(object_id, rev)` |
+| `data_<type>_revisions` | the full object document as JSON, type version, who and when | `(object_id, rev)` |
 | `data_<type>_refs` | links from the objects of this type: source, field, target, optionally the target revision | `(source_id, source_rev, field, position)` |
 | `data_<type>_audit` | who, when, operation, object, optionally a diff | `id` |
 | `data_<type>_rejected` | objects rejected by the transformation of a migration | `object_id` |
@@ -319,7 +319,8 @@ A client may send the revision number it expects. A mismatch means someone wrote
 ### Revisions
 
 - Switched on with the type option `versioned`. A type without it has no table of revisions.
-- Not every write to a versioned type has to keep a revision, so the kept numbers can have gaps, such as 1, 4 and 9.
+- Not every write to a versioned type has to keep a revision, so the kept numbers can have gaps, such as 1, 4 and 9. The caller says so for each write; without a word, a revision is kept.
+- Writing the same content again keeps the current state as a revision, if it was not kept yet.
 - The key is `(object_id, rev)`, where `rev` is an integer allocated by the store.
 - A revision is complete: the full document as JSON, with every sub-object and reference, and the number of the type version it was created in.
 - Restoring an old revision is a new write with the old content, passing the same checks. It removes no later revision.

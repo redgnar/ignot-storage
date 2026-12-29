@@ -206,10 +206,10 @@ final class TypeTablesTest extends ConformanceTestCase
         // GIVEN
         $fields = [['name' => 'a', 'kind' => 'integer', 'filterable' => true]];
         // Named after what the databases and the store add to the names of the first one.
-        $names = ['order', 'order_objects', 'order_changes', 'order_objects_pkey', 'order_changes_object_idx'];
+        $names = ['order', 'order_objects', 'order_changes', 'order_revisions', 'order_objects_pkey', 'order_changes_object_idx'];
 
         foreach ($names as $name) {
-            $this->create(self::definition($name, $fields));
+            $this->create(self::definition($name, $fields, versioned: true));
         }
 
         // WHEN
@@ -218,14 +218,26 @@ final class TypeTablesTest extends ConformanceTestCase
 
         // THEN
         $manager = $this->connection->createSchemaManager();
-        self::assertSame([false, false, false], array_map(
+        self::assertSame([false, false, false, false], array_map(
             static fn(string $table): bool => $manager->tablesExist([$table]),
-            ['data_order_v1', 'data_order_changes', 'data_order_objects'],
+            ['data_order_v1', 'data_order_changes', 'data_order_revisions', 'data_order_objects'],
         ));
 
         foreach (\array_slice($names, 1) as $name) {
             self::assertTrue($manager->tablesExist(['data_' . $name . '_v1', 'data_' . $name . '_changes', 'data_' . $name . '_objects']));
         }
+    }
+
+    public function testOnlyAVersionedTypeHasATableOfRevisions(): void
+    {
+        // WHEN
+        $this->create(self::definition('order', [['name' => 'a', 'kind' => 'integer']]));
+        $this->create(self::definition('customer', [['name' => 'a', 'kind' => 'integer']], versioned: true));
+
+        // THEN
+        $manager = $this->connection->createSchemaManager();
+        self::assertFalse($manager->tablesExist(['data_order_revisions']));
+        self::assertTrue($manager->tablesExist(['data_customer_revisions']));
     }
 
     public function testAChangeNeedsAnObjectOfItsOwnType(): void
@@ -287,10 +299,10 @@ final class TypeTablesTest extends ConformanceTestCase
     }
 
     /** @param list<array<string, mixed>> $fields */
-    private static function definition(string $name, array $fields): TypeDefinition
+    private static function definition(string $name, array $fields, bool $versioned = false): TypeDefinition
     {
         $fields = array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'], $fields);
 
-        return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields], \JSON_THROW_ON_ERROR));
+        return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned], \JSON_THROW_ON_ERROR));
     }
 }

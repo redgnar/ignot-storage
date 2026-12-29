@@ -27,6 +27,17 @@ Caller-Identity: billing/anna
 - **The document is the whole content.** A field that is left out, or `null`, has no value afterwards.
 - A document has at most 4 MiB. No field holds an object or a list.
 
+## Revisions
+
+The revision number of an object grows with every change. When its type is `versioned`, the content after each write is
+also kept as a revision of that number.
+
+- **`Keep-Revision: false` keeps none**, such as for a draft saved every few seconds. The kept numbers then have gaps, and
+  the next change replaces that content for good.
+- **Sending the same content again without that header keeps it**, if it was not kept yet. The object does not
+  change, and the revision carries who made it and when.
+- `Keep-Revision: true` is what a versioned type does anyway. For another type it is refused.
+
 ## Values
 
 What the table says, within the limits the definition sets for the field.
@@ -46,8 +57,9 @@ What the table says, within the limits the definition sets for the field.
 
 | Status | When |
 |---|---|
-| `400` | the body is not JSON; the id or the caller is missing or malformed |
+| `400` | the body is not JSON; the id or a header is missing or malformed |
 | `404` | there is no such type |
+| `409` | the write asks to keep a revision, and the type is not versioned |
 | `413` | the document is too large |
 | `415` | the document is not sent as `application/json` |
 | `422` | the document does not fit the type; every finding has a JSON Pointer, a code and a message |
