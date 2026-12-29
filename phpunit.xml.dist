@@ -30,6 +30,9 @@
         <testsuite name="conformance">
             <directory>tests/Conformance</directory>
         </testsuite>
+        <testsuite name="scale">
+            <directory>tests/Scale</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

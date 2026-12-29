@@ -1,0 +1,106 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Conformance;
+
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+
+final class WorkerTest extends ObjectsConformanceTestCase
+{
+    private ?RunningServer $server = null;
+
+    protected function tearDown(): void
+    {
+        $this->server?->stop();
+        parent::tearDown();
+    }
+
+    public function testAnAnswerDoesNotDependOnTheRequestsBefore(): void
+    {
+        // GIVEN
+        $this->define('ticket', [['name' => 'title', 'kind' => 'text', 'max_length' => 50, 'filterable' => true], ['name' => 'points', 'kind' => 'integer', 'filterable' => true]]);
+        $this->define('broken', [['name' => 'title', 'kind' => 'text', 'max_length' => 50]]);
+        $this->connection->executeStatement('DROP TABLE data_broken_v1');
+
+        foreach ([1 => 'one', 2 => 'two', 3 => 'three'] as $number => $title) {
+            $this->write($this->connection, 'ticket', $number, \sprintf('{"title": "%s", "points": %d}', $title, $number));
+        }
+
+        $requests = [
+            ['GET', '/objects/ticket?limit=2&sort=-points'],
+            ['GET', '/objects/ticket?fields=title&filter=' . rawurlencode("points > 1 and title != 'two'")],
+            ['GET', '/objects/ticket?filter=nonsense&sort=nothing'],
+            ['GET', '/objects/broken'],
+            ['PUT', '/objects/ticket/' . self::id(1), '{"title": 7, "other": 1}'],
+            ['GET', '/objects/ticket/' . self::id(2)],
+            ['GET', '/objects/ticket/' . self::id(9)],
+            ['GET', '/types/ticket'],
+        ];
+        $this->server = new RunningServer('http.pool.debug=true');
+        $fresh = array_map(fn(array $request): array => $this->server->answer(...$request), $requests);
+        $this->server->stop();
+
+        // WHEN
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $worker = $this->server->workers();
+        $forwards = array_map(fn(array $request): array => $this->server->answer(...$request), $requests);
+        $backwards = array_map(fn(array $request): array => $this->server->answer(...$request), array_reverse($requests));
+
+        // THEN
+        self::assertSame([200, 200, 400, 500, 422, 200, 404, 200], array_column($fresh, 0));
+        self::assertSame($fresh, $forwards);
+        self::assertSame($fresh, array_reverse($backwards));
+        self::assertCount(1, $worker);
+        self::assertSame($worker, $this->server->workers());
+    }
+
+    public function testAWriteIsKeptUnderItsOwnCaller(): void
+    {
+        // GIVEN
+        $this->define('ticket', [['name' => 'title', 'kind' => 'text', 'max_length' => 50]]);
+        $this->server = new RunningServer('http.pool.num_workers=1');
+
+        // WHEN
+        $statuses = [];
+
+        foreach ([[1, 'anna', 'a'], [2, 'jan', 'b'], [1, 'ewa', 'c']] as [$number, $caller, $title]) {
+            $statuses[] = $this->server->answer('PUT', '/objects/ticket/' . self::id($number), \sprintf('{"title": "%s"}', $title), $caller)[0];
+        }
+
+        // THEN
+        self::assertSame([201, 201, 204], $statuses);
+        self::assertSame(
+            [['anna', 'ewa'], ['jan', 'jan']],
+            $this->connection->fetchAllNumeric('SELECT created_by, updated_by FROM data_ticket_objects ORDER BY id'),
+        );
+    }
+
+    /** SQLite has no connection to lose, and answers all the same. */
+    public function testAWorkerOutlivesItsConnectionToTheDatabase(): void
+    {
+        // GIVEN
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $worker = $this->server->workers();
+        $before = $this->server->answer('GET', '/types');
+        $platform = $this->connection->getDatabasePlatform();
+
+        // WHEN
+        if ($platform instanceof PostgreSQLPlatform) {
+            $this->connection->executeStatement('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()');
+        } elseif ($platform instanceof AbstractMySQLPlatform) {
+            /** @var list<int|numeric-string> $others */
+            $others = $this->connection->fetchFirstColumn('SELECT id FROM information_schema.processlist WHERE id <> CONNECTION_ID()');
+
+            foreach ($others as $id) {
+                $this->connection->executeStatement(\sprintf('KILL %d', $id));
+            }
+        }
+
+        // THEN
+        self::assertSame(200, $before[0]);
+        self::assertSame($before, $this->server->answer('GET', '/types'));
+        self::assertSame($worker, $this->server->workers());
+    }
+}

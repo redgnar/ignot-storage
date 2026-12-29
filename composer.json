@@ -8,6 +8,7 @@
         "ext-pdo_mysql": "*",
         "ext-pdo_pgsql": "*",
         "ext-pdo_sqlite": "*",
+        "baldinof/roadrunner-bundle": "^3.6",
         "doctrine/dbal": "^4.6",
         "doctrine/doctrine-bundle": "^3.4",
         "doctrine/doctrine-migrations-bundle": "^4.0",
@@ -40,6 +41,7 @@
         "phpstan/phpstan-strict-rules": "^2.0",
         "phpunit/phpunit": "^13.5",
         "symfony/browser-kit": "^8.2",
+        "symfony/process": "^8.2",
         "symfony/psr-http-message-bridge": "^8.2"
     },
     "autoload": {

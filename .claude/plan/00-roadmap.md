@@ -263,6 +263,19 @@ type of `min` depends on the kind.
 - One million generated rows per database: the query plan of a filtered, sorted page uses the
   index. A `make` target, run by hand and not in `make ci`, because it takes minutes.
 
+**What the building corrected:**
+
+- **The test that a worker keeps no state compares it with fresh workers**: the same requests, refusals and a failure
+  among them, answered forwards and backwards by one process. A list of what could leak would have missed something.
+- **A worker has to outlive its connection.** Without a check before each request, a restarted database costs
+  every worker a request answered with `500`. The bundle checks, and a test on PostgreSQL and MariaDB holds it to that.
+- **A page is still held in memory as a whole.** With 256 MB for a worker, 50 objects of 1 MB fit and 60 do not; the
+  request then fails with `500` and the worker is replaced. Reading a page in pieces waits for somebody who needs it.
+- **Every page of a million objects uses an index, which does not make every page fast.** A filter on one field in the
+  order of another reads until it has met enough objects.
+- **Every filter that can be written is compared with its SQL**, each operator on each kind of field and each way to
+  join two or three conditions, and the same filters run on all three databases.
+
 ## Traps, and what is decided about them
 
 The first three were measured on 2026-12-28 while writing this plan.

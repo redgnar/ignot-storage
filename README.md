@@ -4,23 +4,54 @@ A standalone service where data types are defined at runtime, and objects of tho
 written, versioned and read through a generic API. Requirements: [`docs/prd.md`](docs/prd.md).
 
 **Status:** in progress. Types can be defined, read and searched for, and objects can be written, read, listed
-and filtered. What comes next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
+and filtered. **There is no access control yet**: whoever reaches the service reads and writes everything. What comes next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
 
-## Working on it
+## From an empty checkout to a listed object
 
 You need Docker with Compose, and `make`. Every tool runs in the image.
 
 ```sh
 make install   # build the image, install the locked dependencies
-make up        # http://localhost:8000/health
-make migrate   # create the tables in the development database
-make ci        # every gate
-make           # every target
+make up        # serve on http://localhost:8000
+make migrate   # create the tables of the store
 ```
 
-How a type is described: [`docs/type-definition.md`](docs/type-definition.md).
-How an object is written: [`docs/writing-objects.md`](docs/writing-objects.md).
-How objects are read and listed: [`docs/reading-objects.md`](docs/reading-objects.md).
+Define a type:
 
-The endpoint reference is [`docs/openapi.yaml`](docs/openapi.yaml), written by `make docs`.
-The rules the code keeps are in [`CLAUDE.md`](CLAUDE.md).
+```sh
+curl -i http://localhost:8000/types -H 'Content-Type: application/json' -d '{
+  "name": "book",
+  "description": "A book on our shelves.",
+  "fields": [
+    {"name": "title", "kind": "text", "max_length": 200, "classification": "public",
+     "description": "As printed on the cover.", "required": true, "filterable": true},
+    {"name": "pages", "kind": "integer", "classification": "public",
+     "description": "How many pages it has.", "filterable": true}
+  ]
+}'
+```
+
+Write an object of it, under an id of your own:
+
+```sh
+curl -i -X PUT http://localhost:8000/objects/book/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11 \
+  -H 'Content-Type: application/json' -H 'Caller-Identity: me' \
+  -d '{"title": "Solaris", "pages": 204}'
+```
+
+And list the objects that meet a condition:
+
+```sh
+curl -G http://localhost:8000/objects/book --data-urlencode 'filter=pages > 100' -d sort=title
+```
+
+## Where to read on
+
+- How a type is described: [`docs/type-definition.md`](docs/type-definition.md).
+- How an object is written: [`docs/writing-objects.md`](docs/writing-objects.md).
+- How objects are read and listed: [`docs/reading-objects.md`](docs/reading-objects.md).
+- The endpoint reference, written by `make docs`: [`docs/openapi.yaml`](docs/openapi.yaml).
+- How it is built, run and checked: [`docs/architecture.md`](docs/architecture.md).
+- The rules the code keeps: [`CLAUDE.md`](CLAUDE.md).
+
+`make ci` runs every gate, and `make` lists every target.

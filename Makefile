@@ -9,11 +9,13 @@ URL_postgresql    := postgresql://app:app@postgresql:5432/storage_test?charset=u
 URL_mariadb       := mysql://app:app@mariadb:3306/storage_test?charset=utf8mb4
 URL_sqlite        := sqlite:////app/var/conformance.db
 
+SUITE             := conformance
+
 INFECTION_THREADS ?= 4
 
 .DEFAULT_GOAL := help
 .PHONY: help image install update require up down shell console migrate databases \
-	test test-unit test-integration test-conformance test-conformance-all test-filter test-file \
+	test test-unit test-integration test-conformance test-conformance-all test-scale test-filter test-file \
 	mutation docs openapi stan cs cs-fix deptrac validate audit check ci
 
 help: ## List the targets
@@ -32,7 +34,7 @@ require: ## Add a dependency: make require PACKAGES="vendor/name" [DEV=1]
 	@[ -n "$(PACKAGES)" ] || { echo 'Set PACKAGES'; exit 1; }
 	$(RUN) composer require --no-interaction $(if $(DEV),--dev,) $(PACKAGES)
 
-up: ## Serve on http://localhost:8000 (HTTP_PORT to change it)
+up: ## Serve on http://localhost:8000 for development (HTTP_PORT to change it)
 	docker compose up -d --wait php
 
 down: ## Stop everything; the PostgreSQL volume stays
@@ -65,13 +67,16 @@ test-conformance: ## One database: make test-conformance DB=postgresql|mariadb|s
 	@[ "$(DB)" != postgresql ] || docker compose exec -T postgresql sh -c \
 		"psql -U app -d storage -tAc \"SELECT 1 FROM pg_database WHERE datname = 'storage_test'\" | grep -q 1 || createdb -U app storage_test"
 	docker compose run --rm --no-deps -T -e DATABASE_URL='$(URL_$(DB))' -e CONFORMANCE_DATABASE=$(DB) php \
-		$(PHPUNIT) --testsuite conformance --cache-directory .cache/phpunit-$(DB)
+		$(PHPUNIT) --testsuite $(SUITE) --cache-directory .cache/phpunit-$(DB)
 
 test-conformance-all: databases ## Every database, side by side
 	@$(MAKE) --no-print-directory -j --output-sync=target $(DATABASES:%=conformance-%)
 
 conformance-%:
 	@$(MAKE) --no-print-directory test-conformance DB=$*
+
+test-scale: ## A million objects in one database, takes minutes: make test-scale DB=postgresql|mariadb|sqlite
+	@$(MAKE) --no-print-directory test-conformance DB=$(DB) SUITE=scale
 
 test-filter: ## make test-filter FILTER=HealthActionTest (unit and integration)
 	@[ -n "$(FILTER)" ] || { echo 'Set FILTER'; exit 1; }

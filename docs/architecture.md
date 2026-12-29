@@ -1,0 +1,71 @@
+# Architecture
+
+What somebody needs to work on the service and to run it. The rules the code keeps are in [`CLAUDE.md`](../CLAUDE.md),
+the reasons behind them in [`.claude/plan/`](../.claude/plan/).
+
+## Layers
+
+| Layer | Holds |
+|---|---|
+| `src/Domain` | what a type, a field, a value and an object are, and which of them are refused |
+| `src/Application` | one class per use case, the filter language, and the ports a use case needs |
+| `src/Infrastructure` | the ports implemented on Doctrine DBAL |
+| `src/UserInterface` | one class per endpoint, and the one place that turns an exception into an answer |
+
+Dependencies point inwards only, and `make deptrac` refuses the others. `config/services.yaml` is the only place that
+names the implementation of a port.
+
+## How data is stored
+
+`types` and `type_versions` hold the definitions. Everything that grows with objects is generated for each type:
+
+| Table of a type `book` | One row for |
+|---|---|
+| `data_book_objects` | each object: its revision, who wrote it and when |
+| `data_book_v1` | the content of each object, a column for each field |
+| `data_book_changes` | each change, numbered in the order of the commits |
+
+- **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one.
+- Moments are kept in UTC, to the second.
+- `TypeDefinition` is read from the database on every request, so a type is known to every worker at once.
+
+## From a request to the database
+
+A list shows the whole way: `ListObjectsAction` takes the query string, `ListParameters` checks it against the
+fields of the type, `FilterParser` turns the filter into a tree, `ObjectQueryCompiler` turns the query into SQL with
+bound parameters, and `DbalObjectReader` runs it within the time a page may take. A page in the order of a field is read
+in up to three parts, each of them from an index.
+
+## How it is served
+
+RoadRunner keeps PHP workers running, and each of them answers many requests one after another. The settings are in
+[`.rr.yaml`](../.rr.yaml).
+
+- **A service keeps nothing about a request.** One that has to implements `ResetInterface`. `WorkerTest` compares the
+  answers of one worker with those of fresh ones.
+- After an exception that is not a refusal, the worker starts over with a new container.
+- A worker checks its connection to the database before each request and replaces a lost one.
+- **A worker may use 256 MB.** One that needs more dies, the request gets a `500` with an empty body, and a new worker takes its
+  place. Plan the memory of the machine as the number of workers times this.
+- **A setting can be changed at the start**, such as `rr serve -o http.pool.num_workers=16`.
+- `make up` starts a new worker for each request, so that changed code is seen at once. That is slow, and for
+  development only.
+- With `APP_ENV=prod`, clear and warm up `var/cache` with every release: nothing notices that the code has changed.
+- `GET /health` says that the process answers, and nothing about the database.
+
+## Databases
+
+PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance suite. They differ in this:
+
+- A list that takes over five seconds is given up on PostgreSQL and MariaDB. SQLite has no such limit.
+- SQLite has one writer at a time for the whole file.
+- **SQLite needs `ANALYZE` from time to time**, which the servers do on their own. Among a million objects, one filtered
+  and sorted page took 7.3 s without it and 0.24 s with it.
+
+## Checks
+
+`make ci` is every gate, and the pipeline runs nothing else. While working, run the narrowest target that covers the change;
+`make` lists them.
+
+`make test-scale DB=postgresql` fills a type with a million objects, prints the plan and the time of several filtered
+and sorted pages, and fails when one of them does not use an index. It takes minutes, so it is run by hand.
