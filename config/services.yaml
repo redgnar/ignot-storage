@@ -18,6 +18,7 @@ services:
     App\Application\Types\Port\TypeTables: '@App\Infrastructure\Persistence\DbalTypeTables'
 
     App\Domain\Objects\ObjectRepository: '@App\Infrastructure\Persistence\DbalObjectRepository'
+    App\Application\Objects\Port\AuditReader: '@App\Infrastructure\Persistence\DbalAuditReader'
     App\Application\Objects\Port\ObjectReader: '@App\Infrastructure\Persistence\DbalObjectReader'
     App\Application\Objects\Port\RevisionReader: '@App\Infrastructure\Persistence\DbalRevisionReader'
     App\Application\Objects\Port\WriteTransaction: '@App\Infrastructure\Persistence\DbalWriteTransaction'

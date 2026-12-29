@@ -47,7 +47,7 @@ final readonly class DbalTypeTables implements TypeTables
 
     public function drop(TypeName $type, MajorVersion $major): void
     {
-        foreach ([TypeTableNames::data($type, $major), TypeTableNames::changes($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)] as $table) {
+        foreach ([TypeTableNames::data($type, $major), TypeTableNames::changes($type), TypeTableNames::revisions($type), TypeTableNames::audit($type), TypeTableNames::objects($type)] as $table) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS ' . $this->connection->quoteSingleIdentifier($table));
         }
     }
@@ -90,6 +90,10 @@ final readonly class DbalTypeTables implements TypeTables
             self::addRevisions($schema, TypeTableNames::revisions($definition->name), $objects);
         }
 
+        if ($definition->audited) {
+            self::addAudit($schema, TypeTableNames::audit($definition->name), $objects);
+        }
+
         $name = TypeTableNames::data($definition->name, $major);
         $table = $schema->createTable($name);
         $table->addColumn(self::quoted('id'), 'guid');
@@ -121,6 +125,21 @@ final readonly class DbalTypeTables implements TypeTables
         $table->addColumn('created_by', 'string', ['length' => CallerIdentity::MAX_LENGTH]);
         $table->addColumn('restored_rev', 'integer', ['notnull' => false]);
         $table->setPrimaryKey(['object_id', 'rev']);
+        $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $name . '_fk');
+    }
+
+    private static function addAudit(Schema $schema, string $name, string $objects): void
+    {
+        $table = $schema->createTable($name);
+        $table->addColumn('seq', 'bigint');
+        $table->addColumn('object_id', 'guid');
+        $table->addColumn('rev', 'integer');
+        $table->addColumn('operation', 'string', ['length' => 16]);
+        $table->addColumn('fields', 'text');
+        $table->addColumn('created_at', 'datetime_immutable');
+        $table->addColumn('created_by', 'string', ['length' => CallerIdentity::MAX_LENGTH]);
+        $table->setPrimaryKey(['seq']);
+        $table->addIndex(['object_id', 'seq'], $name . '_object_idx');
         $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $name . '_fk');
     }
 

@@ -30,7 +30,7 @@ final class DataObject
     public static function create(ObjectId $id, ObjectContent $content, Authorship $authorship, bool $keepRevision): self
     {
         $object = new self($id, new RevisionNumber(1), $content, $authorship, $authorship, false);
-        $object->events[] = new ObjectCreated($authorship);
+        $object->events[] = new ObjectCreated($authorship, $content->fieldsChangedSince(null));
 
         if ($keepRevision) {
             $object->keepRevision();
@@ -49,8 +49,9 @@ final class DataObject
     {
         if (!$this->content->equals($content)) {
             $expected?->check($this->revision);
+            $fields = $content->fieldsChangedSince($this->content);
             $this->replaceContent($content, $authorship);
-            $this->events[] = new ObjectChanged($authorship);
+            $this->events[] = new ObjectChanged($authorship, $fields);
         }
 
         if ($keepRevision) {
@@ -73,8 +74,9 @@ final class DataObject
 
         $expected?->check($this->revision);
         $this->keepRevision();
+        $fields = $revision->content->fieldsChangedSince($this->content);
         $this->replaceContent($revision->content, $authorship);
-        $this->events[] = new ObjectRestored($authorship);
+        $this->events[] = new ObjectRestored($authorship, $fields);
         $this->keepRevision($revision->number);
     }
 

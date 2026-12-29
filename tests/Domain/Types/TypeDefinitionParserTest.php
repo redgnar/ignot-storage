@@ -29,7 +29,7 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
         $json = <<<'JSON'
             {
                 "name": "Order",
-                "audited": true,
+                "archived": true,
                 "fields": [
                     {"kind": "decimal", "name": "2x", "precision": 99, "extra": 1},
                     {"kind": "reference", "name": "customer", "target": "customer"},
@@ -45,7 +45,7 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
         $refusal = self::assertRefused([
             '/name schema.pattern',
             '/description schema.required',
-            '/audited schema.additionalProperties',
+            '/archived schema.additionalProperties',
             '/fields/0/name schema.pattern',
             '/fields/0/precision schema.maximum',
             '/fields/0/scale schema.required',
@@ -96,8 +96,8 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
         yield 'no fields' => [self::document(['fields' => []]), ['/fields schema.minItems']];
         yield 'too many fields, of which only the allowed ones are judged' => [self::document(['fields' => [...self::fields(100), 7]]), ['/fields schema.maxItems']];
         yield 'members of the wrong type' => [
-            self::document(['name' => 1, 'description' => 2, 'versioned' => 'yes', 'fields' => [self::field(['name' => 3, 'required' => 'yes'])]]),
-            ['/name schema.type', '/description schema.type', '/versioned schema.type', '/fields/0/name schema.type', '/fields/0/required schema.type'],
+            self::document(['name' => 1, 'description' => 2, 'versioned' => 'yes', 'audited' => 1, 'fields' => [self::field(['name' => 3, 'required' => 'yes'])]]),
+            ['/name schema.type', '/description schema.type', '/versioned schema.type', '/audited schema.type', '/fields/0/name schema.type', '/fields/0/required schema.type'],
         ];
         yield 'names too long' => [
             self::document(['name' => str_repeat('a', 25), 'fields' => [self::field(['name' => str_repeat('a', 25), 'classification' => str_repeat('a', 25)])]]),
@@ -158,21 +158,29 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
         self::assertSame($parser->write($one), $parser->write($other));
     }
 
-    public function testATypeIsVersionedOnlyWhenItSaysSo(): void
+    #[DataProvider('options')]
+    public function testAnOptionIsOnOnlyWhenTheTypeSaysSo(string $option): void
     {
         // GIVEN
         $parser = new TypeDefinitionParser();
 
         // WHEN
         $silent = $parser->parse(self::document([]));
-        $not = $parser->parse(self::document(['versioned' => false]));
-        $versioned = $parser->parse(self::document(['versioned' => true]));
+        $not = $parser->parse(self::document([$option => false]));
+        $with = $parser->parse(self::document([$option => true]));
 
         // THEN
-        self::assertSame([false, true], [$silent->versioned, $versioned->versioned]);
+        self::assertSame([false, true], [((array) $silent)[$option], ((array) $with)[$option]]);
         self::assertTrue($silent->equals($not));
-        self::assertFalse($silent->equals($versioned));
-        self::assertTrue($versioned->equals($parser->parse($parser->write($versioned))));
+        self::assertFalse($silent->equals($with));
+        self::assertTrue($with->equals($parser->parse($parser->write($with))));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function options(): iterable
+    {
+        yield 'versioned' => ['versioned'];
+        yield 'audited' => ['audited'];
     }
 
     public function testItWritesTextAsItIsAndLeavesDefaultsOut(): void

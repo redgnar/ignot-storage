@@ -47,10 +47,10 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     }
 
     /** @param list<array<string, mixed>> $fields */
-    protected function define(string $name, array $fields, bool $versioned = false): Type
+    protected function define(string $name, array $fields, bool $versioned = false, bool $audited = false): Type
     {
         $fields = array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'], $fields);
-        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned], \JSON_THROW_ON_ERROR));
+        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited], \JSON_THROW_ON_ERROR));
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
         $this->defined[] = $definition->name;
         new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new MockClock())($definition);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Domain\Objects;
 
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\ChangeNumber;
 use App\Domain\Objects\Exception\UnexpectedRevision;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
@@ -48,6 +49,11 @@ final class ObjectValuesTest extends TestCase
         new ExpectedRevision(1)->check(null);
     }
 
+    public function testTheFirstChangeIsNumberOne(): void
+    {
+        self::assertSame(1, new ChangeNumber(1)->value);
+    }
+
     public function testTheNextRevisionCanBeTheHighestOne(): void
     {
         self::assertSame(2_147_483_647, new RevisionNumber(2_147_483_646)->next()->value);
@@ -84,6 +90,7 @@ final class ObjectValuesTest extends TestCase
 
         yield 'an expected revision below 0' => ['between 0 and 2147483647', static fn() => new ExpectedRevision(-1)];
         yield 'an expected revision no column can hold' => ['between 0 and 2147483647', static fn() => new ExpectedRevision(2_147_483_648)];
+        yield 'change 0' => ['at least 1', static fn() => new ChangeNumber(0)];
         yield 'revision 0' => ['between 1 and 2147483647', static fn() => new RevisionNumber(0)];
         yield 'a revision no column can hold' => ['between 1 and 2147483647', static fn() => new RevisionNumber(2_147_483_648)];
     }

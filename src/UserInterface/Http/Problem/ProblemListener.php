@@ -8,6 +8,7 @@ use App\Application\Objects\Exception\ListNotValid;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\Exception\RevisionNotFound;
+use App\Application\Objects\Exception\TypeNotAudited;
 use App\Application\Objects\Exception\TypeNotVersioned;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\ListFinding;
@@ -37,7 +38,7 @@ final class ProblemListener
             $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid => self::bodyNotValid($exception)->toResponse(),
             $exception instanceof ListNotValid => self::listNotValid($exception)->toResponse(),
             $exception instanceof RequestNotValid => new Problem(Response::HTTP_BAD_REQUEST, $exception->getMessage(), $exception->errors)->toResponse(),
-            $exception instanceof TypeAlreadyDefined, $exception instanceof TypeNotVersioned => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
+            $exception instanceof TypeAlreadyDefined, $exception instanceof TypeNotAudited, $exception instanceof TypeNotVersioned => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
             $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound, $exception instanceof RevisionNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
             $exception instanceof UnexpectedRevision => new Problem(Response::HTTP_PRECONDITION_FAILED, $exception->getMessage())->toResponse(),
             $exception instanceof DefinitionLockTaken, $exception instanceof WriteInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),

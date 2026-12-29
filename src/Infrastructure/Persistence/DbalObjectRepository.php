@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Objects\AuditedOperation;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
-use App\Domain\Objects\Event\ObjectChanged;
 use App\Domain\Objects\Event\ObjectCreated;
 use App\Domain\Objects\Event\ObjectRestored;
+use App\Domain\Objects\Event\ObjectWritten;
 use App\Domain\Objects\Event\RevisionKept;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\ObjectRevision;
 use App\Domain\Objects\RevisionNumber;
+use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Type;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -43,20 +45,20 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
     public function save(Type $type, DataObject $object): void
     {
-        $change = null;
+        $written = null;
 
         foreach ($object->releaseEvents() as $event) {
             match (true) {
                 $event instanceof ObjectCreated => $this->insert($type, $object),
-                $event instanceof ObjectChanged, $event instanceof ObjectRestored => $this->update($type, $object),
+                $event instanceof ObjectWritten => $this->update($type, $object),
                 $event instanceof RevisionKept => $this->keep($type, $object->id, $event->revision),
                 default => throw new \LogicException(\sprintf('Nothing is written for %s.', $event::class)),
             };
-            $change = $event instanceof RevisionKept ? $change : $event;
+            $written = $event instanceof ObjectWritten ? $event : $written;
         }
 
-        if ($change !== null) {
-            $this->recordChange($type, $object, $change instanceof ObjectCreated ? 'create' : 'update');
+        if ($written !== null) {
+            $this->recordChange($type, $object, $written);
         }
     }
 
@@ -99,15 +101,30 @@ final readonly class DbalObjectRepository implements ObjectRepository
     }
 
     /** Last in the transaction: from here on, every other write to the type waits. */
-    private function recordChange(Type $type, DataObject $object, string $operation): void
+    private function recordChange(Type $type, DataObject $object, ObjectWritten $written): void
     {
         $this->connection->executeStatement('UPDATE types SET last_change = last_change + 1 WHERE id = ?', [$type->id->value]);
-        $this->connection->insert(TypeTableNames::changes($type->definition->name), [
+        $change = [
             'seq' => $this->connection->fetchOne('SELECT last_change FROM types WHERE id = ?', [$type->id->value]),
             'object_id' => $object->id->value,
-            'operation' => $operation,
-            'created_at' => RegistryRow::moment($object->changed),
-        ]);
+            'created_at' => RegistryRow::moment($written->authorship),
+        ];
+        $operation = match (true) {
+            $written instanceof ObjectCreated => AuditedOperation::Create,
+            $written instanceof ObjectRestored => AuditedOperation::Restore,
+            default => AuditedOperation::Update,
+        };
+        // Whoever follows the changes has nothing different to do after a restore.
+        $this->connection->insert(TypeTableNames::changes($type->definition->name), $change + ['operation' => $operation === AuditedOperation::Create ? 'create' : 'update']);
+
+        if ($type->definition->audited) {
+            $this->connection->insert(TypeTableNames::audit($type->definition->name), $change + [
+                'rev' => $object->revision->value,
+                'operation' => $operation->value,
+                'fields' => json_encode(array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($written->fields, false)), \JSON_THROW_ON_ERROR),
+                'created_by' => $written->authorship->by->value,
+            ]);
+        }
     }
 
     private static function dataTable(Type $type): string

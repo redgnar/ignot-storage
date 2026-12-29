@@ -143,7 +143,7 @@ data\_order\_v3\_items · parent\_id, position · one row per list entry\
 Written in the same transaction as every object change\
 data\_order\_changes · seq, increasing in the type · object\_id, operation\
 data\_order\_refs · what an order points at: source\_id, source\_rev, field · target\_id, target\_rev\
-data\_order\_audit · who, when, operation · object\_id, diff
+data\_order\_audit · who, when, operation · object\_id, fields
 
 An arrow points from a table to the one it references. The example type is an order with a list of items and a reference to a customer; the dashed arrow is a pinned reference, which also names a revision.
 
@@ -166,7 +166,7 @@ One set per type, kept when the version of the type changes:
 | `data_<type>_changes` | the change number, increasing within the type, with the operation and the object | `seq` |
 | `data_<type>_revisions` | the full object document as JSON, type version, who and when | `(object_id, rev)` |
 | `data_<type>_refs` | links from the objects of this type: source, field, target, optionally the target revision | `(source_id, source_rev, field, position)` |
-| `data_<type>_audit` | who, when, operation, object, optionally a diff | `id` |
+| `data_<type>_audit` | who, when, operation, object, its revision and the names of the changed fields | `seq`, the change number |
 | `data_<type>_rejected` | objects rejected by the transformation of a migration | `object_id` |
 
 ### Tables of a version
@@ -334,7 +334,7 @@ Every write gets a number allocated by the store, increasing within the type. It
 ### Audit
 
 - Switched on with the type option `audited`.
-- An entry holds the identity passed in the call (the user and the calling system), the store’s time, the operation and the object.
+- An entry holds the identity passed in the call (the user and the calling system), the store’s time, the operation, the object and which of its fields changed. The values are kept by revisions only.
 - The store authenticates no one. How far the audit can be trusted depends on the gateway or service that passes the identity.
 
 ### Deletion and retention

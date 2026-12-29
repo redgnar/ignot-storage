@@ -48,8 +48,9 @@ whose name or description contains every word.
 | `description` | mandatory | what somebody searching for a type needs to know |
 | `fields` | mandatory | 1 to 100 of them, see below |
 | `versioned` | default `false` | [revisions](writing-objects.md#revisions) of its objects are kept |
+| `audited` | default `false` | it is kept [who changed which fields](reading-objects.md#audit) of its objects |
 
-`versioned` cannot be switched on later, because a type cannot be changed yet.
+`versioned` and `audited` cannot be switched on later, because a type cannot be changed yet.
 
 ## Every field
 

@@ -18,6 +18,8 @@ use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRevision;
 use App\Domain\Objects\RevisionNumber;
+use App\Domain\Types\Field\FieldName;
+use App\Domain\Types\Field\FieldNames;
 
 final class DataObjectTest extends ObjectsTestCase
 {
@@ -33,7 +35,7 @@ final class DataObjectTest extends ObjectsTestCase
         // THEN
         self::assertSame(1, $object->revision->value);
         self::assertSame([$content, $authorship, $authorship], [$object->content, $object->created, $object->changed]);
-        self::assertEquals([new ObjectCreated($authorship)], self::events($object));
+        self::assertEquals([new ObjectCreated($authorship, self::names('integer'))], self::events($object));
     }
 
     public function testAChangeIsTheNextRevisionAndKeepsWhoCreated(): void
@@ -48,7 +50,7 @@ final class DataObjectTest extends ObjectsTestCase
         // THEN
         self::assertSame(2, $object->revision->value);
         self::assertSame([$content, $created, $by], [$object->content, $object->created, $object->changed]);
-        self::assertEquals([new ObjectChanged($by)], self::events($object));
+        self::assertEquals([new ObjectChanged($by, self::names('integer'))], self::events($object));
         self::assertSame([], self::events($object));
     }
 
@@ -74,7 +76,7 @@ final class DataObjectTest extends ObjectsTestCase
         // THEN
         self::assertTrue($object->revisionKept);
         self::assertEquals(
-            [new ObjectCreated($by), new RevisionKept(new ObjectRevision(new RevisionNumber(1), $content, $by))],
+            [new ObjectCreated($by, self::names('integer')), new RevisionKept(new ObjectRevision(new RevisionNumber(1), $content, $by))],
             self::events($object),
         );
     }
@@ -93,7 +95,7 @@ final class DataObjectTest extends ObjectsTestCase
         self::assertFalse($keptAfterTheFirst);
         self::assertTrue($object->revisionKept);
         self::assertEquals(
-            [new ObjectChanged($jan), new ObjectChanged($ewa), new RevisionKept(new ObjectRevision(new RevisionNumber(3), $last, $ewa))],
+            [new ObjectChanged($jan, self::names('integer')), new ObjectChanged($ewa, self::names('integer')), new RevisionKept(new ObjectRevision(new RevisionNumber(3), $last, $ewa))],
             self::events($object),
         );
     }
@@ -157,7 +159,7 @@ final class DataObjectTest extends ObjectsTestCase
         self::assertTrue($object->revisionKept);
         self::assertEquals([
             new RevisionKept(new ObjectRevision(new RevisionNumber(1), $replaced, $anna)),
-            new ObjectRestored($jan),
+            new ObjectRestored($jan, self::names('integer')),
             new RevisionKept(new ObjectRevision(new RevisionNumber(2), $revision->content, $jan, new RevisionNumber(5))),
         ], self::events($object));
     }
@@ -200,6 +202,11 @@ final class DataObjectTest extends ObjectsTestCase
             // THEN
             self::assertSame([], self::events($object));
         }
+    }
+
+    private static function names(string ...$names): FieldNames
+    {
+        return new FieldNames(...array_map(static fn(string $name): FieldName => new FieldName($name), $names));
     }
 
     private static function revision(int $number, string $json): ObjectRevision

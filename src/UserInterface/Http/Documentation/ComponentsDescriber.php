@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Documentation;
 
+use App\Application\Objects\AuditedOperation;
 use App\Domain\Types\TypeDefinition;
 use Ingot\SchemaGen\SchemaGenerator;
 use Nelmio\ApiDocBundle\Describer\DescriberInterface;
@@ -18,7 +19,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     public function describe(OpenApi $api): void
     {
         new ExternalDocDescriber(['components' => [
-            'schemas' => self::definition() + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'Problem' => self::problem()],
+            'schemas' => self::definition() + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem()],
             'responses' => ['Problem' => [
                 'description' => 'The request was refused, and why.',
                 'content' => ['application/problem+json' => ['schema' => ['$ref' => '#/components/schemas/Problem']]],
@@ -63,6 +64,20 @@ final readonly class ComponentsDescriber implements DescriberInterface
     {
         $number = ['revision' => ['type' => 'integer'], 'changed' => self::authorship(), 'restored_from' => ['type' => ['integer', 'null'], 'description' => 'The revision whose content was restored.']];
         $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['content' => self::content()] : $number;
+
+        return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
+    }
+
+    /** @return array<string, mixed> */
+    private static function auditEntry(): array
+    {
+        $properties = [
+            'change' => ['type' => 'integer', 'description' => 'The number of the change, among those of the whole type.'],
+            'operation' => ['type' => 'string', 'enum' => array_column(AuditedOperation::cases(), 'value')],
+            'revision' => ['type' => 'integer', 'description' => 'The revision the change made, whether or not it was kept.'],
+            'changed' => self::authorship(),
+            'fields' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'The fields that got another value, or lost it.'],
+        ];
 
         return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
     }

@@ -8,12 +8,16 @@ use App\Domain\Types\Field\Fields;
 
 final readonly class TypeDefinition
 {
-    /** @param bool $versioned whether revisions of its objects are kept */
+    /**
+     * @param bool $versioned whether revisions of its objects are kept
+     * @param bool $audited whether it is kept who changed which fields of its objects
+     */
     public function __construct(
         public TypeName $name,
         public Description $description,
         public Fields $fields,
         public bool $versioned = false,
+        public bool $audited = false,
     ) {}
 
     public function equals(self $other): bool
