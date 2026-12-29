@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Objects\GetVersionedType;
 use App\Application\Objects\ObjectDocument;
+use App\Application\Objects\RestoreRevision;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\DefineType;
 use App\Application\Types\GetType;
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
@@ -17,6 +21,7 @@ use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalObjectReader;
 use App\Infrastructure\Persistence\DbalObjectRepository;
+use App\Infrastructure\Persistence\DbalRevisionReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
@@ -53,7 +58,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     }
 
     /** @param (callable(): void)|null $meanwhile what happens after the write found what is stored */
-    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null): bool
+    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, ?int $expected = null): bool
     {
         $clock = new class ('2026-12-29 ' . $time . ' +01:00', $meanwhile) implements ClockInterface {
             /** @param (callable(): void)|null $meanwhile */
@@ -74,7 +79,19 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new DbalWriteTransaction($connection, 1),
             self::repository($connection),
             $clock,
-        )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller));
+        )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $expected === null ? null : new ExpectedRevision($expected))->created;
+    }
+
+    /** @return int the revision the object is at afterwards */
+    protected function restore(string $type, int $number, int $revision, string $caller, string $time): int
+    {
+        return new RestoreRevision(
+            new GetVersionedType(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()))),
+            new DbalWriteTransaction($this->connection, 1),
+            self::repository($this->connection),
+            new DbalRevisionReader($this->connection),
+            new MockClock('2026-12-29 ' . $time . ' +01:00'),
+        )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;
     }
 
     protected static function id(int $number): string

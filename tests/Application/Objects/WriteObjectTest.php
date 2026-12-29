@@ -105,7 +105,7 @@ final class WriteObjectTest extends DefinitionTestCase
             new ObjectId(self::ID),
             new ObjectDocument($json),
             new CallerIdentity($caller),
-        );
+        )->created;
     }
 
     private function stored(): DataObject

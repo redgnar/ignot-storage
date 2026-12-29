@@ -6,6 +6,7 @@ namespace App\Tests\UserInterface\Http\Objects;
 
 use App\Tests\UserInterface\Http\ApiTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Response;
 
 final class RevisionsTest extends ApiTestCase
 {
@@ -43,13 +44,57 @@ final class RevisionsTest extends ApiTestCase
         $revision = self::json($response);
 
         // THEN
-        self::assertSame(['id', 'revision', 'changed', 'content'], array_keys($revision));
+        self::assertSame(['id', 'revision', 'changed', 'restored_from', 'content'], array_keys($revision));
         self::assertSame(['0195c1a2-7b3e-7f10-9c44-000000000001', 1], [$revision['id'], $revision['revision']]);
         self::assertIsArray($revision['changed']);
         self::assertSame('anna', $revision['changed']['by']);
         self::assertSame(['title' => 'a', 'note' => '<ż>'], $revision['content']);
         self::assertStringContainsString('<ż>', (string) $response->getContent());
         self::assertSame(['title' => 'c', 'note' => null], self::json($this->send('GET', self::PAGE . '/revisions/3'))['content']);
+    }
+
+    public function testARestoredRevisionIsTheContentAgain(): void
+    {
+        // WHEN
+        $restored = $this->restore(self::PAGE . '/revisions/1/restore', ['Expected-Revision' => '3']);
+
+        // THEN
+        self::assertSame([204, '', '4'], [$restored->getStatusCode(), $restored->getContent(), $restored->headers->get('Object-Revision')]);
+        $object = self::json($this->send('GET', self::PAGE));
+        self::assertSame([4, ['title' => 'a', 'note' => '<ż>']], [$object['revision'], $object['content']]);
+        self::assertSame(1, self::json($this->send('GET', self::PAGE . '/revisions/4'))['restored_from']);
+        $history = self::json($this->send('GET', self::PAGE . '/revisions'));
+        self::assertSame([[4, 'ola'], [3, 'ewa'], [2, 'jan'], [1, 'anna']], self::authors($history));
+        self::assertIsArray($history['revisions']);
+        self::assertSame([1, null, null, null], array_column($history['revisions'], 'restored_from'));
+    }
+
+    /**
+     * @param array<string, string> $headers
+     * @param list<array<string, string>> $errors
+     */
+    #[DataProvider('refusedRestores')]
+    public function testARestoreIsRefusedAndChangesNothing(string $uri, array $headers, int $status, array $errors): void
+    {
+        self::assertProblem($status, $errors, $this->restore($uri, $headers));
+        self::assertSame(3, self::json($this->send('GET', self::PAGE))['revision']);
+    }
+
+    /** @return iterable<string, array{string, array<string, string>, int, list<array<string, string>>}> */
+    public static function refusedRestores(): iterable
+    {
+        yield 'a revision that is not there' => [self::PAGE . '/revisions/4/restore', [], 404, []];
+        yield 'an object that is not there' => ['/objects/page/0195c1a2-7b3e-7f10-9c44-000000000009/revisions/1/restore', [], 404, []];
+        yield 'a type that is not versioned' => ['/objects/note/0195c1a2-7b3e-7f10-9c44-000000000001/revisions/1/restore', [], 409, []];
+        yield 'another revision than expected' => [self::PAGE . '/revisions/1/restore', ['Expected-Revision' => '2'], 412, []];
+        yield 'an expectation that is no number' => [self::PAGE . '/revisions/1/restore', ['Expected-Revision' => 'a'], 400, [['header' => 'Expected-Revision', 'code' => 'header.not_valid']]];
+        yield 'a revision that only begins with a number' => [self::PAGE . '/revisions/1a/restore', [], 400, [['parameter' => 'revision', 'code' => 'path.not_valid']]];
+        yield 'everything wrong at once' => ['/objects/page/1/revisions/0/restore', ['Caller-Identity' => ' ', 'Expected-Revision' => 'a'], 400, [
+            ['parameter' => 'id', 'code' => 'path.not_valid'],
+            ['parameter' => 'revision', 'code' => 'path.not_valid'],
+            ['header' => 'Caller-Identity', 'code' => 'header.not_valid'],
+            ['header' => 'Expected-Revision', 'code' => 'header.not_valid'],
+        ]];
     }
 
     /** @param list<array<string, string>> $errors */
@@ -75,6 +120,12 @@ final class RevisionsTest extends ApiTestCase
         yield 'too long a page' => [self::PAGE . '/revisions?limit=101', 400, [['parameter' => 'limit', 'code' => 'query.not_valid']]];
         yield 'a cursor over the limit' => [self::PAGE . '/revisions?cursor=2147483648', 400, [['parameter' => 'cursor', 'code' => 'query.not_valid']]];
         yield 'a cursor that is no number' => [self::PAGE . '/revisions?cursor=a', 400, [['parameter' => 'cursor', 'code' => 'query.not_valid']]];
+    }
+
+    /** @param array<string, string> $headers */
+    private function restore(string $uri, array $headers): Response
+    {
+        return $this->send('POST', $uri, headers: $headers + ['Caller-Identity' => 'ola']);
     }
 
     /**

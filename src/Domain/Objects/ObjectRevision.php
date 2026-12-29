@@ -11,5 +11,6 @@ final readonly class ObjectRevision
         public RevisionNumber $number,
         public ObjectContent $content,
         public Authorship $authorship,
+        public ?RevisionNumber $restoredFrom = null,
     ) {}
 }

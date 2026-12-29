@@ -12,6 +12,8 @@ use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Exception\ObjectNotValid;
+use App\Domain\Objects\Exception\UnexpectedRevision;
+use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
@@ -30,31 +32,32 @@ final readonly class WriteObject
     /**
      * Repeating it with the same content changes nothing.
      *
-     * @return bool whether the object is new
-     *
      * @throws TypeNotFound
      * @throws ObjectNotValid
+     * @throws UnexpectedRevision
      * @throws WriteInterrupted
      */
-    public function __invoke(TypeName $typeName, ObjectId $id, ObjectDocument $document, CallerIdentity $caller): bool
+    public function __invoke(TypeName $typeName, ObjectId $id, ObjectDocument $document, CallerIdentity $caller, ?ExpectedRevision $expected = null): WriteOutcome
     {
         $type = ($this->getType)($typeName);
         $content = ObjectContentParser::parse($type->definition->fields, $document->json);
 
-        return $this->transaction->run(function () use ($type, $id, $content, $caller): bool {
+        return $this->transaction->run(function () use ($type, $id, $content, $caller, $expected): WriteOutcome {
             $object = $this->objects->find($type, $id);
             $authorship = new Authorship($caller, $this->clock->now());
 
             if ($object === null) {
-                $this->objects->save($type, DataObject::create($id, $content, $authorship));
+                $expected?->check(null);
+                $object = DataObject::create($id, $content, $authorship);
+                $this->objects->save($type, $object);
 
-                return true;
+                return new WriteOutcome(true, $object->revision);
             }
 
-            $object->change($content, $authorship);
+            $object->change($content, $authorship, $expected);
             $this->objects->save($type, $object);
 
-            return false;
+            return new WriteOutcome(false, $object->revision);
         });
     }
 }

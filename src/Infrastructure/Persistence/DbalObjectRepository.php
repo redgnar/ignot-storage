@@ -9,8 +9,10 @@ use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectChanged;
 use App\Domain\Objects\Event\ObjectCreated;
+use App\Domain\Objects\Event\ObjectRestored;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
+use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Type;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -41,15 +43,19 @@ final readonly class DbalObjectRepository implements ObjectRepository
         foreach ($object->releaseEvents() as $event) {
             match (true) {
                 $event instanceof ObjectCreated => $this->insert($type, $object),
-                $event instanceof ObjectChanged => $this->update($type, $object),
+                $event instanceof ObjectChanged, $event instanceof ObjectRestored => $this->update($type, $object),
                 default => throw new \LogicException(\sprintf('Nothing is written for %s.', $event::class)),
             };
 
             if ($type->definition->versioned) {
-                $this->keepRevision($type, $object);
+                $this->keepRevision($type, $object, $event instanceof ObjectRestored ? $event->from : null);
             }
 
-            $this->recordChange($type, $object, $event instanceof ObjectCreated ? 'create' : 'update');
+            $this->recordChange($type, $object, match (true) {
+                $event instanceof ObjectCreated => 'create',
+                $event instanceof ObjectRestored => 'restore',
+                default => 'update',
+            });
         }
     }
 
@@ -69,7 +75,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
         $this->connection->update(self::dataTable($type), $row, $id, self::types($row));
     }
 
-    private function keepRevision(Type $type, DataObject $object): void
+    private function keepRevision(Type $type, DataObject $object, ?RevisionNumber $restoredFrom): void
     {
         $this->connection->insert(TypeTableNames::revisions($type->definition->name), [
             'object_id' => $object->id->value,
@@ -79,6 +85,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
             'content' => $object->content->toJson(),
             'created_at' => RegistryRow::moment($object->changed),
             'created_by' => $object->changed->by->value,
+            'restored_rev' => $restoredFrom?->value,
         ]);
     }
 

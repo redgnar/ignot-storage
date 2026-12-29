@@ -90,9 +90,12 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 
 **What the building corrected:**
 
-- **A revision does not carry its change number**, which the PRD asked for. Nothing reads it: the number of the revision already orders the history of an object.
+- **A revision does not carry its change number**, which the PRD asked for. Nothing reads it: the number of the revision already
+  orders the history of an object.
 - **`Keep-Revision` is gone.** Letting a write leave out its revision made the object remember whether its state was kept, a
   repeated write do something after all, and a restore keep the state before it. One rule without exceptions needs none of that.
+- **The refusal of a revision that does not fit the active version comes with stage 5.** Until then a type has one version, so
+  the case cannot be built or tested.
 - **The audit lost its own table.** It repeated the object, the operation and the time of the change with the same number, and was
   written while every other write to the type waits. In one table a write needs one insert less, and the audit of an existing type
   can be switched on without a new table. Given up: the two cannot be trimmed apart.

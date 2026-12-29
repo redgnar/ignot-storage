@@ -20,18 +20,35 @@ Caller-Identity: billing/anna
 - **The id is a UUID of version 7**, chosen by the caller.
 - **`Caller-Identity` is mandatory**: 1 to 200 printable ASCII characters that say who writes. The store
   keeps who created an object and who changed it last, and does not check it.
-- `201` with a `Location` answers a new object, `204` one that existed.
+- `201` with a `Location` answers a new object, `204` one that existed. `Object-Revision` says which revision it is at.
 - **Sending the same content again changes nothing**, so a request that failed on the way can simply be
   repeated. Neither does the same content written differently: another order of members, `1.50` for
   `1.5`, or another offset of the same moment.
 - **The document is the whole content.** A field that is left out, or `null`, has no value afterwards.
 - A document has at most 4 MiB. No field holds an object or a list.
 
+## Not writing over somebody else's change
+
+Without a word the last write wins. `Expected-Revision: 4` makes the write succeed only when the object is still at
+revision 4, and `Expected-Revision: 0` only when there is no such object yet. Otherwise the answer is `412`: read the object
+again and decide.
+
+Content that is already there is a success, whatever was expected, so that this write can be repeated too.
+
 ## Revisions
 
 The revision number of an object grows with every change. When its type is `versioned`, **every change is also kept as a
 revision** of that number: the whole content, who made it and when. No write can leave it out, so save drafts elsewhere.
 How they are read: [`reading-objects.md`](reading-objects.md#revisions).
+
+### Restoring
+
+`POST /objects/{type}/{id}/revisions/{revision}/restore` gives an object the content of one of its revisions. It needs a
+`Caller-Identity`, takes an `Expected-Revision`, and has no body.
+
+- **It is a change like any other**, with a new revision number. No later revision is removed.
+- **It can always be undone**: the state it replaces is a revision too.
+- Restoring what the object already holds changes nothing.
 
 ## Values
 
@@ -53,7 +70,9 @@ What the table says, within the limits the definition sets for the field.
 | Status | When |
 |---|---|
 | `400` | the body is not JSON; the id or a header is missing or malformed |
-| `404` | there is no such type |
+| `404` | there is no such type; for a restore, no such object or revision |
+| `409` | a revision is to be restored, and the type is not versioned |
+| `412` | the object is not at the expected revision |
 | `413` | the document is too large |
 | `415` | the document is not sent as `application/json` |
 | `422` | the document does not fit the type; every finding has a JSON Pointer, a code and a message |

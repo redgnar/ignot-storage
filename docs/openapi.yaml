@@ -72,6 +72,14 @@ paths:
             maxLength: 200
             minLength: 1
         -
+          name: Expected-Revision
+          in: header
+          description: 'The revision the object has to be at, 0 for one that must not exist yet. Without it, the last write wins.'
+          schema:
+            type: integer
+            maximum: 2147483647
+            minimum: 0
+        -
           name: type
           in: path
           required: true
@@ -93,6 +101,10 @@ paths:
               description: 'The address of the object.'
               schema:
                 type: string
+            Object-Revision:
+              description: 'The revision the object is at.'
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -103,9 +115,16 @@ paths:
                 type: object
         '204':
           description: 'The object existed, and has the content that was sent.'
+          headers:
+            Object-Revision:
+              description: 'The revision the object is at.'
+              schema:
+                type: integer
         '400':
           $ref: '#/components/responses/Problem'
         '404':
+          $ref: '#/components/responses/Problem'
+        '412':
           $ref: '#/components/responses/Problem'
         '413':
           $ref: '#/components/responses/Problem'
@@ -282,6 +301,69 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+  '/objects/{type}/{id}/revisions/{revision}/restore':
+    post:
+      summary: 'Gives an object the content of one of its revisions.'
+      description: 'It is a change like any other, and removes no later revision. The state it replaces is a revision too. Restoring what the object already holds does not change it.'
+      operationId: post_restore_revision
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: revision
+          in: path
+          required: true
+          schema:
+            type: integer
+            maximum: 2147483647
+            minimum: 1
+        -
+          name: Caller-Identity
+          in: header
+          description: 'Who restores. It is kept with the object and not checked.'
+          required: true
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
+        -
+          name: Expected-Revision
+          in: header
+          description: 'The revision the object has to be at. Without it, the last write wins.'
+          schema:
+            type: integer
+            maximum: 2147483647
+            minimum: 0
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '204':
+          description: 'The object has the content of the revision.'
+          headers:
+            Object-Revision:
+              description: 'The revision the object is at.'
+              schema:
+                type: integer
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '503':
           $ref: '#/components/responses/Problem'
   /types:
     get:
@@ -761,6 +843,7 @@ components:
         - id
         - revision
         - changed
+        - restored_from
         - content
       properties:
         id:
@@ -779,6 +862,11 @@ components:
             by:
               type: string
           type: object
+        restored_from:
+          description: 'The revision whose content was restored.'
+          type:
+            - integer
+            - 'null'
         content:
           description: 'The values, by the name of the field. Null for a field without one.'
           type: object
@@ -787,6 +875,7 @@ components:
       required:
         - revision
         - changed
+        - restored_from
       properties:
         revision:
           type: integer
@@ -801,6 +890,11 @@ components:
             by:
               type: string
           type: object
+        restored_from:
+          description: 'The revision whose content was restored.'
+          type:
+            - integer
+            - 'null'
       type: object
     Problem:
       required:

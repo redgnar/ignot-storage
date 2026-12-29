@@ -10,8 +10,12 @@ use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectChanged;
 use App\Domain\Objects\Event\ObjectCreated;
 use App\Domain\Objects\Event\ObjectEvent;
+use App\Domain\Objects\Event\ObjectRestored;
+use App\Domain\Objects\Exception\UnexpectedRevision;
+use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectRevision;
 use App\Domain\Objects\RevisionNumber;
 
 final class DataObjectTest extends ObjectsTestCase
@@ -59,6 +63,86 @@ final class DataObjectTest extends ObjectsTestCase
         self::assertSame(1, $object->revision->value);
         self::assertSame($created, $object->changed);
         self::assertSame([], self::events($object));
+    }
+
+    public function testAChangeOfAnotherRevisionThanExpectedIsRefused(): void
+    {
+        // GIVEN
+        $object = self::found($content = self::content('{"integer": 1}'), self::by('anna'));
+
+        try {
+            // WHEN
+            $object->change(self::content('{"integer": 2}'), self::by('jan'), new ExpectedRevision(2));
+            self::fail('The change was accepted.');
+        } catch (UnexpectedRevision $refusal) {
+            // THEN
+            self::assertSame('Revision 2 was expected, and the object is at revision 1.', $refusal->getMessage());
+        }
+
+        self::assertSame([$content, []], [$object->content, self::events($object)]);
+        $object->change(self::content('{"integer": 2}'), self::by('jan'), new ExpectedRevision(1));
+        self::assertSame(2, $object->revision->value);
+    }
+
+    public function testContentThatIsAlreadyThereIsNoSurprise(): void
+    {
+        // GIVEN
+        $object = self::found(self::content('{"integer": 1}'), self::by('anna'));
+
+        // WHEN
+        $object->change(self::content('{"integer": 1}'), self::by('jan'), new ExpectedRevision(7));
+        $object->restore(self::revision(5, '{"integer": 1}'), self::by('jan'), new ExpectedRevision(7));
+
+        // THEN
+        self::assertSame(1, $object->revision->value);
+        self::assertSame([], self::events($object));
+    }
+
+    public function testARestoreIsAChangeToTheContentOfTheRevision(): void
+    {
+        // GIVEN
+        $object = self::found(self::content('{"integer": 1}'), self::by('anna'));
+        $revision = self::revision(5, '{"integer": 2}');
+
+        // WHEN
+        $object->restore($revision, $jan = self::by('jan'), new ExpectedRevision(1));
+
+        // THEN
+        self::assertSame([2, $revision->content, $jan], [$object->revision->value, $object->content, $object->changed]);
+        self::assertEquals([new ObjectRestored($jan, new RevisionNumber(5))], self::events($object));
+    }
+
+    public function testARestoreCanExpectNothing(): void
+    {
+        // GIVEN
+        $object = self::found(self::content('{"integer": 1}'), self::by('anna'));
+
+        // WHEN
+        $object->restore(self::revision(5, '{"integer": 2}'), self::by('jan'));
+
+        // THEN
+        self::assertSame(2, $object->revision->value);
+        self::assertCount(1, self::events($object));
+    }
+
+    public function testARestoreOfAnotherRevisionThanExpectedIsRefused(): void
+    {
+        // GIVEN
+        $object = self::found(self::content('{"integer": 1}'), self::by('anna'));
+
+        try {
+            // WHEN
+            $object->restore(self::revision(5, '{"integer": 2}'), self::by('jan'), new ExpectedRevision(2));
+            self::fail('The restore was accepted.');
+        } catch (UnexpectedRevision) {
+            // THEN
+            self::assertSame([], self::events($object));
+        }
+    }
+
+    private static function revision(int $number, string $json): ObjectRevision
+    {
+        return new ObjectRevision(new RevisionNumber($number), self::content($json), self::by('ewa'));
     }
 
     private static function object(ObjectContent $content, Authorship $authorship): DataObject

@@ -8,6 +8,8 @@ use App\Domain\Objects\Event\ObjectChanged;
 use App\Domain\Objects\Event\ObjectCreated;
 use App\Domain\Objects\Event\ObjectEvent;
 use App\Domain\Objects\Event\ObjectEvents;
+use App\Domain\Objects\Event\ObjectRestored;
+use App\Domain\Objects\Exception\UnexpectedRevision;
 
 final class DataObject
 {
@@ -30,17 +32,36 @@ final class DataObject
         return $object;
     }
 
-    /** The same content changes nothing. */
-    public function change(ObjectContent $content, Authorship $authorship): void
+    /**
+     * The same content changes nothing, whatever revision was expected: a write may be sent again.
+     *
+     * @throws UnexpectedRevision
+     */
+    public function change(ObjectContent $content, Authorship $authorship, ?ExpectedRevision $expected = null): void
     {
         if ($this->content->equals($content)) {
             return;
         }
 
-        $this->revision = $this->revision->next();
-        $this->content = $content;
-        $this->changed = $authorship;
+        $expected?->check($this->revision);
+        $this->replaceContent($content, $authorship);
         $this->events[] = new ObjectChanged($authorship);
+    }
+
+    /**
+     * A change to the content of an earlier revision, and like any other it can be sent again.
+     *
+     * @throws UnexpectedRevision
+     */
+    public function restore(ObjectRevision $revision, Authorship $authorship, ?ExpectedRevision $expected = null): void
+    {
+        if ($this->content->equals($revision->content)) {
+            return;
+        }
+
+        $expected?->check($this->revision);
+        $this->replaceContent($revision->content, $authorship);
+        $this->events[] = new ObjectRestored($authorship, $revision->number);
     }
 
     /** Each event is given out once. */
@@ -50,5 +71,12 @@ final class DataObject
         $this->events = [];
 
         return $events;
+    }
+
+    private function replaceContent(ObjectContent $content, Authorship $authorship): void
+    {
+        $this->revision = $this->revision->next();
+        $this->content = $content;
+        $this->changed = $authorship;
     }
 }

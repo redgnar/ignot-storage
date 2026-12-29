@@ -312,7 +312,7 @@ An object has one identifier for its whole life: a version 7 UUID supplied by th
 3. Lock the registry row and allocate the revision number. It grows with every change.
 4. In one transaction: the data row, the registry, the change number, and, as the type says, a revision and an audit entry.
 
-A client may send the revision number it expects. A mismatch means someone wrote earlier, and the write is rejected.
+A client may send the revision number it expects. A mismatch means someone wrote earlier, and the write is rejected, unless the object already has the content that was sent.
 
 ### Revisions
 
