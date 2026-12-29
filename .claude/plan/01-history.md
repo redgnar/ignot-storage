@@ -120,11 +120,12 @@ Every block runs its tests on all three databases, and brings its documentation 
 ## What the later stages have to mind
 
 - **Stage 3**: whatever deletes objects of several types takes the numbers of their changes in a fixed order of types, or two such
-  deletions can block each other.
+  deletions can block each other. A forced deletion has to say whether the changes of the object stay: they hold who made them.
 - **Stage 4**: revisions are JSON, so rules compiled to conditions on columns do not reach them. The audit names fields that the
   caller may not see, and restoring needs a rule for them.
 - **Stage 5**: a write reads the type before its transaction, so one that began before a cutover could still go to the old table. A
-  migrated object must not count as kept because its revision was kept in the old shape.
+  migrated object must not count as kept because its revision was kept in the old shape. When the audit of a type is switched on,
+  its earlier changes have neither an author nor fields, and its reader has to leave them out.
 
 ## Left out
 
