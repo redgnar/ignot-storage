@@ -18,7 +18,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     public function describe(OpenApi $api): void
     {
         new ExternalDocDescriber(['components' => [
-            'schemas' => self::definition() + ['Object' => self::object(), 'Problem' => self::problem()],
+            'schemas' => self::definition() + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'Problem' => self::problem()],
             'responses' => ['Problem' => [
                 'description' => 'The request was refused, and why.',
                 'content' => ['application/problem+json' => ['schema' => ['$ref' => '#/components/schemas/Problem']]],
@@ -43,23 +43,42 @@ final readonly class ComponentsDescriber implements DescriberInterface
     }
 
     /** @return array<string, mixed> */
-    private static function object(): array
+    private static function authorship(): array
     {
-        $authorship = [
+        return [
             'type' => 'object',
             'required' => ['at', 'by'],
             'properties' => ['at' => ['type' => 'string', 'format' => 'date-time'], 'by' => ['type' => 'string']],
         ];
+    }
 
+    /** @return array<string, mixed> */
+    private static function content(): array
+    {
+        return ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one.'];
+    }
+
+    /** @return array<string, mixed> */
+    private static function revision(bool $withContent): array
+    {
+        $number = ['revision' => ['type' => 'integer'], 'changed' => self::authorship()];
+        $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['content' => self::content()] : $number;
+
+        return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
+    }
+
+    /** @return array<string, mixed> */
+    private static function object(): array
+    {
         return [
             'type' => 'object',
             'required' => ['id', 'revision', 'created', 'changed', 'content'],
             'properties' => [
                 'id' => ['type' => 'string', 'format' => 'uuid'],
                 'revision' => ['type' => 'integer', 'description' => 'Grows with every change of the object.'],
-                'created' => $authorship,
-                'changed' => $authorship,
-                'content' => ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one.'],
+                'created' => self::authorship(),
+                'changed' => self::authorship(),
+                'content' => self::content(),
             ],
         ];
     }

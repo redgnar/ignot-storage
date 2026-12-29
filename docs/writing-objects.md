@@ -31,6 +31,7 @@ Caller-Identity: billing/anna
 
 The revision number of an object grows with every change. When its type is `versioned`, **every change is also kept as a
 revision** of that number: the whole content, who made it and when. No write can leave it out, so save drafts elsewhere.
+How they are read: [`reading-objects.md`](reading-objects.md#revisions).
 
 ## Values
 
