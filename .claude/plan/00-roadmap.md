@@ -121,6 +121,34 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
   table is created, the version becomes `active`. Repeating the same definition finishes the job.
 - A type cannot be changed yet; a different definition under a taken name is a `409`.
 
+**What the building corrected:**
+
+- **A type that never became active can be replaced.** It is not readable, so a `409` for a definition
+  nobody can see would have blocked the name for good.
+- **Types are defined one at a time**, under a lock of the database. Without it, `creating` could mean
+  "abandoned" or "somebody is on it", and finishing the job drops what is there. Only MariaDB ever
+  leaves `creating` behind: the other two undo the whole definition.
+- **The first answer and a repeated one are the same `201`**, because a client repeats a request when
+  it did not get the first answer.
+- **Text to search in is folded to one case by the store.** SQLite folds only ASCII.
+- **No events yet.** Nothing would read them; they come with the history in stage 2.
+- **`ingot` calls methods deprecated in PHP 8.5** when it writes a document. To be fixed there, before its
+  release.
+
+### Between 4 and 5: value objects in the domain
+
+Decided by the owner on 2026-12-29; the rule is in `CLAUDE.md`. Blocks 2 to 4 were written with plain
+strings and arrays, and block 5 adds more concepts, so the rebuild comes first, as a merge request of
+its own.
+
+- `TypeName`, `FieldName`, `Classification`, `Description`, `TypeId`, `Option`; the collections
+  `Fields`, `Options`, `SearchWords`, `TypeSummaries`.
+- **`ingot` cannot map them yet**: it expects `{"value": "order"}` for a class with one value, and
+  refuses a class built from a list. Proposed: add both to `ingot`, in both directions and in the
+  generated schema. The alternative, document classes translated into the domain, would write each
+  of the eight kinds of field twice.
+- The answers of the API do not change, and neither do the stored definitions.
+
 ### 5. Writing an object
 
 - `PUT /objects/{type}/{id}`, with a version 7 UUID from the caller. `201` when created, `204`
@@ -131,6 +159,7 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
   offsets of one moment are one moment.
 - A moment is stored in UTC and to the second, so a fraction of a second is refused, not cut.
 - Registry row, data row and change number in one transaction.
+- `rev` grows with every change, of any type: revisions kept in stage 2 are numbered by it.
 - A limit on the size of a document, below what MariaDB takes in one packet: a larger one breaks the
   connection.
 - The caller's identity arrives in a header and is stored with the object.
@@ -176,7 +205,7 @@ Outlines, not commitments. Each gets a plan of its own when it starts.
 
 | Stage | Content | To settle in its plan |
 |---|---|---|
-| 2. History | revisions, audit, expected revision, changes since N | the header for the expected revision; the shape of an audit diff |
+| 2. History | revisions, **restoring them**, audit, expected revision, changes since N | who says that a write keeps no revision: the caller, or a rule of the type (proposed: the caller, and a revision is kept unless they say otherwise); restoring a revision of an older type version; the header for the expected revision; the shape of an audit diff |
 | 3. References | references, sub-objects, dependent objects, deletion, who points at an object, `select`, files | probably three plans: sub-objects; references with deletion and expansion; files. A list named `b_idx` would share a name with the index of a field `b` |
 | 4. Profiles | row filters, hidden and masked fields, rules by classification | how the caller passes a profile |
 | 5. Type evolution | changes in place, migrations, dry run, cutover, drift check | what stays readable and writable at each step |

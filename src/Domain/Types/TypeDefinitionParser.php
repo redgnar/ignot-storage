@@ -60,6 +60,12 @@ final class TypeDefinitionParser
         return $result->value();
     }
 
+    /** The shortest document that parse() reads back as the same definition. */
+    public function write(TypeDefinition $definition): string
+    {
+        return json_encode($this->mapper->normalize($definition), \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES);
+    }
+
     /**
      * Each field is judged on its own, by the schema of its kind: one schema for the whole
      * document would report the kinds as alternatives, and stop at the first level that failed.
@@ -108,7 +114,8 @@ final class TypeDefinitionParser
         ))->merge($findings);
     }
 
-    private static function envelope(): Schema
+    /** Everything but what a field looks like. */
+    public static function envelope(): Schema
     {
         return Schema::fromJson(json_encode([
             'type' => 'object',

@@ -23,4 +23,10 @@ final readonly class TypeDefinition
         public string $description,
         public array $fields,
     ) {}
+
+    public function equals(self $other): bool
+    {
+        // The == operator would find the options "1" and "01" equal.
+        return serialize($this) === serialize($other);
+    }
 }

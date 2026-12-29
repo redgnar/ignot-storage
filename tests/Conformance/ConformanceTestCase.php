@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Tests\MigratesDatabase;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Console\Input\ArrayInput;
-use Symfony\Component\Console\Output\BufferedOutput;
 
 abstract class ConformanceTestCase extends KernelTestCase
 {
+    use MigratesDatabase;
+
     private static bool $migrated = false;
 
     protected Connection $connection;
@@ -60,11 +60,6 @@ abstract class ConformanceTestCase extends KernelTestCase
             $this->connection->executeStatement($drop);
         }
 
-        self::assertNotNull(self::$kernel);
-        $console = new Application(self::$kernel);
-        $console->setAutoExit(false);
-        $output = new BufferedOutput();
-        $status = $console->run(new ArrayInput(['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]), $output);
-        self::assertSame(0, $status, $output->fetch());
+        self::migrate();
     }
 }

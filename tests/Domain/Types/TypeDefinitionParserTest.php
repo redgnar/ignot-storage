@@ -130,4 +130,48 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
     {
         return array_map(static fn(int $number): \stdClass => self::field(['name' => 'f' . $number]), range(1, $count));
     }
+
+    public function testWhatItWritesItReadsBackAsTheSameDefinition(): void
+    {
+        // GIVEN
+        $parser = new TypeDefinitionParser();
+        $definition = self::parse([
+            self::field(['name' => 'a', 'max_length' => 10, 'required' => true, 'filterable' => true]),
+            self::field(['name' => 'b', 'kind' => 'integer']),
+            self::field(['name' => 'c', 'kind' => 'decimal', 'precision' => 5, 'scale' => 0]),
+            self::field(['name' => 'd', 'kind' => 'date']),
+            self::field(['name' => 'e', 'kind' => 'datetime']),
+            self::field(['name' => 'f', 'kind' => 'boolean']),
+            self::field(['name' => 'g', 'kind' => 'choice', 'options' => ['01', '1']]),
+            self::field(['name' => 'h', 'kind' => 'external_address']),
+        ]);
+
+        // WHEN
+        $read = $parser->parse($parser->write($definition));
+
+        // THEN
+        self::assertTrue($read->equals($definition));
+    }
+
+    public function testItWritesTextAsItIsAndLeavesDefaultsOut(): void
+    {
+        // GIVEN
+        $definition = self::parse([self::field(['required' => false, 'max_length' => 1_000_000, 'description' => 'a/ż'])]);
+
+        // WHEN
+        $json = new TypeDefinitionParser()->write($definition);
+
+        // THEN
+        self::assertSame('{"name":"customer","description":"A customer.","fields":[{"kind":"text","name":"status","classification":"public","description":"a/ż"}]}', $json);
+    }
+
+    public function testTheEnvelopeNamesTheMembersOfADefinition(): void
+    {
+        // WHEN
+        $envelope = (array) json_decode((string) json_encode(TypeDefinitionParser::envelope()->document), true);
+
+        // THEN
+        self::assertSame(['name', 'description', 'fields'], $envelope['required']);
+        self::assertSame(['name', 'description', 'fields'], array_keys((array) $envelope['properties']));
+    }
 }

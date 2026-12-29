@@ -3,8 +3,25 @@ services:
         autowire: true
         autoconfigure: true
 
+    App\Domain\Types\TypeDefinitionParser: ~
+
+    App\Application\:
+        resource: ../src/Application/
+        exclude: ../src/Application/**/Exception/
+
     App\Infrastructure\:
         resource: ../src/Infrastructure/
 
+    App\Domain\Types\TypeRepository: '@App\Infrastructure\Persistence\DbalTypeRepository'
+    App\Application\Types\Port\DefinitionLock: '@App\Infrastructure\Persistence\DbalDefinitionLock'
+    App\Application\Types\Port\TypeCatalogue: '@App\Infrastructure\Persistence\DbalTypeCatalogue'
+    App\Application\Types\Port\TypeTables: '@App\Infrastructure\Persistence\DbalTypeTables'
+
     App\UserInterface\:
         resource: ../src/UserInterface/
+
+when@test:
+    services:
+        # A test that makes the service fail on purpose would log into the output.
+        logger: '@Psr\Log\NullLogger'
+        Psr\Log\NullLogger: ~

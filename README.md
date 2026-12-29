@@ -3,7 +3,7 @@
 A standalone service where data types are defined at runtime, and objects of those types are
 written, versioned and read through a generic API. Requirements: [`docs/prd.md`](docs/prd.md).
 
-**Status:** in progress. The service answers `GET /health` and nothing else yet; what comes
+**Status:** in progress. Types can be defined, read and searched for; objects cannot be written yet. What comes
 next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
 
 ## Working on it

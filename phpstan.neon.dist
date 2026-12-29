@@ -11,4 +11,7 @@ parameters:
         - public
         - src
         - tests
+    excludePaths:
+        # Written by the kernel, maybe while it is being read here.
+        - config/reference.php (?)
     tmpDir: .cache/phpstan

@@ -33,16 +33,21 @@ deptrac:
       collectors:
         - type: classLike
           value: ^App\\(?!(Domain|Application|Infrastructure|UserInterface)\\|Kernel$)
+    - name: Clock
+      collectors:
+        - type: classLike
+          value: ^Psr\\Clock\\
     - name: Framework
       collectors:
         - type: classLike
-          value: ^(?!App\\|Ingot\\)[^\\]+\\
+          value: ^(?!App\\|Ingot\\|Psr\\Clock\\)[^\\]+\\
   ruleset:
     Domain: [Ingot]
-    Application: [Domain, Ingot]
+    Application: [Domain, Ingot, Clock]
     Infrastructure: [Domain, Application, Framework, Ingot]
     UserInterface: [Domain, Application, Framework, Ingot]
     Kernel: [Framework]
     Unassigned: ~
     Ingot: ~
+    Clock: ~
     Framework: ~
