@@ -143,11 +143,21 @@ its own.
 
 - `TypeName`, `FieldName`, `Classification`, `Description`, `TypeId`, `Option`; the collections
   `Fields`, `Options`, `SearchWords`, `TypeSummaries`.
-- **`ingot` cannot map them yet**: it expects `{"value": "order"}` for a class with one value, and
-  refuses a class built from a list. Proposed: add both to `ingot`, in both directions and in the
-  generated schema. The alternative, document classes translated into the domain, would write each
+- `ingot` 0.2 maps them: a `#[Transparent]` class is written in JSON as the one value or the list it
+  is built from. The alternative, document classes translated into the domain, would have written each
   of the eight kinds of field twice.
 - The answers of the API do not change, and neither do the stored definitions.
+
+**What the building corrected**
+
+- `DefinitionRules` judged the finished objects. Those now refuse to be built on the first thing
+  wrong, so it judges the document before them, and still finds everything at once.
+- What fits only a whole definition is kept by `Fields` and `Options`: names used once and the limits
+  on filterable fields. What one field allows, such as its scale, is still checked only in
+  the document.
+- One answer changed: a `cursor` no type can have as its name, such as `order_v1`, is refused with
+  `400`. It used to be taken for a place in the list.
+- The parser takes and gives JSON as a `string`: that is where a text becomes the domain.
 
 ### 5. Writing an object
 

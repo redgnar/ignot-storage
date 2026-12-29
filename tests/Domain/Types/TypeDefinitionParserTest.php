@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Domain\Types;
 
+use App\Domain\Types\Field\Field;
 use App\Domain\Types\TypeDefinitionParser;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -15,11 +16,11 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
         $definition = self::parse([self::field(['name' => 'email', 'classification' => 'pii', 'description' => 'Where to write.']), self::field(['name' => 'age', 'kind' => 'integer'])]);
 
         // THEN
-        self::assertSame('customer', $definition->name);
-        self::assertSame('A customer.', $definition->description);
-        self::assertSame(['email', 'age'], array_column($definition->fields, 'name'));
-        self::assertSame('pii', $definition->fields[0]->classification);
-        self::assertSame('Where to write.', $definition->fields[0]->description);
+        self::assertSame('customer', $definition->name->value);
+        self::assertSame('A customer.', $definition->description->value);
+        self::assertSame(['email', 'age'], array_map(static fn(Field $field): string => $field->name->value, iterator_to_array($definition->fields)));
+        self::assertSame('pii', self::firstOf($definition->fields)->classification->value);
+        self::assertSame('Where to write.', self::firstOf($definition->fields)->description->value);
     }
 
     public function testItReportsEveryFindingAtItsOwnPointer(): void
@@ -163,15 +164,5 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
 
         // THEN
         self::assertSame('{"name":"customer","description":"A customer.","fields":[{"kind":"text","name":"status","classification":"public","description":"a/ż"}]}', $json);
-    }
-
-    public function testTheEnvelopeNamesTheMembersOfADefinition(): void
-    {
-        // WHEN
-        $envelope = (array) json_decode((string) json_encode(TypeDefinitionParser::envelope()->document), true);
-
-        // THEN
-        self::assertSame(['name', 'description', 'fields'], $envelope['required']);
-        self::assertSame(['name', 'description', 'fields'], array_keys((array) $envelope['properties']));
     }
 }

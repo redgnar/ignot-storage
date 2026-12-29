@@ -7,6 +7,7 @@ namespace App\Tests\Application\Types;
 use App\Application\Types\DefineType;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
 use App\Domain\Types\TypeDefinition;
+use App\Domain\Types\TypeName;
 use App\Tests\Application\Types\Fake\FreeLock;
 use App\Tests\Application\Types\Fake\InMemoryTables;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
@@ -37,7 +38,7 @@ final class DefineTypeTest extends DefinitionTestCase
         ($this->defineType)($definition);
 
         // THEN
-        $type = $this->types->find('customer');
+        $type = $this->types->find(new TypeName('customer'));
         self::assertTrue($type?->isActive());
         self::assertSame('2026-12-29 10:00:00', $type->createdAt->format('Y-m-d H:i:s'));
         self::assertSame(['customer 1' => $definition], $this->tables->tables);
@@ -70,20 +71,20 @@ final class DefineTypeTest extends DefinitionTestCase
 
         // THEN
         self::assertSame(['customer 1' => $definition], $this->tables->tables);
-        self::assertSame($definition, $this->types->find('customer')?->definition);
+        self::assertSame($definition, $this->types->find(new TypeName('customer'))?->definition);
     }
 
     public function testRepeatingItFinishesWhatWasInterrupted(): void
     {
         // GIVEN
         $this->interrupt(self::parse([self::field([])]));
-        self::assertFalse($this->types->find('customer')?->isActive());
+        self::assertFalse($this->types->find(new TypeName('customer'))?->isActive());
 
         // WHEN
         ($this->defineType)(self::parse([self::field([])]));
 
         // THEN
-        self::assertTrue($this->types->find('customer')->isActive());
+        self::assertTrue($this->types->find(new TypeName('customer'))?->isActive());
     }
 
     public function testAnotherDefinitionReplacesAnInterruptedOne(): void
@@ -97,7 +98,7 @@ final class DefineTypeTest extends DefinitionTestCase
 
         // THEN
         self::assertSame(['customer 1' => $definition], $this->tables->tables);
-        self::assertSame($definition, $this->types->find('customer')?->definition);
+        self::assertSame($definition, $this->types->find(new TypeName('customer'))?->definition);
     }
 
     private function interrupt(TypeDefinition $definition): void

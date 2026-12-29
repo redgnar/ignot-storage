@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Types\Port;
 
 use App\Domain\Types\TypeDefinition;
+use App\Domain\Types\TypeName;
 
 interface TypeTables
 {
@@ -12,5 +13,5 @@ interface TypeTables
     public function create(TypeDefinition $definition, int $major): void;
 
     /** Drops the tables with everything in them. A table that is not there is not an error. */
-    public function drop(string $type, int $major): void;
+    public function drop(TypeName $type, int $major): void;
 }

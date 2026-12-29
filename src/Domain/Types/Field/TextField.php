@@ -17,4 +17,9 @@ final class TextField extends Field
     #[Key('max_length')]
     #[Constraints(minimum: 1, maximum: self::MAX_LENGTH)]
     public private(set) int $maxLength = self::MAX_LENGTH;
+
+    public function characters(): int
+    {
+        return $this->maxLength;
+    }
 }

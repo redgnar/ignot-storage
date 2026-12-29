@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Documentation;
 
 use App\Domain\Types\TypeDefinition;
-use App\Domain\Types\TypeDefinitionParser;
 use Ingot\SchemaGen\SchemaGenerator;
 use Nelmio\ApiDocBundle\Describer\DescriberInterface;
 use Nelmio\ApiDocBundle\Describer\ExternalDocDescriber;
@@ -38,7 +37,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
             'App.Domain.Types.' => '',
         ]);
 
-        return array_replace_recursive(self::decode($schemas), ['TypeDefinition' => self::decode(self::encode(TypeDefinitionParser::envelope()->document))]);
+        return self::decode($schemas);
     }
 
     /** @return array<string, mixed> */

@@ -50,6 +50,7 @@ paths:
             type:
               - string
               - 'null'
+            pattern: '^[a-z][a-z0-9_]*$'
             default: null
             maxLength: 24
       responses:
@@ -139,21 +140,27 @@ components:
         - fields
       properties:
         name:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/TypeName'
         description:
-          type: string
-          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
-          maxLength: 1000
+          $ref: '#/components/schemas/Description'
         fields:
-          type: array
-          items:
-            $ref: '#/components/schemas/Field'
-          maxItems: 100
-          minItems: 1
+          $ref: '#/components/schemas/Fields'
       type: object
       additionalProperties: false
+    TypeName:
+      type: string
+      pattern: '^[a-z][a-z0-9_]*$'
+      maxLength: 24
+    Description:
+      type: string
+      pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
+      maxLength: 1000
+    Fields:
+      type: array
+      items:
+        $ref: '#/components/schemas/Field'
+      maxItems: 100
+      minItems: 1
     Field:
       anyOf:
         -
@@ -182,17 +189,11 @@ components:
         kind:
           const: text
         name:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/FieldName'
         classification:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/Classification'
         description:
-          type: string
-          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
-          maxLength: 1000
+          $ref: '#/components/schemas/Description'
         required:
           type: boolean
         filterable:
@@ -203,6 +204,14 @@ components:
           minimum: 1
       type: object
       additionalProperties: false
+    FieldName:
+      type: string
+      pattern: '^[a-z][a-z0-9_]*$'
+      maxLength: 24
+    Classification:
+      type: string
+      pattern: '^[a-z][a-z0-9_]*$'
+      maxLength: 24
     IntegerField:
       required:
         - kind
@@ -213,17 +222,11 @@ components:
         kind:
           const: integer
         name:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/FieldName'
         classification:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/Classification'
         description:
-          type: string
-          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
-          maxLength: 1000
+          $ref: '#/components/schemas/Description'
         required:
           type: boolean
         filterable:
@@ -242,17 +245,11 @@ components:
         kind:
           const: decimal
         name:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/FieldName'
         classification:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/Classification'
         description:
-          type: string
-          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
-          maxLength: 1000
+          $ref: '#/components/schemas/Description'
         required:
           type: boolean
         filterable:
@@ -277,17 +274,11 @@ components:
         kind:
           const: date
         name:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/FieldName'
         classification:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/Classification'
         description:
-          type: string
-          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
-          maxLength: 1000
+          $ref: '#/components/schemas/Description'
         required:
           type: boolean
         filterable:
@@ -304,17 +295,11 @@ components:
         kind:
           const: datetime
         name:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/FieldName'
         classification:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/Classification'
         description:
-          type: string
-          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
-          maxLength: 1000
+          $ref: '#/components/schemas/Description'
         required:
           type: boolean
         filterable:
@@ -331,17 +316,11 @@ components:
         kind:
           const: boolean
         name:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/FieldName'
         classification:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/Classification'
         description:
-          type: string
-          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
-          maxLength: 1000
+          $ref: '#/components/schemas/Description'
         required:
           type: boolean
         filterable:
@@ -359,29 +338,27 @@ components:
         kind:
           const: choice
         name:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/FieldName'
         classification:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/Classification'
         description:
-          type: string
-          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
-          maxLength: 1000
+          $ref: '#/components/schemas/Description'
         required:
           type: boolean
         filterable:
           type: boolean
         options:
-          type: array
-          items:
-            type: string
-          maxItems: 200
-          minItems: 1
+          $ref: '#/components/schemas/Options'
       type: object
       additionalProperties: false
+    Options:
+      type: array
+      items:
+        $ref: '#/components/schemas/Option'
+      maxItems: 200
+      minItems: 1
+    Option:
+      type: string
     ExternalAddressField:
       required:
         - kind
@@ -392,17 +369,11 @@ components:
         kind:
           const: external_address
         name:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/FieldName'
         classification:
-          type: string
-          pattern: '^[a-z][a-z0-9_]*$'
-          maxLength: 24
+          $ref: '#/components/schemas/Classification'
         description:
-          type: string
-          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
-          maxLength: 1000
+          $ref: '#/components/schemas/Description'
         required:
           type: boolean
         filterable:
@@ -455,6 +426,7 @@ components:
           type:
             - string
             - 'null'
+          pattern: '^[a-z][a-z0-9_]*$'
           default: null
           maxLength: 24
       type: object

@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence;
 
 use App\Application\Types\Port\TypeCatalogue;
+use App\Application\Types\SearchWords;
+use App\Application\Types\TypeSummaries;
 use App\Application\Types\TypeSummary;
+use App\Domain\Types\Description;
+use App\Domain\Types\TypeName;
 use App\Domain\Types\Version;
 use Doctrine\DBAL\Connection;
 
@@ -13,7 +17,7 @@ final readonly class DbalTypeCatalogue implements TypeCatalogue
 {
     public function __construct(private Connection $connection) {}
 
-    public function search(array $words, int $limit, ?string $after): array
+    public function search(SearchWords $words, int $limit, ?TypeName $after): TypeSummaries
     {
         $query = $this->connection->createQueryBuilder()
             ->select('name', 'description', 'active_major', 'active_minor')
@@ -23,7 +27,7 @@ final readonly class DbalTypeCatalogue implements TypeCatalogue
             ->setMaxResults($limit);
 
         if ($after !== null) {
-            $query->andWhere('name > ' . $query->createNamedParameter($after));
+            $query->andWhere('name > ' . $query->createNamedParameter($after->value));
         }
 
         foreach ($words as $word) {
@@ -33,9 +37,13 @@ final readonly class DbalTypeCatalogue implements TypeCatalogue
         /** @var list<array{name: string, description: string, active_major: int|numeric-string, active_minor: int|numeric-string}> $rows */
         $rows = $query->fetchAllAssociative();
 
-        return array_map(
-            static fn(array $row): TypeSummary => new TypeSummary($row['name'], $row['description'], new Version((int) $row['active_major'], (int) $row['active_minor'])),
+        return new TypeSummaries(...array_map(
+            static fn(array $row): TypeSummary => new TypeSummary(
+                new TypeName($row['name']),
+                new Description($row['description']),
+                new Version((int) $row['active_major'], (int) $row['active_minor']),
+            ),
             $rows,
-        );
+        ));
     }
 }

@@ -7,8 +7,10 @@ namespace App\Tests\Conformance;
 use App\Application\Types\DefineType;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Port\TypeTables;
+use App\Application\Types\SearchWords;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
+use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalTypeCatalogue;
 use App\Infrastructure\Persistence\DbalTypeRepository;
@@ -23,7 +25,7 @@ final class DefineTypeTest extends ConformanceTestCase
 
     private DbalTypeTables $tables;
 
-    /** @var list<string> */
+    /** @var list<TypeName> */
     private array $defined = [];
 
     protected function setUp(): void
@@ -52,7 +54,7 @@ final class DefineTypeTest extends ConformanceTestCase
         $this->define($definition);
 
         // THEN
-        $type = $this->types->find('order');
+        $type = $this->types->find(new TypeName('order'));
         self::assertTrue($type?->isActive());
         self::assertTrue($type->definition->equals($definition));
         self::assertSame('1.0', $type->version->toString());
@@ -73,7 +75,7 @@ final class DefineTypeTest extends ConformanceTestCase
                 throw new \RuntimeException('Interrupted.');
             }
 
-            public function drop(string $type, int $major): void
+            public function drop(TypeName $type, int $major): void
             {
                 $this->tables->drop($type, $major);
             }
@@ -86,17 +88,17 @@ final class DefineTypeTest extends ConformanceTestCase
             self::assertSame('Interrupted.', $exception->getMessage());
         }
 
-        $left = $this->types->find('order');
+        $left = $this->types->find(new TypeName('order'));
         self::assertSame($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform, $left !== null);
-        self::assertSame([], new DbalTypeCatalogue($this->connection)->search([], 10, null));
+        self::assertCount(0, new DbalTypeCatalogue($this->connection)->search(SearchWords::in(''), 10, null));
         $definition = self::definition('order', 'The second one.');
 
         // WHEN
         $this->define($definition);
 
         // THEN
-        self::assertTrue($this->types->find('order')?->definition->equals($definition));
-        self::assertTrue($this->types->find('order')->isActive());
+        self::assertTrue($this->types->find(new TypeName('order'))?->definition->equals($definition));
+        self::assertTrue($this->types->find(new TypeName('order'))?->isActive());
     }
 
     public function testTwoTypesAreNotDefinedAtOnce(): void

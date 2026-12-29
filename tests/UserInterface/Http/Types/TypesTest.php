@@ -131,6 +131,8 @@ final class TypesTest extends ApiTestCase
     {
         yield 'a type' => ['/types/order'];
         yield 'a name no type can have' => ['/types/%00'];
+        yield 'a name too long for a type' => ['/types/' . str_repeat('a', 25)];
+        yield 'a name with a version' => ['/types/order_v1'];
         yield 'a path' => ['/nothing'];
     }
 
@@ -214,7 +216,10 @@ final class TypesTest extends ApiTestCase
         yield 'a search with a NUL' => ['search=%00', 'search'];
         yield 'a search that is not UTF-8' => ['search=%ff', 'search'];
         yield 'a search that is a list' => ['search[]=a', 'search'];
+        yield 'the longest cursor' => ['cursor=' . str_repeat('a', 24), null];
+        yield 'a cursor too long' => ['cursor=' . str_repeat('a', 25), 'cursor'];
         yield 'a cursor that is not a name' => ['cursor=%00', 'cursor'];
+        yield 'a cursor no type can have as its name' => ['cursor=order_v1', 'cursor'];
     }
 
     private static function definition(string $name, string $description = 'An order.'): string

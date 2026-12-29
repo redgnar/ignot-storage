@@ -9,14 +9,14 @@ use App\Domain\Types\Exception\TypeAlreadyDefined;
 final class Type
 {
     public function __construct(
-        public readonly string $id,
+        public readonly TypeId $id,
         public private(set) TypeDefinition $definition,
         public readonly Version $version,
         public private(set) TypeState $state,
         public readonly \DateTimeImmutable $createdAt,
     ) {}
 
-    public static function define(string $id, TypeDefinition $definition, \DateTimeImmutable $now): self
+    public static function define(TypeId $id, TypeDefinition $definition, \DateTimeImmutable $now): self
     {
         return new self($id, $definition, Version::first(), TypeState::Creating, $now);
     }

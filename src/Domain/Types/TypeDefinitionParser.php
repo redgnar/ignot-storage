@@ -7,6 +7,7 @@ namespace App\Domain\Types;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldOfUnknownKind;
+use App\Domain\Types\Field\Fields;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
 use Ingot\JsonPointer;
@@ -27,7 +28,7 @@ final class TypeDefinitionParser
 
     public function __construct()
     {
-        $this->mapper = MapperBuilder::create()->withValidator(TypeDefinition::class, new DefinitionRules())->build();
+        $this->mapper = MapperBuilder::create()->build();
         $this->validator = new OpisSchemaValidator();
         $this->schemas = new SchemaGenerator();
     }
@@ -46,6 +47,10 @@ final class TypeDefinitionParser
         }
 
         $findings = $this->shape($document);
+
+        if ($findings->isEmpty() && $document instanceof \stdClass) {
+            $findings = DefinitionRules::check($document);
+        }
 
         if (!$findings->isEmpty()) {
             throw new DefinitionNotValid($findings);
@@ -72,7 +77,7 @@ final class TypeDefinitionParser
      */
     private function shape(mixed $document): ErrorReport
     {
-        $report = $this->validator->validate($document, self::envelope());
+        $report = $this->validator->validate($document, $this->envelope());
 
         if (!$document instanceof \stdClass || !\is_array($document->fields ?? null)) {
             return $report;
@@ -80,7 +85,7 @@ final class TypeDefinitionParser
 
         $findings = $report->errors;
 
-        foreach (\array_slice($document->fields, 0, TypeDefinition::MAX_FIELDS) as $index => $field) {
+        foreach (\array_slice($document->fields, 0, Fields::MAX) as $index => $field) {
             $at = JsonPointer::fromSegments(['fields', $index]);
 
             foreach ($this->field($field) as $finding) {
@@ -99,8 +104,9 @@ final class TypeDefinitionParser
 
         $kind = $field->kind ?? null;
         $class = \is_string($kind) ? Field::KINDS[$kind] ?? null : null;
-        unset($field->kind);
-        $findings = $this->validator->validate($field, $this->schemas->generate($class ?? FieldOfUnknownKind::class));
+        $rest = clone $field;
+        unset($rest->kind);
+        $findings = $this->validator->validate($rest, $this->schemas->generate($class ?? FieldOfUnknownKind::class));
 
         if ($class !== null) {
             return $findings;
@@ -115,17 +121,12 @@ final class TypeDefinitionParser
     }
 
     /** Everything but what a field looks like. */
-    public static function envelope(): Schema
+    private function envelope(): Schema
     {
-        return Schema::fromJson(json_encode([
-            'type' => 'object',
-            'required' => ['name', 'description', 'fields'],
-            'properties' => [
-                'name' => ['type' => 'string', 'maxLength' => Name::MAX_LENGTH, 'pattern' => Name::PATTERN],
-                'description' => ['type' => 'string', 'maxLength' => Field::MAX_DESCRIPTION_LENGTH, 'pattern' => Field::DESCRIPTION_PATTERN],
-                'fields' => ['type' => 'array', 'minItems' => 1, 'maxItems' => TypeDefinition::MAX_FIELDS],
-            ],
-            'additionalProperties' => false,
-        ], \JSON_THROW_ON_ERROR));
+        /** @var array{'$defs': array<string, array<string, mixed>>} $document */
+        $document = json_decode(json_encode($this->schemas->generate(TypeDefinition::class)->document, \JSON_THROW_ON_ERROR), true, flags: \JSON_THROW_ON_ERROR);
+        unset($document['$defs'][strtr(Fields::class, '\\', '.')]['items']);
+
+        return Schema::fromJson(json_encode($document, \JSON_THROW_ON_ERROR));
     }
 }

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Types;
 
 use App\Application\Types\SearchTypes;
+use App\Application\Types\SearchWords;
 use App\Application\Types\TypeSummary;
+use App\Domain\Types\TypeName;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -46,14 +48,14 @@ final readonly class SearchTypesAction
         #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         SearchTypesQuery $query = new SearchTypesQuery(),
     ): JsonResponse {
-        $page = ($this->searchTypes)($query->search, $query->limit, $query->cursor);
+        $page = ($this->searchTypes)(SearchWords::in($query->search), $query->limit, $query->cursor === null ? null : new TypeName($query->cursor));
 
         return new JsonResponse([
             'types' => array_map(
-                static fn(TypeSummary $type): array => ['name' => $type->name, 'description' => $type->description, 'version' => $type->version->toString()],
-                $page->types,
+                static fn(TypeSummary $type): array => ['name' => $type->name->value, 'description' => $type->description->value, 'version' => $type->version->toString()],
+                iterator_to_array($page->types),
             ),
-            'next' => $page->next,
+            'next' => $page->next?->value,
         ]);
     }
 }

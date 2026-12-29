@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Types;
 
-use App\Domain\Types\Name;
+use App\Domain\Types\TypeName;
 use Symfony\Component\Validator\Constraints as Assert;
 
 final readonly class SearchTypesQuery
@@ -15,8 +15,9 @@ final readonly class SearchTypesQuery
         public string $search = '',
         #[Assert\Range(min: 1, max: 100)]
         public int $limit = 50,
-        #[Assert\Length(max: Name::MAX_LENGTH)]
-        #[Assert\Regex('/' . Name::PATTERN . '/D')]
+        #[Assert\Length(max: TypeName::MAX_LENGTH)]
+        #[Assert\Regex('/' . TypeName::PATTERN . '/D')]
+        #[Assert\Regex('/' . TypeName::VERSION_PATTERN . '/', htmlPattern: TypeName::PATTERN, match: false)]
         public ?string $cursor = null,
     ) {}
 }

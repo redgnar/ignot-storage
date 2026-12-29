@@ -12,6 +12,7 @@ use App\Domain\Types\Field\DecimalField;
 use App\Domain\Types\Field\ExternalAddressField;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\IntegerField;
+use App\Domain\Types\Field\Option;
 use App\Domain\Types\Field\TextField;
 use App\Tests\Domain\Types\DefinitionTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,7 +28,7 @@ final class FieldKindsTest extends DefinitionTestCase
     public function testItAcceptsAFieldOfEveryKind(array $members, string $class, array $expected): void
     {
         // WHEN
-        $field = self::parse([self::field($members)])->fields[0];
+        $field = self::firstOf(self::parse([self::field($members)])->fields);
 
         // THEN
         self::assertInstanceOf($class, $field);
@@ -51,9 +52,19 @@ final class FieldKindsTest extends DefinitionTestCase
         yield 'date' => [['kind' => 'date'] + $filterable, DateField::class, []];
         yield 'datetime' => [['kind' => 'datetime'] + $filterable, DateTimeField::class, []];
         yield 'boolean' => [['kind' => 'boolean'] + $filterable, BooleanField::class, []];
-        yield 'choice' => [['kind' => 'choice', 'options' => ['é', str_repeat('ż', 64)]] + $filterable, ChoiceField::class, ['options' => ['é', str_repeat('ż', 64)]]];
+        yield 'choice' => [['kind' => 'choice', 'options' => ['é', str_repeat('ż', 64)]] + $filterable, ChoiceField::class, []];
         yield 'choice with the most options' => [['kind' => 'choice', 'options' => array_map(strval(...), range(1, 200))], ChoiceField::class, []];
         yield 'external address' => [['kind' => 'external_address'], ExternalAddressField::class, []];
+    }
+
+    public function testAChoiceKeepsItsOptionsInOrder(): void
+    {
+        // WHEN
+        $field = self::firstOf(self::parse([self::field(['kind' => 'choice', 'options' => ['b', '1', 'a']])])->fields);
+
+        // THEN
+        self::assertInstanceOf(ChoiceField::class, $field);
+        self::assertSame(['b', '1', 'a'], array_map(static fn(Option $option): string => $option->value, iterator_to_array($field->options)));
     }
 
     public function testTheAcceptedCasesCoverEveryKind(): void
