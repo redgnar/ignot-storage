@@ -191,6 +191,8 @@ its own.
   load. Its default also blocks the creation of other objects while one is looked for. Measured with eight
   writers at once.
 - **Two writes that create one object both find nothing**, and the second is run again.
+- **A write waits five seconds for another one**, then answers `503`. Left to itself PostgreSQL waits for
+  ever, and the other two about a minute.
 - **The caller is mandatory**, in the header `Caller-Identity`. It can be made optional later, not the other
   way round. The registry keeps who created an object and who changed it last.
 - **A fraction of zero is accepted**: `.000` loses nothing, and many clients always write it.

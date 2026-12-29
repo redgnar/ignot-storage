@@ -19,6 +19,9 @@ final class ObjectContentParser
     /** A finding for each of a few hundred thousand unknown members does not fit in memory. */
     private const int MAX_MEMBERS = 1000;
 
+    /** Decoded, a list of small lists takes a hundred times its length. */
+    private const int MAX_NESTED_BYTES = 512 * 1024;
+
     /** @throws ObjectNotValid with everything that is wrong */
     public static function parse(Fields $fields, string $json): ObjectContent
     {
@@ -61,6 +64,12 @@ final class ObjectContentParser
     /** @return array<array-key, JsonNode> */
     private static function members(string $json): array
     {
+        if (\strlen($json) > self::MAX_NESTED_BYTES && !json_validate($json, 2) && json_last_error() === \JSON_ERROR_DEPTH) {
+            throw new ObjectNotValid(ErrorReport::of(
+                new MappingError(JsonPointer::root(), 'object.nested_value', 'No field holds an object or a list.'),
+            ));
+        }
+
         try {
             $document = JsonNode::of(Source::json($json));
 

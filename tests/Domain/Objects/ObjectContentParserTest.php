@@ -91,6 +91,11 @@ final class ObjectContentParserTest extends ObjectsTestCase
             $unknown,
         ];
         yield 'one member more' => [[' object.too_many_members'], substr($unknown, 0, -1) . ',"integer":1}'];
+        $nested = '{"integer": 1, "text": []}';
+        yield 'a nested value in a document of half a megabyte' => [['/text mapping.type'], str_pad($nested, 512 * 1024)];
+        yield 'a nested value in a larger one' => [[' object.nested_value'], str_pad($nested, 512 * 1024 + 1)];
+        yield 'a large document of flat values' => [['/text object.value_not_valid'], \sprintf('{"integer": 1, "text": "%s"}', str_repeat('a', 512 * 1024))];
+        yield 'a large document that is not JSON' => [[' source.malformed_json'], str_repeat('a', 512 * 1024 + 1)];
         yield 'an integer beyond 64 bits' => [['/integer mapping.type'], '{"integer": 9223372036854775808}'];
         yield 'a text no option can be' => [['/choice object.value_not_valid'], '{"integer": 1, "choice": ""}'];
     }

@@ -23,7 +23,7 @@ final readonly class DateTimeValue extends FieldValue
             throw new ValueNotValid('A moment is kept to the second, and this one has a fraction of it.');
         }
 
-        $utc = new \DateTimeImmutable(str_replace($parts[3], '', $moment))->setTimezone(new \DateTimeZone('UTC'));
+        $utc = new \DateTimeImmutable($moment)->setTimezone(new \DateTimeZone('UTC'));
 
         if (\in_array($utc->format('Y'), ['0000', '10000'], true)) {
             throw new ValueNotValid('In UTC, the moment is outside the years 1 to 9999.');

@@ -148,6 +148,29 @@ final class WriteObjectTest extends ConformanceTestCase
         self::assertSame($sqlite ? [[1, self::id(2), 'create']] : [[1, self::id(3), 'create'], [2, self::id(2), 'create']], $this->changes('order'));
     }
 
+    public function testTwoWritesDoNotChangeOneObjectAtOnce(): void
+    {
+        // GIVEN
+        $type = $this->define('order', self::oneNumber());
+        $this->write($this->connection, 'order', 1, '{"number": 1}');
+        $other = $this->otherConnection();
+        $interrupted = false;
+
+        // WHEN
+        $this->write($this->connection, 'order', 1, '{"number": 2}', meanwhile: function () use ($other, &$interrupted): void {
+            try {
+                $this->write($other, 'order', 1, '{"number": 3}');
+            } catch (WriteInterrupted) {
+                $interrupted = true;
+            }
+        });
+
+        // THEN
+        self::assertTrue($interrupted);
+        self::assertSame(2, $this->find($type, 1)->revision->value);
+        self::assertCount(2, $this->changes('order'));
+    }
+
     public function testAWriteThatFindsItsObjectCreatedMeanwhileChangesIt(): void
     {
         // GIVEN
@@ -219,7 +242,7 @@ final class WriteObjectTest extends ConformanceTestCase
 
         return new WriteObject(
             new GetType(new DbalTypeRepository($connection, new TypeDefinitionParser())),
-            new DbalWriteTransaction($connection),
+            new DbalWriteTransaction($connection, 1),
             new DbalObjectRepository($connection),
             $clock,
         )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller));
@@ -227,13 +250,7 @@ final class WriteObjectTest extends ConformanceTestCase
 
     private function otherConnection(): Connection
     {
-        $other = DriverManager::getConnection($this->connection->getParams());
-
-        if ($other->getDatabasePlatform() instanceof SQLitePlatform) {
-            $other->executeStatement('PRAGMA busy_timeout = 100');
-        }
-
-        return $other;
+        return DriverManager::getConnection($this->connection->getParams());
     }
 
     private function find(Type $type, int $number): DataObject

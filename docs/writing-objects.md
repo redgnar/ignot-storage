@@ -25,7 +25,7 @@ Caller-Identity: billing/anna
   repeated. Neither does the same content written differently: another order of members, `1.50` for
   `1.5`, or another offset of the same moment.
 - **The document is the whole content.** A field that is left out, or `null`, has no value afterwards.
-- A document has at most 4 MiB.
+- A document has at most 4 MiB. No field holds an object or a list.
 
 ## Values
 
@@ -33,7 +33,7 @@ Caller-Identity: billing/anna
 |---|---|---|
 | `text` | string | up to its `max_length`, without the NUL character |
 | `integer` | number | 64 bits, written without a point |
-| `decimal` | number | what fits its `precision` and `scale`; nothing is rounded. Read as a double, so digits beyond the 17th are not seen |
+| `decimal` | number | what fits its `precision` and `scale`. Read as a double: every number that fits is exact, but in one of more than 15 digits the rest may go unnoticed instead of being refused |
 | `date` | string | `2026-12-31` |
 | `datetime` | string | `2026-12-31T23:59:59+01:00`; the offset is mandatory, a fraction of a second is refused. Kept in UTC |
 | `boolean` | boolean | |
