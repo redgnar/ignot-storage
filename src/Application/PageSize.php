@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Application\Types;
+namespace App\Application;
 
 use App\Domain\Types\Exception\ValueNotValid;
 

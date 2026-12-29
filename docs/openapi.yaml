@@ -20,6 +20,35 @@ paths:
                   status: { type: string, enum: [ok] }
                 type: object
   '/objects/{type}/{id}':
+    get:
+      summary: 'One object, with every field of its type.'
+      operationId: get_get_object
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '200':
+          description: 'The object.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
     put:
       summary: 'Creates an object, or replaces its content.'
       description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards.'
@@ -85,6 +114,66 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
         '503':
+          $ref: '#/components/responses/Problem'
+  '/objects/{type}':
+    get:
+      summary: 'Objects of a type, a page at a time.'
+      description: '"fields" names the fields to show, separated by commas. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.'
+      operationId: get_list_objects
+      parameters:
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+        -
+          name: fields
+          in: query
+          required: false
+          schema:
+            type: string
+            default: ''
+        -
+          name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            default: ''
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
+            minimum: 1
+        -
+          name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            default: ''
+      responses:
+        '200':
+          description: 'One page of objects.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - objects
+                  - next
+                properties:
+                  objects: { type: array, items: { $ref: '#/components/schemas/Object' } }
+                  next: { description: 'Null on the last page.', type: [string, 'null'] }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
           $ref: '#/components/responses/Problem'
   /types:
     get:
@@ -515,6 +604,46 @@ components:
           type: boolean
       type: object
       additionalProperties: false
+    Object:
+      required:
+        - id
+        - revision
+        - created
+        - changed
+        - content
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          description: 'Grows with every change of the object.'
+          type: integer
+        created:
+          required:
+            - at
+            - by
+          properties:
+            at:
+              type: string
+              format: date-time
+            by:
+              type: string
+          type: object
+        changed:
+          required:
+            - at
+            - by
+          properties:
+            at:
+              type: string
+              format: date-time
+            by:
+              type: string
+          type: object
+        content:
+          description: 'The values, by the name of the field. Null for a field without one.'
+          type: object
+      type: object
     Problem:
       required:
         - status
@@ -548,6 +677,23 @@ components:
               message:
                 type: string
             type: object
+      type: object
+    ListObjectsQuery:
+      properties:
+        fields:
+          type: string
+          default: ''
+        sort:
+          type: string
+          default: ''
+        limit:
+          type: integer
+          default: 50
+          maximum: 100
+          minimum: 1
+        cursor:
+          type: string
+          default: ''
       type: object
     SearchTypesQuery:
       properties:

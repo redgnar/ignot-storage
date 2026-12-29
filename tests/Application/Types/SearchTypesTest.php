@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Types;
 
-use App\Application\Types\PageSize;
+use App\Application\PageSize;
 use App\Application\Types\SearchTypes;
 use App\Application\Types\SearchWords;
 use App\Application\Types\TypePage;

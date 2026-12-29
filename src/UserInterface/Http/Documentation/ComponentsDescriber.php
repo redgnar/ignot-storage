@@ -18,7 +18,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     public function describe(OpenApi $api): void
     {
         new ExternalDocDescriber(['components' => [
-            'schemas' => self::definition() + ['Problem' => self::problem()],
+            'schemas' => self::definition() + ['Object' => self::object(), 'Problem' => self::problem()],
             'responses' => ['Problem' => [
                 'description' => 'The request was refused, and why.',
                 'content' => ['application/problem+json' => ['schema' => ['$ref' => '#/components/schemas/Problem']]],
@@ -40,6 +40,28 @@ final readonly class ComponentsDescriber implements DescriberInterface
         ]);
 
         return self::decode($schemas);
+    }
+
+    /** @return array<string, mixed> */
+    private static function object(): array
+    {
+        $authorship = [
+            'type' => 'object',
+            'required' => ['at', 'by'],
+            'properties' => ['at' => ['type' => 'string', 'format' => 'date-time'], 'by' => ['type' => 'string']],
+        ];
+
+        return [
+            'type' => 'object',
+            'required' => ['id', 'revision', 'created', 'changed', 'content'],
+            'properties' => [
+                'id' => ['type' => 'string', 'format' => 'uuid'],
+                'revision' => ['type' => 'integer', 'description' => 'Grows with every change of the object.'],
+                'created' => $authorship,
+                'changed' => $authorship,
+                'content' => ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one.'],
+            ],
+        ];
     }
 
     /** @return array<string, mixed> */

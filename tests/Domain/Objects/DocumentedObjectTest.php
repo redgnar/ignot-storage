@@ -24,6 +24,22 @@ final class DocumentedObjectTest extends TestCase
         self::assertSame('1500.50', $content->valueOf(new FieldName('credit_limit'))?->value);
     }
 
+    public function testTheDocumentedAnswerCanBeSentBack(): void
+    {
+        // GIVEN
+        $type = new TypeDefinitionParser()->parse(self::example('type-definition.md'));
+        $answer = json_decode(self::example('reading-objects.md'), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($answer);
+        self::assertIsArray($answer['content']);
+
+        // WHEN
+        $content = ObjectContentParser::parse($type->fields, json_encode($answer['content'], \JSON_THROW_ON_ERROR));
+
+        // THEN
+        self::assertSame(array_map(static fn(Field $field): string => $field->name->value, iterator_to_array($type->fields)), array_keys($answer['content']));
+        self::assertSame('1500.50', $content->valueOf(new FieldName('credit_limit'))?->value);
+    }
+
     public function testTheDocumentListsExactlyTheKindsThereAre(): void
     {
         // WHEN

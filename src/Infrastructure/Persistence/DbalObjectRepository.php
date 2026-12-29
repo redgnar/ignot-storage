@@ -4,15 +4,11 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
-use App\Domain\Objects\Authorship;
-use App\Domain\Objects\CallerIdentity;
+use App\Application\Objects\ObjectQuery;
+use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
-use App\Domain\Objects\Exception\ObjectNotValid;
-use App\Domain\Objects\ObjectContent;
-use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
-use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Type;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -20,35 +16,22 @@ use Doctrine\DBAL\Platforms\SQLitePlatform;
 
 final readonly class DbalObjectRepository implements ObjectRepository
 {
-    private const string MOMENT = 'Y-m-d H:i:s';
-
-    public function __construct(private Connection $connection) {}
+    public function __construct(private Connection $connection, private ObjectReader $objects) {}
 
     public function find(Type $type, ObjectId $id): ?DataObject
     {
         $lock = $this->connection->getDatabasePlatform() instanceof SQLitePlatform ? '' : ' FOR UPDATE';
-        /** @var array{rev: int|numeric-string, created_at: string, created_by: string, updated_at: string, updated_by: string}|false $row */
-        $row = $this->connection->fetchAssociative(
-            \sprintf('SELECT rev, created_at, created_by, updated_at, updated_by FROM %s WHERE id = ?', TypeTableNames::objects($type->definition->name)) . $lock,
-            [$id->value],
-        );
+        $locked = $this->connection->fetchOne(\sprintf('SELECT id FROM %s WHERE id = ?', TypeTableNames::objects($type->definition->name)) . $lock, [$id->value]);
+        // One created since then would be read without its lock.
+        $object = $locked === false ? null : $this->objects->read(ObjectQuery::one($type, $id))->last();
 
-        return $row === false ? null : new DataObject(
-            $id,
-            new RevisionNumber((int) $row['rev']),
-            $this->content($type, $id),
-            self::authorship($row['created_by'], $row['created_at']),
-            self::authorship($row['updated_by'], $row['updated_at']),
-        );
+        return $object === null ? null : new DataObject($object->id, $object->revision, $object->content, $object->created, $object->changed);
     }
 
     public function add(Type $type, DataObject $object): void
     {
         $id = ['id' => $object->id->value];
-        $this->connection->insert(TypeTableNames::objects($type->definition->name), $id + self::registryRow($object) + [
-            'created_at' => self::moment($object->created),
-            'created_by' => $object->created->by->value,
-        ]);
+        $this->connection->insert(TypeTableNames::objects($type->definition->name), $id + RegistryRow::write($object));
         $row = $this->quoted($id + self::dataRow($type, $object));
         $this->connection->insert(self::dataTable($type), $row, self::types($row));
         $this->recordChange($type, $object, 'create');
@@ -57,7 +40,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
     public function update(Type $type, DataObject $object): void
     {
         $id = ['id' => $object->id->value];
-        $this->connection->update(TypeTableNames::objects($type->definition->name), self::registryRow($object), $id);
+        $this->connection->update(TypeTableNames::objects($type->definition->name), RegistryRow::write($object), $id);
         $row = $this->quoted(self::dataRow($type, $object));
         $this->connection->update(self::dataTable($type), $row, $id, self::types($row));
         $this->recordChange($type, $object, 'update');
@@ -71,41 +54,13 @@ final readonly class DbalObjectRepository implements ObjectRepository
             'seq' => $this->connection->fetchOne('SELECT last_change FROM types WHERE id = ?', [$type->id->value]),
             'object_id' => $object->id->value,
             'operation' => $operation,
-            'created_at' => self::moment($object->changed),
+            'created_at' => RegistryRow::moment($object->changed),
         ]);
-    }
-
-    private function content(Type $type, ObjectId $id): ObjectContent
-    {
-        /** @var array<string, string|int|float|bool|null>|false $row */
-        $row = $this->connection->fetchAssociative(\sprintf('SELECT * FROM %s WHERE id = ?', self::dataTable($type)), [$id->value]);
-        $document = [];
-
-        foreach ($type->definition->fields as $field) {
-            $stored = $row[$field->name->value] ?? null;
-            $document[$field->name->value] = $stored === null ? null : StoredValue::toJson($field, $stored);
-        }
-
-        try {
-            return ObjectContentParser::parse($type->definition->fields, json_encode($document, \JSON_THROW_ON_ERROR));
-        } catch (ObjectNotValid $exception) {
-            throw new \LogicException(\sprintf('The stored object "%s" is not valid.', $id->value), previous: $exception);
-        }
     }
 
     private static function dataTable(Type $type): string
     {
         return TypeTableNames::data($type->definition->name, $type->version->major);
-    }
-
-    /** @return array<string, string|int> */
-    private static function registryRow(DataObject $object): array
-    {
-        return [
-            'rev' => $object->revision->value,
-            'updated_at' => self::moment($object->changed),
-            'updated_by' => $object->changed->by->value,
-        ];
     }
 
     /** @return array<string, string|int|bool|null> */
@@ -127,21 +82,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
      */
     private static function types(array $row): array
     {
-        return array_map(static fn(string|int|bool|null $value): ParameterType => match (true) {
-            \is_int($value) => ParameterType::INTEGER,
-            \is_bool($value) => ParameterType::BOOLEAN,
-            default => ParameterType::STRING,
-        }, $row);
-    }
-
-    private static function moment(Authorship $authorship): string
-    {
-        return $authorship->at->setTimezone(new \DateTimeZone('UTC'))->format(self::MOMENT);
-    }
-
-    private static function authorship(string $by, string $at): Authorship
-    {
-        return new Authorship(new CallerIdentity($by), new \DateTimeImmutable($at, new \DateTimeZone('UTC')));
+        return array_map(StoredValue::type(...), $row);
     }
 
     /**

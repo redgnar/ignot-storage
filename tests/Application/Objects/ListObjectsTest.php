@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Application\Objects;
+
+use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\Exception\ObjectNotFound;
+use App\Application\Objects\GetObject;
+use App\Application\Objects\ListFinding;
+use App\Application\Objects\ListObjects;
+use App\Application\Objects\ListParameters;
+use App\Application\Objects\ObjectDocument;
+use App\Application\Objects\ObjectPage;
+use App\Application\Objects\WriteObject;
+use App\Application\PageSize;
+use App\Application\Types\GetType;
+use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\ObjectId;
+use App\Domain\Types\Field\Field;
+use App\Domain\Types\Type;
+use App\Domain\Types\TypeName;
+use App\Tests\Application\Objects\Fake\ImmediateTransaction;
+use App\Tests\Application\Objects\Fake\InMemoryObjects;
+use App\Tests\Application\Types\Fake\InMemoryTypes;
+use App\Tests\Domain\Types\DefinitionTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Clock\MockClock;
+
+final class ListObjectsTest extends DefinitionTestCase
+{
+    private InMemoryTypes $types;
+
+    private InMemoryObjects $objects;
+
+    protected function setUp(): void
+    {
+        $this->types = new InMemoryTypes();
+        $this->objects = new InMemoryObjects();
+        $clock = new MockClock('2026-12-29 10:00:00');
+        $type = Type::define($this->types->nextId(), self::parse([
+            self::field(['name' => 'total', 'kind' => 'integer', 'filterable' => true, 'min' => 0]),
+            self::field(['name' => 'note', 'kind' => 'text']),
+            self::field(['name' => 'code', 'kind' => 'text', 'max_length' => 5, 'filterable' => true]),
+        ]), $clock->now());
+        $type->activate();
+        $this->types->save($type);
+        $write = new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $clock);
+
+        foreach (['{"total": 2, "note": "x"}', '{"total": 1, "code": "ą/?"}', '{}', '{"total": 1}'] as $index => $json) {
+            $write(new TypeName('customer'), new ObjectId(self::id($index + 1)), new ObjectDocument($json), new CallerIdentity('anna'));
+        }
+    }
+
+    public function testTheNextPageStartsAfterTheLastObject(): void
+    {
+        // WHEN
+        $first = $this->list(sort: 'total', size: 2);
+        $second = $this->list(sort: 'total', cursor: $first->next ?? '', size: 2);
+
+        // THEN
+        self::assertSame([2, 4], self::numbers($first));
+        self::assertNotNull($first->next);
+        self::assertSame([1, 3], self::numbers($second));
+        self::assertNull($second->next);
+    }
+
+    public function testAPageThatIsExactlyFullIsTheLastOne(): void
+    {
+        self::assertNull($this->list(size: 4)->next);
+        self::assertNotNull($this->list(size: 3)->next);
+    }
+
+    public function testTheSortedFieldIsNotShownUnlessItWasAskedFor(): void
+    {
+        // WHEN
+        $page = $this->list(fields: 'note,note', sort: '-total', size: 1);
+
+        // THEN
+        self::assertSame(['note'], self::names($page));
+        self::assertSame([4], self::numbers($this->list(fields: 'note', sort: '-total', cursor: $page->next ?? '', size: 1)));
+        self::assertSame(['total', 'note', 'code'], self::names($this->list()));
+    }
+
+    /** @param list<string> $expected the parameter and the code of each finding */
+    #[DataProvider('refused')]
+    public function testEverythingWrongIsReportedAtOnce(string $fields, string $sort, string $cursor, array $expected): void
+    {
+        try {
+            // WHEN
+            $this->list($fields, $sort, $cursor);
+            self::fail('The list was accepted.');
+        } catch (ListNotValid $refusal) {
+            // THEN
+            self::assertSame($expected, array_map(static fn(ListFinding $finding): string => $finding->parameter . ' ' . $finding->code, $refusal->findings));
+        }
+    }
+
+    /** @return iterable<string, array{string, string, string, list<string>}> */
+    public static function refused(): iterable
+    {
+        yield 'fields that are not there' => ['total,Total,, note', '', '', array_fill(0, 3, 'fields query.unknown_field')];
+        yield 'an order by a field that is not there' => ['', '-nothing', '', ['sort query.unknown_field']];
+        yield 'an order by nothing' => ['', '-', '', ['sort query.unknown_field']];
+        yield 'an order by a field without an index' => ['', 'note', '', ['sort query.not_sortable']];
+        yield 'a wrong field and a wrong cursor' => ['nothing', 'total', 'x', ['fields query.unknown_field', 'cursor query.not_valid']];
+
+        foreach ([
+            'no base64' => '*',
+            'no JSON' => self::cursor('x'),
+            'no list' => self::cursor('1'),
+            'too short a list' => self::cursor('["total",1]'),
+            'another order' => self::cursor('["-total",1,"' . self::id(1) . '"]'),
+            'no id' => self::cursor('["total",1,"1"]'),
+            'an id of another type' => self::cursor('["total",1,1]'),
+            'a value of another type' => self::cursor('["total","1","' . self::id(1) . '"]'),
+            'a value the field cannot have' => self::cursor('["total",-1,"' . self::id(1) . '"]'),
+        ] as $name => $cursor) {
+            yield 'a cursor with ' . $name => ['', 'total', $cursor, ['cursor query.not_valid']];
+        }
+    }
+
+    public function testACursorCarriesAnyText(): void
+    {
+        // WHEN
+        $first = $this->list(sort: 'code', size: 1);
+
+        // THEN
+        self::assertMatchesRegularExpression('/^[A-Za-z0-9_-]+$/', $first->next ?? '');
+        self::assertSame([1, 3, 4], self::numbers($this->list(sort: 'code', cursor: $first->next ?? '')));
+    }
+
+    public function testAnObjectThatIsNotThereIsNotFound(): void
+    {
+        // GIVEN
+        $get = new GetObject(new GetType($this->types), $this->objects);
+
+        // THEN
+        self::assertSame(self::id(4), $get(new TypeName('customer'), new ObjectId(self::id(4)))->id->value);
+        $this->expectException(ObjectNotFound::class);
+
+        // WHEN
+        $get(new TypeName('customer'), new ObjectId(self::id(5)));
+    }
+
+    private function list(string $fields = '', string $sort = '', string $cursor = '', int $size = 50): ObjectPage
+    {
+        return new ListObjects(new GetType($this->types), $this->objects)(new TypeName('customer'), new ListParameters($fields, $sort, $cursor, new PageSize($size)));
+    }
+
+    /** @return list<int> */
+    private static function numbers(ObjectPage $page): array
+    {
+        $numbers = [];
+
+        foreach ($page->objects as $object) {
+            $numbers[] = (int) substr($object->id->value, -12);
+        }
+
+        return $numbers;
+    }
+
+    /** @return list<string> */
+    private static function names(ObjectPage $page): array
+    {
+        return array_values(array_map(static fn(Field $field): string => $field->name->value, iterator_to_array($page->shown)));
+    }
+
+    private static function cursor(string $text): string
+    {
+        return rtrim(strtr(base64_encode($text), '+/', '-_'), '=');
+    }
+
+    private static function id(int $number): string
+    {
+        return \sprintf('0195c1a2-7b3e-7f10-9c44-%012d', $number);
+    }
+}

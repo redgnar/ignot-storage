@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Types;
 
-use App\Application\Types\PageSize;
+use App\Application\PageSize;
 use App\Domain\Types\TypeName;
 use Symfony\Component\Validator\Constraints as Assert;
 
