@@ -24,7 +24,7 @@ final readonly class ListObjectsAction
     #[Route('/objects/{type}', name: 'list_objects', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
     #[OA\Get(
         summary: 'Objects of a type, a page at a time.',
-        description: '"fields" names the fields to show, separated by commas. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.',
+        description: '"fields" names the fields to show, separated by commas. "filter" is a condition on filterable fields, such as: status == \'open\' and total > 100. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.',
     )]
     #[OA\Response(
         response: 200,
@@ -39,12 +39,13 @@ final readonly class ListObjectsAction
     )]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
     public function __invoke(
         TypeName $type,
         #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         ListObjectsQuery $query = new ListObjectsQuery(),
     ): JsonResponse {
-        $page = ($this->listObjects)($type, new ListParameters($query->fields, $query->sort, $query->cursor, new PageSize($query->limit)));
+        $page = ($this->listObjects)($type, new ListParameters($query->fields, $query->filter, $query->sort, $query->cursor, new PageSize($query->limit)));
 
         return ObjectJson::response([
             'objects' => array_map(static fn(ObjectView $object): array => ObjectJson::of($object, $page->shown), iterator_to_array($page->objects)),

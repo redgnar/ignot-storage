@@ -98,6 +98,15 @@ final class ReadObjectsTest extends ApiTestCase
         self::assertCount(2, self::contents(self::json($this->send('GET', '/objects/order'))));
     }
 
+    public function testAListIsFiltered(): void
+    {
+        // WHEN
+        $page = self::json($this->send('GET', '/objects/order?fields=note&filter=' . rawurlencode('total >= 1.5 and not (total > 2)')));
+
+        // THEN
+        self::assertSame([['note' => 'żółć']], self::contents($page));
+    }
+
     /** @param list<array<string, string>> $errors */
     #[DataProvider('refused')]
     public function testARefusalNamesTheParameter(string $uri, int $status, array $errors): void
@@ -110,11 +119,16 @@ final class ReadObjectsTest extends ApiTestCase
     {
         yield 'no page at all' => ['/objects/order?limit=0', 400, [['parameter' => 'limit', 'code' => 'query.not_valid']]];
         yield 'too long a page' => ['/objects/order?limit=101', 400, [['parameter' => 'limit', 'code' => 'query.not_valid']]];
-        yield 'a parameter that is not there' => ['/objects/order?filter=1', 400, [['parameter' => 'filter', 'code' => 'query.unknown_parameter']]];
+        yield 'a parameter that is not there' => ['/objects/order?where=1', 400, [['parameter' => 'where', 'code' => 'query.unknown_parameter']]];
         yield 'a list for a parameter' => ['/objects/order?sort[]=id', 400, [['parameter' => 'sort', 'code' => 'query.not_valid']]];
         yield 'a wrong field and a wrong order' => ['/objects/order?fields=x&sort=note', 400, [
             ['parameter' => 'fields', 'code' => 'query.unknown_field'],
             ['parameter' => 'sort', 'code' => 'query.not_sortable'],
+        ]];
+        yield 'a filter that is no expression' => ['/objects/order?filter=total%20%3D', 400, [['parameter' => 'filter', 'code' => 'query.not_valid']]];
+        yield 'bytes that are no text in a filter' => ['/objects/order?filter=%FF%20%3D%3D%201%20or%20total%20%3D%3D%20%22%FF%22', 400, [
+            ['parameter' => 'filter', 'code' => 'query.unknown_field'],
+            ['parameter' => 'filter', 'code' => 'query.not_valid'],
         ]];
         yield 'bytes that are no text' => ['/objects/order?fields=%FF%00&cursor=%FF', 400, [
             ['parameter' => 'fields', 'code' => 'query.unknown_field'],

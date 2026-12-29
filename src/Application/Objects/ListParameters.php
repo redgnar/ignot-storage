@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Application\Objects;
 
 use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\Filter\FilterParser;
+use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\PageSize;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Field;
@@ -15,6 +17,7 @@ final readonly class ListParameters
 {
     public function __construct(
         private string $fields,
+        private string $filter,
         private string $sort,
         private string $cursor,
         public PageSize $size,
@@ -25,11 +28,12 @@ final readonly class ListParameters
     {
         $findings = [];
         $shown = $this->shown($fields, $findings);
+        $filter = $this->filter($fields, $findings);
         $sort = $this->sort($fields, $findings);
         $after = $sort === null ? null : $this->after($sort, $findings);
 
         return $findings === [] && $sort !== null
-            ? new ListRequest(new Fields(...array_values($shown)), $sort, $after)
+            ? new ListRequest(new Fields(...array_values($shown)), $filter, $sort, $after)
             : throw new ListNotValid(...$findings);
     }
 
@@ -53,6 +57,18 @@ final readonly class ListParameters
         }
 
         return $this->fields === '' ? iterator_to_array($fields) : $shown;
+    }
+
+    /** @param list<ListFinding> $findings */
+    private function filter(Fields $fields, array &$findings): ?ObjectFilter
+    {
+        try {
+            return $this->filter === '' ? null : FilterParser::parse($this->filter, $fields);
+        } catch (ListNotValid $refusal) {
+            array_push($findings, ...$refusal->findings);
+
+            return null;
+        }
     }
 
     /** @param list<ListFinding> $findings */

@@ -143,9 +143,35 @@ final class ListObjectsTest extends DefinitionTestCase
         $get(new TypeName('customer'), new ObjectId(self::id(5)));
     }
 
-    private function list(string $fields = '', string $sort = '', string $cursor = '', int $size = 50): ObjectPage
+    private function list(string $fields = '', string $sort = '', string $cursor = '', int $size = 50, string $filter = ''): ObjectPage
     {
-        return new ListObjects(new GetType($this->types), $this->objects)(new TypeName('customer'), new ListParameters($fields, $sort, $cursor, new PageSize($size)));
+        return new ListObjects(new GetType($this->types), $this->objects)(new TypeName('customer'), new ListParameters($fields, $filter, $sort, $cursor, new PageSize($size)));
+    }
+
+    public function testAFilterIsPagedLikeAnythingElse(): void
+    {
+        // WHEN
+        $first = $this->list(sort: '-total', size: 1, filter: 'total < 2 or code == null');
+        $second = $this->list(sort: '-total', cursor: $first->next ?? '', filter: 'total < 2 or code == null');
+
+        // THEN
+        self::assertSame([1], self::numbers($first));
+        self::assertSame([4, 2, 3], self::numbers($second));
+    }
+
+    public function testAWrongFilterIsReportedWithTheRest(): void
+    {
+        try {
+            // WHEN
+            $this->list('nothing', 'note', filter: 'note == 1 or other == 1');
+            self::fail('The list was accepted.');
+        } catch (ListNotValid $refusal) {
+            // THEN
+            self::assertSame(
+                ['fields query.unknown_field', 'filter query.not_filterable', 'filter query.unknown_field', 'sort query.not_sortable'],
+                array_map(static fn(ListFinding $finding): string => $finding->parameter . ' ' . $finding->code, $refusal->findings),
+            );
+        }
     }
 
     /** @return list<int> */

@@ -118,7 +118,7 @@ paths:
   '/objects/{type}':
     get:
       summary: 'Objects of a type, a page at a time.'
-      description: '"fields" names the fields to show, separated by commas. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.'
+      description: '"fields" names the fields to show, separated by commas. "filter" is a condition on filterable fields, such as: status == ''open'' and total > 100. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.'
       operationId: get_list_objects
       parameters:
         -
@@ -130,6 +130,13 @@ paths:
             pattern: '[a-z][a-z0-9_]*'
         -
           name: fields
+          in: query
+          required: false
+          schema:
+            type: string
+            default: ''
+        -
+          name: filter
           in: query
           required: false
           schema:
@@ -174,6 +181,8 @@ paths:
         '400':
           $ref: '#/components/responses/Problem'
         '404':
+          $ref: '#/components/responses/Problem'
+        '503':
           $ref: '#/components/responses/Problem'
   /types:
     get:
@@ -681,6 +690,9 @@ components:
     ListObjectsQuery:
       properties:
         fields:
+          type: string
+          default: ''
+        filter:
           type: string
           default: ''
         sort:

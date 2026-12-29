@@ -100,7 +100,7 @@ final class ReadObjectsTest extends ObjectsConformanceTestCase
         $this->write($this->connection, 'order', 1, '{"number": 1, "order": "a", "status": "b"}');
 
         // WHEN
-        $object = $this->page(new ListParameters('status,order', '', '', new PageSize(1)))->objects->last();
+        $object = $this->page(new ListParameters('status,order', '', '', '', new PageSize(1)))->objects->last();
 
         // THEN
         self::assertNotNull($object);
@@ -135,7 +135,7 @@ final class ReadObjectsTest extends ObjectsConformanceTestCase
         $cursor = '';
 
         do {
-            $page = $this->page(new ListParameters('', $sort, $cursor, new PageSize($size)));
+            $page = $this->page(new ListParameters('', '', $sort, $cursor, new PageSize($size)));
             self::assertLessThanOrEqual($size, \count($page->objects));
 
             foreach ($page->objects as $object) {

@@ -22,6 +22,7 @@ use App\Infrastructure\Persistence\DbalTypeTables;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Clock\MockClock;
 
@@ -86,8 +87,13 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
         return new DbalObjectRepository($connection, self::reader($connection));
     }
 
-    protected static function reader(Connection $connection): DbalObjectReader
+    protected static function reader(Connection $connection, int $seconds = 5): DbalObjectReader
     {
-        return new DbalObjectReader(new ObjectQueryCompiler($connection));
+        return new DbalObjectReader($connection, new ObjectQueryCompiler($connection), $seconds);
+    }
+
+    protected function otherConnection(): Connection
+    {
+        return DriverManager::getConnection($this->connection->getParams());
     }
 }
