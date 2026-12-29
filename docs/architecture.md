@@ -66,11 +66,13 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 - SQLite has one writer at a time for the whole file.
 - **SQLite needs `ANALYZE` from time to time**, which the servers do on their own. Among a million objects, one filtered
   and sorted page took 7.3 s without it and 0.24 s with it.
+- **After a database is brought back from a copy, tell every reader of the [changes](reading-objects.md#what-changed-since) to start
+  again.** New changes get numbers that were already given out, and nothing notices it for them.
 
 ## Checks
 
 `make ci` is every gate, and the pipeline runs nothing else. While working, run the narrowest target that covers the change;
 `make` lists them.
 
-`make test-scale DB=postgresql` fills a type with a million objects, prints the plan and the time of several filtered
-and sorted pages, and fails when one of them does not use an index. It takes minutes, so it is run by hand.
+`make test-scale DB=postgresql` fills a type with a million objects and another one with a million changes, prints the plan and
+the time of several pages, and fails when one of them does not use an index. It takes minutes, so it is run by hand.

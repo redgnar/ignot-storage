@@ -63,9 +63,14 @@ final class ObjectJson
         return $values;
     }
 
+    public static function moment(\DateTimeImmutable $moment): string
+    {
+        return $moment->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+    }
+
     /** @return array{at: string, by: string} */
     public static function authorship(Authorship $authorship): array
     {
-        return ['at' => $authorship->at->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'), 'by' => $authorship->by->value];
+        return ['at' => self::moment($authorship->at), 'by' => $authorship->by->value];
     }
 }

@@ -232,6 +232,56 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+  '/changes/{type}':
+    get:
+      summary: 'What changed in a type after a change its reader has already seen, oldest first.'
+      description: 'The "last" of an answer is the "after" of the next request. After "latest" there are no changes: it tells where to start for whoever does not need the earlier ones.'
+      operationId: get_list_changes
+      parameters:
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+        -
+          name: after
+          in: query
+          required: false
+          schema:
+            type: string
+            default: '0'
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 100
+            maximum: 100
+            minimum: 1
+      responses:
+        '200':
+          description: 'The next changes.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - changes
+                  - last
+                  - more
+                properties:
+                  changes: { type: array, items: { required: [operation, id, revision, at], properties: { operation: { type: string, enum: [create, update, restore] }, id: { description: 'The object that changed.', type: string, format: uuid }, revision: { description: 'The one the change made.', type: integer }, at: { type: string, format: date-time } }, type: object } }
+                  last: { description: 'Everything up to here has been answered.', type: string }
+                  more: { description: 'Whether the next request has something to answer already.', type: boolean }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   '/objects/{type}':
     get:
       summary: 'Objects of a type, a page at a time.'
@@ -1039,6 +1089,17 @@ components:
             - integer
             - 'null'
           default: null
+          minimum: 1
+      type: object
+    ListChangesQuery:
+      properties:
+        after:
+          type: string
+          default: '0'
+        limit:
+          type: integer
+          default: 100
+          maximum: 100
           minimum: 1
       type: object
     ListObjectsQuery:
