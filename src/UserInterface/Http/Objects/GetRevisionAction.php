@@ -19,7 +19,7 @@ final readonly class GetRevisionAction
     public function __construct(private GetRevision $getRevision) {}
 
     #[Route('/objects/{type}/{id}/revisions/{revision}', name: 'get_revision', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
-    #[OA\Get(summary: 'One kept revision of an object, with every field of its type.')]
+    #[OA\Get(summary: 'One revision of an object, with every field of its type.')]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Parameter(name: 'revision', in: 'path', required: true, schema: new OA\Schema(type: 'integer', maximum: RevisionNumber::MAX, minimum: 1))]
     #[OA\Response(response: 200, description: 'The revision.', content: new OA\JsonContent(ref: '#/components/schemas/Revision'))]

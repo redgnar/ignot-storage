@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
-use App\Application\Objects\KeepRevision;
 use App\Application\Objects\RevisionSummary;
 use App\Application\PageSize;
 use App\Domain\Objects\ObjectId;
@@ -13,7 +12,7 @@ use App\Infrastructure\Persistence\DbalRevisionReader;
 
 final class ReadRevisionsTest extends ObjectsConformanceTestCase
 {
-    public function testAKeptRevisionIsReadAsItWasWritten(): void
+    public function testARevisionIsReadAsItWasWritten(): void
     {
         // GIVEN
         $type = $this->define('order', [
@@ -44,14 +43,14 @@ final class ReadRevisionsTest extends ObjectsConformanceTestCase
         self::assertSame(['2026-12-29T10:00:00+00:00', '2026-12-29T09:00:00+00:00'], array_values(array_map(static fn(RevisionSummary $summary): string => $summary->authorship->at->format(\DATE_ATOM), iterator_to_array($listed))));
     }
 
-    public function testOnlyKeptRevisionsOfTheObjectAreListedNewestFirst(): void
+    public function testTheRevisionsOfTheObjectAreListedNewestFirst(): void
     {
         // GIVEN
         $type = $this->define('order', [['name' => 'number', 'kind' => 'integer']], versioned: true);
         $this->write($this->connection, 'order', 2, '{"number": 1}');
 
         foreach (range(1, 12) as $number) {
-            $this->write($this->connection, 'order', 1, \sprintf('{"number": %d}', $number), keepRevision: $number === 3 ? KeepRevision::No : KeepRevision::ByDefault);
+            $this->write($this->connection, 'order', 1, \sprintf('{"number": %d}', $number));
         }
 
         $revisions = new DbalRevisionReader($this->connection);
@@ -62,9 +61,8 @@ final class ReadRevisionsTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame([12, 11, 10], $numbers(2, null));
-        self::assertSame([4, 2, 1], $numbers(100, 5));
+        self::assertSame([4, 3, 2, 1], $numbers(100, 5));
         self::assertSame([], $numbers(100, 1));
-        self::assertNull($revisions->find($type, new ObjectId(self::id(1)), new RevisionNumber(3)));
         self::assertNull($revisions->find($type, new ObjectId(self::id(2)), new RevisionNumber(2)));
         self::assertNull($revisions->find($type, new ObjectId(self::id(1)), new RevisionNumber(RevisionNumber::MAX)));
     }

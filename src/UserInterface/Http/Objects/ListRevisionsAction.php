@@ -24,7 +24,7 @@ final readonly class ListRevisionsAction
 
     #[Route('/objects/{type}/{id}/revisions', name: 'list_revisions', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
     #[OA\Get(
-        summary: 'The kept revisions of an object, newest first and without their contents.',
+        summary: 'The revisions of an object, newest first and without their contents.',
         description: 'The "next" of a page is the "cursor" of the one after it.',
     )]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))]

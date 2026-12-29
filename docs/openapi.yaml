@@ -72,12 +72,6 @@ paths:
             maxLength: 200
             minLength: 1
         -
-          name: Keep-Revision
-          in: header
-          description: 'Whether the state after the write is kept as a revision. Without it, a versioned type keeps one. "true" is refused for a type that is not versioned.'
-          schema:
-            type: boolean
-        -
           name: type
           in: path
           required: true
@@ -113,8 +107,6 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
-        '409':
-          $ref: '#/components/responses/Problem'
         '413':
           $ref: '#/components/responses/Problem'
         '415':
@@ -125,7 +117,7 @@ paths:
           $ref: '#/components/responses/Problem'
   '/objects/{type}/{id}/revisions/{revision}':
     get:
-      summary: 'One kept revision of an object, with every field of its type.'
+      summary: 'One revision of an object, with every field of its type.'
       operationId: get_get_revision
       parameters:
         -
@@ -234,7 +226,7 @@ paths:
           $ref: '#/components/responses/Problem'
   '/objects/{type}/{id}/revisions':
     get:
-      summary: 'The kept revisions of an object, newest first and without their contents.'
+      summary: 'The revisions of an object, newest first and without their contents.'
       description: 'The "next" of a page is the "cursor" of the one after it.'
       operationId: get_list_revisions
       parameters:

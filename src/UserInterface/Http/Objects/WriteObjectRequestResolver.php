@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Objects;
 
-use App\Application\Objects\KeepRevision;
 use App\Application\Objects\ObjectDocument;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ObjectId;
@@ -46,20 +45,7 @@ final readonly class WriteObjectRequestResolver implements ValueResolverInterfac
             $errors[] = ['header' => WriteObjectRequest::CALLER_HEADER, 'code' => 'header.not_valid', 'message' => $refusal->getMessage()];
         }
 
-        $keepRevision = match ($request->headers->get(WriteObjectRequest::KEEP_REVISION_HEADER)) {
-            null => KeepRevision::ByDefault,
-            'true' => KeepRevision::Yes,
-            'false' => KeepRevision::No,
-            default => null,
-        };
-
-        if ($keepRevision === null) {
-            $errors[] = ['header' => WriteObjectRequest::KEEP_REVISION_HEADER, 'code' => 'header.not_valid', 'message' => 'It is "true" or "false".'];
-        }
-
-        return $id === null || $caller === null || $keepRevision === null
-            ? throw new RequestNotValid($errors)
-            : [new WriteObjectRequest($id, $caller, $document, $keepRevision)];
+        return $id === null || $caller === null ? throw new RequestNotValid($errors) : [new WriteObjectRequest($id, $caller, $document)];
     }
 
     private static function document(Request $request): ObjectDocument
