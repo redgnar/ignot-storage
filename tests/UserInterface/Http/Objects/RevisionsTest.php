@@ -63,7 +63,10 @@ final class RevisionsTest extends ApiTestCase
         $object = self::json($this->send('GET', self::PAGE));
         self::assertSame([4, ['title' => 'a', 'note' => '<ż>']], [$object['revision'], $object['content']]);
         self::assertSame(1, self::json($this->send('GET', self::PAGE . '/revisions/4'))['restored_from']);
-        self::assertSame([[4, 'ola'], [3, 'ewa'], [1, 'anna']], self::authors(self::json($this->send('GET', self::PAGE . '/revisions'))));
+        $history = self::json($this->send('GET', self::PAGE . '/revisions'));
+        self::assertSame([[4, 'ola'], [3, 'ewa'], [1, 'anna']], self::authors($history));
+        self::assertIsArray($history['revisions']);
+        self::assertSame([1, null, null], array_column($history['revisions'], 'restored_from'));
     }
 
     /**
