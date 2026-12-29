@@ -5,23 +5,33 @@ declare(strict_types=1);
 namespace App\Domain\Types\Document;
 
 use App\Domain\Types\Field\TextMaxLength;
+use Ingot\Attribute\Discriminator;
 use Ingot\Attribute\Name as Key;
 
-/** A field of any kind, with the members of them all. */
-final readonly class FieldDocument
+#[Discriminator('kind', map: [
+    'text' => FieldWithoutRangeDocument::class,
+    'integer' => IntegerFieldDocument::class,
+    'decimal' => DecimalFieldDocument::class,
+    'date' => DateFieldDocument::class,
+    'datetime' => DateTimeFieldDocument::class,
+    'boolean' => FieldWithoutRangeDocument::class,
+    'choice' => FieldWithoutRangeDocument::class,
+    'external_address' => FieldWithoutRangeDocument::class,
+])]
+abstract class FieldDocument
 {
     /** @param list<string> $options */
     public function __construct(
-        public string $name,
-        public string $kind,
-        public string $classification,
-        public string $description,
-        public ?bool $required = null,
-        public bool $filterable = false,
+        public readonly string $name,
+        public readonly string $kind,
+        public readonly string $classification,
+        public readonly string $description,
+        public readonly ?bool $required = null,
+        public readonly bool $filterable = false,
         #[Key('max_length')]
-        public int $maxLength = TextMaxLength::MAX,
-        public ?int $precision = null,
-        public ?int $scale = null,
-        public array $options = [],
+        public readonly int $maxLength = TextMaxLength::MAX,
+        #[Key('min_length')]
+        public readonly ?int $minLength = null,
+        public readonly array $options = [],
     ) {}
 }

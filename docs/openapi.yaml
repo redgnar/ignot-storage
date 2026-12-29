@@ -267,6 +267,8 @@ components:
           type: boolean
         max_length:
           $ref: '#/components/schemas/TextMaxLength'
+        min_length:
+          $ref: '#/components/schemas/TextMinLength'
       type: object
       additionalProperties: false
     FieldName:
@@ -281,6 +283,10 @@ components:
       type: integer
       maximum: 1000000
       minimum: 1
+    TextMinLength:
+      type: integer
+      maximum: 1000000
+      minimum: 0
     IntegerField:
       required:
         - kind
@@ -300,8 +306,22 @@ components:
           type: boolean
         filterable:
           type: boolean
+        min:
+          anyOf:
+            -
+              $ref: '#/components/schemas/IntegerValue'
+            -
+              type: 'null'
+        max:
+          anyOf:
+            -
+              $ref: '#/components/schemas/IntegerValue'
+            -
+              type: 'null'
       type: object
       additionalProperties: false
+    IntegerValue:
+      type: integer
     DecimalField:
       required:
         - kind
@@ -327,6 +347,18 @@ components:
           $ref: '#/components/schemas/DecimalPrecision'
         scale:
           $ref: '#/components/schemas/DecimalScale'
+        min:
+          anyOf:
+            -
+              $ref: '#/components/schemas/DecimalLimit'
+            -
+              type: 'null'
+        max:
+          anyOf:
+            -
+              $ref: '#/components/schemas/DecimalLimit'
+            -
+              type: 'null'
       type: object
       additionalProperties: false
     DecimalPrecision:
@@ -337,6 +369,8 @@ components:
       type: integer
       maximum: 15
       minimum: 0
+    DecimalLimit:
+      type: number
     DateField:
       required:
         - kind
@@ -356,8 +390,22 @@ components:
           type: boolean
         filterable:
           type: boolean
+        min:
+          anyOf:
+            -
+              $ref: '#/components/schemas/DateValue'
+            -
+              type: 'null'
+        max:
+          anyOf:
+            -
+              $ref: '#/components/schemas/DateValue'
+            -
+              type: 'null'
       type: object
       additionalProperties: false
+    DateValue:
+      type: string
     DateTimeField:
       required:
         - kind
@@ -377,8 +425,22 @@ components:
           type: boolean
         filterable:
           type: boolean
+        min:
+          anyOf:
+            -
+              $ref: '#/components/schemas/DateTimeValue'
+            -
+              type: 'null'
+        max:
+          anyOf:
+            -
+              $ref: '#/components/schemas/DateTimeValue'
+            -
+              type: 'null'
       type: object
       additionalProperties: false
+    DateTimeValue:
+      type: string
     BooleanField:
       required:
         - kind

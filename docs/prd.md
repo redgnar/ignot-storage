@@ -219,7 +219,7 @@ Exactly one version of a type is active at a time. A compatible change alters th
 
 ### Type definition
 
-A type describes its fields: name, kind (text, number, date, boolean, choice, list, structure, reference, file, external address), whether it is required, a classification (for example `pii`), a description, and whether the field is filterable. Description and classification are mandatory: the description serves later clients searching for a type, and the classification feeds the masks.
+A type describes its fields: name, kind (text, number, date, boolean, choice, list, structure, reference, file, external address), whether it is required, a classification (for example `pii`), a description, and whether the field is filterable. It can limit the values: the length of a text, and the lowest and the highest number, date or moment. Description and classification are mandatory: the description serves later clients searching for a type, and the classification feeds the masks.
 
 ### Kinds of change
 

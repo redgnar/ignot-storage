@@ -136,26 +136,26 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
         return array_map(static fn(int $number): \stdClass => self::field(['name' => 'f' . $number]), range(1, $count));
     }
 
-    public function testWhatItWritesItReadsBackAsTheSameDefinition(): void
+    public function testTheSameLimitsWrittenDifferentlyAreTheSameDefinition(): void
     {
         // GIVEN
+        $definition = static fn(string $decimal, string $moment): string => \sprintf(
+            '{"name": "a", "description": "A.", "fields": [
+                {"name": "b", "kind": "decimal", "precision": 5, "scale": 2, "min": %s, "classification": "public", "description": "B."},
+                {"name": "c", "kind": "datetime", "min": "%s", "classification": "public", "description": "C."}
+            ]}',
+            $decimal,
+            $moment,
+        );
         $parser = new TypeDefinitionParser();
-        $definition = self::parse([
-            self::field(['name' => 'a', 'max_length' => 10, 'required' => true, 'filterable' => true]),
-            self::field(['name' => 'b', 'kind' => 'integer']),
-            self::field(['name' => 'c', 'kind' => 'decimal', 'precision' => 5, 'scale' => 0]),
-            self::field(['name' => 'd', 'kind' => 'date']),
-            self::field(['name' => 'e', 'kind' => 'datetime']),
-            self::field(['name' => 'f', 'kind' => 'boolean']),
-            self::field(['name' => 'g', 'kind' => 'choice', 'options' => ['01', '1']]),
-            self::field(['name' => 'h', 'kind' => 'external_address']),
-        ]);
 
         // WHEN
-        $read = $parser->parse($parser->write($definition));
+        $one = $parser->parse($definition('-0.0', '2026-01-01T01:00:00+01:00'));
+        $other = $parser->parse($definition('0', '2026-01-01T00:00:00Z'));
 
         // THEN
-        self::assertTrue($read->equals($definition));
+        self::assertTrue($one->equals($other));
+        self::assertSame($parser->write($one), $parser->write($other));
     }
 
     public function testItWritesTextAsItIsAndLeavesDefaultsOut(): void

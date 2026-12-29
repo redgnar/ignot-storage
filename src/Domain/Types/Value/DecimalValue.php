@@ -9,7 +9,7 @@ use App\Domain\Types\Field\DecimalPrecision;
 use App\Domain\Types\Field\DecimalScale;
 
 /** Written with every digit of its scale. */
-final readonly class DecimalValue extends FieldValue
+final readonly class DecimalValue extends OrderedValue
 {
     public function __construct(float $number, DecimalPrecision $precision, DecimalScale $scale)
     {
@@ -23,6 +23,6 @@ final readonly class DecimalValue extends FieldValue
             throw new ValueNotValid(\sprintf('The number has more than %d digits before the point.', $precision->value - $scale->value));
         }
 
-        parent::__construct($digits);
+        parent::__construct($digits, $number);
     }
 }

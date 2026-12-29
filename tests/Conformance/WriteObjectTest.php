@@ -80,6 +80,28 @@ final class WriteObjectTest extends ConformanceTestCase
         yield 'texts that look like something else' => ['{"text": "1e1", "decimal": 100000, "moment": "2026-03-29T02:30:00Z"}'];
     }
 
+    public function testAValueAtTheEndOfItsRangeIsStillInItWhenReadBack(): void
+    {
+        // GIVEN
+        $this->define('order', [
+            ['name' => 'text', 'kind' => 'text', 'min_length' => 2],
+            ['name' => 'integer', 'kind' => 'integer', 'min' => 0],
+            ['name' => 'decimal', 'kind' => 'decimal', 'precision' => 15, 'scale' => 2, 'min' => 0.1, 'max' => 9999999999999.99],
+            ['name' => 'low', 'kind' => 'decimal', 'precision' => 5, 'scale' => 2, 'min' => 0.1],
+            ['name' => 'date', 'kind' => 'date', 'max' => '2026-12-31'],
+            ['name' => 'moment', 'kind' => 'datetime', 'min' => '2026-01-01T00:00:00+01:00'],
+        ]);
+        $document = '{"text": "a ", "integer": 0, "decimal": 9999999999999.99, "low": 0.1, "date": "2026-12-31", "moment": "2025-12-31T23:00:00Z"}';
+
+        // WHEN
+        $this->write($this->connection, 'order', 1, $document);
+        $created = $this->write($this->connection, 'order', 1, $document);
+
+        // THEN
+        self::assertFalse($created);
+        self::assertCount(1, $this->changes('order'));
+    }
+
     public function testEveryChangeOfATypeHasTheNextNumber(): void
     {
         // GIVEN

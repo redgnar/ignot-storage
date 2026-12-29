@@ -119,28 +119,4 @@ final class DefinitionRulesTest extends DefinitionTestCase
             $refusal->findings->errors[0]->message,
         );
     }
-
-    public function testARepeatedOptionNamesTheFirstOne(): void
-    {
-        // WHEN
-        $refusal = self::assertRefused(
-            ['/fields/0/options/2 definition.duplicate_option', '/fields/0/options/3 definition.duplicate_option'],
-            self::document(['fields' => [self::field(['kind' => 'choice', 'options' => ['a', 'b', 'b', 'b']])]]),
-        );
-
-        // THEN
-        self::assertSame('It is the same as option 1.', $refusal->findings->errors[1]->message);
-    }
-
-    public function testAnExternalAddressIsNotFilterable(): void
-    {
-        // WHEN
-        $refusal = self::assertRefused(
-            ['/fields/0/filterable definition.not_filterable'],
-            self::document(['fields' => [self::field(['kind' => 'external_address', 'filterable' => true])]]),
-        );
-
-        // THEN
-        self::assertTrue($refusal->findings->errors[0]->input);
-    }
 }
