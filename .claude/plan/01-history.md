@@ -100,7 +100,7 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 - **The audit lost its own table.** It repeated the object, the operation and the time of the change with the same number, and was
   written while every other write to the type waits. In one table a write needs one insert less, and the audit of an existing type
   can be switched on without a new table. Given up: the two cannot be trimmed apart.
-- **Every change keeps the number of the revision it made**, audited or not, because it could not be found out afterwards.
+- **Every change keeps the number of the revision it made**, audited or not, so that a reader of the changes can tell whether it has that state already.
 
 Every block runs its tests on all three databases, and brings its documentation and the corrections of the PRD with it.
 
