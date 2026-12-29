@@ -68,7 +68,7 @@ final class DefinitionRules
                 }
             }
 
-            if ($field->maxLength < $field->minLength) {
+            if ($field->minLength !== null && $field->maxLength < $field->minLength) {
                 $this->add($at . '/max_length', 'definition.max_below_min', \sprintf('It cannot be below min_length, which is %d.', $field->minLength), $field->maxLength);
             }
 

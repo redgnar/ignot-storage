@@ -23,11 +23,6 @@ final readonly class DecimalValue extends OrderedValue
             throw new ValueNotValid(\sprintf('The number has more than %d digits before the point.', $precision->value - $scale->value));
         }
 
-        parent::__construct($digits);
-    }
-
-    protected function order(): float
-    {
-        return (float) $this->value;
+        parent::__construct($digits, $number);
     }
 }

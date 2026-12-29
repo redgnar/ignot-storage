@@ -11,6 +11,6 @@ final readonly class IntegerValue extends OrderedValue
 {
     public function __construct(int $value)
     {
-        parent::__construct($value);
+        parent::__construct($value, $value);
     }
 }

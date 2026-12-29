@@ -31,6 +31,7 @@ final readonly class DateTimeValue extends OrderedValue
             throw new ValueNotValid('In UTC, the moment is outside the years 1 to 9999.');
         }
 
-        parent::__construct($utc->format('Y-m-d\TH:i:s\Z'));
+        $written = $utc->format('Y-m-d\TH:i:s\Z');
+        parent::__construct($written, $written);
     }
 }

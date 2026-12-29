@@ -31,7 +31,7 @@ abstract class FieldDocument
         #[Key('max_length')]
         public readonly int $maxLength = TextMaxLength::MAX,
         #[Key('min_length')]
-        public readonly int $minLength = 0,
+        public readonly ?int $minLength = null,
         public readonly array $options = [],
     ) {}
 }

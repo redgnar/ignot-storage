@@ -18,6 +18,6 @@ final readonly class DateValue extends OrderedValue
             throw new ValueNotValid('A date is a day of the calendar, written like 2026-12-31.');
         }
 
-        parent::__construct($value);
+        parent::__construct($value, $value);
     }
 }
