@@ -300,7 +300,7 @@ An object has one identifier for its whole life: a version 7 UUID supplied by th
 
 ### Identifier
 
-- A repeated write with the same id and the same content changes nothing and creates no revision.
+- A repeated write with the same id and the same content does not change the object.
 - The store checks the UUID version and variant. An object is identified by its type and its id together, so the store does not look for the id under other types.
 - The time embedded in the UUID comes from the caller’s clock. The store records its own creation timestamp and does not use the UUID date for audit.
 - Cursor pagination runs on the id. The order is close to creation order, but not strict.
