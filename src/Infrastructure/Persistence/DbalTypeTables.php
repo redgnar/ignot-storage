@@ -43,7 +43,9 @@ final readonly class DbalTypeTables implements TypeTables
 
     public function drop(string $type, int $major): void
     {
-        $this->connection->executeStatement('DROP TABLE IF EXISTS ' . $this->connection->quoteSingleIdentifier(self::name($type, $major)));
+        foreach ([self::data($type, $major), self::changes($type), self::objects($type)] as $table) {
+            $this->connection->executeStatement('DROP TABLE IF EXISTS ' . $this->connection->quoteSingleIdentifier($table));
+        }
     }
 
     /** @param list<string> $statements */
@@ -56,12 +58,29 @@ final readonly class DbalTypeTables implements TypeTables
 
     private function schema(TypeDefinition $definition, int $major): Schema
     {
-        $name = self::name($definition->name, $major);
         $schema = new Schema([], [], $this->connection->createSchemaManager()->createSchemaConfig());
-        $table = $schema->createTable(self::quoted($name));
+        $objects = self::objects($definition->name);
+        $table = $schema->createTable($objects);
+        $table->addColumn('id', 'guid');
+        $table->addColumn('rev', 'integer');
+        $table->addColumn('created_at', 'datetime_immutable');
+        $table->setPrimaryKey(['id']);
+
+        $changes = self::changes($definition->name);
+        $table = $schema->createTable($changes);
+        $table->addColumn('seq', 'bigint');
+        $table->addColumn('object_id', 'guid');
+        $table->addColumn('operation', 'string', ['length' => 16]);
+        $table->addColumn('created_at', 'datetime_immutable');
+        $table->setPrimaryKey(['seq']);
+        $table->addIndex(['object_id', 'seq'], $changes . '_object_idx');
+        $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $changes . '_fk');
+
+        $name = self::data($definition->name, $major);
+        $table = $schema->createTable($name);
         $table->addColumn(self::quoted('id'), 'guid');
         $table->setPrimaryKey([self::quoted('id')]);
-        $table->addForeignKeyConstraint('objects', [self::quoted('id')], ['id'], [], $name . '_fk');
+        $table->addForeignKeyConstraint($objects, [self::quoted('id')], ['id'], [], $name . '_fk');
 
         foreach ($definition->fields as $field) {
             [$type, $options] = $this->column($field);
@@ -104,7 +123,18 @@ final readonly class DbalTypeTables implements TypeTables
             : ['string', ['length' => max(self::SHORTEST_VARCHAR, $length)] + $options];
     }
 
-    private static function name(string $type, int $major): string
+    /** One row for each object, whatever version its type is in. */
+    private static function objects(string $type): string
+    {
+        return \sprintf('data_%s_objects', $type);
+    }
+
+    private static function changes(string $type): string
+    {
+        return \sprintf('data_%s_changes', $type);
+    }
+
+    private static function data(string $type, int $major): string
     {
         return \sprintf('data_%s_v%d', $type, $major);
     }

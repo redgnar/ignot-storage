@@ -37,7 +37,7 @@ This is a personal component built by one person. It is written in PHP on Symfon
 - A registry of types and type versions kept in metadata tables.
 - Generation of data tables from a type definition.
 - Idempotent writes, with the identifier supplied by the caller.
-- Object revisions, an audit log, a global change number, and optional archiving into mirror tables.
+- Object revisions, an audit log, a change number per type, and optional archiving into mirror tables.
 - References between objects, sub-objects and dependent objects.
 - A migration job for breaking changes, and in-place changes for compatible ones.
 - Access profiles with filters and masks.
@@ -125,24 +125,24 @@ This decision has three consequences:
 
 ## Data model
 
-The database holds two kinds of table: fixed system tables and data tables generated from type definitions. The `objects` registry joins the two groups and is the target of every reference.
+The database holds two kinds of table: fixed system tables, which grow with the number of types, and tables generated for each type. **No table grows with the objects of more than one type**: a table shared by all types would take part in every write and hold the sum of all objects. Each type has a registry of its objects, `data_<type>_objects`, which is the target of every reference to them.
 
-*Diagram: The objects registry ties type metadata to the generated data tables (data model · nine tables, arrows point at the referenced table)*
+*Diagram: the tables of the type `order` next to the fixed ones (arrows point at the referenced table)*
 
 Type metadata\
-Registry and history\
+Generated per type\
 Generated per major type version\
 pin: id + rev\
-types · id, name, options · active version pointer\
-objects · id (UUIDv7), type\_id · current rev, deleted marker\
-data\_order\_v3 · id = objects.id · one native column per field · customer\_id, customer\_rev\
+types · id, name, options · active version pointer, last change number\
+data\_order\_objects · id (UUIDv7) · current rev, deleted marker\
+data\_order\_v3 · id = data\_order\_objects.id · one native column per field · customer\_id, customer\_rev\
 type\_versions · type\_id, major, minor · fields (JSON), state\
-object\_revisions · object\_id, rev · document (JSON), type version\
+data\_order\_revisions · object\_id, rev · document (JSON), type version\
 data\_order\_v3\_items · parent\_id, position · one row per list entry\
 Written in the same transaction as every object change\
-change\_log · seq, global and increasing · object\_id, operation\
-object\_refs · source\_id, source\_rev, field · target\_id, target\_rev\
-audit\_log · who, when, operation · object\_id, diff
+data\_order\_changes · seq, increasing in the type · object\_id, operation\
+data\_order\_refs · who points at an order: source type, source\_id, source\_rev, field · target\_id, target\_rev\
+data\_order\_audit · who, when, operation · object\_id, diff
 
 An arrow points from a table to the one it references. The example type is an order with a list of items and a reference to a customer; the dashed arrow is a pinned reference, which also names a revision.
 
@@ -150,21 +150,28 @@ An arrow points from a table to the one it references. The example type is an or
 
 | Table | Contents | Key |
 | --- | --- | --- |
-| `types` | type name, description, options (`audited`, `versioned`, archiving with its rules), pointer to the active version | `id` |
+| `types` | type name, description, options (`audited`, `versioned`, archiving with its rules), pointer to the active version, last change number | `id` |
 | `type_versions` | type, version number major.minor, field definition as JSON, state | `(type_id, major, minor)` |
-| `objects` | object id, type, current revision number, archived marker, deletion marker, who created it and when | `id` (UUIDv7) |
-| `object_revisions` | the full object document as JSON, type version, change number, who and when | `(object_id, rev)` |
-| `object_refs` | links between objects: source, field, target, optionally the target revision | `(source_id, source_rev, field, position)` |
-| `change_log` | a global, increasing change number with the operation and the object | `seq` |
-| `audit_log` | who, when, operation, object, optionally a diff | `id` |
 | `profiles`, `profile_rules` | a profile and its per-type rules: row filter, hidden fields, masked fields | `id` |
 | `migration_jobs`, `migration_errors` | migration job state, cursor, objects rejected by the transformation | `id` |
 
-### Generated tables
+### Tables of a type
+
+One set per type, kept when the version of the type changes:
+
+| Table | Contents | Key |
+| --- | --- | --- |
+| `data_<type>_objects` | object id, current revision number, archived marker, deletion marker, who created it and when | `id` (UUIDv7) |
+| `data_<type>_changes` | the change number, increasing within the type, with the operation and the object | `seq` |
+| `data_<type>_revisions` | the full object document as JSON, type version, change number, who and when | `(object_id, rev)` |
+| `data_<type>_refs` | links to the objects of this type: source type and object, field, target, optionally the target revision | `(source_type, source_id, source_rev, field, position)` |
+| `data_<type>_audit` | who, when, operation, object, optionally a diff | `id` |
+
+### Tables of a version
 
 Each major version of a type has its own table, for example `data_customer_v3`:
 
-- an `id` column with a foreign key to `objects`,
+- an `id` column with a foreign key to `data_<type>_objects`,
 - simple fields as native columns,
 - lists and nested structures as child tables keyed by `(parent_id, position)`, described below,
 - reference fields as `<field>_id` and optionally `<field>_rev`,
@@ -181,7 +188,7 @@ Every nested structure and every list is a sub-object: a table of its own whose 
 | list of simple values, such as tags | `data_order_v3_tags` with a single `value` column | one per entry |
 
 - The key is `(parent_id, position)`. `parent_id` is always the id of the main object and has a foreign key to its row.
-- A sub-object has no id of its own, no revisions of its own, no address of its own and no entry in the `objects` registry.
+- A sub-object has no id of its own, no revisions of its own, no address of its own and no entry in the registry of objects.
 - A sub-object cannot be queried directly by default. A reporting feature that reads sub-object tables on their own is a possible later extension. Until then it is read and written only as part of its main object, and its fields can be used in filters on the main type. Otherwise its fields behave like fields of the main object: they can be filterable, classified and masked, they can be references or files, and they follow the same casts in a migration.
 - A list is written by replacing all of its rows in the transaction of the object write.
 - Sub-objects are read in batches, one query per sub-object table for a whole page of results.
@@ -190,13 +197,13 @@ Every nested structure and every list is a sub-object: a table of its own whose 
 
 ### Rules
 
-- The `objects` registry does not store a type version per object. One version is active, so it follows from the type, and a version switch changes a single pointer.
-- For a type with revisions, the current state exists both in the data table and as the newest row in `object_revisions`.
+- The registry of objects does not store a type version per object. One version is active, so it follows from the type, and a version switch changes a single pointer.
+- For a type with revisions, the current state exists both in the data table and as the newest row in `data_<type>_revisions`.
 - A forced deletion leaves a tombstone in the registry: the id with a deletion marker and no data.
 
 ### Files
 
-File bytes live in S3-compatible storage, never in the database. A file field holds the id of a row in a `files` table, which records the owning object and field, media type, size, checksum and storage key.
+File bytes live in S3-compatible storage, never in the database. A file field holds the id of a row in a `data_<type>_files` table, which records the owning object and field, media type, size, checksum and storage key.
 
 - **Two-phase upload.** A client uploads bytes to a staging area, then names the file in an object write. The write validates and commits it. Uploads that no write committed are purged.
 - **Files are immutable.** A new upload is a new file id. Revisions refer to file ids, so a file lives as long as its object.
@@ -274,7 +281,7 @@ The steps run 1 to 3 along the top row and 4 to 6 back along the bottom row. Eve
 1. **Dry run.** The transformation runs on a sample and returns a report: how many objects pass validation against the new type, which do not, and why.
 2. **Create the table** for the new version, with its child tables.
 3. **Copy in batches** by id. UUIDv7 gives a stable cursor, so an interrupted job resumes from the last processed id.
-4. **Catch up** on changes written during the copy, using the global change number.
+4. **Catch up** on changes written during the copy, using the change number of the type.
 5. **Cut over.** A short lock on the type, a final catch-up, and a change of the active-version pointer.
 6. **Retain the old table** for a set period, then drop it.
 
@@ -294,7 +301,7 @@ An object has one identifier for its whole life: a version 7 UUID supplied by th
 ### Identifier
 
 - A repeated write with the same id and the same content changes nothing and creates no revision.
-- The store checks the UUID version and variant, and rejects a write when the id already exists under another type.
+- The store checks the UUID version and variant. An object is identified by its type and its id together, so the store does not look for the id under other types.
 - The time embedded in the UUID comes from the caller’s clock. The store records its own creation timestamp and does not use the UUID date for audit.
 - Cursor pagination runs on the id. The order is close to creation order, but not strict.
 
@@ -315,9 +322,9 @@ A client may send the revision number it expects. A mismatch means someone wrote
 - Restoring an old revision is an ordinary new write with the old content, passing the same checks.
 - Revisions are never trimmed. A versioned type keeps every change for as long as the object exists.
 
-### Global change number
+### Change number
 
-Every write gets an increasing number allocated by the store. It serves three purposes: answering “what changed since number N”, the catch-up step of a migration, and reading related objects as they were at the time of a given revision. The number is recorded from the first version, because adding it later would mean backfilling history.
+Every write gets a number allocated by the store, increasing within the type. It serves two purposes: answering “what changed in this type since number N”, and the catch-up step of a migration. Numbers of different types cannot be compared, so writes to one type never wait for writes to another. The number is recorded from the first version, because adding it later would mean backfilling history.
 
 ### Audit
 
@@ -340,9 +347,9 @@ Archiving is a type option, like revisions: when it is on, the store generates m
 | Live structure | Archive mirror | Difference |
 | --- | --- | --- |
 | `data_order_v3` and its child tables | `archive_order_v3` and matching child tables | same columns, plus when and by which rule the object was archived |
-| `object_revisions` rows of the object | `archive_object_revisions` | same columns |
-| `files` rows of the object | `archive_files` | same columns; the bytes stay in file storage |
-| `objects` registry row | stays in `objects` | marked as archived, so the id is never reused |
+| `data_order_revisions` rows of the object | `archive_order_revisions` | same columns |
+| `data_order_files` rows of the object | `archive_order_files` | same columns; the bytes stay in file storage |
+| `data_order_objects` registry row | stays where it is | marked as archived, so the id is never reused |
 
 - A type without archiving has no mirror tables.
 - Mirror tables are maintained exactly like the live tables: the same columns, the same indexes and the same type version.
@@ -422,10 +429,10 @@ A third variant, a copy of selected target fields, is available for objects that
 ### Storage
 
 ```sql
-customer_id   UUID    NOT NULL REFERENCES objects(id),
+customer_id   UUID    NOT NULL REFERENCES data_customer_objects(id),
 customer_rev  INTEGER NULL,
 FOREIGN KEY (customer_id, customer_rev)
-  REFERENCES object_revisions(object_id, rev)
+  REFERENCES data_customer_revisions(object_id, rev)
 ```
 
 Both foreign keys are needed. The composite key is not checked when `customer_rev` is null, so the first key guards the existence of the object itself. A revision is identified by the object id and an integer, not by a second UUID.
@@ -436,9 +443,9 @@ Both foreign keys are needed. The composite key is not checked when `customer_re
 - A pinned reference does not follow its target. Pointing at a newer state is a new write of A and a new revision of A.
 - A dependent object’s reference to its owner is always floating.
 - Pinning requires the target type to have revisions on.
-- The foreign key to `object_revisions` guarantees that a pinned revision exists. An object that others pin cannot be archived or deleted while the pin stands.
-- `object_refs` records links from current revisions and all pins. It answers who points at an object without scanning every type table.
-- Reading an old revision with a floating reference returns the target’s current state by default. A point-in-time read uses the global change number.
+- The foreign key to the revisions of the target type guarantees that a pinned revision exists. An object that others pin cannot be archived or deleted while the pin stands.
+- `data_<type>_refs` records links to the objects of one type, from current revisions and all pins. It answers who points at an object without scanning every type table.
+- Reading an old revision with a floating reference returns the target’s current state by default. A point-in-time read goes by the time the store recorded.
 
 ### Wire format
 
@@ -457,7 +464,7 @@ A client can ask for anything its profile allows, through one query model: type,
 | write an object | create or update, idempotent, optional expected revision |
 | get an object, list objects | reads with filters, sorting, cursor pagination, field selection, expansion |
 | object history, read a revision | for types with revisions on |
-| changes since N | feed driven by the global change number |
+| changes of a type since N | feed driven by the change number of the type |
 | start a migration, read job state | long operations as jobs |
 | saved views | a named query a frontend calls by name |
 
@@ -578,9 +585,9 @@ Each stage ends with something usable on its own. After stage 1 the store is con
 
 | Stage | Delivers | Done when |
 | --- | --- | --- |
-| 1. Types and objects | type registry, generated tables, idempotent write, get and list with filters and cursor pagination, one protocol, PostgreSQL, MariaDB and SQLite adapters, global change number | a type defined through the API can be written to and listed on all three databases |
+| 1. Types and objects | type registry, generated tables, idempotent write, get and list with filters and cursor pagination, one protocol, PostgreSQL, MariaDB and SQLite adapters, change number per type | a type defined through the API can be written to and listed on all three databases |
 | 2. History | object revisions, audit log, expected-revision check, changes-since feed | every earlier state of an object and who wrote it can be read |
-| 3. References | reference fields, sub-objects as child tables, dependent objects, delete rules, `object_refs`, expansion on read, file fields backed by S3-compatible storage | an object graph can be written, read with its dependencies, and protected from dangling references |
+| 3. References | reference fields, sub-objects as child tables, dependent objects, delete rules, the record of who points at an object, expansion on read, file fields backed by S3-compatible storage | an object graph can be written, read with its dependencies, and protected from dangling references |
 | 4. Profiles | row filters, hidden and masked fields on the query tree, classification-based rules | two profiles get different rows and fields from the same query, and a masked field cannot be filtered on |
 | 5. Type evolution | compatible changes in place, migration notation, dry run, migration job, cutover, drift check | a breaking change on a populated type completes with no data loss |
 | 6. Extensions | archiving and restore, reporting over sub-objects, pinned references and point-in-time reads, second protocol, agent tools, saved views, further databases | chosen by what real use has asked for |

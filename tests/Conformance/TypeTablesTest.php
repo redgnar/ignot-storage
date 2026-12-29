@@ -195,12 +195,16 @@ final class TypeTablesTest extends ConformanceTestCase
         }
     }
 
-    public function testDroppingOneVersionLeavesTheOther(): void
+    public function testDroppingATypeLeavesTheOthersAlone(): void
     {
         // GIVEN
-        $definition = self::definition('order', [['name' => 'a', 'kind' => 'integer', 'filterable' => true]]);
-        $this->create($definition, 1);
-        $this->create($definition, 2);
+        $fields = [['name' => 'a', 'kind' => 'integer', 'filterable' => true]];
+        // Named after what the databases and the store add to the names of the first one.
+        $names = ['order', 'order_objects', 'order_changes', 'order_objects_pkey', 'order_changes_object_idx'];
+
+        foreach ($names as $name) {
+            $this->create(self::definition($name, $fields));
+        }
 
         // WHEN
         $this->tables->drop('order', 1);
@@ -208,8 +212,31 @@ final class TypeTablesTest extends ConformanceTestCase
 
         // THEN
         $manager = $this->connection->createSchemaManager();
-        self::assertFalse($manager->tablesExist(['data_order_v1']));
-        self::assertTrue($manager->tablesExist(['data_order_v2']));
+        self::assertSame([false, false, false], array_map(
+            static fn(string $table): bool => $manager->tablesExist([$table]),
+            ['data_order_v1', 'data_order_changes', 'data_order_objects'],
+        ));
+
+        foreach (\array_slice($names, 1) as $name) {
+            self::assertTrue($manager->tablesExist(['data_' . $name . '_v1', 'data_' . $name . '_changes', 'data_' . $name . '_objects']));
+        }
+    }
+
+    public function testAChangeNeedsAnObjectOfItsOwnType(): void
+    {
+        // GIVEN
+        $fields = [['name' => 'a', 'kind' => 'integer']];
+        $this->create(self::definition('customer', $fields));
+        $this->create(self::definition('order', $fields));
+        $id = $this->plantObject(1);
+        $change = ['seq' => 1, 'object_id' => $id, 'operation' => 'create', 'created_at' => '2026-12-28 12:00:00'];
+        $this->insert('data_order_changes', $change);
+
+        // THEN
+        $this->expectException(ForeignKeyConstraintViolationException::class);
+
+        // WHEN
+        $this->insert('data_customer_changes', $change);
     }
 
     public function testATableIsNotReplacedByAccident(): void
@@ -229,6 +256,14 @@ final class TypeTablesTest extends ConformanceTestCase
     {
         $this->created[] = [$definition->name, $major];
         $this->tables->create($definition, $major);
+    }
+
+    private function plantObject(int $number): string
+    {
+        $id = \sprintf('0195c1a2-7b3e-7f10-9c44-%012d', $number);
+        $this->insert('data_order_objects', ['id' => $id, 'rev' => 1, 'created_at' => '2026-12-28 12:00:00']);
+
+        return $id;
     }
 
     /** @param array<string, mixed> $values */

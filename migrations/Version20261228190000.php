@@ -12,7 +12,7 @@ final class Version20261228190000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Types, their versions, the registry of objects and the change log';
+        return 'Types and their versions';
     }
 
     public function isTransactional(): bool
@@ -28,6 +28,8 @@ final class Version20261228190000 extends AbstractMigration
         $types->addColumn('description', 'text');
         $types->addColumn('active_major', 'integer', ['notnull' => false]);
         $types->addColumn('active_minor', 'integer', ['notnull' => false]);
+        // Locked by every write to the type: a sequence can commit its numbers out of order.
+        $types->addColumn('last_change', 'bigint', ['default' => 0]);
         $types->addColumn('created_at', 'datetime_immutable');
         $types->setPrimaryKey(['id']);
         $types->addUniqueIndex(['name'], 'types_name_idx');
@@ -41,29 +43,5 @@ final class Version20261228190000 extends AbstractMigration
         $versions->addColumn('created_at', 'datetime_immutable');
         $versions->setPrimaryKey(['type_id', 'major', 'minor']);
         $versions->addForeignKeyConstraint('types', ['type_id'], ['id'], [], 'type_versions_type_fk');
-
-        $objects = $schema->createTable('objects');
-        $objects->addColumn('id', 'guid');
-        $objects->addColumn('type_id', 'guid');
-        $objects->addColumn('rev', 'integer');
-        $objects->addColumn('created_at', 'datetime_immutable');
-        $objects->setPrimaryKey(['id']);
-        $objects->addIndex(['type_id', 'id'], 'objects_type_idx');
-        $objects->addForeignKeyConstraint('types', ['type_id'], ['id'], [], 'objects_type_fk');
-
-        $changes = $schema->createTable('change_log');
-        $changes->addColumn('seq', 'bigint');
-        $changes->addColumn('object_id', 'guid');
-        $changes->addColumn('operation', 'string', ['length' => 16]);
-        $changes->addColumn('created_at', 'datetime_immutable');
-        $changes->setPrimaryKey(['seq']);
-        $changes->addIndex(['object_id', 'seq'], 'change_log_object_idx');
-        $changes->addForeignKeyConstraint('objects', ['object_id'], ['id'], [], 'change_log_object_fk');
-
-        // One row, locked by every write: a sequence can commit its numbers out of order.
-        $counter = $schema->createTable('change_counter');
-        $counter->addColumn('id', 'integer');
-        $counter->addColumn('last_seq', 'bigint');
-        $counter->setPrimaryKey(['id']);
     }
 }

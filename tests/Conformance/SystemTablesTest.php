@@ -9,30 +9,38 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 final class SystemTablesTest extends ConformanceTestCase
 {
-    public function testTheChangeCounterStartsAtZero(): void
+    public function testTheChangesOfATypeAreCountedFromZero(): void
     {
         // WHEN
-        $rows = $this->connection->fetchFirstColumn('SELECT last_seq FROM change_counter');
+        $this->plantType('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11');
 
         // THEN
-        self::assertEquals([0], $rows);
+        self::assertEquals([0], $this->connection->fetchFirstColumn('SELECT last_change FROM types'));
     }
 
     public function testATypeNameIsTakenOnce(): void
     {
+        // GIVEN
+        $this->plantType('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11');
+
         // THEN
         $this->expectException(UniqueConstraintViolationException::class);
 
         // WHEN
-        $this->connection->insert('types', ['id' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b12', 'name' => 'conformance', 'description' => '', 'created_at' => '2026-12-28 12:00:00']);
+        $this->plantType('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b12');
     }
 
-    public function testAnObjectNeedsItsType(): void
+    public function testAVersionNeedsItsType(): void
     {
         // THEN
         $this->expectException(ForeignKeyConstraintViolationException::class);
 
         // WHEN
-        $this->connection->insert('objects', ['id' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b13', 'type_id' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b12', 'rev' => 1, 'created_at' => '2026-12-28 12:00:00']);
+        $this->connection->insert('type_versions', ['type_id' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b12', 'major' => 1, 'minor' => 0, 'definition' => '{}', 'state' => 'active', 'created_at' => '2026-12-28 12:00:00']);
+    }
+
+    private function plantType(string $id): void
+    {
+        $this->connection->insert('types', ['id' => $id, 'name' => 'conformance', 'description' => 'A type.', 'created_at' => '2026-12-28 12:00:00']);
     }
 }

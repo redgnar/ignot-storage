@@ -13,6 +13,9 @@ All code, comments, documentation, commit messages: **English**. Conversation wi
 `docs/prd.md` holds the agreed requirements and `.claude/plan/00-roadmap.md` the order they are
 built in. A rule moves here once code keeps it, and is not reopened in passing.
 
+- **No table grows with the objects of more than one type.** The registry of objects, their changes and
+  everything later kept about them are generated for each type.
+
 ## How we work
 
 - **A larger piece of work starts with a plan** in `.claude/plan/NN-name.md`, read and corrected by
