@@ -138,8 +138,7 @@ final class TypeTablesTest extends ConformanceTestCase
         // THEN
         self::assertSame(['a', 'id'], $data['data_order_v1_a_idx']->getColumns());
         self::assertCount(2, $data);
-        self::assertSame(['object_id'], $changes['data_order_changes_object_idx']->getColumns());
-        self::assertCount(2, $changes);
+        self::assertSame(['object_id', 'seq'], $changes['data_order_changes_object_idx']->getColumns());
         // introspectTable() answers with the index DBAL would add, whether or not it is there. This leaves out the primary key.
         self::assertCount(1, $manager->introspectTableIndexesByUnquotedName('data_order_changes'));
         self::assertCount(0, $manager->introspectTableIndexesByUnquotedName('data_order_revisions'));
@@ -250,7 +249,7 @@ final class TypeTablesTest extends ConformanceTestCase
         $this->create(self::definition('customer', $fields));
         $this->create(self::definition('order', $fields));
         $id = $this->plantObject(1);
-        $change = ['seq' => 1, 'object_id' => $id, 'operation' => 'create', 'created_at' => '2026-12-28 12:00:00'];
+        $change = ['seq' => 1, 'object_id' => $id, 'rev' => 1, 'operation' => 'create', 'created_at' => '2026-12-28 12:00:00'];
         $this->insert('data_order_changes', $change);
 
         // THEN

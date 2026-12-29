@@ -100,12 +100,10 @@ final readonly class DbalObjectRepository implements ObjectRepository
     private function recordChange(Type $type, DataObject $object, string $operation): void
     {
         $this->connection->executeStatement('UPDATE types SET last_change = last_change + 1 WHERE id = ?', [$type->id->value]);
-        $this->connection->insert(TypeTableNames::changes($type->definition->name), [
-            'seq' => $this->connection->fetchOne('SELECT last_change FROM types WHERE id = ?', [$type->id->value]),
-            'object_id' => $object->id->value,
-            'operation' => $operation,
-            'created_at' => RegistryRow::moment($object->changed),
-        ]);
+        $this->connection->executeStatement(
+            \sprintf('INSERT INTO %s (seq, object_id, rev, operation, created_at) VALUES ((SELECT last_change FROM types WHERE id = ?), ?, ?, ?, ?)', TypeTableNames::changes($type->definition->name)),
+            [$type->id->value, $object->id->value, $object->revision->value, $operation, RegistryRow::moment($object->changed)],
+        );
     }
 
     private static function dataTable(Type $type): string
