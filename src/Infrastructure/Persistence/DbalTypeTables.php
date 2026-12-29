@@ -23,6 +23,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Schema\Schema;
+use Doctrine\DBAL\Schema\Table;
 
 final readonly class DbalTypeTables implements TypeTables
 {
@@ -121,7 +122,19 @@ final readonly class DbalTypeTables implements TypeTables
         $table->addColumn('created_by', 'string', ['length' => CallerIdentity::MAX_LENGTH]);
         $table->addColumn('restored_rev', 'integer', ['notnull' => false]);
         $table->setPrimaryKey(['object_id', 'rev']);
-        $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $name . '_fk');
+        self::addReference($table, $objects, $name . '_fk');
+    }
+
+    private static function addReference(Table $table, string $objects, string $name): void
+    {
+        $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $name);
+
+        // DBAL adds an index of its own, although a longer one already begins with this column.
+        foreach ($table->getIndexes() as $index) {
+            if ($index->getColumns() === ['object_id']) {
+                $table->dropIndex($index->getName());
+            }
+        }
     }
 
     /** @return array{string, array<string, mixed>} */

@@ -128,7 +128,7 @@ final class TypeTablesTest extends ConformanceTestCase
     public function testOnlyKeysAndFilterableFieldsAreIndexed(): void
     {
         // GIVEN
-        $this->create(self::definition('order', [['name' => 'a', 'kind' => 'integer', 'filterable' => true], ['name' => 'b', 'kind' => 'integer']]));
+        $this->create(self::definition('order', [['name' => 'a', 'kind' => 'integer', 'filterable' => true], ['name' => 'b', 'kind' => 'integer']], versioned: true));
 
         // WHEN
         $manager = $this->connection->createSchemaManager();
@@ -140,6 +140,9 @@ final class TypeTablesTest extends ConformanceTestCase
         self::assertCount(2, $data);
         self::assertSame(['object_id'], $changes['data_order_changes_object_idx']->getColumns());
         self::assertCount(2, $changes);
+        // introspectTable() answers with the index DBAL would add, whether or not it is there. This leaves out the primary key.
+        self::assertCount(1, $manager->introspectTableIndexesByUnquotedName('data_order_changes'));
+        self::assertCount(0, $manager->introspectTableIndexesByUnquotedName('data_order_revisions'));
     }
 
     public function testNamesMayBeWordsOfSqlAndAsLongAsAllowed(): void
