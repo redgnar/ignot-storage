@@ -6,10 +6,10 @@ namespace App\Domain\Types;
 
 use App\Domain\Types\Document\DefinitionDocument;
 use App\Domain\Types\Document\FieldDocument;
+use App\Domain\Types\Field\ChoiceOption;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\Fields;
-use App\Domain\Types\Field\Option;
-use App\Domain\Types\Field\TextField;
+use App\Domain\Types\Field\TextMaxLength;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
 use Ingot\JsonPointer;
@@ -74,7 +74,7 @@ final class DefinitionRules
         if ($characters > Fields::MAX_FILTERABLE_CHARACTERS) {
             $this->add('/fields', 'definition.too_much_filterable_text', \sprintf(
                 'Filterable texts, by max_length, and choices, at %d each, can have %d characters together; these have %d.',
-                Option::MAX_LENGTH,
+                ChoiceOption::MAX_LENGTH,
                 Fields::MAX_FILTERABLE_CHARACTERS,
                 $characters,
             ), null);
@@ -89,16 +89,16 @@ final class DefinitionRules
         }
 
         if ($field->kind !== 'text') {
-            return $field->kind === 'choice' ? Option::MAX_LENGTH : 0;
+            return $field->kind === 'choice' ? ChoiceOption::MAX_LENGTH : 0;
         }
 
         $length = $field->maxLength;
 
-        if ($length > TextField::MAX_FILTERABLE_LENGTH) {
-            $this->add($at . '/max_length', 'definition.too_long_to_filter', \sprintf('A filterable text needs a max_length of at most %d.', TextField::MAX_FILTERABLE_LENGTH), $length);
+        if ($length > TextMaxLength::MAX_FILTERABLE) {
+            $this->add($at . '/max_length', 'definition.too_long_to_filter', \sprintf('A filterable text needs a max_length of at most %d.', TextMaxLength::MAX_FILTERABLE), $length);
         }
 
-        return min($length, TextField::MAX_FILTERABLE_LENGTH);
+        return min($length, TextMaxLength::MAX_FILTERABLE);
     }
 
     /** @param list<string> $options */
@@ -113,8 +113,8 @@ final class DefinitionRules
 
             $seen[$option] ??= $index;
 
-            if (!Option::isValid($option)) {
-                $this->add($at . '/options/' . $index, 'definition.option_not_valid', \sprintf('An option has 1 to %d characters and no control characters.', Option::MAX_LENGTH), $option);
+            if (!ChoiceOption::isValid($option)) {
+                $this->add($at . '/options/' . $index, 'definition.option_not_valid', \sprintf('An option has 1 to %d characters and no control characters.', ChoiceOption::MAX_LENGTH), $option);
             }
         }
     }

@@ -9,7 +9,7 @@ use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\PageSize;
 use App\Application\Types\Port\TypeTables;
 use App\Application\Types\SearchWords;
-use App\Domain\Types\Major;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
@@ -40,7 +40,7 @@ final class DefineTypeTest extends ConformanceTestCase
     protected function tearDown(): void
     {
         foreach ($this->defined as $name) {
-            $this->tables->drop($name, new Major(1));
+            $this->tables->drop($name, new MajorVersion(1));
         }
 
         parent::tearDown();
@@ -70,14 +70,14 @@ final class DefineTypeTest extends ConformanceTestCase
         $breaking = new class ($this->tables) implements TypeTables {
             public function __construct(private readonly TypeTables $tables) {}
 
-            public function create(TypeDefinition $definition, Major $major): void
+            public function create(TypeDefinition $definition, MajorVersion $major): void
             {
                 $this->tables->create($definition, $major);
 
                 throw new \RuntimeException('Interrupted.');
             }
 
-            public function drop(TypeName $type, Major $major): void
+            public function drop(TypeName $type, MajorVersion $major): void
             {
                 $this->tables->drop($type, $major);
             }

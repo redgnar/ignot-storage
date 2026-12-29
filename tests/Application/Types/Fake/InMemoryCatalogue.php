@@ -11,7 +11,7 @@ use App\Application\Types\TypeSummaries;
 use App\Application\Types\TypeSummary;
 use App\Domain\Types\Description;
 use App\Domain\Types\TypeName;
-use App\Domain\Types\Version;
+use App\Domain\Types\TypeVersion;
 
 final readonly class InMemoryCatalogue implements TypeCatalogue
 {
@@ -31,7 +31,7 @@ final readonly class InMemoryCatalogue implements TypeCatalogue
         });
 
         return new TypeSummaries(...array_map(
-            static fn(string $name): TypeSummary => new TypeSummary(new TypeName($name), new Description('A type.'), Version::first()),
+            static fn(string $name): TypeSummary => new TypeSummary(new TypeName($name), new Description('A type.'), TypeVersion::first()),
             \array_slice($found, 0, $size->value + 1),
         ));
     }

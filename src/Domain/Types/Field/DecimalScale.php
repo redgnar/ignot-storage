@@ -10,14 +10,14 @@ use Ingot\Attribute\Transparent;
 
 /** Digits after the point. */
 #[Transparent]
-final readonly class Scale
+final readonly class DecimalScale
 {
     public function __construct(
-        #[Constraints(minimum: 0, maximum: Precision::MAX)]
+        #[Constraints(minimum: 0, maximum: DecimalPrecision::MAX)]
         public int $value,
     ) {
-        if ($value < 0 || $value > Precision::MAX) {
-            throw new ValueNotValid(\sprintf('A scale is from 0 to %d.', Precision::MAX));
+        if ($value < 0 || $value > DecimalPrecision::MAX) {
+            throw new ValueNotValid(\sprintf('A scale is from 0 to %d.', DecimalPrecision::MAX));
         }
     }
 }

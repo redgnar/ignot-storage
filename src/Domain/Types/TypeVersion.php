@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Types;
 
-final readonly class Version
+final readonly class TypeVersion
 {
-    public function __construct(public Major $major, public Minor $minor) {}
+    public function __construct(public MajorVersion $major, public MinorVersion $minor) {}
 
     public static function first(): self
     {
-        return new self(new Major(1), new Minor(0));
+        return new self(new MajorVersion(1), new MinorVersion(0));
     }
 
     public function toString(): string

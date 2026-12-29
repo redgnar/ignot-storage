@@ -159,9 +159,10 @@ its own.
   the document.
 - One answer changed: a `cursor` no type can have as its name, such as `order_v1`, is refused with
   `400`. It used to be taken for a place in the list.
-- Numbers with a limit became types as well, on the owner's word: `Major`, `Minor`, `Precision`,
-  `Scale`, `PageSize`. The length of a text waits for `ingot`: it writes out a default that is an
-  object, which would change the stored definitions.
+- Numbers with a limit became types as well, on the owner's word: `MajorVersion`, `MinorVersion`,
+  `DecimalPrecision`, `DecimalScale`, `TextMaxLength`, `PageSize`.
+- A name has to be clear without its namespace, so `Option` and `Options` are `ChoiceOption` and
+  `ChoiceOptions`, and `Version` is `TypeVersion`.
 - The parser takes and gives JSON as a `string`: that is where a text becomes the domain.
 
 ### 5. Writing an object

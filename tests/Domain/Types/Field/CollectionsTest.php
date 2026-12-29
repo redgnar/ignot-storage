@@ -7,13 +7,13 @@ namespace App\Tests\Domain\Types\Field;
 use App\Domain\Types\Description;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\ChoiceField;
+use App\Domain\Types\Field\ChoiceOption;
+use App\Domain\Types\Field\ChoiceOptions;
 use App\Domain\Types\Field\Classification;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\IntegerField;
-use App\Domain\Types\Field\Option;
-use App\Domain\Types\Field\Options;
 use App\Domain\Types\Field\TextField;
 use App\Domain\Types\TypeDefinition;
 use App\Tests\Domain\Types\DefinitionTestCase;
@@ -67,14 +67,14 @@ final class CollectionsTest extends DefinitionTestCase
         $options = self::options(200);
 
         // WHEN
-        $collection = new Options(...$options);
+        $collection = new ChoiceOptions(...$options);
 
         // THEN
         self::assertSame($options, iterator_to_array($collection));
         self::assertCount(200, $collection);
     }
 
-    /** @param list<Option> $options */
+    /** @param list<ChoiceOption> $options */
     #[DataProvider('refusedOptions')]
     public function testItRefusesOptionsThatCannotBeTogether(array $options, string $message): void
     {
@@ -82,26 +82,26 @@ final class CollectionsTest extends DefinitionTestCase
         $this->expectExceptionObject(new ValueNotValid($message));
 
         // WHEN
-        new Options(...$options);
+        new ChoiceOptions(...$options);
     }
 
-    /** @return iterable<string, array{list<Option>, string}> */
+    /** @return iterable<string, array{list<ChoiceOption>, string}> */
     public static function refusedOptions(): iterable
     {
         yield 'none' => [[], 'A choice has 1 to 200 options.'];
         yield 'too many' => [self::options(201), 'A choice has 1 to 200 options.'];
-        yield 'one twice' => [[...self::options(2), new Option('1')], 'Two options are the same.'];
+        yield 'one twice' => [[...self::options(2), new ChoiceOption('1')], 'Two options are the same.'];
     }
 
     public function testACollectionIsAListHoweverItWasBuilt(): void
     {
         // GIVEN
         $field = self::choice();
-        $option = new Option('a');
+        $option = new ChoiceOption('a');
 
         // WHEN
         $fields = new Fields(...['named' => $field]);
-        $options = new Options(...['named' => $option]);
+        $options = new ChoiceOptions(...['named' => $option]);
 
         // THEN
         self::assertSame([[$field], [$option]], [iterator_to_array($fields), iterator_to_array($options)]);
@@ -157,9 +157,9 @@ final class CollectionsTest extends DefinitionTestCase
         return $field;
     }
 
-    /** @return list<Option> */
+    /** @return list<ChoiceOption> */
     private static function options(int $count): array
     {
-        return array_map(static fn(int $number): Option => new Option((string) $number), range(1, $count));
+        return array_map(static fn(int $number): ChoiceOption => new ChoiceOption((string) $number), range(1, $count));
     }
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
-use App\Domain\Types\Major;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
@@ -18,7 +18,7 @@ final class TypeTablesTest extends ConformanceTestCase
 {
     private DbalTypeTables $tables;
 
-    /** @var list<array{TypeName, Major}> */
+    /** @var list<array{TypeName, MajorVersion}> */
     private array $created = [];
 
     protected function setUp(): void
@@ -213,8 +213,8 @@ final class TypeTablesTest extends ConformanceTestCase
         }
 
         // WHEN
-        $this->tables->drop(new TypeName('order'), new Major(1));
-        $this->tables->drop(new TypeName('order'), new Major(1));
+        $this->tables->drop(new TypeName('order'), new MajorVersion(1));
+        $this->tables->drop(new TypeName('order'), new MajorVersion(1));
 
         // THEN
         $manager = $this->connection->createSchemaManager();
@@ -260,7 +260,7 @@ final class TypeTablesTest extends ConformanceTestCase
 
     private function create(TypeDefinition $definition, int $major = 1): void
     {
-        $major = new Major($major);
+        $major = new MajorVersion($major);
         $this->created[] = [$definition->name, $major];
         $this->tables->create($definition, $major);
     }

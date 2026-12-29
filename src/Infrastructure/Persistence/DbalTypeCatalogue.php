@@ -10,10 +10,10 @@ use App\Application\Types\SearchWords;
 use App\Application\Types\TypeSummaries;
 use App\Application\Types\TypeSummary;
 use App\Domain\Types\Description;
-use App\Domain\Types\Major;
-use App\Domain\Types\Minor;
+use App\Domain\Types\MajorVersion;
+use App\Domain\Types\MinorVersion;
 use App\Domain\Types\TypeName;
-use App\Domain\Types\Version;
+use App\Domain\Types\TypeVersion;
 use Doctrine\DBAL\Connection;
 
 final readonly class DbalTypeCatalogue implements TypeCatalogue
@@ -44,7 +44,7 @@ final readonly class DbalTypeCatalogue implements TypeCatalogue
             static fn(array $row): TypeSummary => new TypeSummary(
                 new TypeName($row['name']),
                 new Description($row['description']),
-                new Version(new Major((int) $row['active_major']), new Minor((int) $row['active_minor'])),
+                new TypeVersion(new MajorVersion((int) $row['active_major']), new MinorVersion((int) $row['active_minor'])),
             ),
             $rows,
         ));

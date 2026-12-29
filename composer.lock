@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "41e7f0a86431bf34d9b10d67153d5c99",
+    "content-hash": "0ca2dd2add4905c68719b01c793ff1c2",
     "packages": [
         {
             "name": "doctrine/dbal",
@@ -727,16 +727,16 @@
         },
         {
             "name": "ingot/ingot",
-            "version": "v0.2.0",
+            "version": "v0.2.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/redgnar/ingot.git",
-                "reference": "ac5424eef9710beb8c6346d7472a38884e161349"
+                "reference": "0d74511e56afe69f96ea76e8b02af27d1119effc"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/redgnar/ingot/zipball/ac5424eef9710beb8c6346d7472a38884e161349",
-                "reference": "ac5424eef9710beb8c6346d7472a38884e161349",
+                "url": "https://api.github.com/repos/redgnar/ingot/zipball/0d74511e56afe69f96ea76e8b02af27d1119effc",
+                "reference": "0d74511e56afe69f96ea76e8b02af27d1119effc",
                 "shasum": ""
             },
             "require": {
@@ -787,10 +787,10 @@
             ],
             "support": {
                 "issues": "https://github.com/redgnar/ingot/issues",
-                "source": "https://github.com/redgnar/ingot/tree/v0.2.0"
+                "source": "https://github.com/redgnar/ingot/tree/v0.2.1"
             },
-            "time": "2026-12-29T09:51:26+00:00",
-            "published-time": "2026-12-29T09:54:03+00:00"
+            "time": "2026-12-29T10:48:22+00:00",
+            "published-time": "2026-12-29T10:52:01+00:00"
         },
         {
             "name": "nelmio/api-doc-bundle",

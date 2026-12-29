@@ -8,19 +8,20 @@ use App\Domain\Types\Exception\ValueNotValid;
 use Ingot\Attribute\Constraints;
 use Ingot\Attribute\Transparent;
 
-/** Significant digits in total. */
 #[Transparent]
-final readonly class Precision
+final readonly class TextMaxLength
 {
-    /** SQLite keeps a decimal as a double, which is exact up to 15 significant digits. */
-    public const int MAX = 15;
+    public const int MAX = 1_000_000;
+
+    /** An index entry has a size limit on every database, and a character takes up to four bytes. */
+    public const int MAX_FILTERABLE = 255;
 
     public function __construct(
         #[Constraints(minimum: 1, maximum: self::MAX)]
-        public int $value,
+        public int $value = self::MAX,
     ) {
         if ($value < 1 || $value > self::MAX) {
-            throw new ValueNotValid(\sprintf('A precision is from 1 to %d.', self::MAX));
+            throw new ValueNotValid(\sprintf('The length of a text is from 1 to %d.', self::MAX));
         }
     }
 }

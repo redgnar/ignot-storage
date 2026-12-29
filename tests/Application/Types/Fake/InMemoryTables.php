@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Application\Types\Fake;
 
 use App\Application\Types\Port\TypeTables;
-use App\Domain\Types\Major;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeName;
 
@@ -18,7 +18,7 @@ final class InMemoryTables implements TypeTables
 
     public bool $breaks = false;
 
-    public function create(TypeDefinition $definition, Major $major): void
+    public function create(TypeDefinition $definition, MajorVersion $major): void
     {
         $table = $definition->name->value . ' ' . $major->value;
 
@@ -34,7 +34,7 @@ final class InMemoryTables implements TypeTables
         }
     }
 
-    public function drop(TypeName $type, Major $major): void
+    public function drop(TypeName $type, MajorVersion $major): void
     {
         unset($this->tables[$type->value . ' ' . $major->value]);
     }

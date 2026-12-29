@@ -6,10 +6,10 @@ namespace App\Domain\Types\Field;
 
 final class ChoiceField extends Field
 {
-    public private(set) Options $options;
+    public private(set) ChoiceOptions $options;
 
     public function characters(): int
     {
-        return Option::MAX_LENGTH;
+        return ChoiceOption::MAX_LENGTH;
     }
 }

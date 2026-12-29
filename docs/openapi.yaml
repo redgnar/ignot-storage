@@ -199,9 +199,7 @@ components:
         filterable:
           type: boolean
         max_length:
-          type: integer
-          maximum: 1000000
-          minimum: 1
+          $ref: '#/components/schemas/TextMaxLength'
       type: object
       additionalProperties: false
     FieldName:
@@ -212,6 +210,10 @@ components:
       type: string
       pattern: '^[a-z][a-z0-9_]*$'
       maxLength: 24
+    TextMaxLength:
+      type: integer
+      maximum: 1000000
+      minimum: 1
     IntegerField:
       required:
         - kind
@@ -255,16 +257,16 @@ components:
         filterable:
           type: boolean
         precision:
-          $ref: '#/components/schemas/Precision'
+          $ref: '#/components/schemas/DecimalPrecision'
         scale:
-          $ref: '#/components/schemas/Scale'
+          $ref: '#/components/schemas/DecimalScale'
       type: object
       additionalProperties: false
-    Precision:
+    DecimalPrecision:
       type: integer
       maximum: 15
       minimum: 1
-    Scale:
+    DecimalScale:
       type: integer
       maximum: 15
       minimum: 0
@@ -352,16 +354,16 @@ components:
         filterable:
           type: boolean
         options:
-          $ref: '#/components/schemas/Options'
+          $ref: '#/components/schemas/ChoiceOptions'
       type: object
       additionalProperties: false
-    Options:
+    ChoiceOptions:
       type: array
       items:
-        $ref: '#/components/schemas/Option'
+        $ref: '#/components/schemas/ChoiceOption'
       maxItems: 200
       minItems: 1
-    Option:
+    ChoiceOption:
       type: string
     ExternalAddressField:
       required:

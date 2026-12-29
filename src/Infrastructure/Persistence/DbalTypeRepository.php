@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence;
 
 use App\Domain\Types\Exception\DefinitionNotValid;
-use App\Domain\Types\Major;
-use App\Domain\Types\Minor;
+use App\Domain\Types\MajorVersion;
+use App\Domain\Types\MinorVersion;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
@@ -14,7 +14,7 @@ use App\Domain\Types\TypeId;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeRepository;
 use App\Domain\Types\TypeState;
-use App\Domain\Types\Version;
+use App\Domain\Types\TypeVersion;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Symfony\Component\Uid\Uuid;
@@ -43,7 +43,7 @@ final readonly class DbalTypeRepository implements TypeRepository
         return new Type(
             new TypeId($row['id']),
             $this->definition($name, $row['definition']),
-            new Version(new Major((int) $row['major']), new Minor((int) $row['minor'])),
+            new TypeVersion(new MajorVersion((int) $row['major']), new MinorVersion((int) $row['minor'])),
             TypeState::from($row['state']),
             new \DateTimeImmutable($row['created_at'], new \DateTimeZone('UTC')),
         );

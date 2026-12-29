@@ -7,15 +7,15 @@ namespace App\Infrastructure\Persistence;
 use App\Application\Types\Port\TypeTables;
 use App\Domain\Types\Field\BooleanField;
 use App\Domain\Types\Field\ChoiceField;
+use App\Domain\Types\Field\ChoiceOption;
 use App\Domain\Types\Field\DateField;
 use App\Domain\Types\Field\DateTimeField;
 use App\Domain\Types\Field\DecimalField;
 use App\Domain\Types\Field\ExternalAddressField;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\IntegerField;
-use App\Domain\Types\Field\Option;
 use App\Domain\Types\Field\TextField;
-use App\Domain\Types\Major;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeName;
 use Doctrine\DBAL\Connection;
@@ -30,7 +30,7 @@ final readonly class DbalTypeTables implements TypeTables
 
     public function __construct(private Connection $connection) {}
 
-    public function create(TypeDefinition $definition, Major $major): void
+    public function create(TypeDefinition $definition, MajorVersion $major): void
     {
         $platform = $this->connection->getDatabasePlatform();
         $statements = $this->schema($definition, $major)->toSql($platform);
@@ -44,7 +44,7 @@ final readonly class DbalTypeTables implements TypeTables
         $this->connection->transactional(fn() => $this->execute($statements));
     }
 
-    public function drop(TypeName $type, Major $major): void
+    public function drop(TypeName $type, MajorVersion $major): void
     {
         foreach ([self::data($type, $major), self::changes($type), self::objects($type)] as $table) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS ' . $this->connection->quoteSingleIdentifier($table));
@@ -59,7 +59,7 @@ final readonly class DbalTypeTables implements TypeTables
         }
     }
 
-    private function schema(TypeDefinition $definition, Major $major): Schema
+    private function schema(TypeDefinition $definition, MajorVersion $major): Schema
     {
         $schema = new Schema([], [], $this->connection->createSchemaManager()->createSchemaConfig());
         $objects = self::objects($definition->name);
@@ -103,8 +103,8 @@ final readonly class DbalTypeTables implements TypeTables
     private function column(Field $field): array
     {
         return match (true) {
-            $field instanceof TextField => $this->text($field->filterable ? $field->maxLength : null),
-            $field instanceof ChoiceField => $this->text($field->filterable ? Option::MAX_LENGTH : null),
+            $field instanceof TextField => $this->text($field->filterable ? $field->maxLength->value : null),
+            $field instanceof ChoiceField => $this->text($field->filterable ? ChoiceOption::MAX_LENGTH : null),
             $field instanceof ExternalAddressField => $this->text(null),
             $field instanceof IntegerField => ['bigint', []],
             $field instanceof DecimalField => ['decimal', ['precision' => $field->precision->value, 'scale' => $field->scale->value]],
@@ -138,7 +138,7 @@ final readonly class DbalTypeTables implements TypeTables
         return \sprintf('data_%s_changes', $type->value);
     }
 
-    private static function data(TypeName $type, Major $major): string
+    private static function data(TypeName $type, MajorVersion $major): string
     {
         return \sprintf('data_%s_v%d', $type->value, $major->value);
     }

@@ -11,14 +11,14 @@ final class Type
     public function __construct(
         public readonly TypeId $id,
         public private(set) TypeDefinition $definition,
-        public readonly Version $version,
+        public readonly TypeVersion $version,
         public private(set) TypeState $state,
         public readonly \DateTimeImmutable $createdAt,
     ) {}
 
     public static function define(TypeId $id, TypeDefinition $definition, \DateTimeImmutable $now): self
     {
-        return new self($id, $definition, Version::first(), TypeState::Creating, $now);
+        return new self($id, $definition, TypeVersion::first(), TypeState::Creating, $now);
     }
 
     /**

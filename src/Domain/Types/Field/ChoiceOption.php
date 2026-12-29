@@ -8,7 +8,7 @@ use App\Domain\Types\Exception\ValueNotValid;
 use Ingot\Attribute\Transparent;
 
 #[Transparent]
-final readonly class Option
+final readonly class ChoiceOption
 {
     public const int MAX_LENGTH = 64;
 
