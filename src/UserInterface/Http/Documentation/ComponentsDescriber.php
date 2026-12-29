@@ -61,7 +61,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     /** @return array<string, mixed> */
     private static function revision(bool $withContent): array
     {
-        $number = ['revision' => ['type' => 'integer'], 'changed' => self::authorship()];
+        $number = ['revision' => ['type' => 'integer'], 'changed' => self::authorship(), 'restored_from' => ['type' => ['integer', 'null'], 'description' => 'The revision whose content was restored.']];
         $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['content' => self::content()] : $number;
 
         return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];

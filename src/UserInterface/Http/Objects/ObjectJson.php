@@ -41,14 +41,14 @@ final class ObjectJson
     public static function ofRevision(RevisionView $view): array
     {
         return ['id' => $view->id->value]
-            + self::revision($view->revision->number, $view->revision->authorship)
+            + self::revision($view->revision->number, $view->revision->authorship, $view->revision->restoredFrom)
             + ['content' => self::content($view->revision->content, $view->fields)];
     }
 
-    /** @return array{revision: int, changed: array{at: string, by: string}} */
-    public static function revision(RevisionNumber $number, Authorship $authorship): array
+    /** @return array{revision: int, changed: array{at: string, by: string}, restored_from: int|null} */
+    public static function revision(RevisionNumber $number, Authorship $authorship, ?RevisionNumber $restoredFrom): array
     {
-        return ['revision' => $number->value, 'changed' => self::authorship($authorship)];
+        return ['revision' => $number->value, 'changed' => self::authorship($authorship), 'restored_from' => $restoredFrom?->value];
     }
 
     /** @return array<string, string|int|float|bool|null> */

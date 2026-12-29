@@ -82,6 +82,46 @@ final class WriteObjectTest extends ApiTestCase
         ], $response);
     }
 
+    public function testAWriteCanExpectTheRevisionItSaw(): void
+    {
+        // WHEN
+        $created = $this->write('{"number": 1}', headers: ['Expected-Revision' => '0']);
+        $changed = $this->write('{"number": 2}', headers: ['Expected-Revision' => '1']);
+        $repeated = $this->write('{"number": 2}', headers: ['Expected-Revision' => '1']);
+        $late = $this->write('{"number": 3}', headers: ['Expected-Revision' => '1']);
+
+        // THEN
+        self::assertSame([201, '1'], [$created->getStatusCode(), $created->headers->get('Object-Revision')]);
+        self::assertSame([204, '2'], [$changed->getStatusCode(), $changed->headers->get('Object-Revision')]);
+        self::assertSame([204, '2'], [$repeated->getStatusCode(), $repeated->headers->get('Object-Revision')]);
+        self::assertProblem(412, [], $late);
+    }
+
+    public function testAnObjectThatIsNotThereIsAtNoRevision(): void
+    {
+        // WHEN
+        $refused = $this->write('{"number": 1}', headers: ['Expected-Revision' => '1']);
+
+        // THEN
+        self::assertProblem(412, [], $refused);
+        self::assertSame(404, $this->send('GET', self::ADDRESS)->getStatusCode());
+    }
+
+    #[DataProvider('expectations')]
+    public function testAnExpectationThatIsNoRevisionIsRefused(string $expected): void
+    {
+        self::assertProblem(400, [['header' => 'Expected-Revision', 'code' => 'header.not_valid']], $this->write('{"number": 1}', headers: ['Expected-Revision' => $expected]));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function expectations(): iterable
+    {
+        yield 'nothing' => [''];
+        yield 'a word' => ['last'];
+        yield 'below 0' => ['-1'];
+        yield 'over the limit' => ['2147483648'];
+    }
+
     public function testAWriteSaysWhetherItsRevisionIsKept(): void
     {
         // GIVEN

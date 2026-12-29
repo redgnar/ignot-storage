@@ -8,7 +8,9 @@ use App\Domain\Objects\Event\ObjectChanged;
 use App\Domain\Objects\Event\ObjectCreated;
 use App\Domain\Objects\Event\ObjectEvent;
 use App\Domain\Objects\Event\ObjectEvents;
+use App\Domain\Objects\Event\ObjectRestored;
 use App\Domain\Objects\Event\RevisionKept;
+use App\Domain\Objects\Exception\UnexpectedRevision;
 
 final class DataObject
 {
@@ -37,20 +39,43 @@ final class DataObject
         return $object;
     }
 
-    /** The same content changes nothing, but the state it finds can still become a kept revision. */
-    public function change(ObjectContent $content, Authorship $authorship, bool $keepRevision): void
+    /**
+     * The same content changes nothing, but the state it finds can still become a kept revision.
+     * It is no surprise either, whatever revision was expected: a write may be sent again.
+     *
+     * @throws UnexpectedRevision
+     */
+    public function change(ObjectContent $content, Authorship $authorship, bool $keepRevision, ?ExpectedRevision $expected = null): void
     {
         if (!$this->content->equals($content)) {
-            $this->revision = $this->revision->next();
-            $this->content = $content;
-            $this->changed = $authorship;
-            $this->revisionKept = false;
+            $expected?->check($this->revision);
+            $this->replaceContent($content, $authorship);
             $this->events[] = new ObjectChanged($authorship);
         }
 
         if ($keepRevision) {
             $this->keepRevision();
         }
+    }
+
+    /**
+     * A change to the content of a kept revision. The state it replaces is kept too, so it can be undone.
+     *
+     * @throws UnexpectedRevision
+     */
+    public function restore(ObjectRevision $revision, Authorship $authorship, ?ExpectedRevision $expected = null): void
+    {
+        if ($this->content->equals($revision->content)) {
+            $this->keepRevision();
+
+            return;
+        }
+
+        $expected?->check($this->revision);
+        $this->keepRevision();
+        $this->replaceContent($revision->content, $authorship);
+        $this->events[] = new ObjectRestored($authorship);
+        $this->keepRevision($revision->number);
     }
 
     /** Each event is given out once. */
@@ -62,13 +87,21 @@ final class DataObject
         return $events;
     }
 
-    private function keepRevision(): void
+    private function replaceContent(ObjectContent $content, Authorship $authorship): void
+    {
+        $this->revision = $this->revision->next();
+        $this->content = $content;
+        $this->changed = $authorship;
+        $this->revisionKept = false;
+    }
+
+    private function keepRevision(?RevisionNumber $restoredFrom = null): void
     {
         if ($this->revisionKept) {
             return;
         }
 
         $this->revisionKept = true;
-        $this->events[] = new RevisionKept(new ObjectRevision($this->revision, $this->content, $this->changed));
+        $this->events[] = new RevisionKept(new ObjectRevision($this->revision, $this->content, $this->changed, $restoredFrom));
     }
 }

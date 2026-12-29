@@ -96,6 +96,8 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 - **A revision does not carry its change number**, which the PRD asked for. A state kept afterwards would need the number
   of an earlier change, and nothing reads it: the number of the revision already orders the history of an object.
 - `Keep-Revision: false` is accepted for a type without revisions, because nothing is promised that is not kept.
+- **The refusal of a revision that does not fit the active version comes with stage 5.** Until then a type has one version, so
+  the case cannot be built or tested.
 
 Every block runs its tests on all three databases, and brings its documentation and the corrections of the PRD with it.
 

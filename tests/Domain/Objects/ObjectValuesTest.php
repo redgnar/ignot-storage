@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Domain\Objects;
 
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\Exception\UnexpectedRevision;
+use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Exception\ValueNotValid;
@@ -30,6 +32,20 @@ final class ObjectValuesTest extends TestCase
         yield 'one character' => ['a'];
         yield 'with spaces inside' => ['billing service/~!'];
         yield 'the longest' => [str_repeat('a', 200)];
+    }
+
+    public function testAnExpectedRevisionIsMetOnlyByTheSameOne(): void
+    {
+        // GIVEN
+        new ExpectedRevision(0)->check(null);
+        new ExpectedRevision(2_147_483_647)->check(new RevisionNumber(2_147_483_647));
+
+        // THEN
+        $this->expectException(UnexpectedRevision::class);
+        $this->expectExceptionMessage('Revision 1 was expected, and there is no such object.');
+
+        // WHEN
+        new ExpectedRevision(1)->check(null);
     }
 
     public function testTheNextRevisionCanBeTheHighestOne(): void
@@ -66,6 +82,8 @@ final class ObjectValuesTest extends TestCase
             yield 'identity: ' . $name => ['1 to 200 printable', static fn() => new CallerIdentity($identity)];
         }
 
+        yield 'an expected revision below 0' => ['between 0 and 2147483647', static fn() => new ExpectedRevision(-1)];
+        yield 'an expected revision no column can hold' => ['between 0 and 2147483647', static fn() => new ExpectedRevision(2_147_483_648)];
         yield 'revision 0' => ['between 1 and 2147483647', static fn() => new RevisionNumber(0)];
         yield 'a revision no column can hold' => ['between 1 and 2147483647', static fn() => new RevisionNumber(2_147_483_648)];
     }

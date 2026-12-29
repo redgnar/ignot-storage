@@ -6,6 +6,7 @@ namespace App\UserInterface\Http\Objects;
 
 use App\Application\Objects\WriteObject;
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\TypeName;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -26,43 +27,56 @@ final readonly class WriteObjectAction
     )]
     #[OA\Parameter(name: 'id', in: 'path', required: true, description: 'A UUID of version 7, chosen by the caller.', schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Parameter(
-        name: WriteObjectRequest::CALLER_HEADER,
+        name: WriteRequestReader::CALLER,
         in: 'header',
         required: true,
         description: 'Who writes. It is kept with the object and not checked.',
         schema: new OA\Schema(type: 'string', maxLength: CallerIdentity::MAX_LENGTH, minLength: 1),
     )]
     #[OA\Parameter(
-        name: WriteObjectRequest::KEEP_REVISION_HEADER,
+        name: WriteRequestReader::KEEP_REVISION,
         in: 'header',
         description: 'Whether the state after the write is kept as a revision. Without it, a versioned type keeps one. "true" is refused for a type that is not versioned.',
         schema: new OA\Schema(type: 'boolean'),
+    )]
+    #[OA\Parameter(
+        name: WriteRequestReader::EXPECTED_REVISION,
+        in: 'header',
+        description: 'The revision the object has to be at, 0 for one that must not exist yet. Without it, the last write wins.',
+        schema: new OA\Schema(type: 'integer', maximum: RevisionNumber::MAX, minimum: 0),
     )]
     #[OA\RequestBody(required: true, description: 'The values, by the name of the field.', content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(
         response: 201,
         description: 'The object is new.',
-        headers: [new OA\Header(header: 'Location', description: 'The address of the object.', schema: new OA\Schema(type: 'string'))],
+        headers: [
+            new OA\Header(header: 'Location', description: 'The address of the object.', schema: new OA\Schema(type: 'string')),
+            new OA\Header(header: 'Object-Revision', description: 'The revision the object is at.', schema: new OA\Schema(type: 'integer')),
+        ],
         content: new OA\JsonContent(required: ['id'], properties: [new OA\Property(property: 'id', type: 'string', format: 'uuid')]),
     )]
-    #[OA\Response(response: 204, description: 'The object existed, and has the content that was sent.')]
+    #[OA\Response(response: 204, description: 'The object existed, and has the content that was sent.', headers: [new OA\Header(header: 'Object-Revision', description: 'The revision the object is at.', schema: new OA\Schema(type: 'integer'))])]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 409, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 412, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 413, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 415, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 422, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
     public function __invoke(TypeName $type, WriteObjectRequest $request): Response
     {
-        if (!($this->writeObject)($type, $request->id, $request->document, $request->caller, $request->keepRevision)) {
-            return new Response(status: Response::HTTP_NO_CONTENT);
+        $written = ($this->writeObject)($type, $request->id, $request->document, $request->caller, $request->keepRevision, $request->expected);
+        $revision = ['Object-Revision' => (string) $written->revision->value];
+
+        if (!$written->created) {
+            return new Response(status: Response::HTTP_NO_CONTENT, headers: $revision);
         }
 
         return new JsonResponse(
             ['id' => $request->id->value],
             Response::HTTP_CREATED,
-            ['Location' => $this->urls->generate('write_object', ['type' => $type->value, 'id' => $request->id->value])],
+            ['Location' => $this->urls->generate('write_object', ['type' => $type->value, 'id' => $request->id->value])] + $revision,
         );
     }
 }

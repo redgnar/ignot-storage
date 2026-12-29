@@ -11,6 +11,7 @@ use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
+use App\Domain\Objects\Exception\UnexpectedRevision;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Type;
@@ -149,6 +150,84 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         // THEN
         self::assertSame(1, $this->find($type, 1)->revision->value);
         self::assertCount(1, $this->changes('order'));
+    }
+
+    public function testOfTwoWritersWhoSawTheSameRevisionOneIsRefused(): void
+    {
+        // GIVEN
+        $type = $this->define('order', self::oneNumber());
+        $this->write($this->connection, 'order', 1, '{"number": 1}', expected: 0);
+        $other = $this->otherConnection();
+        $waited = false;
+
+        // WHEN
+        $this->write($this->connection, 'order', 1, '{"number": 2}', expected: 1, meanwhile: function () use ($other, &$waited): void {
+            try {
+                $this->write($other, 'order', 1, '{"number": 3}', expected: 1);
+            } catch (WriteInterrupted) {
+                $waited = true;
+            }
+        });
+
+        try {
+            $this->write($other, 'order', 1, '{"number": 3}', expected: 1);
+            self::fail('The write was accepted.');
+        } catch (UnexpectedRevision $refusal) {
+            // THEN
+            self::assertSame('Revision 1 was expected, and the object is at revision 2.', $refusal->getMessage());
+        }
+
+        self::assertTrue($waited);
+        self::assertSame(2, $this->find($type, 1)->revision->value);
+        self::assertCount(2, $this->changes('order'));
+    }
+
+    public function testOfTwoWritersWhoCreateTheSameObjectOneIsRefused(): void
+    {
+        // GIVEN
+        $this->define('order', self::oneNumber());
+        $other = $this->otherConnection();
+        $attempts = 0;
+        $refused = false;
+
+        // WHEN
+        try {
+            $this->write($this->connection, 'order', 1, '{"number": 2}', expected: 0, meanwhile: function () use ($other, &$attempts): void {
+                try {
+                    ++$attempts === 1 && $this->write($other, 'order', 1, '{"number": 1}', expected: 0);
+                } catch (WriteInterrupted) {
+                }
+            });
+        } catch (UnexpectedRevision) {
+            $refused = true;
+        }
+
+        // THEN
+        self::assertSame(!$this->connection->getDatabasePlatform() instanceof SQLitePlatform, $refused);
+        self::assertSame([[1, self::id(1), 'create']], $this->changes('order'));
+    }
+
+    public function testARestoreIsAChangeThatCanBeUndone(): void
+    {
+        // GIVEN
+        $type = $this->define('order', self::oneNumber(), versioned: true);
+        $this->write($this->connection, 'order', 1, '{"number": 1}', 'anna', '10:00:00');
+        $this->write($this->connection, 'order', 1, '{"number": 2}', 'jan', '11:00:00', keepRevision: KeepRevision::No);
+
+        // WHEN
+        $restored = $this->restore('order', 1, 1, 'ewa', '12:00:00');
+        $again = $this->restore('order', 1, 1, 'ola', '13:00:00');
+        $undone = $this->restore('order', 1, 2, 'ola', '14:00:00');
+
+        // THEN
+        self::assertSame([3, 3, 4], [$restored, $again, $undone]);
+        self::assertSame([4, 'ola'], [$this->find($type, 1)->revision->value, $this->find($type, 1)->changed->by->value]);
+        self::assertSame([[1, self::id(1), 'create'], [2, self::id(1), 'update'], [3, self::id(1), 'update'], [4, self::id(1), 'update']], $this->changes('order'));
+        self::assertEquals(
+            [[1, '{"number":1}', 'anna', null], [2, '{"number":2}', 'jan', null], [3, '{"number":1}', 'ewa', 1], [4, '{"number":2}', 'ola', 2]],
+            $this->connection->fetchAllNumeric('SELECT rev, content, created_by, restored_rev FROM data_order_revisions ORDER BY rev'),
+        );
+        self::assertEquals(2, $this->connection->fetchOne('SELECT number FROM data_order_v1'));
     }
 
     public function testAnInterruptedWriteLeavesNothing(): void

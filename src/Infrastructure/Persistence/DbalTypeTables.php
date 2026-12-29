@@ -119,6 +119,7 @@ final readonly class DbalTypeTables implements TypeTables
         $table->addColumn('content', 'text');
         $table->addColumn('created_at', 'datetime_immutable');
         $table->addColumn('created_by', 'string', ['length' => CallerIdentity::MAX_LENGTH]);
+        $table->addColumn('restored_rev', 'integer', ['notnull' => false]);
         $table->setPrimaryKey(['object_id', 'rev']);
         $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $name . '_fk');
     }

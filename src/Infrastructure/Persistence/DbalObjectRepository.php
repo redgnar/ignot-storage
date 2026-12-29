@@ -9,6 +9,7 @@ use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectChanged;
 use App\Domain\Objects\Event\ObjectCreated;
+use App\Domain\Objects\Event\ObjectRestored;
 use App\Domain\Objects\Event\RevisionKept;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
@@ -47,7 +48,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
         foreach ($object->releaseEvents() as $event) {
             match (true) {
                 $event instanceof ObjectCreated => $this->insert($type, $object),
-                $event instanceof ObjectChanged => $this->update($type, $object),
+                $event instanceof ObjectChanged, $event instanceof ObjectRestored => $this->update($type, $object),
                 $event instanceof RevisionKept => $this->keep($type, $object->id, $event->revision),
                 default => throw new \LogicException(\sprintf('Nothing is written for %s.', $event::class)),
             };
@@ -93,6 +94,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
             'content' => $revision->content->toJson(),
             'created_at' => RegistryRow::moment($revision->authorship),
             'created_by' => $revision->authorship->by->value,
+            'restored_rev' => $revision->restoredFrom?->value,
         ]);
     }
 

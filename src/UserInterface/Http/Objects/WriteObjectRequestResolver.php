@@ -4,12 +4,8 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Objects;
 
-use App\Application\Objects\KeepRevision;
 use App\Application\Objects\ObjectDocument;
-use App\Domain\Objects\CallerIdentity;
-use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Exception\ValueNotValid;
-use App\UserInterface\Http\Problem\RequestNotValid;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Controller\ValueResolverInterface;
@@ -31,35 +27,12 @@ final readonly class WriteObjectRequestResolver implements ValueResolverInterfac
         }
 
         $document = self::document($request);
-        $id = $caller = null;
-        $errors = [];
+        $read = new WriteRequestReader($request);
+        [$id, $caller, $keepRevision, $expected] = [$read->id(), $read->caller(), $read->keepRevision(), $read->expectedRevision()];
 
-        try {
-            $id = new ObjectId($request->attributes->getString('id'));
-        } catch (ValueNotValid $refusal) {
-            $errors[] = ['parameter' => 'id', 'code' => 'path.not_valid', 'message' => $refusal->getMessage()];
-        }
-
-        try {
-            $caller = new CallerIdentity($request->headers->get(WriteObjectRequest::CALLER_HEADER) ?? '');
-        } catch (ValueNotValid $refusal) {
-            $errors[] = ['header' => WriteObjectRequest::CALLER_HEADER, 'code' => 'header.not_valid', 'message' => $refusal->getMessage()];
-        }
-
-        $keepRevision = match ($request->headers->get(WriteObjectRequest::KEEP_REVISION_HEADER)) {
-            null => KeepRevision::ByDefault,
-            'true' => KeepRevision::Yes,
-            'false' => KeepRevision::No,
-            default => null,
-        };
-
-        if ($keepRevision === null) {
-            $errors[] = ['header' => WriteObjectRequest::KEEP_REVISION_HEADER, 'code' => 'header.not_valid', 'message' => 'It is "true" or "false".'];
-        }
-
-        return $id === null || $caller === null || $keepRevision === null
-            ? throw new RequestNotValid($errors)
-            : [new WriteObjectRequest($id, $caller, $document, $keepRevision)];
+        return $id === null || $caller === null || $keepRevision === null || $read->isRefused()
+            ? throw $read->refusal()
+            : [new WriteObjectRequest($id, $caller, $document, $keepRevision, $expected)];
     }
 
     private static function document(Request $request): ObjectDocument
