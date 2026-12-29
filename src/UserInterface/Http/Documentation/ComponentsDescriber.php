@@ -74,7 +74,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
         $properties = [
             'change' => ['type' => 'integer', 'description' => 'The number of the change, among those of the whole type.'],
             'operation' => ['type' => 'string', 'enum' => array_column(ChangeOperation::cases(), 'value')],
-            'revision' => ['type' => 'integer', 'description' => 'The revision the change made, whether or not it was kept.'],
+            'revision' => ['type' => 'integer', 'description' => 'The revision the object was at after the change.'],
             'changed' => self::authorship(),
             'fields' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'The fields that got another value, or lost it.'],
         ];

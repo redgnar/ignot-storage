@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Conformance;
 
 use App\Application\Objects\AuditEntry;
-use App\Application\Objects\KeepRevision;
 use App\Application\PageSize;
 use App\Domain\Objects\ChangeNumber;
 use App\Domain\Objects\ObjectId;
@@ -23,7 +22,7 @@ final class AuditTest extends ObjectsConformanceTestCase
         // WHEN
         $this->write($this->connection, 'order', 1, '{"number": 1, "paid": false}', 'anna', '10:00:00');
         $this->write($this->connection, 'order', 2, '{}', 'zoe', '10:30:00');
-        $this->write($this->connection, 'order', 1, '{"number": 1, "note": "a"}', 'jan', '11:00:00', keepRevision: KeepRevision::No);
+        $this->write($this->connection, 'order', 1, '{"number": 1, "note": "a"}', 'jan', '11:00:00');
         $this->write($this->connection, 'order', 1, '{"number": 1, "note": "a"}', 'ewa', '12:00:00');
         $this->restore('order', 1, 1, 'ola', '13:00:00');
 

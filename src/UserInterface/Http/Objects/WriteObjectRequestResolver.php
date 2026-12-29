@@ -28,11 +28,11 @@ final readonly class WriteObjectRequestResolver implements ValueResolverInterfac
 
         $document = self::document($request);
         $read = new WriteRequestReader($request);
-        [$id, $caller, $keepRevision, $expected] = [$read->id(), $read->caller(), $read->keepRevision(), $read->expectedRevision()];
+        [$id, $caller, $expected] = [$read->id(), $read->caller(), $read->expectedRevision()];
 
-        return $id === null || $caller === null || $keepRevision === null || $read->isRefused()
+        return $id === null || $caller === null || $read->isRefused()
             ? throw $read->refusal()
-            : [new WriteObjectRequest($id, $caller, $document, $keepRevision, $expected)];
+            : [new WriteObjectRequest($id, $caller, $document, $expected)];
     }
 
     private static function document(Request $request): ObjectDocument

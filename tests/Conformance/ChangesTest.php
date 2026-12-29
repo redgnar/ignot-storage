@@ -52,7 +52,7 @@ final class ChangesTest extends ObjectsConformanceTestCase
         $type = $this->define('order', [['name' => 'number', 'kind' => 'integer']]);
         $other = $this->otherConnection();
         $content = ObjectContentParser::parse($type->definition->fields, '{"number": 1}');
-        $object = DataObject::create(new ObjectId(self::id(1)), $content, new Authorship(new CallerIdentity('anna'), new \DateTimeImmutable()), false);
+        $object = DataObject::create(new ObjectId(self::id(1)), $content, new Authorship(new CallerIdentity('anna'), new \DateTimeImmutable()));
 
         // WHEN
         $meanwhile = new DbalWriteTransaction($this->connection)->run(function () use ($type, $object, $other): array {
