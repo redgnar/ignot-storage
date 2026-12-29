@@ -35,7 +35,7 @@ final readonly class ListRevisionsAction
             required: ['revisions', 'next'],
             properties: [
                 new OA\Property(property: 'revisions', type: 'array', items: new OA\Items(ref: '#/components/schemas/RevisionSummary')),
-                new OA\Property(property: 'next', description: 'Null on the last page.', type: ['string', 'null']),
+                new OA\Property(property: 'next', description: 'Null on the last page.', type: ['integer', 'null']),
             ],
         ),
     )]
@@ -55,7 +55,7 @@ final readonly class ListRevisionsAction
                 static fn(RevisionSummary $summary): array => ObjectJson::revision($summary->number, $summary->authorship),
                 iterator_to_array($page->revisions),
             ),
-            'next' => $page->next === null ? null : (string) $page->next->value,
+            'next' => $page->next?->value,
         ]);
     }
 }

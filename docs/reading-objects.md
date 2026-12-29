@@ -73,7 +73,7 @@ The expression is a value in a URL, so it has to be percent-encoded.
 For a `versioned` type, the content after each write is [kept](writing-objects.md#revisions).
 
 `GET /objects/{type}/{id}/revisions` lists the kept revisions of an object, newest first and without their contents:
-`{"revisions": [{"revision": 3, "changed": {…}}, …], "next": "…"}`. It takes `limit` and `cursor` like a list of objects.
+`{"revisions": [{"revision": 3, "changed": {…}}, …], "next": 3}`. It takes `limit` and `cursor` like a list of objects.
 
 `GET /objects/{type}/{id}/revisions/{revision}` answers with one of them: `id`, `revision`, `changed` and `content`, which
 look the same as in an object.
