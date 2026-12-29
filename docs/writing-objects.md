@@ -29,9 +29,11 @@ Caller-Identity: billing/anna
 
 ## Values
 
+What the table says, within the limits the definition sets for the field.
+
 | Kind | In JSON | Accepted |
 |---|---|---|
-| `text` | string | up to its `max_length`, without the NUL character |
+| `text` | string | without the NUL character |
 | `integer` | number | 64 bits, written without a point |
 | `decimal` | number | what fits its `precision` and `scale`. Read as a double: every number that fits is exact, but in one of more than 15 digits the rest may go unnoticed instead of being refused |
 | `date` | string | `2026-12-31` |

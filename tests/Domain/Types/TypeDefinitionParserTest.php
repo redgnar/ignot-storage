@@ -149,6 +149,11 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
             self::field(['name' => 'f', 'kind' => 'boolean']),
             self::field(['name' => 'g', 'kind' => 'choice', 'options' => ['01', '1']]),
             self::field(['name' => 'h', 'kind' => 'external_address']),
+            self::field(['name' => 'i', 'min_length' => 1]),
+            self::field(['name' => 'j', 'kind' => 'integer', 'min' => 0, 'max' => \PHP_INT_MAX]),
+            self::field(['name' => 'k', 'kind' => 'decimal', 'precision' => 15, 'scale' => 2, 'min' => 0, 'max' => 9999999999999.99]),
+            self::field(['name' => 'l', 'kind' => 'date', 'min' => '2020-01-01', 'max' => '2026-12-31']),
+            self::field(['name' => 'm', 'kind' => 'datetime', 'min' => '2020-01-01T00:00:00+02:00']),
         ]);
 
         // WHEN
@@ -156,6 +161,28 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
 
         // THEN
         self::assertTrue($read->equals($definition));
+    }
+
+    public function testTheSameLimitsWrittenDifferentlyAreTheSameDefinition(): void
+    {
+        // GIVEN
+        $definition = static fn(string $decimal, string $moment): string => \sprintf(
+            '{"name": "a", "description": "A.", "fields": [
+                {"name": "b", "kind": "decimal", "precision": 5, "scale": 2, "min": %s, "classification": "public", "description": "B."},
+                {"name": "c", "kind": "datetime", "min": "%s", "classification": "public", "description": "C."}
+            ]}',
+            $decimal,
+            $moment,
+        );
+        $parser = new TypeDefinitionParser();
+
+        // WHEN
+        $one = $parser->parse($definition('-0.0', '2026-01-01T01:00:00+01:00'));
+        $other = $parser->parse($definition('0', '2026-01-01T00:00:00Z'));
+
+        // THEN
+        self::assertTrue($one->equals($other));
+        self::assertSame($parser->write($one), $parser->write($other));
     }
 
     public function testItWritesTextAsItIsAndLeavesDefaultsOut(): void

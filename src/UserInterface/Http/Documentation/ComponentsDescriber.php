@@ -32,8 +32,10 @@ final readonly class ComponentsDescriber implements DescriberInterface
         $generated = new SchemaGenerator()->generate(TypeDefinition::class)->document;
         $schemas = strtr(self::encode(\is_object($generated) ? $generated->{'$defs'} : null), [
             '#/$defs/App.Domain.Types.Field.' => '#/components/schemas/',
+            '#/$defs/App.Domain.Types.Value.' => '#/components/schemas/',
             '#/$defs/App.Domain.Types.' => '#/components/schemas/',
             'App.Domain.Types.Field.' => '',
+            'App.Domain.Types.Value.' => '',
             'App.Domain.Types.' => '',
         ]);
 

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Types\Value;
 
-final readonly class IntegerValue extends FieldValue
+use Ingot\Attribute\Transparent;
+
+#[Transparent]
+final readonly class IntegerValue extends OrderedValue
 {
-    public function __construct(int $number)
+    public function __construct(int $value)
     {
-        parent::__construct($number);
+        parent::__construct($value);
     }
 }

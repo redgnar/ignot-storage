@@ -62,14 +62,17 @@ The name of the type cannot contain a version, such as `_v1`, because the names 
 
 | Kind | Options | Can be filterable |
 |---|---|---|
-| `text` | `max_length`, in characters; without it, the highest one allowed | up to 255 characters |
-| `integer` | | yes |
-| `decimal` | `precision`, significant digits in total, at most 15; `scale`, digits after the point | yes |
-| `date` | | yes |
-| `datetime` | | yes |
+| `text` | `max_length`, in characters; without it, the highest one allowed; `min_length`, default 0 | up to 255 characters |
+| `integer` | `min`, `max` | yes |
+| `decimal` | `precision`, significant digits in total, at most 15; `scale`, digits after the point; `min`, `max` | yes |
+| `date` | `min`, `max` | yes |
+| `datetime` | `min`, `max` | yes |
 | `boolean` | | yes |
 | `choice` | `options`, up to 200 different texts of up to 64 characters | yes |
 | `external_address` | | no |
+
+`min` and `max` are optional, written like a value of the field, and belong to the range: positive integers
+have `"min": 1`. A required text can still be empty, unless it has `"min_length": 1`.
 
 ## Refusals
 

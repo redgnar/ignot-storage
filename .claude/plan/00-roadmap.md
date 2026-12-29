@@ -200,6 +200,19 @@ its own.
 - **The limit is 4 MiB**: one text of the highest length fits, and MariaDB takes it with every character
   escaped.
 
+### Between 5 and 6: limits on values
+
+Asked for by the owner on 2026-12-29, and built before block 6: a type cannot be changed until stage 5, so
+types defined without limits would wait for them until then.
+
+- `min` and `max` for integers, decimals, dates and moments, both ends included; `min_length` for a text.
+- A limit is a value of its own field, so it obeys the same rules, and a moment is kept in UTC.
+- Tables do not change: the limits are checked by the store, like every other rule of a field.
+- **For stage 5:** a narrower limit is a breaking change, a wider one is not.
+
+**What the building corrected:** the document of a field is a class for each kind of limit, because the JSON
+type of `min` depends on the kind.
+
 ### 6. Reading and listing
 
 - `GET /objects/{type}/{id}` and `GET /objects/{type}?sort=…&limit=…&cursor=…&fields=…`.

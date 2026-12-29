@@ -19,6 +19,8 @@ final class TextField extends Field
         bool $filterable = false,
         #[Key('max_length')]
         public readonly TextMaxLength $maxLength = new TextMaxLength(),
+        #[Key('min_length')]
+        public readonly TextMinLength $minLength = new TextMinLength(),
     ) {
         parent::__construct($name, $classification, $description, $required, $filterable);
     }
@@ -30,6 +32,6 @@ final class TextField extends Field
 
     public function read(JsonNode $json): TextValue
     {
-        return new TextValue($json->string(), $this->maxLength);
+        return new TextValue($json->string(), $this->minLength, $this->maxLength);
     }
 }

@@ -10,6 +10,7 @@ use App\Domain\Types\Field\ChoiceOptions;
 use App\Domain\Types\Field\DecimalPrecision;
 use App\Domain\Types\Field\DecimalScale;
 use App\Domain\Types\Field\TextMaxLength;
+use App\Domain\Types\Field\TextMinLength;
 use App\Domain\Types\Value\ChoiceValue;
 use App\Domain\Types\Value\DateTimeValue;
 use App\Domain\Types\Value\DateValue;
@@ -31,8 +32,9 @@ final class FieldValuesTest extends TestCase
     /** @return iterable<array{string, FieldValue}> */
     public static function accepted(): iterable
     {
-        yield 'the longest text' => ['żół', new TextValue('żół', new TextMaxLength(3))];
-        yield 'an empty text' => ['', new TextValue('', new TextMaxLength(3))];
+        yield 'the longest text' => ['żół', new TextValue('żół', new TextMinLength(2), new TextMaxLength(3))];
+        yield 'an empty text' => ['', new TextValue('', new TextMinLength(), new TextMaxLength(3))];
+        yield 'the shortest text' => ['żó', new TextValue('żó', new TextMinLength(2), new TextMaxLength(3))];
         yield 'an option' => ['b', self::choice('b')];
 
         yield 'every digit of the scale' => ['1.50', self::decimal(1.5, 5, 2)];
@@ -73,8 +75,9 @@ final class FieldValuesTest extends TestCase
     /** @return iterable<array{string, callable(): FieldValue}> */
     public static function refused(): iterable
     {
-        yield 'one character too many' => ['more than 3 characters', static fn() => new TextValue('żółć', new TextMaxLength(3))];
-        yield 'a NUL' => ['NUL', static fn() => new TextValue("a\0", new TextMaxLength(3))];
+        yield 'one character too many' => ['more than 3 characters', static fn() => new TextValue('żółć', new TextMinLength(2), new TextMaxLength(3))];
+        yield 'one character too few' => ['fewer than 2 characters', static fn() => new TextValue('ż', new TextMinLength(2), new TextMaxLength(3))];
+        yield 'a NUL' => ['NUL', static fn() => new TextValue("ab\0", new TextMinLength(2), new TextMaxLength(3))];
         yield 'another option' => ['not one of the options', static fn() => self::choice('c')];
 
         yield 'one digit too many after the point' => ['more than 2 digits after', static fn() => self::decimal(1.005, 5, 2)];

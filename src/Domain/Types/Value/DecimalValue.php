@@ -9,7 +9,7 @@ use App\Domain\Types\Field\DecimalPrecision;
 use App\Domain\Types\Field\DecimalScale;
 
 /** Written with every digit of its scale. */
-final readonly class DecimalValue extends FieldValue
+final readonly class DecimalValue extends OrderedValue
 {
     public function __construct(float $number, DecimalPrecision $precision, DecimalScale $scale)
     {
@@ -24,5 +24,10 @@ final readonly class DecimalValue extends FieldValue
         }
 
         parent::__construct($digits);
+    }
+
+    protected function order(): float
+    {
+        return (float) $this->value;
     }
 }

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Domain\Types;
 
+use App\Domain\Types\Document\DecimalFieldDocument;
 use App\Domain\Types\Document\DefinitionDocument;
 use App\Domain\Types\Document\FieldDocument;
+use App\Domain\Types\Document\FieldWithRangeDocument;
+use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\ChoiceOption;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\TextMaxLength;
+use App\Domain\Types\Value\OrderedValue;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
 use Ingot\JsonPointer;
@@ -64,8 +68,15 @@ final class DefinitionRules
                 }
             }
 
-            if ($field->scale > $field->precision) {
+            if ($field->maxLength < $field->minLength) {
+                $this->add($at . '/max_length', 'definition.max_below_min', \sprintf('It cannot be below min_length, which is %d.', $field->minLength), $field->maxLength);
+            }
+
+            // Without a right scale no limit can be judged.
+            if ($field instanceof DecimalFieldDocument && $field->scale > $field->precision) {
                 $this->add($at . '/scale', 'definition.scale_over_precision', \sprintf('The scale cannot be greater than the precision, which is %d.', $field->precision), $field->scale);
+            } elseif ($field instanceof FieldWithRangeDocument) {
+                $this->range($field, $at);
             }
 
             $this->options($field->options, $at);
@@ -99,6 +110,28 @@ final class DefinitionRules
         }
 
         return min($length, TextMaxLength::MAX_FILTERABLE);
+    }
+
+    private function range(FieldWithRangeDocument $field, string $at): void
+    {
+        $min = $this->limit($field->lowest(...), $at . '/min');
+        $max = $this->limit($field->highest(...), $at . '/max');
+
+        if ($min !== null && $max?->isBelow($min) === true) {
+            $this->add($at . '/max', 'definition.max_below_min', \sprintf('It cannot be below min, which is %s.', $min->value), $max->value);
+        }
+    }
+
+    /** @param \Closure(): ?OrderedValue $read */
+    private function limit(\Closure $read, string $at): ?OrderedValue
+    {
+        try {
+            return $read();
+        } catch (ValueNotValid $refusal) {
+            $this->add($at, 'definition.limit_not_valid', $refusal->getMessage(), null);
+
+            return null;
+        }
     }
 
     /** @param list<string> $options */
