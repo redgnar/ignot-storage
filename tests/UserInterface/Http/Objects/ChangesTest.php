@@ -66,6 +66,7 @@ final class ChangesTest extends ApiTestCase
         yield 'a number in a type without changes' => ['/changes/note?after=1', 409, []];
         yield 'the highest number there is' => ['/changes/page?after=9999999999999999999', 409, []];
         yield 'the end of a type that is not there' => ['/changes/other?after=latest', 404, []];
+        yield 'nothing' => ['/changes/page?after=', 400, [['parameter' => 'after', 'code' => 'query.not_valid']]];
         yield 'no number' => ['/changes/page?after=03', 400, [['parameter' => 'after', 'code' => 'query.not_valid']]];
         yield 'a type that is not there' => ['/changes/other', 404, []];
         yield 'numbers out of their range' => ['/changes/page?after=-1&limit=101', 400, [['parameter' => 'after', 'code' => 'query.not_valid'], ['parameter' => 'limit', 'code' => 'query.not_valid']]];

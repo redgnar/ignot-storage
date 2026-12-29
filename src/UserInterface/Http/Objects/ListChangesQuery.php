@@ -12,6 +12,7 @@ final readonly class ListChangesQuery
     public const string LATEST = 'latest';
 
     public function __construct(
+        #[Assert\NotBlank]
         #[Assert\Regex('/^(' . self::LATEST . '|0|[1-9][0-9]{0,18})$/D')]
         public string $after = '0',
         #[Assert\Range(min: 1, max: PageSize::MAX)]
