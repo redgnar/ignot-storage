@@ -232,7 +232,7 @@ paths:
                   - next
                 properties:
                   entries: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
-                  next: { description: 'Null on the last page.', type: [string, 'null'] }
+                  next: { description: 'Null on the last page.', type: [integer, 'null'] }
                 type: object
         '400':
           $ref: '#/components/responses/Problem'
@@ -360,7 +360,7 @@ paths:
                   - next
                 properties:
                   revisions: { type: array, items: { $ref: '#/components/schemas/RevisionSummary' } }
-                  next: { description: 'Null on the last page.', type: [string, 'null'] }
+                  next: { description: 'Null on the last page.', type: [integer, 'null'] }
                 type: object
         '400':
           $ref: '#/components/responses/Problem'

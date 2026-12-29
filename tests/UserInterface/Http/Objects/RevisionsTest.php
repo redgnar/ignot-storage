@@ -27,7 +27,7 @@ final class RevisionsTest extends ApiTestCase
     {
         // WHEN
         $first = self::json($this->send('GET', self::PAGE . '/revisions?limit=1'));
-        self::assertIsString($first['next']);
+        self::assertIsInt($first['next']);
         $second = self::json($this->send('GET', self::PAGE . '/revisions?limit=1&cursor=' . $first['next']));
 
         // THEN
@@ -122,6 +122,7 @@ final class RevisionsTest extends ApiTestCase
         yield 'the history in a type that is not versioned' => ['/objects/note/0195c1a2-7b3e-7f10-9c44-000000000001/revisions', 409, []];
         yield 'a revision in a type that is not versioned' => ['/objects/note/0195c1a2-7b3e-7f10-9c44-000000000001/revisions/1', 409, []];
         yield 'a wrong id' => ['/objects/page/1/revisions', 400, [['parameter' => 'id', 'code' => 'path.not_valid']]];
+        yield 'a parameter that is not there' => [self::PAGE . '/revisions?where=1', 400, [['parameter' => 'where', 'code' => 'query.unknown_parameter']]];
         yield 'too long a page' => [self::PAGE . '/revisions?limit=101', 400, [['parameter' => 'limit', 'code' => 'query.not_valid']]];
         yield 'a cursor over the limit' => [self::PAGE . '/revisions?cursor=2147483648', 400, [['parameter' => 'cursor', 'code' => 'query.not_valid']]];
         yield 'a cursor that is no number' => [self::PAGE . '/revisions?cursor=a', 400, [['parameter' => 'cursor', 'code' => 'query.not_valid']]];

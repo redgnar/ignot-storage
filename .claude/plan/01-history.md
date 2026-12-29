@@ -25,7 +25,7 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 ### The options of a type
 
 - `versioned` and `audited` in the definition, both `false` when left out, so definitions already stored stay what they are.
-- Each adds its table only when it is on.
+- `versioned` adds a table. `audited` fills two more columns of the table of changes.
 - **They cannot be switched on for a type that exists.** Changing a type is stage 5.
 
 ### Kept revisions
@@ -59,8 +59,9 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 
 ### Audit
 
-- `data_<type>_audit`, keyed by the change number, because each entry belongs to exactly one change: who, when, the operation
-  (`create`, `update`, `restore`), the object, its revision and the fields that changed. The PRD gave it an id of its own.
+- **An entry is a row of the table of changes**, because each belongs to exactly one change. Every change has its number, the
+  object, its revision, the operation (`create`, `update`, `restore`) and the time; for an `audited` type also who made it and which
+  fields it changed. A table of its own was planned and built first: see the corrections below.
 - An entry is written for every change, also when no revision is kept.
 - **Reads are not audited**, and neither are refused writes.
 
@@ -98,6 +99,10 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 - `Keep-Revision: false` is accepted for a type without revisions, because nothing is promised that is not kept.
 - **The refusal of a revision that does not fit the active version comes with stage 5.** Until then a type has one version, so
   the case cannot be built or tested.
+- **The audit lost its own table.** It repeated the object, the operation and the time of the change with the same number, and was
+  written while every other write to the type waits. In one table a write needs one insert less, and the audit of an existing type
+  can be switched on without a new table. Given up: the two cannot be trimmed apart.
+- **Every change keeps the number of the revision it made**, audited or not, because it could not be found out afterwards.
 
 Every block runs its tests on all three databases, and brings its documentation and the corrections of the PRD with it.
 

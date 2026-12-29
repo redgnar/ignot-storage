@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
-use App\Application\Objects\AuditedOperation;
 use App\Application\Objects\AuditEntries;
 use App\Application\Objects\AuditEntry;
+use App\Application\Objects\ChangeOperation;
 use App\Application\Objects\Port\AuditReader;
 use App\Application\PageSize;
 use App\Domain\Objects\ChangeNumber;
@@ -25,7 +25,7 @@ final readonly class DbalAuditReader implements AuditReader
     {
         $query = $this->connection->createQueryBuilder()
             ->select('seq', 'operation', 'rev', 'fields', 'created_at', 'created_by')
-            ->from(TypeTableNames::audit($type->definition->name))
+            ->from(TypeTableNames::changes($type->definition->name))
             ->where('object_id = :id')
             ->setParameter('id', $id->value)
             ->orderBy('seq', 'DESC')
@@ -41,7 +41,7 @@ final readonly class DbalAuditReader implements AuditReader
         return new AuditEntries(...array_map(
             static fn(array $row): AuditEntry => new AuditEntry(
                 new ChangeNumber((int) $row['seq']),
-                AuditedOperation::from($row['operation']),
+                ChangeOperation::from($row['operation']),
                 new RevisionNumber((int) $row['rev']),
                 RegistryRow::authorship($row['created_by'], $row['created_at']),
                 self::fields($row['fields']),

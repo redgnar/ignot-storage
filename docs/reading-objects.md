@@ -73,7 +73,7 @@ The expression is a value in a URL, so it has to be percent-encoded.
 For a `versioned` type, the content after each write is [kept](writing-objects.md#revisions).
 
 `GET /objects/{type}/{id}/revisions` lists the kept revisions of an object, newest first and without their contents:
-`{"revisions": [{"revision": 3, "changed": {…}, "restored_from": null}, …], "next": "…"}`. It takes `limit` and `cursor` like a list of objects.
+`{"revisions": [{"revision": 3, "changed": {…}, "restored_from": null}, …], "next": 3}`. It takes `limit` and `cursor` like a list of objects.
 
 `GET /objects/{type}/{id}/revisions/{revision}` answers with one of them: `id`, `revision`, `changed`,
 `restored_from` and `content`. How to restore one: [`writing-objects.md`](writing-objects.md#restoring).
@@ -86,7 +86,7 @@ For a `versioned` type, the content after each write is [kept](writing-objects.m
 
 For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an object, newest first:
 
-`{"entries": [{"change": 12, "operation": "update", "revision": 3, "changed": {…}, "fields": ["status"]}, …], "next": "…"}`
+`{"entries": [{"change": 12, "operation": "update", "revision": 3, "changed": {…}, "fields": ["status"]}, …], "next": 12}`
 
 - `operation` is `create`, `update` or `restore`.
 - **`fields` are those that got another value, or lost it.** The values are not here, but in the

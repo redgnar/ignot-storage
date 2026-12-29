@@ -36,6 +36,18 @@ final class AuditTest extends ObjectsConformanceTestCase
         self::assertSame([[2, 'create', 1, 'zoe', '09:30', []]], $this->audit($type, 2));
     }
 
+    public function testATypeThatIsNotAuditedDoesNotSayWhoChangedWhat(): void
+    {
+        // GIVEN
+        $this->define('order', [['name' => 'number', 'kind' => 'integer']], versioned: true);
+
+        // WHEN
+        $this->write($this->connection, 'order', 1, '{"number": 1}');
+
+        // THEN
+        self::assertEquals([[1, null, null]], $this->connection->fetchAllNumeric('SELECT rev, created_by, fields FROM data_order_changes'));
+    }
+
     public function testThePageBeginsBeforeTheCursor(): void
     {
         // GIVEN

@@ -111,6 +111,7 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         // GIVEN
         $type = $this->define('order', [['name' => 'number', 'kind' => 'integer'], ['name' => 'note', 'kind' => 'text']], versioned: true);
         $this->write($this->connection, 'order', 2, '{"number": 5}');
+        $this->write($this->connection, 'order', 2, '{"number": 6}');
 
         // WHEN
         $this->write($this->connection, 'order', 1, '{"number": 1, "note": "ż/\"\\\\ 😀"}', 'anna', '10:00:00');
@@ -123,7 +124,7 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         // THEN
         self::assertFalse($before);
         self::assertTrue($this->find($type, 1)->revisionKept);
-        self::assertCount(4, $this->changes('order'));
+        self::assertSame([1, 2, 1, 2, 3], $this->connection->fetchFirstColumn('SELECT rev FROM data_order_changes ORDER BY seq'));
         self::assertEquals(
             [
                 [1, 1, 0, '{"number":1,"note":"ż/\"\\\\ 😀"}', '2026-12-29 09:00:00', 'anna'],
@@ -222,7 +223,7 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         // THEN
         self::assertSame([3, 3, 4], [$restored, $again, $undone]);
         self::assertSame([4, 'ola'], [$this->find($type, 1)->revision->value, $this->find($type, 1)->changed->by->value]);
-        self::assertSame([[1, self::id(1), 'create'], [2, self::id(1), 'update'], [3, self::id(1), 'update'], [4, self::id(1), 'update']], $this->changes('order'));
+        self::assertSame([[1, self::id(1), 'create'], [2, self::id(1), 'update'], [3, self::id(1), 'restore'], [4, self::id(1), 'restore']], $this->changes('order'));
         self::assertEquals(
             [[1, '{"number":1}', 'anna', null], [2, '{"number":2}', 'jan', null], [3, '{"number":1}', 'ewa', 1], [4, '{"number":2}', 'ola', 2]],
             $this->connection->fetchAllNumeric('SELECT rev, content, created_by, restored_rev FROM data_order_revisions ORDER BY rev'),

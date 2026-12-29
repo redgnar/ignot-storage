@@ -36,7 +36,7 @@ final readonly class ListAuditAction
             required: ['entries', 'next'],
             properties: [
                 new OA\Property(property: 'entries', type: 'array', items: new OA\Items(ref: '#/components/schemas/AuditEntry')),
-                new OA\Property(property: 'next', description: 'Null on the last page.', type: ['string', 'null']),
+                new OA\Property(property: 'next', description: 'Null on the last page.', type: ['integer', 'null']),
             ],
         ),
     )]
@@ -53,7 +53,7 @@ final readonly class ListAuditAction
 
         return new JsonResponse([
             'entries' => array_map(self::entry(...), iterator_to_array($page->entries)),
-            'next' => $page->next === null ? null : (string) $page->next->value,
+            'next' => $page->next?->value,
         ]);
     }
 
