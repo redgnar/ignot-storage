@@ -100,6 +100,8 @@ final class ListObjectsTest extends DefinitionTestCase
     public static function refused(): iterable
     {
         yield 'fields that are not there' => ['total,Total,, note', '', '', array_fill(0, 3, 'fields query.unknown_field')];
+        yield 'as many fields as a type can have' => [str_repeat(',', 99), '', '', array_fill(0, 100, 'fields query.unknown_field')];
+        yield 'more fields than a type can have' => [str_repeat(',', 100), '', '', ['fields query.not_valid']];
         yield 'an order by a field that is not there' => ['', '-nothing', '', ['sort query.unknown_field']];
         yield 'an order by nothing' => ['', '-', '', ['sort query.unknown_field']];
         yield 'an order by a field without an index' => ['', 'note', '', ['sort query.not_sortable']];

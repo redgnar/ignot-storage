@@ -53,8 +53,8 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
 - With `APP_ENV=prod`, clear and warm up `var/cache` with every release: nothing notices that the code has changed.
 - `GET /health` says that a worker answers, and nothing about the database. **It waits for a free worker like any other
   request**, so a probe needs a timeout well above the five seconds a list may take.
-- **The access log has whole addresses, filters included**, so values of classified fields can end up in it. It is the
-  channel `http` in `.rr.yaml`.
+- **The access log has whole addresses, filters included**, so values of classified fields can end up in it. Setting
+  `logs.channels.http.level` to `error` leaves the requests out.
 - What RoadRunner refuses itself, such as a body above `max_request_size`, is answered in plain text.
 
 ## Databases

@@ -31,7 +31,7 @@ above.
 
 | Parameter | Meaning |
 |---|---|
-| `fields` | the fields to show, separated by commas; without it, all of them |
+| `fields` | the fields to show, separated by commas, at most 100; without it, all of them |
 | `filter` | a condition the objects meet, see below; without it, every object |
 | `sort` | `id` or the name of a `filterable` field, ascending; `-` in front reverses it. By default `id` |
 | `limit` | how many objects a page has, from 1 to 100; by default 50 |
