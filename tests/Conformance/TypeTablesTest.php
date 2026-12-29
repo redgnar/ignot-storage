@@ -125,6 +125,18 @@ final class TypeTablesTest extends ConformanceTestCase
         $this->insert('data_order_v1', ['id' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b99']);
     }
 
+    public function testARevisionNeedsItsObject(): void
+    {
+        // GIVEN
+        $this->create(self::definition('order', [['name' => 'a', 'kind' => 'integer']], versioned: true));
+
+        // THEN
+        $this->expectException(ForeignKeyConstraintViolationException::class);
+
+        // WHEN
+        $this->insert('data_order_revisions', ['object_id' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b99', 'rev' => 1, 'type_major' => 1, 'type_minor' => 0, 'content' => '{}', 'created_at' => '2026-12-28 12:00:00', 'created_by' => 'somebody']);
+    }
+
     public function testOnlyKeysAndFilterableFieldsAreIndexed(): void
     {
         // GIVEN
