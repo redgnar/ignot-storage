@@ -76,6 +76,78 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
         self::assertSame([2, 5], $this->found($type, 'order == 0 or order == null', 'text'));
     }
 
+    public function testEveryConditionOnEveryKindFindsWhatItSays(): void
+    {
+        // GIVEN
+        $kinds = [
+            'text' => [['max_length' => 9], '"A"', '"a"', '"ą"'],
+            'integer' => [[], '-1', '0', '7'],
+            'decimal' => [['precision' => 5, 'scale' => 2], '-0.5', '0', '10.25'],
+            'date' => [[], '"2026-01-31"', '"2026-02-01"', '"2027-01-01"'],
+            'datetime' => [[], '"2026-12-31T23:59:59+01:00"', '"2026-12-31T23:59:59Z"', '"2027-01-01T00:00:00Z"'],
+            'boolean' => [[], 'false', 'true', 'true'],
+            'choice' => [['options' => ['b', 'a', 'B']], '"B"', '"a"', '"b"'],
+        ];
+        $fields = [];
+        $objects = [1 => [], 2 => [], 3 => [], 4 => []];
+
+        foreach ($kinds as $kind => [$options, $low, $middle, $high]) {
+            $fields[] = ['name' => 'a_' . $kind, 'kind' => $kind, 'filterable' => true] + $options;
+
+            foreach ([1 => $low, 2 => $middle, 3 => $high] as $number => $value) {
+                $objects[$number][] = \sprintf('"a_%s": %s', $kind, $value);
+            }
+        }
+
+        $type = $this->define('order', $fields);
+
+        foreach ($objects as $number => $members) {
+            $this->write($this->connection, 'order', $number, '{' . implode(',', $members) . '}');
+        }
+
+        foreach ($kinds as $kind => [, $low, $middle, $high]) {
+            // Object 4 has no value. A boolean has no third one, so object 3 has the value of object 2.
+            $places = [1 => 1, 2 => 2, 3 => $middle === $high ? 2 : 3, 4 => null];
+
+            foreach (self::conditions('a_' . $kind, $low, $middle, $high) as $condition => $holds) {
+                // THEN
+                self::assertSame(array_keys(array_filter($places, $holds)), $this->found($type, $condition), $condition);
+                self::assertSame(array_keys(array_filter($places, static fn(?int $place): bool => !$holds($place))), $this->found($type, "not ($condition)"), "not ($condition)");
+            }
+        }
+    }
+
+    public function testEveryTwoConditionsAreJoinedAsTheySay(): void
+    {
+        // GIVEN
+        $type = $this->define('order', [['name' => 'a', 'kind' => 'integer', 'filterable' => true], ['name' => 'b', 'kind' => 'integer', 'filterable' => true]]);
+        $objects = [];
+
+        foreach ([1, 2, 3, null] as $a) {
+            foreach ([1, 2, 3, null] as $b) {
+                $objects[\count($objects) + 1] = [$a, $b];
+                $this->write($this->connection, 'order', \count($objects), json_encode(['a' => $a, 'b' => $b], \JSON_THROW_ON_ERROR));
+            }
+        }
+
+        foreach (self::conditions('a', '1', '2', '3') as $left => $leftHolds) {
+            foreach (self::conditions('b', '1', '2', '3') as $right => $rightHolds) {
+                foreach ([
+                    "$left and $right" => static fn(bool $first, bool $second): bool => $first && $second,
+                    "$left or $right" => static fn(bool $first, bool $second): bool => $first || $second,
+                    "not ($left) and $right" => static fn(bool $first, bool $second): bool => !$first && $second,
+                    "$left or not ($right)" => static fn(bool $first, bool $second): bool => $first || !$second,
+                    "not ($left and $right)" => static fn(bool $first, bool $second): bool => !($first && $second),
+                    "not ($left or $right)" => static fn(bool $first, bool $second): bool => !($first || $second),
+                ] as $filter => $holds) {
+                    // THEN
+                    $expected = array_filter($objects, static fn(array $object): bool => $holds($leftHolds($object[0]), $rightHolds($object[1])));
+                    self::assertSame(array_keys($expected), $this->found($type, $filter), $filter);
+                }
+            }
+        }
+    }
+
     public function testTheLargestFilterIsAnswered(): void
     {
         // GIVEN
@@ -158,6 +230,31 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
 
         self::assertCount(2, $limits);
         self::assertLessThanOrEqual(0.7 * $limits[0] * 1.05, $limits[1]);
+    }
+
+    /**
+     * Every condition there is, with what it says about the place of a value: 1, 2, 3, or null for none.
+     *
+     * @return array<string, \Closure(?int): bool>
+     */
+    private static function conditions(string $field, string $low, string $middle, string $high): array
+    {
+        $third = $middle === $high ? 2 : 3;
+
+        return [
+            "$field == $middle" => static fn(?int $place): bool => $place === 2,
+            "$field != $middle" => static fn(?int $place): bool => $place !== 2,
+            "$field < $middle" => static fn(?int $place): bool => $place !== null && $place < 2,
+            "$field <= $middle" => static fn(?int $place): bool => $place !== null && $place <= 2,
+            "$field > $middle" => static fn(?int $place): bool => $place !== null && $place > 2,
+            "$field >= $middle" => static fn(?int $place): bool => $place !== null && $place >= 2,
+            "$field in [$middle]" => static fn(?int $place): bool => $place === 2,
+            "$field in [$low, $high]" => static fn(?int $place): bool => $place === 1 || $place === $third,
+            "$field not in [$middle]" => static fn(?int $place): bool => $place !== 2,
+            "$field not in [$low, $high]" => static fn(?int $place): bool => $place !== 1 && $place !== $third,
+            "$field == null" => static fn(?int $place): bool => $place === null,
+            "$field != null" => static fn(?int $place): bool => $place !== null,
+        ];
     }
 
     /** @return list<int> */
