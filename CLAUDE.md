@@ -180,6 +180,7 @@ Putting something in the wrong place is how two documents start disagreeing:
 | `README.md` | what this is, the domain model, setup, links to the rest |
 | `docs/type-definition.md` | everything somebody needs to describe a type; `DocumentedDefinitionTest` holds its example and its kinds to the code |
 | `docs/writing-objects.md` | everything somebody needs to write an object; `DocumentedObjectTest` does the same for it |
+| `docs/reading-objects.md` | everything somebody needs to read objects; `DocumentedObjectTest` holds its example to the code |
 | `docs/architecture.md` | everything somebody needs to work on it: layers, storage, gates, operations |
 | `.claude/plan/` | why it is the way it is |
 | this file | the rules the code and the agent keep |

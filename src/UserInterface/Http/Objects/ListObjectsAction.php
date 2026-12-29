@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\UserInterface\Http\Objects;
+
+use App\Application\Objects\ListObjects;
+use App\Application\Objects\ListParameters;
+use App\Application\Objects\ObjectView;
+use App\Application\PageSize;
+use App\Domain\Types\TypeName;
+use OpenApi\Attributes as OA;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\AsController;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\Routing\Attribute\Route;
+
+#[AsController]
+final readonly class ListObjectsAction
+{
+    public function __construct(private ListObjects $listObjects) {}
+
+    #[Route('/objects/{type}', name: 'list_objects', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
+    #[OA\Get(
+        summary: 'Objects of a type, a page at a time.',
+        description: '"fields" names the fields to show, separated by commas. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.',
+    )]
+    #[OA\Response(
+        response: 200,
+        description: 'One page of objects.',
+        content: new OA\JsonContent(
+            required: ['objects', 'next'],
+            properties: [
+                new OA\Property(property: 'objects', type: 'array', items: new OA\Items(ref: '#/components/schemas/Object')),
+                new OA\Property(property: 'next', description: 'Null on the last page.', type: ['string', 'null']),
+            ],
+        ),
+    )]
+    #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
+    public function __invoke(
+        TypeName $type,
+        #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
+        ListObjectsQuery $query = new ListObjectsQuery(),
+    ): JsonResponse {
+        $page = ($this->listObjects)($type, new ListParameters($query->fields, $query->sort, $query->cursor, new PageSize($query->limit)));
+
+        return ObjectJson::response([
+            'objects' => array_map(static fn(ObjectView $object): array => ObjectJson::of($object, $page->shown), iterator_to_array($page->objects)),
+            'next' => $page->next,
+        ]);
+    }
+}

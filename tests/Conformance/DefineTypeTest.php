@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\PageSize;
 use App\Application\Types\DefineType;
 use App\Application\Types\Exception\DefinitionLockTaken;
-use App\Application\Types\PageSize;
 use App\Application\Types\Port\TypeTables;
 use App\Application\Types\SearchWords;
 use App\Domain\Types\MajorVersion;

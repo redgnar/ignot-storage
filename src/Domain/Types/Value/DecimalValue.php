@@ -25,4 +25,9 @@ final readonly class DecimalValue extends OrderedValue
 
         parent::__construct($digits, $number);
     }
+
+    public function toJson(): float
+    {
+        return (float) $this->value;
+    }
 }

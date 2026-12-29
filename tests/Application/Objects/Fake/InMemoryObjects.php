@@ -4,12 +4,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects\Fake;
 
+use App\Application\Objects\ObjectQuery;
+use App\Application\Objects\ObjectView;
+use App\Application\Objects\ObjectViews;
+use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
+use App\Domain\Objects\NamedValue;
+use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
+use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Type;
+use App\Domain\Types\Value\FieldValue;
 
-final class InMemoryObjects implements ObjectRepository
+final class InMemoryObjects implements ObjectReader, ObjectRepository
 {
     /** @var list<string> the operation, the type and the revision */
     public array $changes = [];
@@ -32,6 +40,60 @@ final class InMemoryObjects implements ObjectRepository
     public function update(Type $type, DataObject $object): void
     {
         $this->keep('update', $type, $object);
+    }
+
+    public function read(ObjectQuery $query): ObjectViews
+    {
+        $sorted = $query->sort->field;
+        $found = array_filter($this->objects, static fn(string $key): bool => str_starts_with($key, $query->type->definition->name->value . ' '), \ARRAY_FILTER_USE_KEY);
+        $found = array_filter($found, static function (DataObject $object) use ($query, $sorted): bool {
+            $value = $sorted === null ? null : $object->content->valueOf($sorted->name);
+
+            return ($query->id === null || $object->id->value === $query->id->value)
+                && ($query->after === null || self::compare($query, [$value, $object->id], [$query->after->value, $query->after->id]) > 0);
+        });
+        usort($found, static fn(DataObject $one, DataObject $other): int => self::compare(
+            $query,
+            [$sorted === null ? null : $one->content->valueOf($sorted->name), $one->id],
+            [$sorted === null ? null : $other->content->valueOf($sorted->name), $other->id],
+        ));
+
+        return new ObjectViews(...array_map(
+            static fn(DataObject $object): ObjectView => new ObjectView($object->id, $object->revision, $object->created, $object->changed, $query->fields, self::only($query->fields, $object->content)),
+            \array_slice($found, 0, $query->size->value + 1),
+        ));
+    }
+
+    /**
+     * @param array{FieldValue|null, ObjectId} $one
+     * @param array{FieldValue|null, ObjectId} $other
+     */
+    private static function compare(ObjectQuery $query, array $one, array $other): int
+    {
+        if (($one[0] === null) !== ($other[0] === null)) {
+            return $one[0] === null ? 1 : -1;
+        }
+
+        [$first, $second] = [$one[0]?->toJson(), $other[0]?->toJson()];
+        $order = \is_string($first) && \is_string($second) ? strcmp($first, $second) : $first <=> $second;
+        $order = $order === 0 ? strcmp($one[1]->value, $other[1]->value) : $order;
+
+        return $query->sort->descending ? -$order : $order;
+    }
+
+    private static function only(Fields $fields, ObjectContent $content): ObjectContent
+    {
+        $values = [];
+
+        foreach ($fields as $field) {
+            $value = $content->valueOf($field->name);
+
+            if ($value !== null) {
+                $values[] = new NamedValue($field->name, $value);
+            }
+        }
+
+        return new ObjectContent($fields, ...$values);
     }
 
     private function keep(string $operation, Type $type, DataObject $object): void

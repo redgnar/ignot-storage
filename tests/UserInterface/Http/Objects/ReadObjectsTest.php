@@ -1,0 +1,140 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\UserInterface\Http\Objects;
+
+use App\Tests\UserInterface\Http\ApiTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+final class ReadObjectsTest extends ApiTestCase
+{
+    private const string FIRST = '/objects/order/0195c1a2-7b3e-7f10-9c44-000000000001';
+
+    private const string SECOND = '/objects/order/0195c1a2-7b3e-7f10-9c44-000000000002';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->send('POST', '/types', <<<'JSON'
+            {"name": "order", "description": "An order.", "fields": [
+                {"name": "total", "kind": "decimal", "precision": 15, "scale": 2, "classification": "public", "description": "A total.", "filterable": true},
+                {"name": "paid", "kind": "datetime", "classification": "public", "description": "A moment."},
+                {"name": "note", "kind": "text", "classification": "public", "description": "A note."}
+            ]}
+            JSON);
+        $this->send('PUT', self::FIRST, '{"total": 9999999999999.99, "paid": "2026-12-31T23:59:59+02:00"}', caller: 'anna');
+        $this->send('PUT', self::SECOND, '{"total": 1.5, "note": "żółć"}', caller: 'jan');
+    }
+
+    public function testAnObjectIsAnsweredAsItWasWritten(): void
+    {
+        // WHEN
+        $response = $this->send('GET', self::FIRST);
+        $object = self::json($response);
+
+        // THEN
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['id', 'revision', 'created', 'changed', 'content'], array_keys($object));
+        self::assertSame(['0195c1a2-7b3e-7f10-9c44-000000000001', 1], [$object['id'], $object['revision']]);
+        self::assertSame(['total' => 9999999999999.99, 'paid' => '2026-12-31T21:59:59Z', 'note' => null], $object['content']);
+        self::assertSame($object['created'], $object['changed']);
+        self::assertIsArray($object['created']);
+        self::assertSame('anna', $object['created']['by']);
+        self::assertIsString($object['created']['at']);
+        self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $object['created']['at']);
+    }
+
+    public function testTheContentCanBeSentBack(): void
+    {
+        // GIVEN
+        $content = self::json($this->send('GET', self::FIRST))['content'];
+
+        // WHEN
+        $this->send('PUT', self::FIRST, json_encode($content, \JSON_THROW_ON_ERROR), caller: 'jan');
+
+        // THEN
+        self::assertSame(1, self::json($this->send('GET', self::FIRST))['revision']);
+    }
+
+    #[DataProvider('longTexts')]
+    public function testALongTextCanBeSentBackAsItCame(string $text): void
+    {
+        // GIVEN
+        $this->send('PUT', self::FIRST, json_encode(['note' => $text], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_LINE_TERMINATORS), caller: 'anna');
+        $revision = '"revision":2,';
+        $answer = (string) $this->send('GET', self::FIRST)->getContent();
+        self::assertStringContainsString($revision, $answer);
+        $content = substr($answer, (int) strpos($answer, '"content":') + 10, -1);
+
+        // WHEN
+        $response = $this->send('PUT', self::FIRST, $content, caller: 'anna');
+
+        // THEN
+        self::assertSame(204, $response->getStatusCode());
+        self::assertStringContainsString($revision, (string) $this->send('GET', self::FIRST)->getContent());
+        self::assertStringContainsString($content, (string) $this->send('GET', '/objects/order')->getContent());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function longTexts(): iterable
+    {
+        yield 'letters outside ASCII' => [str_repeat('ż', 800_000)];
+        yield 'markup' => [str_repeat('<', 900_000)];
+        yield 'separators of lines' => [str_repeat("\u{2028}", 800_000)];
+    }
+
+    public function testAListIsReadPageByPage(): void
+    {
+        // WHEN
+        $first = self::json($this->send('GET', '/objects/order?sort=-total&limit=1&fields=note'));
+        self::assertIsString($first['next']);
+        $second = self::json($this->send('GET', '/objects/order?sort=-total&limit=1&fields=note&cursor=' . $first['next']));
+
+        // THEN
+        self::assertSame([['note' => null]], self::contents($first));
+        self::assertSame([['note' => 'żółć']], self::contents($second));
+        self::assertNull($second['next']);
+        self::assertCount(2, self::contents(self::json($this->send('GET', '/objects/order'))));
+    }
+
+    /** @param list<array<string, string>> $errors */
+    #[DataProvider('refused')]
+    public function testARefusalNamesTheParameter(string $uri, int $status, array $errors): void
+    {
+        self::assertProblem($status, $errors, $this->send('GET', $uri));
+    }
+
+    /** @return iterable<string, array{string, int, list<array<string, string>>}> */
+    public static function refused(): iterable
+    {
+        yield 'no page at all' => ['/objects/order?limit=0', 400, [['parameter' => 'limit', 'code' => 'query.not_valid']]];
+        yield 'too long a page' => ['/objects/order?limit=101', 400, [['parameter' => 'limit', 'code' => 'query.not_valid']]];
+        yield 'a parameter that is not there' => ['/objects/order?filter=1', 400, [['parameter' => 'filter', 'code' => 'query.unknown_parameter']]];
+        yield 'a list for a parameter' => ['/objects/order?sort[]=id', 400, [['parameter' => 'sort', 'code' => 'query.not_valid']]];
+        yield 'a wrong field and a wrong order' => ['/objects/order?fields=x&sort=note', 400, [
+            ['parameter' => 'fields', 'code' => 'query.unknown_field'],
+            ['parameter' => 'sort', 'code' => 'query.not_sortable'],
+        ]];
+        yield 'bytes that are no text' => ['/objects/order?fields=%FF%00&cursor=%FF', 400, [
+            ['parameter' => 'fields', 'code' => 'query.unknown_field'],
+            ['parameter' => 'cursor', 'code' => 'query.not_valid'],
+        ]];
+        yield 'a wrong id' => ['/objects/order/1', 400, [['parameter' => 'id', 'code' => 'path.not_valid']]];
+        yield 'an object that is not there' => ['/objects/order/0195c1a2-7b3e-7f10-9c44-000000000003', 404, []];
+        yield 'a type that is not there' => ['/objects/customer', 404, []];
+        yield 'an object of a type that is not there' => ['/objects/order_v1/0195c1a2-7b3e-7f10-9c44-000000000001', 404, []];
+    }
+
+    /**
+     * @param array<mixed> $page
+     *
+     * @return list<mixed>
+     */
+    private static function contents(array $page): array
+    {
+        self::assertIsArray($page['objects']);
+
+        return array_map(static fn(mixed $object): mixed => ((array) $object)['content'] ?? null, array_values($page['objects']));
+    }
+}

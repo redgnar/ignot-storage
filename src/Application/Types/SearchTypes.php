@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Types;
 
+use App\Application\PageSize;
 use App\Application\Types\Port\TypeCatalogue;
 use App\Domain\Types\TypeName;
 

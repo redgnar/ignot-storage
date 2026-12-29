@@ -6,44 +6,23 @@ namespace App\Tests\Conformance;
 
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\ObjectDocument;
-use App\Application\Objects\WriteObject;
-use App\Application\Types\DefineType;
-use App\Application\Types\GetType;
-use App\Domain\Objects\CallerIdentity;
+use App\Application\Objects\ObjectQuery;
+use App\Application\Objects\ObjectViews;
+use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldName;
-use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
-use App\Domain\Types\TypeDefinitionParser;
-use App\Domain\Types\TypeName;
-use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalObjectRepository;
-use App\Infrastructure\Persistence\DbalTypeRepository;
-use App\Infrastructure\Persistence\DbalTypeTables;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Clock\ClockInterface;
-use Symfony\Component\Clock\MockClock;
 
-final class WriteObjectTest extends ConformanceTestCase
+final class WriteObjectTest extends ObjectsConformanceTestCase
 {
-    /** @var list<TypeName> */
-    private array $defined = [];
-
-    protected function tearDown(): void
-    {
-        foreach ($this->defined as $name) {
-            new DbalTypeTables($this->connection)->drop($name, new MajorVersion(1));
-        }
-
-        parent::tearDown();
-    }
-
     #[DataProvider('documents')]
     public function testWhatWasWrittenIsReadBackAndWritingItAgainChangesNothing(string $document): void
     {
@@ -215,6 +194,26 @@ final class WriteObjectTest extends ConformanceTestCase
         self::assertSame($sqlite ? [[1, self::id(1), 'create']] : [[1, self::id(1), 'create'], [2, self::id(1), 'update']], $this->changes('order'));
     }
 
+    public function testAnObjectCreatedAfterTheLockWasTakenIsNotFound(): void
+    {
+        // GIVEN
+        $type = $this->define('order', self::oneNumber());
+        $creates = new class (fn() => $this->write($this->connection, 'order', 1, '{}'), self::reader($this->connection)) implements ObjectReader {
+            /** @param \Closure(): bool $create */
+            public function __construct(private readonly \Closure $create, private readonly ObjectReader $objects) {}
+
+            public function read(ObjectQuery $query): ObjectViews
+            {
+                ($this->create)();
+
+                return $this->objects->read($query);
+            }
+        };
+
+        // THEN
+        self::assertNull(new DbalObjectRepository($this->connection, $creates)->find($type, new ObjectId(self::id(1))));
+    }
+
     public function testTheLargestObjectFits(): void
     {
         // GIVEN
@@ -233,43 +232,6 @@ final class WriteObjectTest extends ConformanceTestCase
         self::assertSame(838_851, $this->connection->fetchOne('SELECT LENGTH(f5) FROM data_order_v1'));
     }
 
-    /** @param list<array<string, mixed>> $fields */
-    private function define(string $name, array $fields): Type
-    {
-        $fields = array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'], $fields);
-        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields], \JSON_THROW_ON_ERROR));
-        $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
-        $this->defined[] = $definition->name;
-        new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new MockClock())($definition);
-
-        return $types->find($definition->name) ?? self::fail('The type is not there.');
-    }
-
-    /** @param (callable(): void)|null $meanwhile what happens after the write found what is stored */
-    private function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null): bool
-    {
-        $clock = new class ('2026-12-29 ' . $time . ' +01:00', $meanwhile) implements ClockInterface {
-            /** @param (callable(): void)|null $meanwhile */
-            public function __construct(private readonly string $now, private readonly mixed $meanwhile) {}
-
-            public function now(): \DateTimeImmutable
-            {
-                if ($this->meanwhile !== null) {
-                    ($this->meanwhile)();
-                }
-
-                return new \DateTimeImmutable($this->now);
-            }
-        };
-
-        return new WriteObject(
-            new GetType(new DbalTypeRepository($connection, new TypeDefinitionParser())),
-            new DbalWriteTransaction($connection, 1),
-            new DbalObjectRepository($connection),
-            $clock,
-        )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller));
-    }
-
     private function otherConnection(): Connection
     {
         return DriverManager::getConnection($this->connection->getParams());
@@ -278,7 +240,7 @@ final class WriteObjectTest extends ConformanceTestCase
     private function find(Type $type, int $number): DataObject
     {
         return new DbalWriteTransaction($this->connection)->run(
-            fn(): DataObject => new DbalObjectRepository($this->connection)->find($type, new ObjectId(self::id($number))) ?? self::fail('The object is not there.'),
+            fn(): DataObject => self::repository($this->connection)->find($type, new ObjectId(self::id($number))) ?? self::fail('The object is not there.'),
         );
     }
 
@@ -295,10 +257,5 @@ final class WriteObjectTest extends ConformanceTestCase
     private static function oneNumber(): array
     {
         return [['name' => 'number', 'kind' => 'integer', 'filterable' => true]];
-    }
-
-    private static function id(int $number): string
-    {
-        return \sprintf('0195c1a2-7b3e-7f10-9c44-%012d', $number);
     }
 }

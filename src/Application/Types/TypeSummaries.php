@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Types;
 
+use App\Application\PageSize;
+
 /** @implements \IteratorAggregate<int, TypeSummary> */
 final readonly class TypeSummaries implements \Countable, \IteratorAggregate
 {

@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Objects;
 
 use App\Application\Objects\WriteObject;
-use App\Application\Types\Exception\TypeNotFound;
 use App\Domain\Objects\CallerIdentity;
-use App\Domain\Types\Exception\NameNotValid;
 use App\Domain\Types\TypeName;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -48,22 +46,16 @@ final readonly class WriteObjectAction
     #[OA\Response(response: 415, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 422, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
-    public function __invoke(string $type, WriteObjectRequest $request): Response
+    public function __invoke(TypeName $type, WriteObjectRequest $request): Response
     {
-        try {
-            $name = new TypeName($type);
-        } catch (NameNotValid) {
-            throw TypeNotFound::named($type);
-        }
-
-        if (!($this->writeObject)($name, $request->id, $request->document, $request->caller)) {
+        if (!($this->writeObject)($type, $request->id, $request->document, $request->caller)) {
             return new Response(status: Response::HTTP_NO_CONTENT);
         }
 
         return new JsonResponse(
             ['id' => $request->id->value],
             Response::HTTP_CREATED,
-            ['Location' => $this->urls->generate('write_object', ['type' => $type, 'id' => $request->id->value])],
+            ['Location' => $this->urls->generate('write_object', ['type' => $type->value, 'id' => $request->id->value])],
         );
     }
 }

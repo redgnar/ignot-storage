@@ -70,7 +70,16 @@ abstract class FieldTestCase extends DefinitionTestCase
     #[DataProvider('values')]
     public function testItTakes(array $options, string $json, string|int|bool $kept): void
     {
-        self::assertSame($kept, self::defined($options)->read(JsonNode::of(Source::json($json)))->value);
+        // GIVEN
+        $field = self::defined($options);
+
+        // WHEN
+        $value = $field->read(JsonNode::of(Source::json($json)));
+        $again = $field->read(JsonNode::of(Source::json(json_encode($value->toJson(), \JSON_THROW_ON_ERROR))));
+
+        // THEN
+        self::assertSame($kept, $value->value);
+        self::assertSame($kept, $again->value);
     }
 
     /** @param array<string, mixed> $options */

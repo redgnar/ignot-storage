@@ -11,6 +11,9 @@ use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\IntegerField;
 use App\Domain\Types\Value\DateTimeValue;
 use App\Domain\Types\Value\FieldValue;
+use Doctrine\DBAL\ParameterType;
+use Ingot\Source;
+use Ingot\Tree\JsonNode;
 
 /** What a column of a data table holds. */
 final class StoredValue
@@ -20,15 +23,26 @@ final class StoredValue
         return $value instanceof DateTimeValue ? strtr((string) $value->value, ['T' => ' ', 'Z' => '']) : $value?->value;
     }
 
-    /** As the field takes it in a document. */
-    public static function toJson(Field $field, string|int|float|bool $stored): string|int|float|bool
+    public static function type(string|int|bool|null $stored): ParameterType
     {
         return match (true) {
+            \is_int($stored) => ParameterType::INTEGER,
+            \is_bool($stored) => ParameterType::BOOLEAN,
+            default => ParameterType::STRING,
+        };
+    }
+
+    /** The field reads it like a value from a document. */
+    public static function read(Field $field, string|int|float|bool $stored): FieldValue
+    {
+        $json = match (true) {
             $field instanceof IntegerField => (int) $stored,
             $field instanceof DecimalField => (float) $stored,
             $field instanceof BooleanField => (bool) $stored,
             $field instanceof DateTimeField => str_replace(' ', 'T', (string) $stored) . 'Z',
             default => (string) $stored,
         };
+
+        return $field->read(JsonNode::of(Source::array([$json]))->get('/0'));
     }
 }

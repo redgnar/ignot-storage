@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Application\Types;
+namespace App\Tests\Application;
 
-use App\Application\Types\PageSize;
+use App\Application\PageSize;
 use App\Domain\Types\Exception\ValueNotValid;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;

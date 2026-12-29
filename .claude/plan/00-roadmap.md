@@ -222,6 +222,20 @@ type of `min` depends on the kind.
 - Paging by key: the sort value, then the id. Sorting only by the id and by filterable fields.
   The page limit is enforced, and a request above it is refused.
 
+**What the building corrected:**
+
+- **A page is read in up to three parts**: the rest of the value the last page ended on, the values beyond it,
+  and the objects without one. As one condition with `OR` it cannot be a range of the index. Each part was
+  measured to use one on every database, with 200 000 rows.
+- **The condition on the id is repeated for the registry.** Without it PostgreSQL read the registry from its
+  beginning: 12 to 16 ms instead of 1 for a page in the middle.
+- **Objects without a value come last in both directions**, so a reversed list is not the exact reverse.
+- **A cursor names its order**, and one of another order is refused.
+- **A write reads what is stored the same way as everybody else**, so a stored value is read in one place. It no
+  longer passes through a document.
+- **For block 8:** a page is held in memory as a whole. 25 objects of 1 MB took 79 MB, and 50 do not fit in the
+  default 128 MB of PHP.
+
 ### 7. Filters
 
 - `filter=status == 'closed' and total > 100`: the ExpressionLanguage subset the PRD fixes for row

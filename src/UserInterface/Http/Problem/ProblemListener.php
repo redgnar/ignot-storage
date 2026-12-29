@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Problem;
 
+use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\WriteInterrupted;
+use App\Application\Objects\ListFinding;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Domain\Objects\Exception\ObjectNotValid;
@@ -28,9 +31,10 @@ final class ProblemListener
         $exception = $event->getThrowable();
         $response = match (true) {
             $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid => self::bodyNotValid($exception)->toResponse(),
+            $exception instanceof ListNotValid => self::listNotValid($exception)->toResponse(),
             $exception instanceof RequestNotValid => new Problem(Response::HTTP_BAD_REQUEST, $exception->getMessage(), $exception->errors)->toResponse(),
             $exception instanceof TypeAlreadyDefined => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
-            $exception instanceof TypeNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
+            $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
             $exception instanceof DefinitionLockTaken, $exception instanceof WriteInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),
             $exception instanceof ExtraAttributesException => self::unknownParameters($exception)->toResponse(),
             $exception instanceof HttpExceptionInterface && $exception->getStatusCode() < 500 => self::http($exception)->toResponse($exception->getHeaders()),
@@ -62,6 +66,14 @@ final class ProblemListener
         $malformed = ($errors[0]['code'] ?? null) === 'source.malformed_json';
 
         return new Problem($malformed ? Response::HTTP_BAD_REQUEST : Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage(), $errors);
+    }
+
+    private static function listNotValid(ListNotValid $exception): Problem
+    {
+        return new Problem(Response::HTTP_BAD_REQUEST, $exception->getMessage(), array_map(
+            static fn(ListFinding $finding): array => ['parameter' => $finding->parameter, 'code' => $finding->code, 'message' => $finding->message],
+            $exception->findings,
+        ));
     }
 
     private static function unknownParameters(ExtraAttributesException $exception): Problem

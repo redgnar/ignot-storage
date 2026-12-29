@@ -8,4 +8,10 @@ namespace App\Domain\Types\Value;
 abstract readonly class FieldValue
 {
     protected function __construct(public string|int|bool $value) {}
+
+    /** As the field reads it. */
+    public function toJson(): string|int|float|bool
+    {
+        return $this->value;
+    }
 }

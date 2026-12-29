@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Types\Fake;
 
-use App\Application\Types\PageSize;
+use App\Application\PageSize;
 use App\Application\Types\Port\TypeCatalogue;
 use App\Application\Types\SearchWords;
 use App\Application\Types\TypeSummaries;

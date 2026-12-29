@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Objects;
+
+use App\Domain\Types\Field\Fields;
+
+/** What was asked of a list, in the fields of its type. */
+final readonly class ListRequest
+{
+    public function __construct(public Fields $shown, public ObjectSort $sort, public ?PagePosition $after) {}
+
+    /** The next cursor is made of the sorted field, so it is read even when it is not shown. */
+    public function read(): Fields
+    {
+        $read = [];
+
+        foreach ($this->shown as $field) {
+            $read[$field->name->value] = $field;
+        }
+
+        if ($this->sort->field !== null) {
+            $read[$this->sort->field->name->value] = $this->sort->field;
+        }
+
+        return new Fields(...array_values($read));
+    }
+}

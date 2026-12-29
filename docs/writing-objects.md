@@ -1,7 +1,7 @@
 # Writing an object
 
 `PUT /objects/{type}/{id}` with one JSON document creates the object, or replaces its content. How the
-type is defined: [`type-definition.md`](type-definition.md).
+type is defined: [`type-definition.md`](type-definition.md). How it is read: [`reading-objects.md`](reading-objects.md).
 
 ```http
 PUT /objects/customer/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11

@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Types;
 
-use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
-use App\Domain\Types\Exception\NameNotValid;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use OpenApi\Attributes as OA;
@@ -33,13 +31,9 @@ final readonly class GetTypeAction
         ),
     )]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
-    public function __invoke(string $name): JsonResponse
+    public function __invoke(TypeName $name): JsonResponse
     {
-        try {
-            $type = ($this->getType)(new TypeName($name));
-        } catch (NameNotValid) {
-            throw TypeNotFound::named($name);
-        }
+        $type = ($this->getType)($name);
 
         return JsonResponse::fromJsonString(\sprintf(
             '{"version":"%s","definition":%s}',
