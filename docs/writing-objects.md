@@ -76,7 +76,7 @@ What the table says, within the limits the definition sets for the field.
 |---|---|
 | `400` | the body is not JSON; the id or a header is missing or malformed |
 | `404` | there is no such type; for a restore, no such object or kept revision |
-| `409` | the request is about revisions, and the type is not versioned |
+| `409` | a revision is to be kept or restored, and the type is not versioned |
 | `412` | the object is not at the expected revision |
 | `413` | the document is too large |
 | `415` | the document is not sent as `application/json` |
