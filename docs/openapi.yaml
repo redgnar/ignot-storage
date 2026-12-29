@@ -19,4 +19,450 @@ paths:
                 properties:
                   status: { type: string, enum: [ok] }
                 type: object
+  /types:
+    get:
+      summary: 'Types, by name.'
+      description: 'With "search", those whose name or description contains every one of its words, in any case. The "next" of a page is the "cursor" of the one after it.'
+      operationId: get_search_types
+      parameters:
+        -
+          name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            default: ''
+            maxLength: 200
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
+            minimum: 1
+        -
+          name: cursor
+          in: query
+          required: false
+          schema:
+            type:
+              - string
+              - 'null'
+            default: null
+            maxLength: 24
+      responses:
+        '200':
+          description: 'One page of types.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - types
+                  - next
+                properties:
+                  types: { type: array, items: { required: [name, description, version], properties: { name: { type: string }, description: { type: string }, version: { type: string, example: '1.0' } }, type: object } }
+                  next: { description: 'Null on the last page.', type: [string, 'null'] }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+    post:
+      summary: 'Defines a type.'
+      description: 'The same definition can be sent again, and gets the same answer.'
+      operationId: post_define_type
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TypeDefinition'
+      responses:
+        '201':
+          description: 'Objects of the type can be written.'
+          headers:
+            Location:
+              description: 'Where to read the type.'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                required:
+                  - name
+                properties:
+                  name: { type: string }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  '/types/{name}':
+    get:
+      summary: 'One type, as it was defined. Members that have their default value are left out.'
+      operationId: get_get_type
+      parameters:
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '200':
+          description: 'The type.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - version
+                  - definition
+                properties:
+                  version: { type: string, example: '1.0' }
+                  definition: { $ref: '#/components/schemas/TypeDefinition' }
+                type: object
+        '404':
+          $ref: '#/components/responses/Problem'
+components:
+  schemas:
+    TypeDefinition:
+      required:
+        - name
+        - description
+        - fields
+      properties:
+        name:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        description:
+          type: string
+          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
+          maxLength: 1000
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/Field'
+          maxItems: 100
+          minItems: 1
+      type: object
+      additionalProperties: false
+    Field:
+      anyOf:
+        -
+          $ref: '#/components/schemas/TextField'
+        -
+          $ref: '#/components/schemas/IntegerField'
+        -
+          $ref: '#/components/schemas/DecimalField'
+        -
+          $ref: '#/components/schemas/DateField'
+        -
+          $ref: '#/components/schemas/DateTimeField'
+        -
+          $ref: '#/components/schemas/BooleanField'
+        -
+          $ref: '#/components/schemas/ChoiceField'
+        -
+          $ref: '#/components/schemas/ExternalAddressField'
+    TextField:
+      required:
+        - kind
+        - name
+        - classification
+        - description
+      properties:
+        kind:
+          const: text
+        name:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        classification:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        description:
+          type: string
+          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
+          maxLength: 1000
+        required:
+          type: boolean
+        filterable:
+          type: boolean
+        max_length:
+          type: integer
+          maximum: 1000000
+          minimum: 1
+      type: object
+      additionalProperties: false
+    IntegerField:
+      required:
+        - kind
+        - name
+        - classification
+        - description
+      properties:
+        kind:
+          const: integer
+        name:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        classification:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        description:
+          type: string
+          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
+          maxLength: 1000
+        required:
+          type: boolean
+        filterable:
+          type: boolean
+      type: object
+      additionalProperties: false
+    DecimalField:
+      required:
+        - kind
+        - name
+        - classification
+        - description
+        - precision
+        - scale
+      properties:
+        kind:
+          const: decimal
+        name:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        classification:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        description:
+          type: string
+          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
+          maxLength: 1000
+        required:
+          type: boolean
+        filterable:
+          type: boolean
+        precision:
+          type: integer
+          maximum: 15
+          minimum: 1
+        scale:
+          type: integer
+          maximum: 15
+          minimum: 0
+      type: object
+      additionalProperties: false
+    DateField:
+      required:
+        - kind
+        - name
+        - classification
+        - description
+      properties:
+        kind:
+          const: date
+        name:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        classification:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        description:
+          type: string
+          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
+          maxLength: 1000
+        required:
+          type: boolean
+        filterable:
+          type: boolean
+      type: object
+      additionalProperties: false
+    DateTimeField:
+      required:
+        - kind
+        - name
+        - classification
+        - description
+      properties:
+        kind:
+          const: datetime
+        name:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        classification:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        description:
+          type: string
+          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
+          maxLength: 1000
+        required:
+          type: boolean
+        filterable:
+          type: boolean
+      type: object
+      additionalProperties: false
+    BooleanField:
+      required:
+        - kind
+        - name
+        - classification
+        - description
+      properties:
+        kind:
+          const: boolean
+        name:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        classification:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        description:
+          type: string
+          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
+          maxLength: 1000
+        required:
+          type: boolean
+        filterable:
+          type: boolean
+      type: object
+      additionalProperties: false
+    ChoiceField:
+      required:
+        - kind
+        - name
+        - classification
+        - description
+        - options
+      properties:
+        kind:
+          const: choice
+        name:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        classification:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        description:
+          type: string
+          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
+          maxLength: 1000
+        required:
+          type: boolean
+        filterable:
+          type: boolean
+        options:
+          type: array
+          items:
+            type: string
+          maxItems: 200
+          minItems: 1
+      type: object
+      additionalProperties: false
+    ExternalAddressField:
+      required:
+        - kind
+        - name
+        - classification
+        - description
+      properties:
+        kind:
+          const: external_address
+        name:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        classification:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 24
+        description:
+          type: string
+          pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
+          maxLength: 1000
+        required:
+          type: boolean
+        filterable:
+          type: boolean
+      type: object
+      additionalProperties: false
+    Problem:
+      required:
+        - status
+        - title
+        - detail
+      properties:
+        status:
+          type: integer
+        title:
+          type: string
+        detail:
+          type: string
+        errors:
+          type: array
+          items:
+            required:
+              - code
+              - message
+            properties:
+              pointer:
+                description: 'A JSON Pointer to what is wrong in the body.'
+                type: string
+              parameter:
+                description: 'The query parameter that is wrong.'
+                type: string
+              code:
+                type: string
+              message:
+                type: string
+            type: object
+      type: object
+    SearchTypesQuery:
+      properties:
+        search:
+          type: string
+          default: ''
+          maxLength: 200
+        limit:
+          type: integer
+          default: 50
+          maximum: 100
+          minimum: 1
+        cursor:
+          type:
+            - string
+            - 'null'
+          default: null
+          maxLength: 24
+      type: object
+  responses:
+    Problem:
+      description: 'The request was refused, and why.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
 

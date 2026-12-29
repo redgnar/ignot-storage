@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\UserInterface\Http\Problem;
+
+use App\Application\Types\Exception\DefinitionLockTaken;
+use App\Application\Types\Exception\TypeNotFound;
+use App\Domain\Types\Exception\DefinitionNotValid;
+use App\Domain\Types\Exception\TypeAlreadyDefined;
+use Ingot\Error\MappingError;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\Serializer\Exception\ExtraAttributesException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
+
+/** The only place where an exception is given an HTTP status. */
+final class ProblemListener
+{
+    /** Before the framework logs the exception: a refusal is not an error of the service. */
+    #[AsEventListener(priority: 16)]
+    public function refusal(ExceptionEvent $event): void
+    {
+        $exception = $event->getThrowable();
+        $response = match (true) {
+            $exception instanceof DefinitionNotValid => self::definitionNotValid($exception)->toResponse(),
+            $exception instanceof TypeAlreadyDefined => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
+            $exception instanceof TypeNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
+            $exception instanceof DefinitionLockTaken => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),
+            $exception instanceof ExtraAttributesException => self::unknownParameters($exception)->toResponse(),
+            $exception instanceof HttpExceptionInterface && $exception->getStatusCode() < 500 => self::http($exception)->toResponse($exception->getHeaders()),
+            default => null,
+        };
+
+        if ($response !== null) {
+            $event->setResponse($response);
+        }
+    }
+
+    /** After the framework logged the exception, which is the only place that says what went wrong. */
+    #[AsEventListener(priority: -64)]
+    public function failure(ExceptionEvent $event): void
+    {
+        $exception = $event->getThrowable();
+        [$status, $headers] = $exception instanceof HttpExceptionInterface
+            ? [$exception->getStatusCode(), $exception->getHeaders()]
+            : [Response::HTTP_INTERNAL_SERVER_ERROR, []];
+        $event->setResponse(new Problem($status, 'The service failed to answer.')->toResponse($headers));
+    }
+
+    private static function definitionNotValid(DefinitionNotValid $exception): Problem
+    {
+        $errors = array_map(
+            static fn(MappingError $finding): array => ['pointer' => $finding->pointer->toString(), 'code' => $finding->code, 'message' => $finding->message],
+            $exception->findings->errors,
+        );
+        $malformed = ($errors[0]['code'] ?? null) === 'source.malformed_json';
+
+        return new Problem($malformed ? Response::HTTP_BAD_REQUEST : Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage(), $errors);
+    }
+
+    private static function unknownParameters(ExtraAttributesException $exception): Problem
+    {
+        return new Problem(Response::HTTP_BAD_REQUEST, 'The query is not valid.', array_map(
+            static fn(string $name): array => ['parameter' => $name, 'code' => 'query.unknown_parameter', 'message' => 'There is no such parameter.'],
+            $exception->getExtraAttributes(),
+        ));
+    }
+
+    private static function http(HttpExceptionInterface $exception): Problem
+    {
+        $refusal = $exception->getPrevious();
+
+        if (!$refusal instanceof ValidationFailedException) {
+            return new Problem($exception->getStatusCode(), $exception->getMessage());
+        }
+
+        $errors = [];
+
+        foreach ($refusal->getViolations() as $violation) {
+            $errors[] = ['parameter' => $violation->getPropertyPath(), 'code' => 'query.not_valid', 'message' => (string) $violation->getMessage()];
+        }
+
+        return new Problem($exception->getStatusCode(), 'The query is not valid.', $errors);
+    }
+}

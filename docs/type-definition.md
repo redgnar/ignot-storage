@@ -1,6 +1,11 @@
 # Defining a type
 
-A type is described by one JSON document:
+`POST /types` with one JSON document. Sent again unchanged, it gets the same answer, so a request
+that failed on the way can simply be repeated. A type cannot be changed yet: a different definition
+under the name of an existing type is refused with `409`.
+
+Before defining a type, look for one that exists: `GET /types?search=invoice customer` finds those
+whose name or description contains every word.
 
 ```json
 {

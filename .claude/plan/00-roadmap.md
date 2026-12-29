@@ -121,6 +121,20 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
   table is created, the version becomes `active`. Repeating the same definition finishes the job.
 - A type cannot be changed yet; a different definition under a taken name is a `409`.
 
+**What the building corrected:**
+
+- **A type that never became active can be replaced.** It is not readable, so a `409` for a definition
+  nobody can see would have blocked the name for good.
+- **Types are defined one at a time**, under a lock of the database. Without it, `creating` could mean
+  "abandoned" or "somebody is on it", and finishing the job drops what is there. Only MariaDB ever
+  leaves `creating` behind: the other two undo the whole definition.
+- **The first answer and a repeated one are the same `201`**, because a client repeats a request when
+  it did not get the first answer.
+- **Text to search in is folded to one case by the store.** SQLite folds only ASCII.
+- **No events yet.** Nothing would read them; they come with the history in stage 2.
+- **`ingot` calls methods deprecated in PHP 8.5** when it writes a document. To be fixed there, before its
+  release.
+
 ### 5. Writing an object
 
 - `PUT /objects/{type}/{id}`, with a version 7 UUID from the caller. `201` when created, `204`

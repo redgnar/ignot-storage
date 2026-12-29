@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Types;
+
+use App\Domain\Types\Exception\TypeAlreadyDefined;
+
+final class Type
+{
+    public function __construct(
+        public readonly string $id,
+        public private(set) TypeDefinition $definition,
+        public readonly Version $version,
+        public private(set) TypeState $state,
+        public readonly \DateTimeImmutable $createdAt,
+    ) {}
+
+    public static function define(string $id, TypeDefinition $definition, \DateTimeImmutable $now): self
+    {
+        return new self($id, $definition, Version::first(), TypeState::Creating, $now);
+    }
+
+    /**
+     * Until the type is active nobody can have used it, so another definition may take its place.
+     *
+     * @throws TypeAlreadyDefined
+     */
+    public function redefine(TypeDefinition $definition): void
+    {
+        if ($this->isActive() && !$this->definition->equals($definition)) {
+            throw TypeAlreadyDefined::named($this->definition->name);
+        }
+
+        $this->definition = $definition;
+    }
+
+    public function activate(): void
+    {
+        $this->state = TypeState::Active;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->state === TypeState::Active;
+    }
+}
