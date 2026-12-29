@@ -110,6 +110,7 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         // GIVEN
         $type = $this->define('order', [['name' => 'number', 'kind' => 'integer'], ['name' => 'note', 'kind' => 'text']], versioned: true);
         $this->write($this->connection, 'order', 2, '{"number": 5}');
+        $this->write($this->connection, 'order', 2, '{"number": 6}');
 
         // WHEN
         $this->write($this->connection, 'order', 1, '{"number": 1, "note": "ż/\"\\\\ 😀"}', 'anna', '10:00:00');
@@ -122,7 +123,7 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         // THEN
         self::assertFalse($before);
         self::assertTrue($this->find($type, 1)->revisionKept);
-        self::assertCount(4, $this->changes('order'));
+        self::assertSame([1, 2, 1, 2, 3], $this->connection->fetchFirstColumn('SELECT rev FROM data_order_changes ORDER BY seq'));
         self::assertEquals(
             [
                 [1, 1, 0, '{"number":1,"note":"ż/\"\\\\ 😀"}', '2026-12-29 09:00:00', 'anna'],
