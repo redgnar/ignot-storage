@@ -11,6 +11,7 @@ use App\Domain\Objects\Event\ObjectEvents;
 use App\Domain\Objects\Event\ObjectRestored;
 use App\Domain\Objects\Event\RevisionKept;
 use App\Domain\Objects\Exception\UnexpectedRevision;
+use App\Domain\Types\Field\FieldNames;
 
 final class DataObject
 {
@@ -49,9 +50,7 @@ final class DataObject
     {
         if (!$this->content->equals($content)) {
             $expected?->check($this->revision);
-            $fields = $content->fieldsChangedSince($this->content);
-            $this->replaceContent($content, $authorship);
-            $this->events[] = new ObjectChanged($authorship, $fields);
+            $this->events[] = new ObjectChanged($authorship, $this->replaceContent($content, $authorship));
         }
 
         if ($keepRevision) {
@@ -74,9 +73,7 @@ final class DataObject
 
         $expected?->check($this->revision);
         $this->keepRevision();
-        $fields = $revision->content->fieldsChangedSince($this->content);
-        $this->replaceContent($revision->content, $authorship);
-        $this->events[] = new ObjectRestored($authorship, $fields);
+        $this->events[] = new ObjectRestored($authorship, $this->replaceContent($revision->content, $authorship));
         $this->keepRevision($revision->number);
     }
 
@@ -89,12 +86,16 @@ final class DataObject
         return $events;
     }
 
-    private function replaceContent(ObjectContent $content, Authorship $authorship): void
+    /** @return FieldNames those that got another value */
+    private function replaceContent(ObjectContent $content, Authorship $authorship): FieldNames
     {
+        $fields = $content->fieldsChangedSince($this->content);
         $this->revision = $this->revision->next();
         $this->content = $content;
         $this->changed = $authorship;
         $this->revisionKept = false;
+
+        return $fields;
     }
 
     private function keepRevision(?RevisionNumber $restoredFrom = null): void

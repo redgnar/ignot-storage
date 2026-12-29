@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Objects;
 
 use App\Application\Objects\ChangeOperation;
+use App\Application\Objects\GetLatestChange;
 use App\Application\Objects\ListChanges;
 use App\Application\Objects\ObjectChange;
 use App\Application\PageSize;
@@ -20,29 +21,30 @@ use Symfony\Component\Routing\Attribute\Route;
 #[AsController]
 final readonly class ListChangesAction
 {
-    public function __construct(private ListChanges $listChanges) {}
+    public function __construct(private ListChanges $listChanges, private GetLatestChange $getLatestChange) {}
 
     #[Route('/changes/{type}', name: 'list_changes', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
     #[OA\Get(
         summary: 'What changed in a type after a change its reader has already seen, oldest first.',
-        description: 'The "last" of an answer is the "after" of the next request. An answer without changes means that there is nothing new.',
+        description: 'The "last" of an answer is the "after" of the next request. After "latest" there are no changes: it tells where to start for whoever does not need the earlier ones.',
     )]
     #[OA\Response(
         response: 200,
         description: 'The next changes.',
         content: new OA\JsonContent(
-            required: ['changes', 'last'],
+            required: ['changes', 'last', 'more'],
             properties: [
                 new OA\Property(property: 'changes', type: 'array', items: new OA\Items(
-                    required: ['change', 'operation', 'id', 'at'],
+                    required: ['operation', 'id', 'revision', 'at'],
                     properties: [
-                        new OA\Property(property: 'change', type: 'integer', description: 'The number of the change, among those of the type.'),
                         new OA\Property(property: 'operation', type: 'string', enum: ChangeOperation::class),
                         new OA\Property(property: 'id', type: 'string', format: 'uuid', description: 'The object that changed.'),
+                        new OA\Property(property: 'revision', type: 'integer', description: 'The one the change made.'),
                         new OA\Property(property: 'at', type: 'string', format: 'date-time'),
                     ],
                 )),
-                new OA\Property(property: 'last', type: 'integer', description: 'The number of the last change that was answered, or the "after" that was sent.'),
+                new OA\Property(property: 'last', type: 'string', description: 'Everything up to here has been answered.'),
+                new OA\Property(property: 'more', type: 'boolean', description: 'Whether the next request has something to answer already.'),
             ],
         ),
     )]
@@ -54,16 +56,19 @@ final readonly class ListChangesAction
         #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         ListChangesQuery $query = new ListChangesQuery(),
     ): JsonResponse {
-        $changes = ($this->listChanges)($type, new PageSize($query->limit), $query->after === 0 ? null : new ChangeNumber($query->after));
+        $page = $query->after === ListChangesQuery::LATEST
+            ? ($this->getLatestChange)($type)
+            : ($this->listChanges)($type, new PageSize($query->limit), $query->after === '0' ? null : new ChangeNumber((int) $query->after));
 
         return new JsonResponse([
             'changes' => array_map(static fn(ObjectChange $change): array => [
-                'change' => $change->number->value,
                 'operation' => $change->operation->value,
                 'id' => $change->id->value,
+                'revision' => $change->revision->value,
                 'at' => ObjectJson::moment($change->at),
-            ], iterator_to_array($changes)),
-            'last' => $changes->last()->number->value ?? $query->after,
+            ], iterator_to_array($page->changes)),
+            'last' => (string) ($page->last->value ?? 0),
+            'more' => $page->more,
         ]);
     }
 }

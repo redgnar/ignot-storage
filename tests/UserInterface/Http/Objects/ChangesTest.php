@@ -24,19 +24,32 @@ final class ChangesTest extends ApiTestCase
         $this->send('PUT', '/objects/page/' . self::SECOND, '{"title": "b"}', caller: 'anna');
     }
 
-    public function testAReaderGoesOnFromTheLastNumber(): void
+    public function testAReaderGoesOnFromTheLastAnswer(): void
     {
         // WHEN
         $first = self::json($this->send('GET', '/changes/page?limit=2'));
-        $second = self::json($this->send('GET', '/changes/page?after=2'));
+        self::assertIsString($first['last']);
+        $second = self::json($this->send('GET', '/changes/page?limit=1&after=' . $first['last']));
 
         // THEN
-        self::assertSame([[1, 'create', self::SECOND], [2, 'create', self::FIRST]], self::changes($first));
-        self::assertSame(2, $first['last']);
-        self::assertSame([[3, 'update', self::SECOND]], self::changes($second));
-        self::assertSame(3, $second['last']);
-        self::assertSame(['changes' => [], 'last' => 3], self::json($this->send('GET', '/changes/page?after=3')));
-        self::assertSame(['changes' => [], 'last' => 0], self::json($this->send('GET', '/changes/note')));
+        self::assertSame([['create', self::SECOND, 1], ['create', self::FIRST, 1]], self::changes($first));
+        self::assertSame(['2', true], [$first['last'], $first['more']]);
+        self::assertSame([['update', self::SECOND, 2]], self::changes($second));
+        self::assertSame(['3', false], [$second['last'], $second['more']]);
+        self::assertSame(['changes' => [], 'last' => '3', 'more' => false], self::json($this->send('GET', '/changes/page?after=3')));
+        self::assertSame(['changes' => [], 'last' => '0', 'more' => false], self::json($this->send('GET', '/changes/note')));
+    }
+
+    public function testAReaderCanStartFromNow(): void
+    {
+        // WHEN
+        $now = self::json($this->send('GET', '/changes/page?after=latest'));
+        $this->send('PUT', '/objects/page/' . self::FIRST, '{"title": "c"}', caller: 'anna');
+
+        // THEN
+        self::assertSame(['changes' => [], 'last' => '3', 'more' => false], $now);
+        self::assertSame([['update', self::FIRST, 2]], self::changes(self::json($this->send('GET', '/changes/page?after=3'))));
+        self::assertSame(['changes' => [], 'last' => '0', 'more' => false], self::json($this->send('GET', '/changes/note?after=latest')));
     }
 
     /** @param list<array<string, string>> $errors */
@@ -51,6 +64,9 @@ final class ChangesTest extends ApiTestCase
     {
         yield 'a number the type has not reached' => ['/changes/page?after=4', 409, []];
         yield 'a number in a type without changes' => ['/changes/note?after=1', 409, []];
+        yield 'the highest number there is' => ['/changes/page?after=9999999999999999999', 409, []];
+        yield 'the end of a type that is not there' => ['/changes/other?after=latest', 404, []];
+        yield 'no number' => ['/changes/page?after=03', 400, [['parameter' => 'after', 'code' => 'query.not_valid']]];
         yield 'a type that is not there' => ['/changes/other', 404, []];
         yield 'numbers out of their range' => ['/changes/page?after=-1&limit=101', 400, [['parameter' => 'after', 'code' => 'query.not_valid'], ['parameter' => 'limit', 'code' => 'query.not_valid']]];
     }
@@ -69,7 +85,7 @@ final class ChangesTest extends ApiTestCase
             self::assertIsString($change['at']);
             self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $change['at']);
 
-            return [$change['change'], $change['operation'], $change['id']];
+            return [$change['operation'], $change['id'], $change['revision']];
         }, array_values($answer['changes']));
     }
 }

@@ -103,15 +103,14 @@ final class MillionChangesTest extends ObjectsConformanceTestCase
         $moment = $platform instanceof PostgreSQLPlatform ? "CAST('2026-12-29 11:00:00' AS TIMESTAMP)" : "'2026-12-29 11:00:00'";
 
         foreach ([
-            'data_sale_changes (seq, object_id, operation, created_at)' => "n, $id, 'update', $moment",
             'data_sale_revisions (object_id, rev, type_major, type_minor, content, created_at, created_by)' => "$id, $rev, 1, 0, '{\"number\":1}', $moment, 'somebody'",
-            'data_sale_audit (seq, object_id, rev, operation, fields, created_at, created_by)' => "n, $id, $rev, 'update', '[\"number\"]', $moment, 'somebody'",
+            'data_sale_changes (seq, object_id, rev, operation, fields, created_at, created_by)' => "n, $id, $rev, 'update', '[\"number\"]', $moment, 'somebody'",
         ] as $table => $values) {
             $numbers = \sprintf('WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < %d)', self::CHANGES);
             $this->connection->executeStatement(\sprintf('INSERT INTO %s %s SELECT %s FROM numbers', $table, $numbers, $values));
         }
 
-        foreach ($platform instanceof SQLitePlatform ? [] : ['changes', 'revisions', 'audit'] as $table) {
+        foreach ($platform instanceof SQLitePlatform ? [] : ['changes', 'revisions'] as $table) {
             $this->connection->executeQuery(\sprintf('ANALYZE %s data_sale_%s', $platform instanceof AbstractMySQLPlatform ? 'TABLE' : '', $table))->free();
         }
     }

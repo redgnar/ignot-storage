@@ -20,7 +20,7 @@ final readonly class ListChanges
      * @throws TypeNotFound
      * @throws ChangeNotReached
      */
-    public function __invoke(TypeName $typeName, PageSize $size, ?ChangeNumber $after): ObjectChanges
+    public function __invoke(TypeName $typeName, PageSize $size, ?ChangeNumber $after): ChangePage
     {
         $type = ($this->getType)($typeName);
 
@@ -33,6 +33,9 @@ final readonly class ListChanges
             }
         }
 
-        return $this->changes->list($type, $size, $after);
+        $found = $this->changes->list($type, $size, $after);
+        $page = $found->first($size);
+
+        return new ChangePage($page, $page->last()->number ?? $after, \count($found) > \count($page));
     }
 }

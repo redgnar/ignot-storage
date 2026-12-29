@@ -17,7 +17,7 @@ final readonly class AuditEntry
      */
     public function __construct(
         public ChangeNumber $change,
-        public AuditedOperation $operation,
+        public ChangeOperation $operation,
         public RevisionNumber $revision,
         public Authorship $authorship,
         public FieldNames $fields,

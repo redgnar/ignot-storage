@@ -73,7 +73,7 @@ The expression is a value in a URL, so it has to be percent-encoded.
 For a `versioned` type, the content after each write is [kept](writing-objects.md#revisions).
 
 `GET /objects/{type}/{id}/revisions` lists the kept revisions of an object, newest first and without their contents:
-`{"revisions": [{"revision": 3, "changed": {…}, "restored_from": null}, …], "next": "…"}`. It takes `limit` and `cursor` like a list of objects.
+`{"revisions": [{"revision": 3, "changed": {…}, "restored_from": null}, …], "next": 3}`. It takes `limit` and `cursor` like a list of objects.
 
 `GET /objects/{type}/{id}/revisions/{revision}` answers with one of them: `id`, `revision`, `changed`,
 `restored_from` and `content`. How to restore one: [`writing-objects.md`](writing-objects.md#restoring).
@@ -86,7 +86,7 @@ For a `versioned` type, the content after each write is [kept](writing-objects.m
 
 For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an object, newest first:
 
-`{"entries": [{"change": 12, "operation": "update", "revision": 3, "changed": {…}, "fields": ["status"]}, …], "next": "…"}`
+`{"entries": [{"change": 12, "operation": "update", "revision": 3, "changed": {…}, "fields": ["status"]}, …], "next": 12}`
 
 - `operation` is `create`, `update` or `restore`.
 - **`fields` are those that got another value, or lost it.** The values are not here, but in the
@@ -97,19 +97,22 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 
 ## What changed since
 
-`GET /changes/{type}?after=120` answers with the changes of a type after the one numbered 120, oldest first, for any type:
+`GET /changes/{type}?after=120` answers with the next changes of a type, oldest first, for any type:
 
-`{"changes": [{"change": 121, "operation": "update", "id": "…", "at": "…"}, …], "last": 220}`
+`{"changes": [{"operation": "update", "id": "…", "revision": 7, "at": "…"}, …], "last": "220", "more": true}`
 
-- **Send `last` as the next `after`**, and keep it between runs. Without `after` it starts from the first change ever. An
-  answer without changes means that there is nothing new for now.
-- **No change is missed**: a number is never seen before all the lower ones.
-- It says that an object changed, not what it holds. An object changed three times is there three times; read its current state.
-- `operation` is `create` or `update`. A restore is an `update`.
+- **Send `last` as the next `after`**, and keep it between runs. Take it as it is: what it looks like can change.
+- **`more` says whether to ask again at once** or to wait a while.
+- **No change is missed**, however many write at the same time.
+- **Without `after` it starts from the first change ever.** `after=latest` answers without changes, only with `last`. To copy a whole
+  type, ask for `latest` first, then list the objects, and then follow the changes from that `last`.
+- It says that an object changed, not what it holds. An object changed three times is there three times. Whoever has read
+  its current state can skip the changes up to the `revision` of that state.
+- `operation` is `create`, `update` or `restore`. Treat one you do not know as an `update`: there will be others.
 - `limit` is from 1 to 100, by default 100.
-- **A number the type has not reached is refused** with `409`. It comes from another store, or this one was brought back from
-  a copy: read everything again.
-- Numbers of different types cannot be compared.
+- **An `after` the type has not reached is refused** with `409`: it comes from another store, or from a later state of this one.
+- **After the database is brought back from a copy, every reader has to start again.** The refusal is no protection: it ends as soon
+  as new changes reach the old number.
 
 ## Refusals
 

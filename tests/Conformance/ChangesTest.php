@@ -37,11 +37,13 @@ final class ChangesTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertNull($before);
-        self::assertSame([[1, 'create', self::id(2)], [2, 'create', self::id(1)], [3, 'update', self::id(2)], [4, 'update', self::id(2)]], self::listed($this->connection, $type, 4));
+        self::assertSame([[1, 'create', self::id(2)], [2, 'create', self::id(1)], [3, 'update', self::id(2)], [4, 'restore', self::id(2)]], self::listed($this->connection, $type, 3));
         self::assertSame([9, 10, 11], array_column(self::listed($this->connection, $type, 100, 8), 0));
         self::assertSame([], self::listed($this->connection, $type, 100, 11));
         self::assertSame(11, $changes->newest($type)?->value);
-        self::assertSame('2026-12-29T09:00:00+00:00', $changes->list($type, new PageSize(1), null)->last()?->at->format(\DATE_ATOM));
+        $first = $changes->list($type, new PageSize(2), null);
+        self::assertSame(['2026-12-29T09:00:00+00:00'], array_map(static fn(ObjectChange $change): string => $change->at->format(\DATE_ATOM), iterator_to_array($first->first(new PageSize(1)))));
+        self::assertSame([1, 1, 2], array_map(static fn(ObjectChange $change): int => $change->revision->value, iterator_to_array($first)));
     }
 
     public function testANumberIsNotSeenBeforeTheOnesBelowIt(): void

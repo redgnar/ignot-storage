@@ -26,7 +26,7 @@ final class AuditTest extends ApiTestCase
     {
         // WHEN
         $first = self::json($this->send('GET', self::PAGE . '/audit?limit=1'));
-        self::assertIsString($first['next']);
+        self::assertIsInt($first['next']);
         $second = self::json($this->send('GET', self::PAGE . '/audit?limit=1&cursor=' . $first['next']));
 
         // THEN

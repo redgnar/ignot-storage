@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
-use App\Application\Objects\AuditedOperation;
 use App\Application\Objects\ChangeOperation;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\Port\ObjectReader;
@@ -105,27 +104,23 @@ final readonly class DbalObjectRepository implements ObjectRepository
     private function recordChange(Type $type, DataObject $object, ObjectWritten $written): void
     {
         $this->connection->executeStatement('UPDATE types SET last_change = last_change + 1 WHERE id = ?', [$type->id->value]);
-        $change = [
-            'seq' => $this->connection->fetchOne('SELECT last_change FROM types WHERE id = ?', [$type->id->value]),
-            'object_id' => $object->id->value,
-            'created_at' => RegistryRow::moment($written->authorship),
-        ];
         $operation = match (true) {
-            $written instanceof ObjectCreated => AuditedOperation::Create,
-            $written instanceof ObjectRestored => AuditedOperation::Restore,
-            default => AuditedOperation::Update,
+            $written instanceof ObjectCreated => ChangeOperation::Create,
+            $written instanceof ObjectRestored => ChangeOperation::Restore,
+            default => ChangeOperation::Update,
         };
-        // Whoever follows the changes has nothing different to do after a restore.
-        $this->connection->insert(TypeTableNames::changes($type->definition->name), $change + ['operation' => ($operation === AuditedOperation::Create ? ChangeOperation::Create : ChangeOperation::Update)->value]);
-
-        if ($type->definition->audited) {
-            $this->connection->insert(TypeTableNames::audit($type->definition->name), $change + [
-                'rev' => $object->revision->value,
-                'operation' => $operation->value,
-                'fields' => json_encode(array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($written->fields, false)), \JSON_THROW_ON_ERROR),
-                'created_by' => $written->authorship->by->value,
-            ]);
-        }
+        $fields = array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($written->fields, false));
+        $this->connection->executeStatement(
+            \sprintf('INSERT INTO %s (seq, object_id, rev, operation, created_at, created_by, fields) VALUES ((SELECT last_change FROM types WHERE id = ?), ?, ?, ?, ?, ?, ?)', TypeTableNames::changes($type->definition->name)),
+            [
+                $type->id->value,
+                $object->id->value,
+                $object->revision->value,
+                $operation->value,
+                RegistryRow::moment($written->authorship),
+                ...$type->definition->audited ? [$written->authorship->by->value, json_encode($fields, \JSON_THROW_ON_ERROR)] : [null, null],
+            ],
+        );
     }
 
     private static function dataTable(Type $type): string

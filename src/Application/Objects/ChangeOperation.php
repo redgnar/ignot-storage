@@ -8,4 +8,5 @@ enum ChangeOperation: string
 {
     case Create = 'create';
     case Update = 'update';
+    case Restore = 'restore';
 }

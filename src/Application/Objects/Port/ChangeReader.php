@@ -19,7 +19,7 @@ interface ChangeReader
     public function newest(Type $type): ?ChangeNumber;
 
     /**
-     * Oldest first.
+     * Oldest first, and one more than fits on the page, when there is one: it says that another page follows.
      *
      * @param ChangeNumber|null $after null to start from the first one
      */

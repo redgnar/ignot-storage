@@ -232,7 +232,7 @@ paths:
                   - next
                 properties:
                   entries: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
-                  next: { description: 'Null on the last page.', type: [string, 'null'] }
+                  next: { description: 'Null on the last page.', type: [integer, 'null'] }
                 type: object
         '400':
           $ref: '#/components/responses/Problem'
@@ -243,7 +243,7 @@ paths:
   '/changes/{type}':
     get:
       summary: 'What changed in a type after a change its reader has already seen, oldest first.'
-      description: 'The "last" of an answer is the "after" of the next request. An answer without changes means that there is nothing new.'
+      description: 'The "last" of an answer is the "after" of the next request. After "latest" there are no changes: it tells where to start for whoever does not need the earlier ones.'
       operationId: get_list_changes
       parameters:
         -
@@ -258,9 +258,8 @@ paths:
           in: query
           required: false
           schema:
-            type: integer
-            default: 0
-            minimum: 0
+            type: string
+            default: '0'
         -
           name: limit
           in: query
@@ -279,9 +278,11 @@ paths:
                 required:
                   - changes
                   - last
+                  - more
                 properties:
-                  changes: { type: array, items: { required: [change, operation, id, at], properties: { change: { description: 'The number of the change, among those of the type.', type: integer }, operation: { type: string, enum: [create, update] }, id: { description: 'The object that changed.', type: string, format: uuid }, at: { type: string, format: date-time } }, type: object } }
-                  last: { description: 'The number of the last change that was answered, or the "after" that was sent.', type: integer }
+                  changes: { type: array, items: { required: [operation, id, revision, at], properties: { operation: { type: string, enum: [create, update, restore] }, id: { description: 'The object that changed.', type: string, format: uuid }, revision: { description: 'The one the change made.', type: integer }, at: { type: string, format: date-time } }, type: object } }
+                  last: { description: 'Everything up to here has been answered.', type: string }
+                  more: { description: 'Whether the next request has something to answer already.', type: boolean }
                 type: object
         '400':
           $ref: '#/components/responses/Problem'
@@ -409,7 +410,7 @@ paths:
                   - next
                 properties:
                   revisions: { type: array, items: { $ref: '#/components/schemas/RevisionSummary' } }
-                  next: { description: 'Null on the last page.', type: [string, 'null'] }
+                  next: { description: 'Null on the last page.', type: [integer, 'null'] }
                 type: object
         '400':
           $ref: '#/components/responses/Problem'
@@ -1101,9 +1102,8 @@ components:
     ListChangesQuery:
       properties:
         after:
-          type: integer
-          default: 0
-          minimum: 0
+          type: string
+          default: '0'
         limit:
           type: integer
           default: 100

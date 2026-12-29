@@ -11,6 +11,7 @@ use App\Application\Objects\Port\ChangeReader;
 use App\Application\PageSize;
 use App\Domain\Objects\ChangeNumber;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Type;
 use Doctrine\DBAL\Connection;
 
@@ -29,14 +30,14 @@ final readonly class DbalChangeReader implements ChangeReader
 
     public function list(Type $type, PageSize $size, ?ChangeNumber $after): ObjectChanges
     {
-        /** @var list<array{seq: int|numeric-string, operation: string, object_id: string, created_at: string}> $rows */
+        /** @var list<array{seq: int|numeric-string, operation: string, object_id: string, rev: int|numeric-string, created_at: string}> $rows */
         $rows = $this->connection->createQueryBuilder()
-            ->select('seq', 'operation', 'object_id', 'created_at')
+            ->select('seq', 'operation', 'object_id', 'rev', 'created_at')
             ->from(TypeTableNames::changes($type->definition->name))
             ->where('seq > :after')
             ->setParameter('after', $after->value ?? 0)
             ->orderBy('seq')
-            ->setMaxResults($size->value)
+            ->setMaxResults($size->value + 1)
             ->fetchAllAssociative();
 
         return new ObjectChanges(...array_map(
@@ -44,6 +45,7 @@ final readonly class DbalChangeReader implements ChangeReader
                 new ChangeNumber((int) $row['seq']),
                 ChangeOperation::from($row['operation']),
                 new ObjectId($row['object_id']),
+                new RevisionNumber((int) $row['rev']),
                 new \DateTimeImmutable($row['created_at'], new \DateTimeZone('UTC')),
             ),
             $rows,
