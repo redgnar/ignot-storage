@@ -48,5 +48,5 @@ above.
 
 | Status | When |
 |---|---|
-| `400` | a parameter or the id is wrong; everything wrong with the fields, the order and the cursor is named at once |
+| `400` | a parameter or the id is wrong; wrong fields and a wrong order are named at once, a cursor is judged once its order is right |
 | `404` | there is no such type, or no such object |

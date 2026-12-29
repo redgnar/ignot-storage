@@ -27,6 +27,6 @@ final readonly class GetObjectAction
     {
         $object = ($this->getObject)($type, $id);
 
-        return new JsonResponse(ObjectJson::of($object, $object->fields));
+        return ObjectJson::response(ObjectJson::of($object, $object->fields));
     }
 }

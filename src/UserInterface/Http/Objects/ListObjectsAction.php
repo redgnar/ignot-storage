@@ -46,7 +46,7 @@ final readonly class ListObjectsAction
     ): JsonResponse {
         $page = ($this->listObjects)($type, new ListParameters($query->fields, $query->sort, $query->cursor, new PageSize($query->limit)));
 
-        return new JsonResponse([
+        return ObjectJson::response([
             'objects' => array_map(static fn(ObjectView $object): array => ObjectJson::of($object, $page->shown), iterator_to_array($page->objects)),
             'next' => $page->next,
         ]);

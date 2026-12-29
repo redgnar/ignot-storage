@@ -57,6 +57,33 @@ final class ReadObjectsTest extends ApiTestCase
         self::assertSame(1, self::json($this->send('GET', self::FIRST))['revision']);
     }
 
+    #[DataProvider('longTexts')]
+    public function testALongTextCanBeSentBackAsItCame(string $text): void
+    {
+        // GIVEN
+        $this->send('PUT', self::FIRST, json_encode(['note' => $text], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_LINE_TERMINATORS), caller: 'anna');
+        $revision = '"revision":2,';
+        $answer = (string) $this->send('GET', self::FIRST)->getContent();
+        self::assertStringContainsString($revision, $answer);
+        $content = substr($answer, (int) strpos($answer, '"content":') + 10, -1);
+
+        // WHEN
+        $response = $this->send('PUT', self::FIRST, $content, caller: 'anna');
+
+        // THEN
+        self::assertSame(204, $response->getStatusCode());
+        self::assertStringContainsString($revision, (string) $this->send('GET', self::FIRST)->getContent());
+        self::assertStringContainsString($content, (string) $this->send('GET', '/objects/order')->getContent());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function longTexts(): iterable
+    {
+        yield 'letters outside ASCII' => [str_repeat('ż', 800_000)];
+        yield 'markup' => [str_repeat('<', 900_000)];
+        yield 'separators of lines' => [str_repeat("\u{2028}", 800_000)];
+    }
+
     public function testAListIsReadPageByPage(): void
     {
         // WHEN

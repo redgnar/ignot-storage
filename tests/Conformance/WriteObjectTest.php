@@ -6,10 +6,14 @@ namespace App\Tests\Conformance;
 
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\ObjectDocument;
+use App\Application\Objects\ObjectQuery;
+use App\Application\Objects\ObjectViews;
+use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Type;
+use App\Infrastructure\Persistence\DbalObjectRepository;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -188,6 +192,26 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         self::assertSame($sqlite, $created);
         self::assertSame($sqlite ? 1 : 2, $attempts);
         self::assertSame($sqlite ? [[1, self::id(1), 'create']] : [[1, self::id(1), 'create'], [2, self::id(1), 'update']], $this->changes('order'));
+    }
+
+    public function testAnObjectCreatedAfterTheLockWasTakenIsNotFound(): void
+    {
+        // GIVEN
+        $type = $this->define('order', self::oneNumber());
+        $creates = new class (fn() => $this->write($this->connection, 'order', 1, '{}'), self::reader($this->connection)) implements ObjectReader {
+            /** @param \Closure(): bool $create */
+            public function __construct(private readonly \Closure $create, private readonly ObjectReader $objects) {}
+
+            public function read(ObjectQuery $query): ObjectViews
+            {
+                ($this->create)();
+
+                return $this->objects->read($query);
+            }
+        };
+
+        // THEN
+        self::assertNull(new DbalObjectRepository($this->connection, $creates)->find($type, new ObjectId(self::id(1))));
     }
 
     public function testTheLargestObjectFits(): void
