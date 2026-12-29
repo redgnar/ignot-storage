@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
-use App\Application\Objects\KeepRevision;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\DefineType;
@@ -54,7 +53,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     }
 
     /** @param (callable(): void)|null $meanwhile what happens after the write found what is stored */
-    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, KeepRevision $keepRevision = KeepRevision::ByDefault): bool
+    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null): bool
     {
         $clock = new class ('2026-12-29 ' . $time . ' +01:00', $meanwhile) implements ClockInterface {
             /** @param (callable(): void)|null $meanwhile */
@@ -75,7 +74,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new DbalWriteTransaction($connection, 1),
             self::repository($connection),
             $clock,
-        )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $keepRevision);
+        )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller));
     }
 
     protected static function id(int $number): string

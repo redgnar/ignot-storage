@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
-use App\Application\Objects\Exception\TypeNotVersioned;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Port\WriteTransaction;
 use App\Application\Types\Exception\TypeNotFound;
@@ -34,32 +33,25 @@ final readonly class WriteObject
      * @return bool whether the object is new
      *
      * @throws TypeNotFound
-     * @throws TypeNotVersioned
      * @throws ObjectNotValid
      * @throws WriteInterrupted
      */
-    public function __invoke(TypeName $typeName, ObjectId $id, ObjectDocument $document, CallerIdentity $caller, KeepRevision $keepRevision): bool
+    public function __invoke(TypeName $typeName, ObjectId $id, ObjectDocument $document, CallerIdentity $caller): bool
     {
         $type = ($this->getType)($typeName);
-
-        if ($keepRevision === KeepRevision::Yes && !$type->definition->versioned) {
-            throw TypeNotVersioned::named($typeName);
-        }
-
-        $keep = $type->definition->versioned && $keepRevision !== KeepRevision::No;
         $content = ObjectContentParser::parse($type->definition->fields, $document->json);
 
-        return $this->transaction->run(function () use ($type, $id, $content, $caller, $keep): bool {
+        return $this->transaction->run(function () use ($type, $id, $content, $caller): bool {
             $object = $this->objects->find($type, $id);
             $authorship = new Authorship($caller, $this->clock->now());
 
             if ($object === null) {
-                $this->objects->save($type, DataObject::create($id, $content, $authorship, $keep));
+                $this->objects->save($type, DataObject::create($id, $content, $authorship));
 
                 return true;
             }
 
-            $object->change($content, $authorship, $keep);
+            $object->change($content, $authorship);
             $this->objects->save($type, $object);
 
             return false;

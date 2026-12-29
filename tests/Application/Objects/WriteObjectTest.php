@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
-use App\Application\Objects\Exception\TypeNotVersioned;
-use App\Application\Objects\KeepRevision;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\Exception\TypeNotFound;
@@ -15,7 +13,6 @@ use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Type;
-use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
@@ -38,7 +35,9 @@ final class WriteObjectTest extends DefinitionTestCase
         $this->types = new InMemoryTypes();
         $this->objects = new InMemoryObjects();
         $this->clock = new MockClock('2026-12-29 10:00:00');
-        $this->activate($this->defineType());
+        $type = $this->defineType();
+        $type->activate();
+        $this->types->save($type);
     }
 
     public function testAnObjectIsCreatedThenChanged(): void
@@ -70,57 +69,6 @@ final class WriteObjectTest extends DefinitionTestCase
         self::assertSame('anna', $this->stored()->changed->by->value);
     }
 
-    public function testATypeThatIsNotVersionedKeepsNoRevision(): void
-    {
-        // WHEN
-        $this->write('{"status": "new"}', 'anna');
-        $this->write('{"status": "paid"}', 'anna', KeepRevision::No);
-
-        // THEN
-        self::assertSame([], $this->objects->revisions);
-    }
-
-    public function testATypeThatIsNotVersionedRefusesToKeepOne(): void
-    {
-        try {
-            // WHEN
-            $this->write('{"status": "new"}', 'anna', KeepRevision::Yes);
-            self::fail('The write was accepted.');
-        } catch (TypeNotVersioned) {
-            // THEN
-            self::assertSame([], $this->objects->changes);
-        }
-    }
-
-    public function testAVersionedTypeKeepsARevisionUnlessToldNotTo(): void
-    {
-        // GIVEN
-        $this->activate($this->defineType(versioned: true));
-
-        // WHEN
-        $this->write('{"status": "new"}', 'anna');
-        $this->write('{"status": "draft"}', 'jan', KeepRevision::No);
-        $this->write('{"status": "paid"}', 'ewa', KeepRevision::Yes);
-
-        // THEN
-        self::assertSame(['1 anna {"status":"new"}', '3 ewa {"status":"paid"}'], $this->objects->revisions);
-    }
-
-    public function testAStateKeptAfterwardsIsNotAChangeAndStaysWithWhoMadeIt(): void
-    {
-        // GIVEN
-        $this->activate($this->defineType(versioned: true));
-        $this->write('{"status": "draft"}', 'anna', KeepRevision::No);
-
-        // WHEN
-        $this->write('{"status": "draft"}', 'jan');
-        $this->write('{"status": "draft"}', 'jan');
-
-        // THEN
-        self::assertSame(['create customer 1'], $this->objects->changes);
-        self::assertSame(['1 anna {"status":"draft"}'], $this->objects->revisions);
-    }
-
     public function testAnObjectThatDoesNotFitItsTypeIsNotWritten(): void
     {
         try {
@@ -145,25 +93,18 @@ final class WriteObjectTest extends DefinitionTestCase
         $this->write('{}', 'anna');
     }
 
-    private function defineType(bool $versioned = false): Type
+    private function defineType(): Type
     {
-        return Type::define($this->types->nextId(), new TypeDefinitionParser()->parse(self::document(['versioned' => $versioned])), $this->clock->now());
+        return Type::define($this->types->nextId(), self::parse([self::field([])]), $this->clock->now());
     }
 
-    private function activate(Type $type): void
-    {
-        $type->activate();
-        $this->types->save($type);
-    }
-
-    private function write(string $json, string $caller, KeepRevision $keepRevision = KeepRevision::ByDefault): bool
+    private function write(string $json, string $caller): bool
     {
         return new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->clock)(
             new TypeName('customer'),
             new ObjectId(self::ID),
             new ObjectDocument($json),
             new CallerIdentity($caller),
-            $keepRevision,
         );
     }
 

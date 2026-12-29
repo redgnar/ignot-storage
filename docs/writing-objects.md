@@ -29,14 +29,8 @@ Caller-Identity: billing/anna
 
 ## Revisions
 
-The revision number of an object grows with every change. When its type is `versioned`, the content after each write is
-also kept as a revision of that number.
-
-- **`Keep-Revision: false` keeps none**, such as for a draft saved every few seconds. The kept numbers then have gaps, and
-  the next change replaces that content for good.
-- **Sending the same content again without that header keeps it**, if it was not kept yet. The object does not
-  change, and the revision carries who made it and when.
-- `Keep-Revision: true` is what a versioned type does anyway. For another type it is refused.
+The revision number of an object grows with every change. When its type is `versioned`, **every change is also kept as a
+revision** of that number: the whole content, who made it and when. No write can leave it out, so save drafts elsewhere.
 
 ## Values
 
@@ -59,7 +53,6 @@ What the table says, within the limits the definition sets for the field.
 |---|---|
 | `400` | the body is not JSON; the id or a header is missing or malformed |
 | `404` | there is no such type |
-| `409` | the write asks to keep a revision, and the type is not versioned |
 | `413` | the document is too large |
 | `415` | the document is not sent as `application/json` |
 | `422` | the document does not fit the type; every finding has a JSON Pointer, a code and a message |
