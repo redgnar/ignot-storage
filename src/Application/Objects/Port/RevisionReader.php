@@ -11,7 +11,7 @@ use App\Domain\Objects\ObjectRevision;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Type;
 
-/** The kept revisions of the objects of a versioned type. */
+/** The revisions of the objects of a versioned type. */
 interface RevisionReader
 {
     public function find(Type $type, ObjectId $id, RevisionNumber $number): ?ObjectRevision;

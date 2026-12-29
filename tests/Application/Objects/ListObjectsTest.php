@@ -7,7 +7,6 @@ namespace App\Tests\Application\Objects;
 use App\Application\Objects\Exception\ListNotValid;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\GetObject;
-use App\Application\Objects\KeepRevision;
 use App\Application\Objects\ListFinding;
 use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
@@ -49,7 +48,7 @@ final class ListObjectsTest extends DefinitionTestCase
         $write = new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $clock);
 
         foreach (['{"total": 2, "note": "x"}', '{"total": 1, "code": "ą/?"}', '{}', '{"total": 1}'] as $index => $json) {
-            $write(new TypeName('customer'), new ObjectId(self::id($index + 1)), new ObjectDocument($json), new CallerIdentity('anna'), KeepRevision::ByDefault);
+            $write(new TypeName('customer'), new ObjectId(self::id($index + 1)), new ObjectDocument($json), new CallerIdentity('anna'));
         }
     }
 

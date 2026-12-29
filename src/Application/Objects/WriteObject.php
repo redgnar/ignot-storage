@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
-use App\Application\Objects\Exception\TypeNotVersioned;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Port\WriteTransaction;
 use App\Application\Types\Exception\TypeNotFound;
@@ -34,35 +33,28 @@ final readonly class WriteObject
      * Repeating it with the same content changes nothing.
      *
      * @throws TypeNotFound
-     * @throws TypeNotVersioned
      * @throws ObjectNotValid
      * @throws UnexpectedRevision
      * @throws WriteInterrupted
      */
-    public function __invoke(TypeName $typeName, ObjectId $id, ObjectDocument $document, CallerIdentity $caller, KeepRevision $keepRevision, ?ExpectedRevision $expected = null): WriteOutcome
+    public function __invoke(TypeName $typeName, ObjectId $id, ObjectDocument $document, CallerIdentity $caller, ?ExpectedRevision $expected = null): WriteOutcome
     {
         $type = ($this->getType)($typeName);
-
-        if ($keepRevision === KeepRevision::Yes && !$type->definition->versioned) {
-            throw TypeNotVersioned::named($typeName);
-        }
-
-        $keep = $type->definition->versioned && $keepRevision !== KeepRevision::No;
         $content = ObjectContentParser::parse($type->definition->fields, $document->json);
 
-        return $this->transaction->run(function () use ($type, $id, $content, $caller, $keep, $expected): WriteOutcome {
+        return $this->transaction->run(function () use ($type, $id, $content, $caller, $expected): WriteOutcome {
             $object = $this->objects->find($type, $id);
             $authorship = new Authorship($caller, $this->clock->now());
 
             if ($object === null) {
                 $expected?->check(null);
-                $object = DataObject::create($id, $content, $authorship, $keep);
+                $object = DataObject::create($id, $content, $authorship);
                 $this->objects->save($type, $object);
 
                 return new WriteOutcome(true, $object->revision);
             }
 
-            $object->change($content, $authorship, $keep, $expected);
+            $object->change($content, $authorship, $expected);
             $this->objects->save($type, $object);
 
             return new WriteOutcome(false, $object->revision);

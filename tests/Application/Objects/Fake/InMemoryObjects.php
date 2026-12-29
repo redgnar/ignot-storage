@@ -16,7 +16,6 @@ use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectCreated;
-use App\Domain\Objects\Event\RevisionKept;
 use App\Domain\Objects\NamedValue;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
@@ -29,9 +28,6 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
 {
     /** @var list<string> the operation, the type and the revision */
     public array $changes = [];
-
-    /** @var list<string> the number, who made it and the content */
-    public array $revisions = [];
 
     /** @var array<string, DataObject> */
     private array $objects = [];
@@ -46,11 +42,7 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
     public function save(Type $type, DataObject $object): void
     {
         foreach ($object->releaseEvents() as $event) {
-            if ($event instanceof RevisionKept) {
-                $this->revisions[] = \sprintf('%d %s %s', $event->revision->number->value, $event->revision->authorship->by->value, $event->revision->content->toJson());
-            } else {
-                $this->changes[] = \sprintf('%s %s %d', $event instanceof ObjectCreated ? 'create' : 'update', $type->definition->name->value, $object->revision->value);
-            }
+            $this->changes[] = \sprintf('%s %s %d', $event instanceof ObjectCreated ? 'create' : 'update', $type->definition->name->value, $object->revision->value);
         }
 
         $this->objects[self::key($type, $object->id)] = clone $object;

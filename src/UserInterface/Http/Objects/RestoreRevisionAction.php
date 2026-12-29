@@ -20,8 +20,8 @@ final readonly class RestoreRevisionAction
 
     #[Route('/objects/{type}/{id}/revisions/{revision}/restore', name: 'restore_revision', requirements: ['type' => TypeName::PATTERN], methods: ['POST'])]
     #[OA\Post(
-        summary: 'Gives an object the content of one of its kept revisions.',
-        description: 'It is a change like any other, and removes no later revision. The state it replaces is kept as a revision too. Restoring what the object already holds does not change it.',
+        summary: 'Gives an object the content of one of its revisions.',
+        description: 'It is a change like any other, and removes no later revision. The state it replaces is a revision too. Restoring what the object already holds does not change it.',
     )]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Parameter(name: 'revision', in: 'path', required: true, schema: new OA\Schema(type: 'integer', maximum: RevisionNumber::MAX, minimum: 1))]

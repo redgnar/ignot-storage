@@ -28,7 +28,7 @@ final readonly class ListRevisions
         $type = ($this->getType)($typeName);
         $found = $this->revisions->list($type, $id, $size, $cursor);
 
-        // An object can exist without a kept revision.
+        // A cursor can point past the oldest revision.
         if (\count($found) === 0 && \count($this->objects->read(ObjectQuery::one($type, $id))) === 0) {
             throw ObjectNotFound::of($typeName, $id);
         }

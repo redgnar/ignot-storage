@@ -37,23 +37,18 @@ Content that is already there is a success, whatever was expected, so that this 
 
 ## Revisions
 
-The revision number of an object grows with every change. When its type is `versioned`, the content after each write is
-also kept as a revision of that number, and [can be read](reading-objects.md#revisions).
-
-- **`Keep-Revision: false` keeps none**, such as for a draft saved every few seconds. The kept numbers then have gaps, and
-  the next change replaces that content for good.
-- **Sending the same content again without that header keeps it**, if it was not kept yet. The object does not
-  change, and the revision carries who made it and when.
-- `Keep-Revision: true` is what a versioned type does anyway. For another type it is refused.
+The revision number of an object grows with every change. When its type is `versioned`, **every change is also kept as a
+revision** of that number: the whole content, who made it and when. No write can leave it out, so save drafts elsewhere.
+How they are read: [`reading-objects.md`](reading-objects.md#revisions).
 
 ### Restoring
 
-`POST /objects/{type}/{id}/revisions/{revision}/restore` gives an object the content of a kept revision. It needs a
+`POST /objects/{type}/{id}/revisions/{revision}/restore` gives an object the content of one of its revisions. It needs a
 `Caller-Identity`, takes an `Expected-Revision`, and has no body.
 
 - **It is a change like any other**, with a new revision number. No later revision is removed.
-- **It can always be undone**: the state it replaces is kept as a revision, even if it was not before, and so is the new one.
-- Restoring what the object already holds does not change it. It only keeps the current state, if that was not kept yet.
+- **It can always be undone**: the state it replaces is a revision too.
+- Restoring what the object already holds changes nothing.
 
 ## Values
 
@@ -75,8 +70,8 @@ What the table says, within the limits the definition sets for the field.
 | Status | When |
 |---|---|
 | `400` | the body is not JSON; the id or a header is missing or malformed |
-| `404` | there is no such type; for a restore, no such object or kept revision |
-| `409` | a revision is to be kept or restored, and the type is not versioned |
+| `404` | there is no such type; for a restore, no such object or revision |
+| `409` | a revision is to be restored, and the type is not versioned |
 | `412` | the object is not at the expected revision |
 | `413` | the document is too large |
 | `415` | the document is not sent as `application/json` |

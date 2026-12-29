@@ -19,22 +19,22 @@ final class RevisionsTest extends ApiTestCase
         $this->send('POST', '/types', \sprintf('{"name": "page", "description": "A page.", "versioned": true, "fields": %s}', $fields));
         $this->send('POST', '/types', \sprintf('{"name": "note", "description": "A note.", "fields": %s}', $fields));
         $this->send('PUT', self::PAGE, '{"title": "a", "note": "<ż>"}', caller: 'anna');
-        $this->send('PUT', self::PAGE, '{"title": "b"}', caller: 'jan', headers: ['Keep-Revision' => 'false']);
+        $this->send('PUT', self::PAGE, '{"title": "b"}', caller: 'jan');
         $this->send('PUT', self::PAGE, '{"title": "c"}', caller: 'ewa');
     }
 
     public function testTheHistoryIsReadPageByPage(): void
     {
         // WHEN
-        $first = self::json($this->send('GET', self::PAGE . '/revisions?limit=1'));
+        $first = self::json($this->send('GET', self::PAGE . '/revisions?limit=2'));
         self::assertIsInt($first['next']);
-        $second = self::json($this->send('GET', self::PAGE . '/revisions?limit=1&cursor=' . $first['next']));
+        $second = self::json($this->send('GET', self::PAGE . '/revisions?limit=2&cursor=' . $first['next']));
 
         // THEN
-        self::assertSame([[3, 'ewa']], self::authors($first));
+        self::assertSame([[3, 'ewa'], [2, 'jan']], self::authors($first));
         self::assertSame([[1, 'anna']], self::authors($second));
         self::assertNull($second['next']);
-        self::assertSame([[3, 'ewa'], [1, 'anna']], self::authors(self::json($this->send('GET', self::PAGE . '/revisions'))));
+        self::assertSame([[3, 'ewa'], [2, 'jan'], [1, 'anna']], self::authors(self::json($this->send('GET', self::PAGE . '/revisions'))));
     }
 
     public function testARevisionHasTheContentOfItsTime(): void
@@ -64,9 +64,9 @@ final class RevisionsTest extends ApiTestCase
         self::assertSame([4, ['title' => 'a', 'note' => '<ż>']], [$object['revision'], $object['content']]);
         self::assertSame(1, self::json($this->send('GET', self::PAGE . '/revisions/4'))['restored_from']);
         $history = self::json($this->send('GET', self::PAGE . '/revisions'));
-        self::assertSame([[4, 'ola'], [3, 'ewa'], [1, 'anna']], self::authors($history));
+        self::assertSame([[4, 'ola'], [3, 'ewa'], [2, 'jan'], [1, 'anna']], self::authors($history));
         self::assertIsArray($history['revisions']);
-        self::assertSame([1, null, null], array_column($history['revisions'], 'restored_from'));
+        self::assertSame([1, null, null, null], array_column($history['revisions'], 'restored_from'));
     }
 
     /**
@@ -83,7 +83,7 @@ final class RevisionsTest extends ApiTestCase
     /** @return iterable<string, array{string, array<string, string>, int, list<array<string, string>>}> */
     public static function refusedRestores(): iterable
     {
-        yield 'a revision that was not kept' => [self::PAGE . '/revisions/2/restore', [], 404, []];
+        yield 'a revision that is not there' => [self::PAGE . '/revisions/4/restore', [], 404, []];
         yield 'an object that is not there' => ['/objects/page/0195c1a2-7b3e-7f10-9c44-000000000009/revisions/1/restore', [], 404, []];
         yield 'a type that is not versioned' => ['/objects/note/0195c1a2-7b3e-7f10-9c44-000000000001/revisions/1/restore', [], 409, []];
         yield 'another revision than expected' => [self::PAGE . '/revisions/1/restore', ['Expected-Revision' => '2'], 412, []];
@@ -97,16 +97,6 @@ final class RevisionsTest extends ApiTestCase
         ]];
     }
 
-    public function testAnObjectWithoutAKeptRevisionHasAnEmptyHistory(): void
-    {
-        // GIVEN
-        $address = '/objects/page/0195c1a2-7b3e-7f10-9c44-000000000002';
-        $this->send('PUT', $address, '{}', caller: 'anna', headers: ['Keep-Revision' => 'false']);
-
-        // THEN
-        self::assertSame(['revisions' => [], 'next' => null], self::json($this->send('GET', $address . '/revisions')));
-    }
-
     /** @param list<array<string, string>> $errors */
     #[DataProvider('refused')]
     public function testARefusalSaysWhatIsWrong(string $uri, int $status, array $errors): void
@@ -118,7 +108,6 @@ final class RevisionsTest extends ApiTestCase
     public static function refused(): iterable
     {
         $number = [['parameter' => 'revision', 'code' => 'path.not_valid']];
-        yield 'a revision that was not kept' => [self::PAGE . '/revisions/2', 404, []];
         yield 'a revision that is not there yet' => [self::PAGE . '/revisions/2147483647', 404, []];
         yield 'a number no revision can have' => [self::PAGE . '/revisions/2147483648', 400, $number];
         yield 'no number' => [self::PAGE . '/revisions/3abc', 400, $number];

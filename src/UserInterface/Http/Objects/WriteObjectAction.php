@@ -34,12 +34,6 @@ final readonly class WriteObjectAction
         schema: new OA\Schema(type: 'string', maxLength: CallerIdentity::MAX_LENGTH, minLength: 1),
     )]
     #[OA\Parameter(
-        name: WriteRequestReader::KEEP_REVISION,
-        in: 'header',
-        description: 'Whether the state after the write is kept as a revision. Without it, a versioned type keeps one. "true" is refused for a type that is not versioned.',
-        schema: new OA\Schema(type: 'boolean'),
-    )]
-    #[OA\Parameter(
         name: WriteRequestReader::EXPECTED_REVISION,
         in: 'header',
         description: 'The revision the object has to be at, 0 for one that must not exist yet. Without it, the last write wins.',
@@ -58,7 +52,6 @@ final readonly class WriteObjectAction
     #[OA\Response(response: 204, description: 'The object existed, and has the content that was sent.', headers: [new OA\Header(header: 'Object-Revision', description: 'The revision the object is at.', schema: new OA\Schema(type: 'integer'))])]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
-    #[OA\Response(response: 409, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 412, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 413, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 415, ref: '#/components/responses/Problem')]
@@ -66,7 +59,7 @@ final readonly class WriteObjectAction
     #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
     public function __invoke(TypeName $type, WriteObjectRequest $request): Response
     {
-        $written = ($this->writeObject)($type, $request->id, $request->document, $request->caller, $request->keepRevision, $request->expected);
+        $written = ($this->writeObject)($type, $request->id, $request->document, $request->caller, $request->expected);
         $revision = ['Object-Revision' => (string) $written->revision->value];
 
         if (!$written->created) {
