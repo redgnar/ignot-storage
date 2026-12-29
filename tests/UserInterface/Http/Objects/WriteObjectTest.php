@@ -70,15 +70,16 @@ final class WriteObjectTest extends ApiTestCase
         self::assertProblem(400, [['pointer' => '', 'code' => 'source.malformed_json']], $this->write(''));
     }
 
-    public function testTheIdAndTheCallerAreJudgedTogether(): void
+    public function testThePathAndTheHeadersAreJudgedTogether(): void
     {
         // WHEN
-        $response = $this->send('PUT', '/objects/order/1', '{"number": 1}');
+        $response = $this->send('PUT', '/objects/order/1', '{"number": 1}', headers: ['Keep-Revision' => 'maybe']);
 
         // THEN
         self::assertProblem(400, [
             ['parameter' => 'id', 'code' => 'path.not_valid'],
             ['header' => 'Caller-Identity', 'code' => 'header.not_valid'],
+            ['header' => 'Keep-Revision', 'code' => 'header.not_valid'],
         ], $response);
     }
 
