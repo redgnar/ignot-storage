@@ -30,7 +30,7 @@ Caller-Identity: billing/anna
 ## Revisions
 
 The revision number of an object grows with every change. When its type is `versioned`, the content after each write is
-also kept as a revision of that number.
+also kept as a revision of that number, and [can be read](reading-objects.md#revisions).
 
 - **`Keep-Revision: false` keeps none**, such as for a draft saved every few seconds. The kept numbers then have gaps, and
   the next change replaces that content for good.

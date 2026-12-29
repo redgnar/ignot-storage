@@ -123,6 +123,46 @@ paths:
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
+  '/objects/{type}/{id}/revisions/{revision}':
+    get:
+      summary: 'One kept revision of an object, with every field of its type.'
+      operationId: get_get_revision
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: revision
+          in: path
+          required: true
+          schema:
+            type: integer
+            maximum: 2147483647
+            minimum: 1
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '200':
+          description: 'The revision.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Revision'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   '/objects/{type}':
     get:
       summary: 'Objects of a type, a page at a time.'
@@ -191,6 +231,65 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '503':
+          $ref: '#/components/responses/Problem'
+  '/objects/{type}/{id}/revisions':
+    get:
+      summary: 'The kept revisions of an object, newest first and without their contents.'
+      description: 'The "next" of a page is the "cursor" of the one after it.'
+      operationId: get_list_revisions
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
+            minimum: 1
+        -
+          name: cursor
+          in: query
+          required: false
+          schema:
+            type:
+              - integer
+              - 'null'
+            default: null
+            maximum: 2147483647
+            minimum: 1
+      responses:
+        '200':
+          description: 'One page of revisions.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - revisions
+                  - next
+                properties:
+                  revisions: { type: array, items: { $ref: '#/components/schemas/RevisionSummary' } }
+                  next: { description: 'Null on the last page.', type: [string, 'null'] }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
           $ref: '#/components/responses/Problem'
   /types:
     get:
@@ -665,6 +764,52 @@ components:
           description: 'The values, by the name of the field. Null for a field without one.'
           type: object
       type: object
+    Revision:
+      required:
+        - id
+        - revision
+        - changed
+        - content
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+        changed:
+          required:
+            - at
+            - by
+          properties:
+            at:
+              type: string
+              format: date-time
+            by:
+              type: string
+          type: object
+        content:
+          description: 'The values, by the name of the field. Null for a field without one.'
+          type: object
+      type: object
+    RevisionSummary:
+      required:
+        - revision
+        - changed
+      properties:
+        revision:
+          type: integer
+        changed:
+          required:
+            - at
+            - by
+          properties:
+            at:
+              type: string
+              format: date-time
+            by:
+              type: string
+          type: object
+      type: object
     Problem:
       required:
         - status
@@ -718,6 +863,21 @@ components:
         cursor:
           type: string
           default: ''
+      type: object
+    ListRevisionsQuery:
+      properties:
+        limit:
+          type: integer
+          default: 50
+          maximum: 100
+          minimum: 1
+        cursor:
+          type:
+            - integer
+            - 'null'
+          default: null
+          maximum: 2147483647
+          minimum: 1
       type: object
     SearchTypesQuery:
       properties:

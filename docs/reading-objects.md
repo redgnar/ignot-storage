@@ -68,10 +68,24 @@ The expression is a value in a URL, so it has to be percent-encoded.
 - **A filter that few objects meet can take long** when nothing but reading them all finds them. A list that takes
   over five seconds is refused with `503`.
 
+## Revisions
+
+For a `versioned` type, the content after each write is [kept](writing-objects.md#revisions).
+
+`GET /objects/{type}/{id}/revisions` lists the kept revisions of an object, newest first and without their contents:
+`{"revisions": [{"revision": 3, "changed": {…}}, …], "next": "…"}`. It takes `limit` and `cursor` like a list of objects.
+
+`GET /objects/{type}/{id}/revisions/{revision}` answers with one of them: `id`, `revision`, `changed` and `content`, which
+look the same as in an object.
+
+- The numbers can have gaps.
+- An object whose revisions were never kept has an empty list.
+
 ## Refusals
 
 | Status | When |
 |---|---|
 | `400` | a parameter or the id is wrong; wrong fields, a wrong filter and a wrong order are named at once, a cursor is judged once its order is right |
-| `404` | there is no such type, or no such object |
+| `404` | there is no such type or object, or the revision was not kept |
+| `409` | revisions are asked of a type that is not `versioned` |
 | `503` | the list took too long. SQLite has no such limit |

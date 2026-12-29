@@ -19,6 +19,7 @@ services:
 
     App\Domain\Objects\ObjectRepository: '@App\Infrastructure\Persistence\DbalObjectRepository'
     App\Application\Objects\Port\ObjectReader: '@App\Infrastructure\Persistence\DbalObjectReader'
+    App\Application\Objects\Port\RevisionReader: '@App\Infrastructure\Persistence\DbalRevisionReader'
     App\Application\Objects\Port\WriteTransaction: '@App\Infrastructure\Persistence\DbalWriteTransaction'
 
     App\UserInterface\:

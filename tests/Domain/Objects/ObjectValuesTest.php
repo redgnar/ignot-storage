@@ -32,6 +32,11 @@ final class ObjectValuesTest extends TestCase
         yield 'the longest' => [str_repeat('a', 200)];
     }
 
+    public function testTheNextRevisionCanBeTheHighestOne(): void
+    {
+        self::assertSame(2_147_483_647, new RevisionNumber(2_147_483_646)->next()->value);
+    }
+
     /** @param callable(): object $build */
     #[DataProvider('refused')]
     public function testAnythingElseIsRefused(string $why, callable $build): void
@@ -61,6 +66,7 @@ final class ObjectValuesTest extends TestCase
             yield 'identity: ' . $name => ['1 to 200 printable', static fn() => new CallerIdentity($identity)];
         }
 
-        yield 'revision 0' => ['at least 1', static fn() => new RevisionNumber(0)];
+        yield 'revision 0' => ['between 1 and 2147483647', static fn() => new RevisionNumber(0)];
+        yield 'a revision no column can hold' => ['between 1 and 2147483647', static fn() => new RevisionNumber(2_147_483_648)];
     }
 }
