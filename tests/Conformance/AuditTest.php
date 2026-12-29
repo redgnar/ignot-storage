@@ -52,15 +52,16 @@ final class AuditTest extends ObjectsConformanceTestCase
     {
         // GIVEN
         $type = $this->define('order', [['name' => 'number', 'kind' => 'integer']], audited: true);
+        $this->write($this->connection, 'order', 2, '{"number": 1}');
 
         foreach (range(1, 12) as $number) {
             $this->write($this->connection, 'order', 1, \sprintf('{"number": %d}', $number));
         }
 
         // THEN
-        self::assertSame([12, 11, 10], array_column($this->audit($type, 1, 2), 0));
-        self::assertSame([9, 8, 7], array_column($this->audit($type, 1, 2, 10), 0));
-        self::assertSame([], $this->audit($type, 1, 2, 1));
+        self::assertSame([13, 12, 11], array_column($this->audit($type, 1, 2), 0));
+        self::assertSame([10, 9, 8], array_column($this->audit($type, 1, 2, 11), 0));
+        self::assertSame([], $this->audit($type, 1, 2, 2));
         self::assertCount(12, $this->audit($type, 1, before: \PHP_INT_MAX));
     }
 

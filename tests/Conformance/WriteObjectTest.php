@@ -225,8 +225,13 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         self::assertSame([4, 'ola'], [$this->find($type, 1)->revision->value, $this->find($type, 1)->changed->by->value]);
         self::assertSame([[1, self::id(1), 'create'], [2, self::id(1), 'update'], [3, self::id(1), 'restore'], [4, self::id(1), 'restore']], $this->changes('order'));
         self::assertEquals(
-            [[1, '{"number":1}', 'anna', null], [2, '{"number":2}', 'jan', null], [3, '{"number":1}', 'ewa', 1], [4, '{"number":2}', 'ola', 2]],
-            $this->connection->fetchAllNumeric('SELECT rev, content, created_by, restored_rev FROM data_order_revisions ORDER BY rev'),
+            [
+                [1, '{"number":1}', '2026-12-29 09:00:00', 'anna', null],
+                [2, '{"number":2}', '2026-12-29 10:00:00', 'jan', null],
+                [3, '{"number":1}', '2026-12-29 11:00:00', 'ewa', 1],
+                [4, '{"number":2}', '2026-12-29 13:00:00', 'ola', 2],
+            ],
+            $this->connection->fetchAllNumeric('SELECT rev, content, created_at, created_by, restored_rev FROM data_order_revisions ORDER BY rev'),
         );
         self::assertEquals(2, $this->connection->fetchOne('SELECT number FROM data_order_v1'));
     }

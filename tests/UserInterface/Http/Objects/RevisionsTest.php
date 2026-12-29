@@ -87,6 +87,8 @@ final class RevisionsTest extends ApiTestCase
         yield 'an object that is not there' => ['/objects/page/0195c1a2-7b3e-7f10-9c44-000000000009/revisions/1/restore', [], 404, []];
         yield 'a type that is not versioned' => ['/objects/note/0195c1a2-7b3e-7f10-9c44-000000000001/revisions/1/restore', [], 409, []];
         yield 'another revision than expected' => [self::PAGE . '/revisions/1/restore', ['Expected-Revision' => '2'], 412, []];
+        yield 'an expectation that is no number' => [self::PAGE . '/revisions/1/restore', ['Expected-Revision' => 'a'], 400, [['header' => 'Expected-Revision', 'code' => 'header.not_valid']]];
+        yield 'a revision that only begins with a number' => [self::PAGE . '/revisions/1a/restore', [], 400, [['parameter' => 'revision', 'code' => 'path.not_valid']]];
         yield 'everything wrong at once' => ['/objects/page/1/revisions/0/restore', ['Caller-Identity' => ' ', 'Expected-Revision' => 'a'], 400, [
             ['parameter' => 'id', 'code' => 'path.not_valid'],
             ['parameter' => 'revision', 'code' => 'path.not_valid'],

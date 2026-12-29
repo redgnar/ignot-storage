@@ -33,6 +33,7 @@ final class AuditTest extends ApiTestCase
         self::assertSame([[2, 'update', 2, 'jan', ['title', 'note']]], self::entries($first));
         self::assertSame([[1, 'create', 1, 'anna', ['title']]], self::entries($second));
         self::assertNull($second['next']);
+        self::assertSame([2, 1], array_column(self::entries(self::json($this->send('GET', self::PAGE . '/audit?limit=2'))), 0));
         self::assertSame(['entries' => [], 'next' => null], self::json($this->send('GET', self::PAGE . '/audit?cursor=1')));
     }
 
@@ -49,6 +50,7 @@ final class AuditTest extends ApiTestCase
         yield 'an object that is not there' => ['/objects/page/0195c1a2-7b3e-7f10-9c44-000000000009/audit', 404, []];
         yield 'a type that is not audited' => ['/objects/note/0195c1a2-7b3e-7f10-9c44-000000000001/audit', 409, []];
         yield 'a wrong id' => ['/objects/page/1/audit', 400, [['parameter' => 'id', 'code' => 'path.not_valid']]];
+        yield 'a parameter that is not there' => [self::PAGE . '/audit?where=1', 400, [['parameter' => 'where', 'code' => 'query.unknown_parameter']]];
         yield 'a wrong page' => [self::PAGE . '/audit?limit=101&cursor=0', 400, [['parameter' => 'limit', 'code' => 'query.not_valid'], ['parameter' => 'cursor', 'code' => 'query.not_valid']]];
     }
 

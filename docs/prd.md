@@ -620,7 +620,7 @@ No open questions remain at this stage.
 
 - Objects are identified by UUIDv7 supplied by the caller.
 - One type version is active at a time.
-- Audit, revisions and archiving are optional per type. Each adds its structures only when it is switched on.
+- Audit, revisions and archiving are optional per type. Revisions and archiving add their tables only when they are switched on.
 - A versioned type never loses a kept revision. Nothing trims history, and archiving takes the whole object, never its history alone.
 - Archived objects live in mirror tables in the same database, read-only, for retention, reporting and restore. They are maintained exactly like the live tables, including type migrations.
 - A field has one kind, a reference field has one target type, and a kind changes only through a supported cast in a migration. Nested structures and lists are sub-object tables that refer to the main object; nothing structured is stored as JSON.
