@@ -216,6 +216,7 @@ final class TypesTest extends ApiTestCase
         yield 'a search with a NUL' => ['search=%00', 'search'];
         yield 'a search that is not UTF-8' => ['search=%ff', 'search'];
         yield 'a search that is a list' => ['search[]=a', 'search'];
+        yield 'an empty cursor' => ['cursor=', null];
         yield 'the longest cursor' => ['cursor=' . str_repeat('a', 24), null];
         yield 'a cursor too long' => ['cursor=' . str_repeat('a', 25), 'cursor'];
         yield 'a cursor that is not a name' => ['cursor=%00', 'cursor'];

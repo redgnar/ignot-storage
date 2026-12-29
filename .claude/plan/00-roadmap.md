@@ -151,7 +151,7 @@ its own.
 **What the building corrected**
 
 - `DefinitionRules` judged the finished objects. Those now refuse to be built on the first thing
-  wrong, so it judges the document before them, and still finds everything at once.
+  wrong, so it judges the document instead, and still finds everything at once.
 - What fits only a whole definition is kept by `Fields` and `Options`: names used once and the limits
   on filterable fields. What one field allows, such as its scale, is still checked only in
   the document.

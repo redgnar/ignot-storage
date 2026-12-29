@@ -48,7 +48,7 @@ final readonly class SearchTypesAction
         #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         SearchTypesQuery $query = new SearchTypesQuery(),
     ): JsonResponse {
-        $page = ($this->searchTypes)(SearchWords::in($query->search), $query->limit, $query->cursor === null ? null : new TypeName($query->cursor));
+        $page = ($this->searchTypes)(SearchWords::in($query->search), $query->limit, ($query->cursor ?? '') === '' ? null : new TypeName($query->cursor));
 
         return new JsonResponse([
             'types' => array_map(

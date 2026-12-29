@@ -48,18 +48,18 @@ final class TypeDefinitionParser
 
         $findings = $this->shape($document);
 
-        if ($findings->isEmpty() && $document instanceof \stdClass) {
-            $findings = DefinitionRules::check($document);
-        }
-
         if (!$findings->isEmpty()) {
             throw new DefinitionNotValid($findings);
         }
 
         $result = $this->mapper->tryMap(TypeDefinition::class, $source);
 
-        if (!$result->isSuccess()) {
-            throw new DefinitionNotValid($result->errors());
+        // An object that refused to be built names one thing wrong; the rules name every one.
+        $mistyped = array_filter($result->errors()->errors, static fn(MappingError $error): bool => $error->code !== 'mapping.constructor');
+        $findings = $mistyped === [] && $document instanceof \stdClass ? DefinitionRules::check($document) : ErrorReport::of(...$mistyped);
+
+        if (!$findings->isEmpty()) {
+            throw new DefinitionNotValid($findings);
         }
 
         return $result->value();

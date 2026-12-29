@@ -17,7 +17,7 @@ final readonly class SearchTypesQuery
         public int $limit = 50,
         #[Assert\Length(max: TypeName::MAX_LENGTH)]
         #[Assert\Regex('/' . TypeName::PATTERN . '/D')]
-        #[Assert\Regex('/' . TypeName::VERSION_PATTERN . '/', htmlPattern: TypeName::PATTERN, match: false)]
+        #[Assert\Regex('/' . TypeName::VERSION_PATTERN . '/', message: 'The name of a type cannot contain a version.', htmlPattern: TypeName::PATTERN, match: false)]
         public ?string $cursor = null,
     ) {}
 }

@@ -112,6 +112,10 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
             str_replace('"kind":"text"', '"kind":"text","max_length":1.0', self::document([])),
             ['/fields/0/max_length mapping.type'],
         ];
+        yield 'an integer written as a decimal beside a broken rule' => [
+            str_replace('"kind":"text"', '"kind":"text","filterable":true,"max_length":256.0', self::document(['name' => 'a_v1'])),
+            ['/fields/0/max_length mapping.type'],
+        ];
     }
 
     public function testItAcceptsADefinitionAtItsLimits(): void

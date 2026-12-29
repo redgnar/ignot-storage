@@ -21,7 +21,7 @@ final readonly class InMemoryCatalogue implements TypeCatalogue
     {
         $found = array_filter($this->names, static function (string $name) use ($words, $after): bool {
             foreach ($words as $word) {
-                if (!str_contains($name, $word)) {
+                if (mb_stripos($name . "\nA type.", $word) === false) {
                     return false;
                 }
             }
