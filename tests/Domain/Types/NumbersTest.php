@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Domain\Types;
+
+use App\Domain\Types\Exception\ValueNotValid;
+use App\Domain\Types\Field\DecimalPrecision;
+use App\Domain\Types\Field\DecimalScale;
+use App\Domain\Types\Field\TextMaxLength;
+use App\Domain\Types\MajorVersion;
+use App\Domain\Types\MinorVersion;
+use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\TestCase;
+
+final class NumbersTest extends TestCase
+{
+    /** @param class-string<MajorVersion|TextMaxLength|MinorVersion|DecimalPrecision|DecimalScale> $class */
+    #[TestWith([MajorVersion::class, 1])]
+    #[TestWith([MinorVersion::class, 0])]
+    #[TestWith([DecimalPrecision::class, 1])]
+    #[TestWith([DecimalPrecision::class, 15])]
+    #[TestWith([DecimalScale::class, 0])]
+    #[TestWith([TextMaxLength::class, 1])]
+    #[TestWith([TextMaxLength::class, 1_000_000])]
+    #[TestWith([DecimalScale::class, 15])]
+    public function testItKeepsANumberWithinItsLimits(string $class, int $value): void
+    {
+        // WHEN
+        $number = new $class($value);
+
+        // THEN
+        self::assertSame($value, $number->value);
+    }
+
+    /** @param class-string<MajorVersion|TextMaxLength|MinorVersion|DecimalPrecision|DecimalScale> $class */
+    #[TestWith([MajorVersion::class, 0, 'A major version is at least 1.'])]
+    #[TestWith([MinorVersion::class, -1, 'A minor version is at least 0.'])]
+    #[TestWith([DecimalPrecision::class, 0, 'A precision is from 1 to 15.'])]
+    #[TestWith([DecimalPrecision::class, 16, 'A precision is from 1 to 15.'])]
+    #[TestWith([TextMaxLength::class, 0, 'The length of a text is from 1 to 1000000.'])]
+    #[TestWith([TextMaxLength::class, 1_000_001, 'The length of a text is from 1 to 1000000.'])]
+    #[TestWith([DecimalScale::class, -1, 'A scale is from 0 to 15.'])]
+    #[TestWith([DecimalScale::class, 16, 'A scale is from 0 to 15.'])]
+    public function testItRefusesANumberOutsideThem(string $class, int $value, string $message): void
+    {
+        // THEN
+        $this->expectExceptionObject(new ValueNotValid($message));
+
+        // WHEN
+        new $class($value);
+    }
+}

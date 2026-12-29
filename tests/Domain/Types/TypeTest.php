@@ -6,6 +6,7 @@ namespace App\Tests\Domain\Types;
 
 use App\Domain\Types\Exception\TypeAlreadyDefined;
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeId;
 use App\Domain\Types\TypeState;
 
 final class TypeTest extends DefinitionTestCase
@@ -55,7 +56,7 @@ final class TypeTest extends DefinitionTestCase
         $type->activate();
 
         // THEN
-        $this->expectExceptionObject(TypeAlreadyDefined::named('customer'));
+        $this->expectExceptionObject(new TypeAlreadyDefined('The type "customer" already exists with a different definition.'));
 
         // WHEN
         $type->redefine(self::parse([self::choice(['1'])]));
@@ -64,7 +65,7 @@ final class TypeTest extends DefinitionTestCase
     /** @param list<string> $options */
     private static function type(array $options): Type
     {
-        return Type::define('an-id', self::parse([self::choice($options)]), new \DateTimeImmutable('2026-12-29'));
+        return Type::define(new TypeId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b99'), self::parse([self::choice($options)]), new \DateTimeImmutable('2026-12-29'));
     }
 
     /** @param list<string> $options */

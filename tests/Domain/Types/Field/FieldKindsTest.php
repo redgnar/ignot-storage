@@ -6,6 +6,7 @@ namespace App\Tests\Domain\Types\Field;
 
 use App\Domain\Types\Field\BooleanField;
 use App\Domain\Types\Field\ChoiceField;
+use App\Domain\Types\Field\ChoiceOption;
 use App\Domain\Types\Field\DateField;
 use App\Domain\Types\Field\DateTimeField;
 use App\Domain\Types\Field\DecimalField;
@@ -13,6 +14,7 @@ use App\Domain\Types\Field\ExternalAddressField;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\IntegerField;
 use App\Domain\Types\Field\TextField;
+use App\Domain\Types\Field\TextMaxLength;
 use App\Tests\Domain\Types\DefinitionTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -27,13 +29,13 @@ final class FieldKindsTest extends DefinitionTestCase
     public function testItAcceptsAFieldOfEveryKind(array $members, string $class, array $expected): void
     {
         // WHEN
-        $field = self::parse([self::field($members)])->fields[0];
+        $field = self::firstOf(self::parse([self::field($members)])->fields);
 
         // THEN
         self::assertInstanceOf($class, $field);
 
         foreach ($expected as $member => $value) {
-            self::assertSame($value, get_object_vars($field)[$member]);
+            self::assertEquals($value, get_object_vars($field)[$member]);
         }
     }
 
@@ -41,19 +43,39 @@ final class FieldKindsTest extends DefinitionTestCase
     public static function accepted(): iterable
     {
         $filterable = ['filterable' => true];
-        yield 'text without a length' => [['kind' => 'text'], TextField::class, ['maxLength' => 1_000_000, 'required' => false, 'filterable' => false]];
-        yield 'the shortest text' => [['kind' => 'text', 'max_length' => 1], TextField::class, ['maxLength' => 1]];
-        yield 'the longest text' => [['kind' => 'text', 'max_length' => 1_000_000], TextField::class, ['maxLength' => 1_000_000]];
-        yield 'the longest filterable text' => [['kind' => 'text', 'max_length' => 255] + $filterable, TextField::class, ['maxLength' => 255, 'filterable' => true]];
+        yield 'text without a length' => [['kind' => 'text'], TextField::class, ['maxLength' => new TextMaxLength(1_000_000), 'required' => false, 'filterable' => false]];
+        yield 'the shortest text' => [['kind' => 'text', 'max_length' => 1], TextField::class, ['maxLength' => new TextMaxLength(1)]];
+        yield 'the longest text' => [['kind' => 'text', 'max_length' => 1_000_000], TextField::class, ['maxLength' => new TextMaxLength(1_000_000)]];
+        yield 'the longest filterable text' => [['kind' => 'text', 'max_length' => 255] + $filterable, TextField::class, ['maxLength' => new TextMaxLength(255), 'filterable' => true]];
         yield 'integer' => [['kind' => 'integer', 'required' => true] + $filterable, IntegerField::class, ['required' => true, 'filterable' => true]];
-        yield 'the smallest decimal' => [['kind' => 'decimal', 'precision' => 1, 'scale' => 0] + $filterable, DecimalField::class, ['precision' => 1, 'scale' => 0]];
-        yield 'decimal with nothing before the point' => [['kind' => 'decimal', 'precision' => 15, 'scale' => 15], DecimalField::class, ['precision' => 15, 'scale' => 15]];
-        yield 'date' => [['kind' => 'date'] + $filterable, DateField::class, []];
+        yield 'the smallest decimal' => [['kind' => 'decimal', 'precision' => 1, 'scale' => 0] + $filterable, DecimalField::class, []];
+        yield 'decimal with nothing before the point' => [['kind' => 'decimal', 'precision' => 15, 'scale' => 15], DecimalField::class, []];
+        yield 'date' => [['kind' => 'date'] + $filterable, DateField::class, ['required' => false, 'filterable' => true]];
         yield 'datetime' => [['kind' => 'datetime'] + $filterable, DateTimeField::class, []];
         yield 'boolean' => [['kind' => 'boolean'] + $filterable, BooleanField::class, []];
-        yield 'choice' => [['kind' => 'choice', 'options' => ['é', str_repeat('ż', 64)]] + $filterable, ChoiceField::class, ['options' => ['é', str_repeat('ż', 64)]]];
+        yield 'choice' => [['kind' => 'choice', 'options' => ['é', str_repeat('ż', 64)]] + $filterable, ChoiceField::class, []];
         yield 'choice with the most options' => [['kind' => 'choice', 'options' => array_map(strval(...), range(1, 200))], ChoiceField::class, []];
         yield 'external address' => [['kind' => 'external_address'], ExternalAddressField::class, []];
+    }
+
+    public function testADecimalKeepsItsPrecisionAndScale(): void
+    {
+        // WHEN
+        $field = self::firstOf(self::parse([self::field(['kind' => 'decimal', 'precision' => 5, 'scale' => 2])])->fields);
+
+        // THEN
+        self::assertInstanceOf(DecimalField::class, $field);
+        self::assertSame([5, 2], [$field->precision->value, $field->scale->value]);
+    }
+
+    public function testAChoiceKeepsItsOptionsInOrder(): void
+    {
+        // WHEN
+        $field = self::firstOf(self::parse([self::field(['kind' => 'choice', 'options' => ['b', '1', 'a']])])->fields);
+
+        // THEN
+        self::assertInstanceOf(ChoiceField::class, $field);
+        self::assertSame(['b', '1', 'a'], array_map(static fn(ChoiceOption $option): string => $option->value, iterator_to_array($field->options)));
     }
 
     public function testTheAcceptedCasesCoverEveryKind(): void

@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Types\Field;
 
-use Ingot\Attribute\Constraints;
-
 final class ChoiceField extends Field
 {
-    public const int MAX_OPTIONS = 200;
+    public private(set) ChoiceOptions $options;
 
-    public const int MAX_OPTION_LENGTH = 64;
-
-    /** @var non-empty-list<string> */
-    #[Constraints(minItems: 1, maxItems: self::MAX_OPTIONS)]
-    public private(set) array $options;
+    public function characters(): int
+    {
+        return ChoiceOption::MAX_LENGTH;
+    }
 }

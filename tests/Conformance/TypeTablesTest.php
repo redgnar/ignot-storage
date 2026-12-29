@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
+use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalTypeTables;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\NotNullConstraintViolationException;
@@ -16,7 +18,7 @@ final class TypeTablesTest extends ConformanceTestCase
 {
     private DbalTypeTables $tables;
 
-    /** @var list<array{string, int}> */
+    /** @var list<array{TypeName, MajorVersion}> */
     private array $created = [];
 
     protected function setUp(): void
@@ -211,8 +213,8 @@ final class TypeTablesTest extends ConformanceTestCase
         }
 
         // WHEN
-        $this->tables->drop('order', 1);
-        $this->tables->drop('order', 1);
+        $this->tables->drop(new TypeName('order'), new MajorVersion(1));
+        $this->tables->drop(new TypeName('order'), new MajorVersion(1));
 
         // THEN
         $manager = $this->connection->createSchemaManager();
@@ -258,6 +260,7 @@ final class TypeTablesTest extends ConformanceTestCase
 
     private function create(TypeDefinition $definition, int $major = 1): void
     {
+        $major = new MajorVersion($major);
         $this->created[] = [$definition->name, $major];
         $this->tables->create($definition, $major);
     }

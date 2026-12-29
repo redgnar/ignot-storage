@@ -66,7 +66,7 @@ final class DefinitionRulesTest extends DefinitionTestCase
         $definition = new TypeDefinitionParser()->parse(self::document(['name' => $name, 'fields' => [self::field(['name' => 'b_v1_c'])]]));
 
         // THEN
-        self::assertSame($name, $definition->name);
+        self::assertSame($name, $definition->name->value);
     }
 
     /** @return iterable<string, array{string}> */

@@ -23,6 +23,22 @@ abstract class DefinitionTestCase extends TestCase
         return new TypeDefinitionParser()->parse(self::document(['fields' => $fields]));
     }
 
+    /**
+     * @template T
+     *
+     * @param iterable<T> $elements
+     *
+     * @return T
+     */
+    protected static function firstOf(iterable $elements): mixed
+    {
+        foreach ($elements as $element) {
+            return $element;
+        }
+
+        self::fail('There is nothing in it.');
+    }
+
     /** @param array<string, mixed> $members */
     protected static function document(array $members): string
     {

@@ -84,8 +84,10 @@ Deptrac enforces it, including what the inner layers may lean on: a dependency i
 - **The domain speaks in value objects, not primitives.** No `string` and no `array` in the public
   face of the domain or of a port: a text is a type of its own (`TypeName`, `FieldName`), so that one
   cannot be passed for another, and a list is a typed collection that checks its elements and keeps
-  the rules about them as a whole. A `bool`, a number with one obvious meaning, and an array that
-  never leaves a method stay as they are.
+  the rules about them as a whole. A number with a limit is a type of its own too
+  (`DecimalPrecision`, `PageSize`). A `bool`, a count, and an array that never leaves a method stay as they are.
+- **A class name says what it belongs to when read alone**, without its namespace: `MajorVersion` and
+  `ChoiceOption`, not `Major` and `Option`.
 - **A value object is the last guard, not the report.** It throws on the first thing wrong; the full
   list of findings, each at its pointer, comes from the validation before it. Both read the rule from
   one place.

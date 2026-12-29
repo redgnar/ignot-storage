@@ -16,4 +16,9 @@ final class NameNotValid extends \DomainException
             Name::MAX_LENGTH,
         ));
     }
+
+    public static function reserved(string $value): self
+    {
+        return new self(\sprintf('"%s" is a name reserved by the store.', $value));
+    }
 }

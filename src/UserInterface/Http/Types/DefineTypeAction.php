@@ -37,9 +37,9 @@ final readonly class DefineTypeAction
         ($this->defineType)($definition);
 
         return new JsonResponse(
-            ['name' => $definition->name],
+            ['name' => $definition->name->value],
             Response::HTTP_CREATED,
-            ['Location' => $this->urls->generate('get_type', ['name' => $definition->name])],
+            ['Location' => $this->urls->generate('get_type', ['name' => $definition->name->value])],
         );
     }
 }

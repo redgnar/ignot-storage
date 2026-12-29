@@ -4,112 +4,123 @@ declare(strict_types=1);
 
 namespace App\Domain\Types;
 
-use App\Domain\Types\Field\ChoiceField;
-use App\Domain\Types\Field\DecimalField;
-use App\Domain\Types\Field\ExternalAddressField;
-use App\Domain\Types\Field\Field;
-use App\Domain\Types\Field\TextField;
-use Ingot\Validation\ObjectValidator;
-use Ingot\Validation\ValidationContext;
+use App\Domain\Types\Document\DefinitionDocument;
+use App\Domain\Types\Document\FieldDocument;
+use App\Domain\Types\Field\ChoiceOption;
+use App\Domain\Types\Field\FieldName;
+use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\TextMaxLength;
+use Ingot\Error\ErrorReport;
+use Ingot\Error\MappingError;
+use Ingot\JsonPointer;
 
 /**
- * What a schema cannot state about a definition.
- *
- * @implements ObjectValidator<TypeDefinition>
+ * What a schema cannot state about a definition. It judges the document, because the objects
+ * refuse to be built on the first thing wrong.
  */
-final class DefinitionRules implements ObjectValidator
+final class DefinitionRules
 {
-    /** Columns of a generated table that are not fields. */
-    private const array STORE_COLUMNS = ['id', 'owner_id', 'archived_at', 'archive_rule'];
+    /** @var list<MappingError> */
+    private array $findings = [];
 
-    /** Names a database keeps for itself, even quoted: PostgreSQL first, then MariaDB. */
-    private const array DATABASE_COLUMNS = [
-        'xmin', 'xmax', 'cmin', 'cmax', 'ctid', 'tableoid',
-        'db_row_id', 'db_trx_id', 'db_roll_ptr', 'fts_doc_id',
-    ];
+    private function __construct() {}
 
-    /** Words of the expression language: a field of that name could never be filtered on. */
-    private const array EXPRESSION_WORDS = ['and', 'or', 'xor', 'not', 'in', 'contains', 'matches', 'starts', 'ends', 'true', 'false', 'null'];
-
-    public function validate(object $object, ValidationContext $context): void
+    public static function check(DefinitionDocument $document): ErrorReport
     {
-        // data_a_v1_b_v1_c would be both field c of type a_v1_b and field b_v1_c of type a.
-        if (preg_match('/_v\d+(_|$)/', $object->name) === 1) {
-            $context->addError('/name', 'definition.reserved_name', 'The name of a type cannot contain a version, such as "_v1".', $object->name);
+        $rules = new self();
+        $rules->definition($document);
+
+        return ErrorReport::of(...$rules->findings);
+    }
+
+    private function definition(DefinitionDocument $document): void
+    {
+        if (TypeName::isReserved($document->name)) {
+            $this->add('/name', 'definition.reserved_name', 'The name of a type cannot contain a version, such as "_v1".', $document->name);
         }
 
         $seen = [];
         $filterable = 0;
         $characters = 0;
 
-        foreach ($object->fields as $index => $field) {
+        foreach ($document->fields as $index => $field) {
             $at = '/fields/' . $index;
 
             if (isset($seen[$field->name])) {
-                $context->addError($at . '/name', 'definition.duplicate_name', \sprintf('"%s" is already the name of field %d.', $field->name, $seen[$field->name]), $field->name);
+                $this->add($at . '/name', 'definition.duplicate_name', \sprintf('"%s" is already the name of field %d.', $field->name, $seen[$field->name]), $field->name);
             }
 
             $seen[$field->name] ??= $index;
 
-            if (\in_array($field->name, [...self::STORE_COLUMNS, ...self::DATABASE_COLUMNS, ...self::EXPRESSION_WORDS], true)) {
-                $context->addError($at . '/name', 'definition.reserved_name', \sprintf('"%s" is reserved by the store.', $field->name), $field->name);
+            if (FieldName::isReserved($field->name)) {
+                $this->add($at . '/name', 'definition.reserved_name', \sprintf('"%s" is reserved by the store.', $field->name), $field->name);
             }
 
-            if ($field->filterable && ++$filterable === TypeDefinition::MAX_FILTERABLE_FIELDS + 1) {
-                $context->addError($at . '/filterable', 'definition.too_many_filterable', \sprintf('At most %d fields can be filterable.', TypeDefinition::MAX_FILTERABLE_FIELDS), true);
+            if ($field->filterable) {
+                $characters += $this->filterable($field, $at);
+
+                if (++$filterable === Fields::MAX_FILTERABLE + 1) {
+                    $this->add($at . '/filterable', 'definition.too_many_filterable', \sprintf('At most %d fields can be filterable.', Fields::MAX_FILTERABLE), true);
+                }
             }
 
-            $characters += $field->filterable ? self::characters($field) : 0;
-            $this->field($field, $at, $context);
+            if ($field->scale > $field->precision) {
+                $this->add($at . '/scale', 'definition.scale_over_precision', \sprintf('The scale cannot be greater than the precision, which is %d.', $field->precision), $field->scale);
+            }
+
+            $this->options($field->options, $at);
         }
 
-        if ($characters > TypeDefinition::MAX_FILTERABLE_CHARACTERS) {
-            $context->addError('/fields', 'definition.too_much_filterable_text', \sprintf(
+        if ($characters > Fields::MAX_FILTERABLE_CHARACTERS) {
+            $this->add('/fields', 'definition.too_much_filterable_text', \sprintf(
                 'Filterable texts, by max_length, and choices, at %d each, can have %d characters together; these have %d.',
-                ChoiceField::MAX_OPTION_LENGTH,
-                TypeDefinition::MAX_FILTERABLE_CHARACTERS,
+                ChoiceOption::MAX_LENGTH,
+                Fields::MAX_FILTERABLE_CHARACTERS,
                 $characters,
-            ));
+            ), null);
         }
     }
 
-    private static function characters(Field $field): int
+    /** @return int how many characters it adds to the limit of them all */
+    private function filterable(FieldDocument $field, string $at): int
     {
-        return match (true) {
-            $field instanceof TextField => min($field->maxLength, TextField::MAX_FILTERABLE_LENGTH),
-            $field instanceof ChoiceField => ChoiceField::MAX_OPTION_LENGTH,
-            default => 0,
-        };
+        if ($field->kind === 'external_address') {
+            $this->add($at . '/filterable', 'definition.not_filterable', 'An external address cannot be filterable.', true);
+        }
+
+        if ($field->kind !== 'text') {
+            return $field->kind === 'choice' ? ChoiceOption::MAX_LENGTH : 0;
+        }
+
+        $length = $field->maxLength;
+
+        if ($length > TextMaxLength::MAX_FILTERABLE) {
+            $this->add($at . '/max_length', 'definition.too_long_to_filter', \sprintf('A filterable text needs a max_length of at most %d.', TextMaxLength::MAX_FILTERABLE), $length);
+        }
+
+        return min($length, TextMaxLength::MAX_FILTERABLE);
     }
 
-    private function field(Field $field, string $at, ValidationContext $context): void
+    /** @param list<string> $options */
+    private function options(array $options, string $at): void
     {
-        if ($field instanceof TextField && $field->filterable && $field->maxLength > TextField::MAX_FILTERABLE_LENGTH) {
-            $context->addError($at . '/max_length', 'definition.too_long_to_filter', \sprintf('A filterable text needs a max_length of at most %d.', TextField::MAX_FILTERABLE_LENGTH), $field->maxLength);
-        }
+        $seen = [];
 
-        if ($field instanceof ExternalAddressField && $field->filterable) {
-            $context->addError($at . '/filterable', 'definition.not_filterable', 'An external address cannot be filterable.', true);
-        }
+        foreach ($options as $index => $option) {
+            if (isset($seen[$option])) {
+                $this->add($at . '/options/' . $index, 'definition.duplicate_option', \sprintf('It is the same as option %d.', $seen[$option]), $option);
+            }
 
-        if ($field instanceof DecimalField && $field->scale > $field->precision) {
-            $context->addError($at . '/scale', 'definition.scale_over_precision', \sprintf('The scale cannot be greater than the precision, which is %d.', $field->precision), $field->scale);
-        }
+            $seen[$option] ??= $index;
 
-        if ($field instanceof ChoiceField) {
-            $seen = [];
-
-            foreach ($field->options as $index => $option) {
-                if (isset($seen[$option])) {
-                    $context->addError($at . '/options/' . $index, 'definition.duplicate_option', \sprintf('It is the same as option %d.', $seen[$option]), $option);
-                }
-
-                $seen[$option] ??= $index;
-
-                if (preg_match(\sprintf('/^\P{Cc}{1,%d}$/Du', ChoiceField::MAX_OPTION_LENGTH), $option) !== 1) {
-                    $context->addError($at . '/options/' . $index, 'definition.option_not_valid', \sprintf('An option has 1 to %d characters and no control characters.', ChoiceField::MAX_OPTION_LENGTH), $option);
-                }
+            if (!ChoiceOption::isValid($option)) {
+                $this->add($at . '/options/' . $index, 'definition.option_not_valid', \sprintf('An option has 1 to %d characters and no control characters.', ChoiceOption::MAX_LENGTH), $option);
             }
         }
+    }
+
+    private function add(string $pointer, string $code, string $message, string|int|bool|null $input): void
+    {
+        $this->findings[] = new MappingError(JsonPointer::fromString($pointer), $code, $message, $input);
     }
 }

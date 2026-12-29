@@ -31,7 +31,7 @@
             <directory>tests/Conformance</directory>
         </testsuite>
     </testsuites>
-    <source ignoreIndirectDeprecations="true">
+    <source>
         <include>
             <directory>src</directory>
         </include>

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a73f060c91f2a387f828aeb7e843f7bb",
+    "content-hash": "0ca2dd2add4905c68719b01c793ff1c2",
     "packages": [
         {
             "name": "doctrine/dbal",
@@ -727,21 +727,21 @@
         },
         {
             "name": "ingot/ingot",
-            "version": "dev-main",
+            "version": "v0.2.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/redgnar/ingot.git",
-                "reference": "cfef0b394b97f694e59a3fa2c9872ad17ca9ad56"
+                "reference": "0d74511e56afe69f96ea76e8b02af27d1119effc"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/redgnar/ingot/zipball/cfef0b394b97f694e59a3fa2c9872ad17ca9ad56",
-                "reference": "cfef0b394b97f694e59a3fa2c9872ad17ca9ad56",
+                "url": "https://api.github.com/repos/redgnar/ingot/zipball/0d74511e56afe69f96ea76e8b02af27d1119effc",
+                "reference": "0d74511e56afe69f96ea76e8b02af27d1119effc",
                 "shasum": ""
             },
             "require": {
                 "ext-filter": "*",
-                "opis/json-schema": "^2.6",
+                "opis/json-schema": "^2.6.3",
                 "php": ">=8.4",
                 "psr/cache": "^3.0"
             },
@@ -757,7 +757,6 @@
                 "phpunit/phpunit": "^12.0",
                 "qossmic/deptrac": "^2.0"
             },
-            "default-branch": true,
             "type": "library",
             "autoload": {
                 "psr-4": {
@@ -788,10 +787,10 @@
             ],
             "support": {
                 "issues": "https://github.com/redgnar/ingot/issues",
-                "source": "https://github.com/redgnar/ingot/tree/main"
+                "source": "https://github.com/redgnar/ingot/tree/v0.2.1"
             },
-            "time": "2026-09-07T18:27:15+00:00",
-            "published-time": "2026-09-07T18:27:20+00:00"
+            "time": "2026-12-29T10:48:22+00:00",
+            "published-time": "2026-12-29T10:52:01+00:00"
         },
         {
             "name": "nelmio/api-doc-bundle",
@@ -11117,9 +11116,7 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {
-        "ingot/ingot": 20
-    },
+    "stability-flags": {},
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {

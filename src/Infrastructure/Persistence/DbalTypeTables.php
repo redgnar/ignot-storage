@@ -7,6 +7,7 @@ namespace App\Infrastructure\Persistence;
 use App\Application\Types\Port\TypeTables;
 use App\Domain\Types\Field\BooleanField;
 use App\Domain\Types\Field\ChoiceField;
+use App\Domain\Types\Field\ChoiceOption;
 use App\Domain\Types\Field\DateField;
 use App\Domain\Types\Field\DateTimeField;
 use App\Domain\Types\Field\DecimalField;
@@ -14,7 +15,9 @@ use App\Domain\Types\Field\ExternalAddressField;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\IntegerField;
 use App\Domain\Types\Field\TextField;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
+use App\Domain\Types\TypeName;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
@@ -27,7 +30,7 @@ final readonly class DbalTypeTables implements TypeTables
 
     public function __construct(private Connection $connection) {}
 
-    public function create(TypeDefinition $definition, int $major): void
+    public function create(TypeDefinition $definition, MajorVersion $major): void
     {
         $platform = $this->connection->getDatabasePlatform();
         $statements = $this->schema($definition, $major)->toSql($platform);
@@ -41,7 +44,7 @@ final readonly class DbalTypeTables implements TypeTables
         $this->connection->transactional(fn() => $this->execute($statements));
     }
 
-    public function drop(string $type, int $major): void
+    public function drop(TypeName $type, MajorVersion $major): void
     {
         foreach ([self::data($type, $major), self::changes($type), self::objects($type)] as $table) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS ' . $this->connection->quoteSingleIdentifier($table));
@@ -56,7 +59,7 @@ final readonly class DbalTypeTables implements TypeTables
         }
     }
 
-    private function schema(TypeDefinition $definition, int $major): Schema
+    private function schema(TypeDefinition $definition, MajorVersion $major): Schema
     {
         $schema = new Schema([], [], $this->connection->createSchemaManager()->createSchemaConfig());
         $objects = self::objects($definition->name);
@@ -85,11 +88,11 @@ final readonly class DbalTypeTables implements TypeTables
 
         foreach ($definition->fields as $field) {
             [$type, $options] = $this->column($field);
-            $table->addColumn(self::quoted($field->name), $type, ['notnull' => $field->required] + $options);
+            $table->addColumn(self::quoted($field->name->value), $type, ['notnull' => $field->required] + $options);
 
             if ($field->filterable) {
                 // The id makes the order of a page complete.
-                $table->addIndex([self::quoted($field->name), self::quoted('id')], \sprintf('%s_%s_idx', $name, $field->name));
+                $table->addIndex([self::quoted($field->name->value), self::quoted('id')], \sprintf('%s_%s_idx', $name, $field->name->value));
             }
         }
 
@@ -100,11 +103,11 @@ final readonly class DbalTypeTables implements TypeTables
     private function column(Field $field): array
     {
         return match (true) {
-            $field instanceof TextField => $this->text($field->filterable ? $field->maxLength : null),
-            $field instanceof ChoiceField => $this->text($field->filterable ? ChoiceField::MAX_OPTION_LENGTH : null),
+            $field instanceof TextField => $this->text($field->filterable ? $field->maxLength->value : null),
+            $field instanceof ChoiceField => $this->text($field->filterable ? ChoiceOption::MAX_LENGTH : null),
             $field instanceof ExternalAddressField => $this->text(null),
             $field instanceof IntegerField => ['bigint', []],
-            $field instanceof DecimalField => ['decimal', ['precision' => $field->precision, 'scale' => $field->scale]],
+            $field instanceof DecimalField => ['decimal', ['precision' => $field->precision->value, 'scale' => $field->scale->value]],
             $field instanceof DateField => ['date_immutable', []],
             $field instanceof DateTimeField => ['datetime_immutable', []],
             $field instanceof BooleanField => ['boolean', []],
@@ -125,19 +128,19 @@ final readonly class DbalTypeTables implements TypeTables
     }
 
     /** One row for each object, whatever version its type is in. */
-    private static function objects(string $type): string
+    private static function objects(TypeName $type): string
     {
-        return \sprintf('data_%s_objects', $type);
+        return \sprintf('data_%s_objects', $type->value);
     }
 
-    private static function changes(string $type): string
+    private static function changes(TypeName $type): string
     {
-        return \sprintf('data_%s_changes', $type);
+        return \sprintf('data_%s_changes', $type->value);
     }
 
-    private static function data(string $type, int $major): string
+    private static function data(TypeName $type, MajorVersion $major): string
     {
-        return \sprintf('data_%s_v%d', $type, $major);
+        return \sprintf('data_%s_v%d', $type->value, $major->value);
     }
 
     /** Without quotes, a name that is a word of SQL is quoted only when DBAL knows the word. */

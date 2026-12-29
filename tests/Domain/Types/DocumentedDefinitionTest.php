@@ -18,7 +18,7 @@ final class DocumentedDefinitionTest extends DefinitionTestCase
         $definition = new TypeDefinitionParser()->parse($example[1]);
 
         // THEN
-        self::assertSame('customer', $definition->name);
+        self::assertSame('customer', $definition->name->value);
     }
 
     public function testTheDocumentListsExactlyTheKindsThereAre(): void
