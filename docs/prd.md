@@ -102,7 +102,8 @@ MariaDB\
 SQLite\
 S3 API\
 Relational database\
-System tables · types, objects, revisions, · audit, profiles, jobs, files\
+System tables · types, profiles, jobs\
+Tables per type · objects, changes, revisions, · links, audit, files\
 Generated data tables · one table per major type · version, native columns\
 S3-compatible storage · file bytes only · metadata and the storage key · stay in the database
 
@@ -141,7 +142,7 @@ data\_order\_revisions · object\_id, rev · document (JSON), type version\
 data\_order\_v3\_items · parent\_id, position · one row per list entry\
 Written in the same transaction as every object change\
 data\_order\_changes · seq, increasing in the type · object\_id, operation\
-data\_order\_refs · who points at an order: source type, source\_id, source\_rev, field · target\_id, target\_rev\
+data\_order\_refs · what an order points at: source\_id, source\_rev, field · target\_id, target\_rev\
 data\_order\_audit · who, when, operation · object\_id, diff
 
 An arrow points from a table to the one it references. The example type is an order with a list of items and a reference to a customer; the dashed arrow is a pinned reference, which also names a revision.
@@ -153,7 +154,7 @@ An arrow points from a table to the one it references. The example type is an or
 | `types` | type name, description, options (`audited`, `versioned`, archiving with its rules), pointer to the active version, last change number | `id` |
 | `type_versions` | type, version number major.minor, field definition as JSON, state | `(type_id, major, minor)` |
 | `profiles`, `profile_rules` | a profile and its per-type rules: row filter, hidden fields, masked fields | `id` |
-| `migration_jobs`, `migration_errors` | migration job state, cursor, objects rejected by the transformation | `id` |
+| `migration_jobs` | migration job state, cursor | `id` |
 
 ### Tables of a type
 
@@ -164,8 +165,9 @@ One set per type, kept when the version of the type changes:
 | `data_<type>_objects` | object id, current revision number, archived marker, deletion marker, who created it and when | `id` (UUIDv7) |
 | `data_<type>_changes` | the change number, increasing within the type, with the operation and the object | `seq` |
 | `data_<type>_revisions` | the full object document as JSON, type version, change number, who and when | `(object_id, rev)` |
-| `data_<type>_refs` | links to the objects of this type: source type and object, field, target, optionally the target revision | `(source_type, source_id, source_rev, field, position)` |
+| `data_<type>_refs` | links from the objects of this type: source, field, target, optionally the target revision | `(source_id, source_rev, field, position)` |
 | `data_<type>_audit` | who, when, operation, object, optionally a diff | `id` |
+| `data_<type>_rejected` | objects rejected by the transformation of a migration | `object_id` |
 
 ### Tables of a version
 
@@ -258,7 +260,7 @@ A field has exactly one kind, and a reference field has exactly one target type.
 | text | choice | the value must be one of the options, otherwise `on_error` |
 | single value | list | wrapped as a one-element list |
 
-`on_error` is either `reject`, which sends the object to `migration_errors`, or `null`, allowed only when the target field is optional. A cast outside this list is refused when the migration is validated, before any data is touched. The list above is the initial set.
+`on_error` is either `reject`, which sends the object to `data_<type>_rejected`, or `null`, allowed only when the target field is optional. A cast outside this list is refused when the migration is validated, before any data is touched. The list above is the initial set.
 
 ### Migration job
 
@@ -271,9 +273,9 @@ A field has exactly one kind, and a reference field has exactly one target type.
 5\. Cut over · short lock, final catch-up · switch the active pointer\
 6\. Retain, then drop · old table kept for N days · then dropped for good\
 a failing dry run starts nothing\
-rejected objects go to migration\_errors\
+rejected objects go to data\_order\_rejected\
 rollback now needs a reverse step\
-blocked while migration\_errors is not empty\
+blocked while data\_order\_rejected is not empty\
 repeat until the delta is small
 
 The steps run 1 to 3 along the top row and 4 to 6 back along the bottom row. Everything before step 5 can be abandoned with no effect on the active version.
@@ -289,7 +291,7 @@ The steps run 1 to 3 along the top row and 4 to 6 back along the bottom row. Eve
 
 - At most one active job per type. For a type with archiving on, the same job migrates the mirror tables, an archived object that fails the transformation blocks the cutover too, and the cutover switches live and archive together.
 - A job is resumable, idempotent and rate limited.
-- An object that fails the transformation goes to `migration_errors` and blocks the cutover. Nothing is skipped silently.
+- An object that fails the transformation goes to `data_<type>_rejected` and blocks the cutover. Nothing is skipped silently.
 - A rollback without data loss is possible until the cutover. After it, a rollback needs a reverse transformation.
 - Historical revisions are not rewritten. They stay in the type version they were created in.
 - In the first version a type is read-only for the duration of its migration. Writes during a migration are a later extension built on the catch-up step.
@@ -444,7 +446,7 @@ Both foreign keys are needed. The composite key is not checked when `customer_re
 - A dependent object’s reference to its owner is always floating.
 - Pinning requires the target type to have revisions on.
 - The foreign key to the revisions of the target type guarantees that a pinned revision exists. An object that others pin cannot be archived or deleted while the pin stands.
-- `data_<type>_refs` records links to the objects of one type, from current revisions and all pins. It answers who points at an object without scanning every type table.
+- `data_<type>_refs` records links from the objects of one type, from current revisions and all pins. Who points at an object is one indexed query for each type that declares a reference to its type, and the definitions say which those are.
 - Reading an old revision with a floating reference returns the target’s current state by default. A point-in-time read goes by the time the store recorded.
 
 ### Wire format

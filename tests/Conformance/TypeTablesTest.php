@@ -123,17 +123,21 @@ final class TypeTablesTest extends ConformanceTestCase
         $this->insert('data_order_v1', ['id' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b99']);
     }
 
-    public function testOnlyFilterableFieldsAreIndexed(): void
+    public function testOnlyKeysAndFilterableFieldsAreIndexed(): void
     {
         // GIVEN
         $this->create(self::definition('order', [['name' => 'a', 'kind' => 'integer', 'filterable' => true], ['name' => 'b', 'kind' => 'integer']]));
 
         // WHEN
-        $indexes = $this->connection->createSchemaManager()->introspectTable('data_order_v1')->getIndexes();
+        $manager = $this->connection->createSchemaManager();
+        $data = $manager->introspectTable('data_order_v1')->getIndexes();
+        $changes = $manager->introspectTable('data_order_changes')->getIndexes();
 
         // THEN
-        self::assertSame(['a', 'id'], $indexes['data_order_v1_a_idx']->getColumns());
-        self::assertCount(2, $indexes);
+        self::assertSame(['a', 'id'], $data['data_order_v1_a_idx']->getColumns());
+        self::assertCount(2, $data);
+        self::assertSame(['object_id'], $changes['data_order_changes_object_idx']->getColumns());
+        self::assertCount(2, $changes);
     }
 
     public function testNamesMayBeWordsOfSqlAndAsLongAsAllowed(): void

@@ -6,6 +6,7 @@ namespace App\Tests\Conformance;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -45,9 +46,14 @@ abstract class ConformanceTestCase extends KernelTestCase
         $platform = $this->connection->getDatabasePlatform();
         $drops = $this->connection->createSchemaManager()->introspectSchema()->toDropSql($platform);
 
-        if ($platform instanceof AbstractMySQLPlatform) {
-            array_unshift($drops, 'SET FOREIGN_KEY_CHECKS = 0');
-            $drops[] = 'SET FOREIGN_KEY_CHECKS = 1';
+        $checks = match (true) {
+            $platform instanceof AbstractMySQLPlatform => 'SET FOREIGN_KEY_CHECKS = %d',
+            $platform instanceof SQLitePlatform => 'PRAGMA foreign_keys = %d',
+            default => null,
+        };
+
+        if ($checks !== null) {
+            $drops = [\sprintf($checks, 0), ...$drops, \sprintf($checks, 1)];
         }
 
         foreach ($drops as $drop) {

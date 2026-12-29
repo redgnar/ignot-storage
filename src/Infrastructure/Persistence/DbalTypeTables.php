@@ -73,7 +73,8 @@ final readonly class DbalTypeTables implements TypeTables
         $table->addColumn('operation', 'string', ['length' => 16]);
         $table->addColumn('created_at', 'datetime_immutable');
         $table->setPrimaryKey(['seq']);
-        $table->addIndex(['object_id', 'seq'], $changes . '_object_idx');
+        // Without an index on exactly the columns of the key, DBAL adds one named by a short hash.
+        $table->addIndex(['object_id'], $changes . '_object_idx');
         $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $changes . '_fk');
 
         $name = self::data($definition->name, $major);
