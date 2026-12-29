@@ -121,7 +121,7 @@ final class RevisionsTest extends ApiTestCase
         yield 'a revision that was not kept' => [self::PAGE . '/revisions/2', 404, []];
         yield 'a revision that is not there yet' => [self::PAGE . '/revisions/2147483647', 404, []];
         yield 'a number no revision can have' => [self::PAGE . '/revisions/2147483648', 400, $number];
-        yield 'no number' => [self::PAGE . '/revisions/last', 400, $number];
+        yield 'no number' => [self::PAGE . '/revisions/3abc', 400, $number];
         yield 'an object that is not there' => ['/objects/page/0195c1a2-7b3e-7f10-9c44-000000000009/revisions', 404, []];
         yield 'a type that is not there' => ['/objects/other/0195c1a2-7b3e-7f10-9c44-000000000001/revisions', 404, []];
         yield 'the history in a type that is not versioned' => ['/objects/note/0195c1a2-7b3e-7f10-9c44-000000000001/revisions', 409, []];
