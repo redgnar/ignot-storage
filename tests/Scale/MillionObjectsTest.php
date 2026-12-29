@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Scale;
+
+use App\Application\Objects\ListObjects;
+use App\Application\Objects\ListParameters;
+use App\Application\Objects\ObjectQuery;
+use App\Application\Objects\ObjectViews;
+use App\Application\Objects\Port\ObjectReader;
+use App\Application\PageSize;
+use App\Application\Types\GetType;
+use App\Domain\Types\TypeDefinitionParser;
+use App\Domain\Types\TypeName;
+use App\Infrastructure\Persistence\DbalObjectReader;
+use App\Infrastructure\Persistence\DbalTypeRepository;
+use App\Infrastructure\Persistence\ObjectQueryCompiler;
+use App\Tests\Conformance\ObjectsConformanceTestCase;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+
+/** Prints what it measured: the times depend on the machine, so only the plans are asserted. */
+final class MillionObjectsTest extends ObjectsConformanceTestCase
+{
+    private const int OBJECTS = 1_000_000;
+
+    private const array LISTS = [
+        ['', 'id'],
+        ['', '-total'],
+        ["status == 'open'", 'id'],
+        ["status == 'open'", '-total'],
+        ["status == 'open' and total > 5000", 'placed_on'],
+        ["status == 'lost'", 'total'],
+        ["status != 'closed' and placed_on >= '2026-06-01'", '-placed_on'],
+        ["total == 1234.5 or placed_on == '2026-02-02'", '-id'],
+    ];
+
+    public function testAPageIsReadThroughAnIndex(): void
+    {
+        // GIVEN
+        $this->define('sale', [
+            ['name' => 'status', 'kind' => 'choice', 'options' => ['open', 'closed', 'lost'], 'required' => true, 'filterable' => true],
+            ['name' => 'total', 'kind' => 'decimal', 'precision' => 10, 'scale' => 2, 'filterable' => true],
+            ['name' => 'placed_on', 'kind' => 'date', 'required' => true, 'filterable' => true],
+            ['name' => 'note', 'kind' => 'text', 'max_length' => 200],
+        ]);
+        $this->fill();
+        $reader = new class (self::reader($this->connection)) implements ObjectReader {
+            public ?ObjectQuery $asked = null;
+
+            public function __construct(private readonly DbalObjectReader $reader) {}
+
+            public function read(ObjectQuery $query): ObjectViews
+            {
+                return $this->reader->read($this->asked = $query);
+            }
+        };
+        $list = new ListObjects(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser())), $reader);
+        $unread = [];
+
+        foreach (self::LISTS as [$filter, $sort]) {
+            $cursor = '';
+
+            foreach (['first', 'second'] as $page) {
+                // WHEN
+                $start = microtime(true);
+                $answer = $list(new TypeName('sale'), new ListParameters('', $filter, $sort, $cursor, new PageSize(50)));
+                $milliseconds = (microtime(true) - $start) * 1000;
+                $cursor = $answer->next ?? '';
+                fwrite(\STDERR, \sprintf("\n%-50s by %-10s %-6s %3d objects %7.1f ms\n", $filter, $sort, $page, \count($answer->objects), $milliseconds));
+
+                foreach (new ObjectQueryCompiler($this->connection)->compile($reader->asked ?? self::fail('Nothing was read.')) as $part) {
+                    $plan = $this->plan($part->setMaxResults(51)->getSQL(), $part->getParameters());
+                    fwrite(\STDERR, '    ' . str_replace("\n", "\n    ", $plan) . "\n");
+
+                    if (!$this->usesAnIndex($plan)) {
+                        $unread[] = \sprintf('%s by %s, %s page', $filter, $sort, $page);
+                    }
+                }
+            }
+        }
+
+        // THEN
+        self::assertSame([], $unread);
+    }
+
+    private function fill(): void
+    {
+        $platform = $this->connection->getDatabasePlatform();
+
+        if ($platform instanceof AbstractMySQLPlatform) {
+            $this->connection->executeStatement(\sprintf('SET max_recursive_iterations = %d', self::OBJECTS));
+        }
+
+        // Twelve digits, as many as the last part of an id has.
+        $id = $platform->getConcatExpression("'0195c1a2-7b3e-7f10-9c44-'", 'CAST(100000000000 + n AS CHAR(12))');
+        $id = \sprintf('CAST(%s AS %s)', $id, $platform->getGuidTypeDeclarationSQL([]));
+        $day = $platform->getConcatExpression("'2026-'", 'SUBSTR(CAST(101 + n % 12 AS CHAR(3)), 2, 2)', "'-'", 'SUBSTR(CAST(101 + n % 28 AS CHAR(3)), 2, 2)');
+        $day = $platform instanceof SQLitePlatform ? $day : \sprintf('CAST(%s AS DATE)', $day);
+
+        foreach ([
+            'data_sale_objects (id, rev, created_at, created_by, updated_at, updated_by)' => "$id, 1, '2026-12-29 11:00:00', 'somebody', '2026-12-29 11:00:00', 'somebody'",
+            // One in ten is open, one in a thousand is lost, one in fifty has no total.
+            'data_sale_v1 (id, status, total, placed_on, note)' => "$id, CASE WHEN n % 1000 = 7 THEN 'lost' WHEN n % 10 = 3 THEN 'open' ELSE 'closed' END, "
+                . "CASE WHEN n % 50 = 9 THEN NULL ELSE (n * 1009 % 1000003) / 100.0 END, $day, 'A sale like any other, with a few words about it.'",
+        ] as $table => $values) {
+            $numbers = \sprintf('WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < %d)', self::OBJECTS);
+            $this->connection->executeStatement(\sprintf('INSERT INTO %s %s SELECT %s FROM numbers', $table, $numbers, $values));
+        }
+
+        // The servers do this on their own, some time later. Nothing does it for SQLite.
+        foreach ($platform instanceof SQLitePlatform ? [] : ['data_sale_objects', 'data_sale_v1'] as $table) {
+            $this->connection->executeQuery(\sprintf('ANALYZE %s %s', $platform instanceof AbstractMySQLPlatform ? 'TABLE' : '', $table))->free();
+        }
+    }
+
+    /** @param array<int<0, max>|string, mixed> $parameters */
+    private function plan(string $sql, array $parameters): string
+    {
+        $platform = $this->connection->getDatabasePlatform();
+        $explain = match (true) {
+            $platform instanceof PostgreSQLPlatform => 'EXPLAIN (COSTS OFF) ',
+            $platform instanceof SQLitePlatform => 'EXPLAIN QUERY PLAN ',
+            default => 'EXPLAIN ',
+        };
+
+        return implode("\n", array_map(
+            static fn(array $row): string => implode(' ', array_filter($row, \is_scalar(...))),
+            $this->connection->fetchAllNumeric($explain . $sql, $parameters),
+        ));
+    }
+
+    private function usesAnIndex(string $plan): bool
+    {
+        $platform = $this->connection->getDatabasePlatform();
+
+        return preg_match(match (true) {
+            $platform instanceof PostgreSQLPlatform => '/Index (Only )?Scan.* (using|on) data_sale_v1_/',
+            $platform instanceof SQLitePlatform => '/^.*(SCAN|SEARCH) d USING .*(INDEX|PRIMARY KEY)/m',
+            // The type of access is there, and it is not the one of a whole table.
+            default => '/^\S+ SIMPLE d (?!ALL )/m',
+        }, $plan) === 1;
+    }
+}

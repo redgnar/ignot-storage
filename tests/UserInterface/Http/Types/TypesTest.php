@@ -7,6 +7,7 @@ namespace App\Tests\UserInterface\Http\Types;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Port\DefinitionLock;
 use App\Tests\UserInterface\Http\ApiTestCase;
+use App\UserInterface\Http\Types\TypeDefinitionResolver;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class TypesTest extends ApiTestCase
@@ -78,6 +79,20 @@ final class TypesTest extends ApiTestCase
 
         // THEN
         self::assertProblem(415, [], $response);
+    }
+
+    public function testADefinitionOverTheLimitIsRefused(): void
+    {
+        // GIVEN
+        $largest = str_pad(self::definition('order'), TypeDefinitionResolver::MAX_BYTES);
+
+        // WHEN
+        $refused = $this->send('POST', '/types', $largest . ' ');
+        $accepted = $this->send('POST', '/types', $largest);
+
+        // THEN
+        self::assertProblem(413, [], $refused);
+        self::assertSame(201, $accepted->getStatusCode());
     }
 
     public function testATakenLockAsksToTryAgain(): void

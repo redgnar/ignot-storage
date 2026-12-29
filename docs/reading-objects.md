@@ -31,7 +31,7 @@ above.
 
 | Parameter | Meaning |
 |---|---|
-| `fields` | the fields to show, separated by commas; without it, all of them |
+| `fields` | the fields to show, separated by commas, at most 100; without it, all of them |
 | `filter` | a condition the objects meet, see below; without it, every object |
 | `sort` | `id` or the name of a `filterable` field, ascending; `-` in front reverses it. By default `id` |
 | `limit` | how many objects a page has, from 1 to 100; by default 50 |
@@ -43,7 +43,8 @@ above.
 - **Objects without a value come last**, in both directions.
 - Texts are compared by their characters' codes, so `Z` comes before `a`, and `ą` after `z`.
 - An object whose sorted value changes while the list is read may appear twice, or not at all.
-- **Leave large texts out with `fields`.** A page is held in memory as a whole.
+- **Leave large texts out with `fields`**, or ask for fewer objects. A page is held in memory as a whole, and one of
+  more than about 50 MB fails with `500`.
 
 ## Filters
 

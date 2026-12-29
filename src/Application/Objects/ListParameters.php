@@ -45,8 +45,15 @@ final readonly class ListParameters
     private function shown(Fields $fields, array &$findings): array
     {
         $shown = [];
+        $names = $this->fields === '' ? [] : explode(',', $this->fields, Fields::MAX + 1);
 
-        foreach ($this->fields === '' ? [] : explode(',', $this->fields) as $name) {
+        if (\count($names) > Fields::MAX) {
+            $findings[] = new ListFinding('fields', 'query.not_valid', \sprintf('At most %d fields can be named.', Fields::MAX));
+
+            return [];
+        }
+
+        foreach ($names as $name) {
             $field = self::find($fields, $name);
 
             if ($field === null) {

@@ -1,0 +1,21 @@
+version: "3"
+
+server:
+  command: "php -d memory_limit=256M public/index.php"
+  env:
+    - APP_RUNTIME: Baldinof\RoadRunnerBundle\Runtime\Runtime
+
+http:
+  address: 0.0.0.0:8000
+  # In MB, above the largest document the service accepts itself.
+  max_request_size: 5
+  pool:
+    num_workers: 4
+
+logs:
+  mode: production
+  level: info
+  channels:
+    server:
+      # What a worker writes, as it wrote it.
+      mode: raw

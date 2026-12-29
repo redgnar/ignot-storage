@@ -6,7 +6,12 @@ services:
         PHP_VERSION: ${PHP_VERSION:-8.5}
     image: ignot-storage-dev:${PHP_VERSION:-8.5}
     working_dir: /app
-    command: php -S 0.0.0.0:8000 -t public
+    # A new worker for each request, so that changed code is seen at once.
+    command: rr serve -o http.pool.debug=true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/health"]
+      start_period: 30s
+      start_interval: 1s
     ports:
       - "127.0.0.1:${HTTP_PORT:-8000}:8000"
     volumes:
