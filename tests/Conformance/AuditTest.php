@@ -29,7 +29,7 @@ final class AuditTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame([
-            [4, 'restore', 3, 'ola', '13:00', ['note', 'paid']],
+            [4, 'restore', 3, 'ola', '12:00', ['note', 'paid']],
             [3, 'update', 2, 'jan', '10:00', ['note', 'paid']],
             [1, 'create', 1, 'anna', '09:00', ['number', 'paid']],
         ], $this->audit($type, 1));

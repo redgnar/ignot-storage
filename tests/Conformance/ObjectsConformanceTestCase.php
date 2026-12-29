@@ -91,7 +91,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new DbalWriteTransaction($this->connection, 1),
             self::repository($this->connection),
             new DbalRevisionReader($this->connection),
-            new MockClock('2026-12-29 ' . $time),
+            new MockClock('2026-12-29 ' . $time . ' +01:00'),
         )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;
     }
 
