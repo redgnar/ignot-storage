@@ -9,6 +9,7 @@ use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Infrastructure\Persistence\DbalTypeCatalogue;
 use App\Infrastructure\Persistence\DbalTypeRepository;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class TypeCatalogueTest extends ConformanceTestCase
@@ -74,6 +75,16 @@ final class TypeCatalogueTest extends ConformanceTestCase
         self::assertSame(['invoice', 'order_line'], array_column($found, 'name'));
         self::assertSame(self::TYPES['invoice'], $found[0]->description);
         self::assertSame('1.0', $found[0]->version->toString());
+    }
+
+    /** The locale of the image orders like bytes too, so the order alone would not show a missing collation. */
+    public function testPostgreSqlOrdersNamesByBytesInAnyLocale(): void
+    {
+        // WHEN
+        $collation = $this->connection->createSchemaManager()->introspectTable('types')->getColumn('name')->getPlatformOptions()['collation'] ?? null;
+
+        // THEN
+        self::assertSame($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform ? 'C' : $collation, $collation);
     }
 
     private static function definition(string $name, string $description): TypeDefinition

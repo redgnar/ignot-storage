@@ -178,6 +178,15 @@ final class TypesTest extends ApiTestCase
         self::assertProblem(400, [['parameter' => 'serach', 'code' => 'query.unknown_parameter']], $response);
     }
 
+    public function testAParameterWhoseNameIsNotUtf8IsRefused(): void
+    {
+        // WHEN
+        $response = $this->send('GET', '/types?%ff=a');
+
+        // THEN
+        self::assertProblem(400, [['parameter' => "\u{FFFD}", 'code' => 'query.unknown_parameter']], $response);
+    }
+
     #[DataProvider('limits')]
     public function testItKeepsTheLimitsOfAQuery(string $query, ?string $parameter): void
     {

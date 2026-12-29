@@ -26,6 +26,9 @@ final readonly class Problem
             $body['errors'] = $this->errors;
         }
 
-        return new JsonResponse($body, $this->status, ['Content-Type' => 'application/problem+json'] + $headers);
+        // What it quotes from the request may not be valid UTF-8.
+        $json = json_encode($body, JsonResponse::DEFAULT_ENCODING_OPTIONS | \JSON_INVALID_UTF8_SUBSTITUTE | \JSON_THROW_ON_ERROR);
+
+        return new JsonResponse($json, $this->status, ['Content-Type' => 'application/problem+json'] + $headers, json: true);
     }
 }
