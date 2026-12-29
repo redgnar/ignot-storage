@@ -11,8 +11,11 @@ final readonly class TypeDefinition
     /** MariaDB allows 64 indexes on a table. */
     public const int MAX_FILTERABLE_FIELDS = 32;
 
-    /** MariaDB logs the old value of every indexed column of an updated row on one page of 16 KB. */
-    public const int MAX_FILTERABLE_CHARACTERS = 3000;
+    /**
+     * MariaDB logs an update on one page of 16 KB: the part of the old row kept in place, up to
+     * 8 KB, and every indexed value in full. A character takes up to four bytes.
+     */
+    public const int MAX_FILTERABLE_CHARACTERS = 1500;
 
     /** @param non-empty-list<Field\Field> $fields */
     public function __construct(

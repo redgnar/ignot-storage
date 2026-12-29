@@ -33,6 +33,11 @@ final class DefinitionRules implements ObjectValidator
 
     public function validate(object $object, ValidationContext $context): void
     {
+        // data_a_v1_b_v1_c would be both field c of type a_v1_b and field b_v1_c of type a.
+        if (preg_match('/_v\d+(_|$)/', $object->name) === 1) {
+            $context->addError('/name', 'definition.reserved_name', 'The name of a type cannot contain a version, such as "_v1".', $object->name);
+        }
+
         $seen = [];
         $filterable = 0;
         $characters = 0;

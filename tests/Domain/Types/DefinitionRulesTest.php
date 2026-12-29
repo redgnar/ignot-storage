@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Domain\Types;
 
+use App\Domain\Types\TypeDefinitionParser;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class DefinitionRulesTest extends DefinitionTestCase
@@ -41,6 +42,42 @@ final class DefinitionRulesTest extends DefinitionTestCase
         }
     }
 
+    #[DataProvider('versionedNames')]
+    public function testATypeNameCannotContainAVersion(string $name): void
+    {
+        // WHEN
+        $refusal = self::assertRefused(['/name definition.reserved_name'], self::document(['name' => $name]));
+
+        // THEN
+        self::assertSame('The name of a type cannot contain a version, such as "_v1".', $refusal->findings->errors[0]->message);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function versionedNames(): iterable
+    {
+        yield 'inside' => ['a_v1_b'];
+        yield 'at the end' => ['a_v12'];
+    }
+
+    #[DataProvider('namesLikeAVersion')]
+    public function testOnlyAWholeVersionIsRefused(string $name): void
+    {
+        // WHEN
+        $definition = new TypeDefinitionParser()->parse(self::document(['name' => $name, 'fields' => [self::field(['name' => 'b_v1_c'])]]));
+
+        // THEN
+        self::assertSame($name, $definition->name);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function namesLikeAVersion(): iterable
+    {
+        yield 'at the start' => ['v1_order'];
+        yield 'without a separator' => ['order_v1b'];
+        yield 'without a number' => ['order_v'];
+        yield 'as a part of a word' => ['rev1'];
+    }
+
     public function testItLimitsHowManyFieldsAreFilterable(): void
     {
         // GIVEN
@@ -65,20 +102,20 @@ final class DefinitionRulesTest extends DefinitionTestCase
             self::field(['name' => 'number', 'kind' => 'integer', 'filterable' => true]),
             self::field(['name' => 'day', 'kind' => 'date', 'filterable' => true]),
             self::field(['name' => 'choice', 'kind' => 'choice', 'options' => ['a'], 'filterable' => true]),
-            ...array_map(static fn(int $number): \stdClass => self::field(['name' => 'f' . $number, 'max_length' => 255, 'filterable' => true]), range(1, 11)),
+            ...array_map(static fn(int $number): \stdClass => self::field(['name' => 'f' . $number, 'max_length' => 255, 'filterable' => true]), range(1, 5)),
         ];
 
         // WHEN
-        $accepted = self::parse([...$fields, self::field(['name' => 'last', 'max_length' => 131, 'filterable' => true])]);
+        $accepted = self::parse([...$fields, self::field(['name' => 'last', 'max_length' => 161, 'filterable' => true])]);
         $refusal = self::assertRefused(
             ['/fields definition.too_much_filterable_text'],
-            self::document(['fields' => [...$fields, self::field(['name' => 'last', 'max_length' => 132, 'filterable' => true])]]),
+            self::document(['fields' => [...$fields, self::field(['name' => 'last', 'max_length' => 162, 'filterable' => true])]]),
         );
 
         // THEN
-        self::assertCount(17, $accepted->fields);
+        self::assertCount(11, $accepted->fields);
         self::assertSame(
-            'Filterable texts, by max_length, and choices, at 64 each, can have 3000 characters together; these have 3001.',
+            'Filterable texts, by max_length, and choices, at 64 each, can have 1500 characters together; these have 1501.',
             $refusal->findings->errors[0]->message,
         );
     }

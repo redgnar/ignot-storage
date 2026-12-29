@@ -69,8 +69,8 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
   One schema for the document hid the missing options of a field behind its other errors.
 - **Limits that later blocks need are set here**, because tightening one after types exist would
   refuse them: 100 fields, 32 of them filterable, a filterable text of 255 characters, 200 options
-  of 64, and 3000 characters in all filterable texts and choices together. The last one was measured:
-  from about 3450 characters of four bytes, MariaDB creates the table and refuses to update a row.
+  of 64, and 1500 characters in all filterable texts and choices together. Beyond the last one
+  MariaDB creates the table and may refuse to update a row; block 3 corrected it from 3000.
 - **A repeated option is looked for by the rules, not by the schema**, which compares every pair and
   took seconds on a few thousand options.
 - **Names the databases keep for themselves are reserved** (`xmin`, `db_row_id` and the like).
@@ -84,12 +84,34 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
 - Filterable texts and choices become `varchar` of at least 64 characters, whatever their limit, and
   every other text a text column. MariaDB cannot move a shorter column off the page, and refuses a
   table with too many of them.
-- System tables `types`, `type_versions`, `objects`, `change_log`, as migrations built through the
-  schema API.
+- System tables `types` and `type_versions`, as migrations built through the schema API.
+- The tables of a type: its registry of objects, its changes, and the data of its first version.
 - A port for creating a type's table and one DBAL adapter per database behind it.
 - **The conformance suite**: one set of tests, run against each database by its own target, so the
   three can run side by side. Every later adapter behaviour is added here first.
 - The suite drops what it creates. It cannot rely on rollback, see "Traps".
+
+**What the building corrected:**
+
+- **One adapter, not three.** The schema library covers the differences between the databases,
+  except how text is compared, and that is one condition in the adapter.
+- **1500 filterable characters, not 3000.** MariaDB logs an update on one page: what the old row
+  kept in place, and every indexed value in full. Texts of middling length stay in place, which the
+  first measurement had not tried. The conformance suite now updates such rows.
+- **SQLite checks foreign keys only when asked**, by each connection.
+- **No table is shared by the objects of different types.** The PRD had one registry, one change log
+  and one change counter for the whole store, so every write to any type would have waited for the
+  same row. The owner reversed it on 2026-12-29. A reference has exactly one target type, and an
+  object is addressed by its type, so nothing needed the shared tables. Given up: comparing change
+  numbers of different types, and refusing an id because another type has it.
+- **The names of a type's tables end with what they hold**, so that no type can be named into the
+  table or the index of another.
+- **The registry has no archive or deletion marker yet.** They come with the stages that set them, as
+  does the identity of the caller, in block 5.
+- **A type name cannot contain a version**: type `a` with a field `b_v1_c`, and type `a_v1_b` with a
+  field `c`, would share the name of an index.
+- **The conformance suite has databases of its own**, because it starts by dropping
+  every table.
 
 ### 4. Types over HTTP
 
@@ -107,8 +129,10 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
   refused.
 - "The same content" is compared after normalising, so `1.50` and `1.5` are one decimal and two
   offsets of one moment are one moment.
-- Registry row, data row and change number in one transaction. An id taken by another type is a
-  `409`.
+- A moment is stored in UTC and to the second, so a fraction of a second is refused, not cut.
+- Registry row, data row and change number in one transaction.
+- A limit on the size of a document, below what MariaDB takes in one packet: a larger one breaks the
+  connection.
 - The caller's identity arrives in a header and is stored with the object.
 
 ### 6. Reading and listing
@@ -116,6 +140,7 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
 - `GET /objects/{type}/{id}` and `GET /objects/{type}?sort=…&limit=…&cursor=…&fields=…`.
 - Both build the internal query tree, and one compiler turns it into SQL. Nothing else reads a
   data table.
+- SQLite hands a decimal back as a float, and a plain cast to text drops digits beyond the 14th.
 - Paging by key: the sort value, then the id. Sorting only by the id and by filterable fields.
   The page limit is enforced, and a request above it is refused.
 
@@ -142,7 +167,7 @@ The first three were measured on 2026-12-28 while writing this plan.
 | **MariaDB commits on DDL.** A row inserted before `CREATE TABLE` survived the rollback | hence `creating` → `active` in block 4, and a conformance suite that cleans up after itself |
 | **MariaDB compares text loosely.** By default `Abc`, `abc` and `ąbc` are all equal | a binary collation on every database, so equality and order are the same everywhere |
 | **SQLite has no exact decimal.** `1234567890123456.7891` came back as `1234567890123456.8` | a decimal is limited to 15 significant digits in total, checked in the definition, on every database |
-| **A sequence is not in commit order.** Number 11 can become visible before number 10, and a reader of "changes since" then skips 10 for ever | the change number comes from one locked counter row, taken last in the transaction. It serialises the end of every write; that is the price |
+| **A sequence is not in commit order.** Number 11 can become visible before number 10, and a reader of "changes since" then skips 10 for ever | the change number comes from the locked row of the type, taken last in the transaction. It serialises the end of every write to one type; that is the price |
 | **`NULL` sorts first or last depending on the database** | the compiler always states it, and the cursor knows it |
 
 ## Later stages
@@ -152,7 +177,7 @@ Outlines, not commitments. Each gets a plan of its own when it starts.
 | Stage | Content | To settle in its plan |
 |---|---|---|
 | 2. History | revisions, audit, expected revision, changes since N | the header for the expected revision; the shape of an audit diff |
-| 3. References | references, sub-objects, dependent objects, deletion, `object_refs`, `select`, files | probably three plans: sub-objects; references with deletion and expansion; files |
+| 3. References | references, sub-objects, dependent objects, deletion, who points at an object, `select`, files | probably three plans: sub-objects; references with deletion and expansion; files. A list named `b_idx` would share a name with the index of a field `b` |
 | 4. Profiles | row filters, hidden and masked fields, rules by classification | how the caller passes a profile |
 | 5. Type evolution | changes in place, migrations, dry run, cutover, drift check | what stays readable and writable at each step |
 | 6. Extensions | chosen by real use | — |

@@ -13,6 +13,9 @@ All code, comments, documentation, commit messages: **English**. Conversation wi
 `docs/prd.md` holds the agreed requirements and `.claude/plan/00-roadmap.md` the order they are
 built in. A rule moves here once code keeps it, and is not reopened in passing.
 
+- **No table grows with the objects of more than one type.** The registry of objects, their changes and
+  everything later kept about them are generated for each type.
+
 ## How we work
 
 - **A larger piece of work starts with a plan** in `.claude/plan/NN-name.md`, read and corrected by
@@ -130,6 +133,7 @@ Code explains itself: prefer a better name, a smaller method or a value object t
   kernel, no DB, in-memory fakes of the ports) and `integration` (Infrastructure, UserInterface —
   the kernel) and `conformance` (one set of tests run against every supported database). A
   conformance test drops what it creates: MariaDB commits on DDL, so rollback cannot be relied on.
+  The suite starts by dropping every table, so it is only ever pointed at a database of its own.
 - **A fake may never be more permissive or stricter than production** — the unit suite would agree
   with the bug.
 - **Test both sides of every boundary**: the refused side alone leaves the limit itself unpinned.

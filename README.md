@@ -13,6 +13,7 @@ You need Docker with Compose, and `make`. Every tool runs in the image.
 ```sh
 make install   # build the image, install the locked dependencies
 make up        # http://localhost:8000/health
+make migrate   # create the tables in the development database
 make ci        # every gate
 make           # every target
 ```
