@@ -135,6 +135,20 @@ After block 6 the store is usable for a first try. Blocks 7 and 8 complete the s
 - **`ingot` calls methods deprecated in PHP 8.5** when it writes a document. To be fixed there, before its
   release.
 
+### Between 4 and 5: value objects in the domain
+
+Decided by the owner on 2026-12-29; the rule is in `CLAUDE.md`. Blocks 2 to 4 were written with plain
+strings and arrays, and block 5 adds more concepts, so the rebuild comes first, as a merge request of
+its own.
+
+- `TypeName`, `FieldName`, `Classification`, `Description`, `TypeId`, `Option`; the collections
+  `Fields`, `Options`, `SearchWords`, `TypeSummaries`.
+- **`ingot` cannot map them yet**: it expects `{"value": "order"}` for a class with one value, and
+  refuses a class built from a list. Proposed: add both to `ingot`, in both directions and in the
+  generated schema. The alternative, document classes translated into the domain, would write each
+  of the eight kinds of field twice.
+- The answers of the API do not change, and neither do the stored definitions.
+
 ### 5. Writing an object
 
 - `PUT /objects/{type}/{id}`, with a version 7 UUID from the caller. `201` when created, `204`

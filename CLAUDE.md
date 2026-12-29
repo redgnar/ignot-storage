@@ -81,8 +81,14 @@ Deptrac enforces it, including what the inner layers may lean on: a dependency i
 - **Ports are declared where they are needed and implemented outward.** The domain declares what
   the model needs to keep its own rules; the application declares what a use case needs. Nothing
   above Infrastructure names an implementation class.
-- **The domain speaks in value objects, not primitives.** A new concept that has an invariant gets
-  a value object, not a `string`.
+- **The domain speaks in value objects, not primitives.** No `string` and no `array` in the public
+  face of the domain or of a port: a text is a type of its own (`TypeName`, `FieldName`), so that one
+  cannot be passed for another, and a list is a typed collection that checks its elements and keeps
+  the rules about them as a whole. A `bool`, a number with one obvious meaning, and an array that
+  never leaves a method stay as they are.
+- **A value object is the last guard, not the report.** It throws on the first thing wrong; the full
+  list of findings, each at its pointer, comes from the validation before it. Both read the rule from
+  one place.
 - **The aggregate owns its transitions and refuses what breaks them.** A caller cannot skip the
   check: it is an invariant, not a courtesy.
 - **The aggregate is not an entity.** The ORM maps a row with no behaviour, never the model; both
