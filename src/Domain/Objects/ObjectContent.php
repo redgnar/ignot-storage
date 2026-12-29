@@ -52,6 +52,15 @@ final readonly class ObjectContent
         return $this->written() === $other->written();
     }
 
+    /** A document that is read back as the same content. Fields without a value are left out. */
+    public function toJson(): string
+    {
+        return json_encode(
+            (object) array_map(static fn(FieldValue $value): string|int|float|bool => $value->toJson(), $this->values),
+            \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_LINE_TERMINATORS | \JSON_UNESCAPED_SLASHES,
+        );
+    }
+
     /** @return array<string, string|int|bool> */
     private function written(): array
     {

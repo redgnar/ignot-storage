@@ -11,7 +11,6 @@ interface ObjectRepository
 {
     public function find(Type $type, ObjectId $id): ?DataObject;
 
-    public function add(Type $type, DataObject $object): void;
-
-    public function update(Type $type, DataObject $object): void;
+    /** Writes what happened to the object since it was found or created. */
+    public function save(Type $type, DataObject $object): void;
 }

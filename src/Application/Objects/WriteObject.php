@@ -46,14 +46,13 @@ final readonly class WriteObject
             $authorship = new Authorship($caller, $this->clock->now());
 
             if ($object === null) {
-                $this->objects->add($type, DataObject::create($id, $content, $authorship));
+                $this->objects->save($type, DataObject::create($id, $content, $authorship));
 
                 return true;
             }
 
-            if ($object->change($content, $authorship)) {
-                $this->objects->update($type, $object);
-            }
+            $object->change($content, $authorship);
+            $this->objects->save($type, $object);
 
             return false;
         });

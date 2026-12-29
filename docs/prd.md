@@ -72,7 +72,7 @@ The store has four kinds of client. None of them is a person working in the stor
 1. **A new data type.** A client checks whether a similar type exists, defines a new one and writes the first objects right away.
 2. **Keeping data for longer.** A service writes an object under an identifier it generated itself. Repeating the write with the same content changes nothing.
 3. **A list for a screen.** A frontend fetches a page of objects of a type with a filter and a sort order, with no dedicated endpoint.
-4. **Who changed it and when.** For a type with audit and revisions on, the object’s history can be read, and every state kept as a revision can be read and restored.
+4. **Who changed it and when.** For a type with audit and revisions on, the object’s history can be read, and every state it ever had can be read and restored.
 5. **A structure change.** Adding an optional field takes effect immediately. A breaking change starts a migration job, after which the new type version is active.
 6. **A restricted view.** Two users with different profiles query the same type and get different rows and differently masked fields.
 
@@ -103,7 +103,7 @@ SQLite\
 S3 API\
 Relational database\
 System tables · types, profiles, jobs\
-Tables per type · objects, changes, revisions, · links, audit, files\
+Tables per type · objects, changes, revisions, · links, files\
 Generated data tables · one table per major type · version, native columns\
 S3-compatible storage · file bytes only · metadata and the storage key · stay in the database
 
@@ -141,9 +141,8 @@ type\_versions · type\_id, major, minor · fields (JSON), state\
 data\_order\_revisions · object\_id, rev · document (JSON), type version\
 data\_order\_v3\_items · parent\_id, position · one row per list entry\
 Written in the same transaction as every object change\
-data\_order\_changes · seq, increasing in the type · object\_id, operation\
+data\_order\_changes · seq, increasing in the type · object\_id, rev, operation · who and fields, when audited\
 data\_order\_refs · what an order points at: source\_id, source\_rev, field · target\_id, target\_rev\
-data\_order\_audit · who, when, operation · object\_id, diff
 
 An arrow points from a table to the one it references. The example type is an order with a list of items and a reference to a customer; the dashed arrow is a pinned reference, which also names a revision.
 
@@ -163,10 +162,9 @@ One set per type, kept when the version of the type changes:
 | Table | Contents | Key |
 | --- | --- | --- |
 | `data_<type>_objects` | object id, current revision number, archived marker, deletion marker, who created it and who changed it last, and when | `id` (UUIDv7) |
-| `data_<type>_changes` | the change number, increasing within the type, with the operation and the object | `seq` |
-| `data_<type>_revisions` | the full object document as JSON, type version, change number, who and when | `(object_id, rev)` |
+| `data_<type>_changes` | the change number, increasing within the type, with the operation, the object and the revision it got; for an `audited` type also who made it and which fields it changed | `seq` |
+| `data_<type>_revisions` | the full object document as JSON, type version, who and when | `(object_id, rev)` |
 | `data_<type>_refs` | links from the objects of this type: source, field, target, optionally the target revision | `(source_id, source_rev, field, position)` |
-| `data_<type>_audit` | who, when, operation, object, optionally a diff | `id` |
 | `data_<type>_rejected` | objects rejected by the transformation of a migration | `object_id` |
 
 ### Tables of a version
@@ -200,7 +198,7 @@ Every nested structure and every list is a sub-object: a table of its own whose 
 ### Rules
 
 - The registry of objects does not store a type version per object. One version is active, so it follows from the type, and a version switch changes a single pointer.
-- For a type with revisions, the newest row in `data_<type>_revisions` is the current state only if the last write kept a revision. The data table always holds the current state.
+- For a type with revisions, the newest row in `data_<type>_revisions` is always the current state, and the data table holds the same content in columns.
 - A forced deletion leaves a tombstone in the registry: the id with a deletion marker and no data.
 
 ### Files
@@ -302,7 +300,7 @@ An object has one identifier for its whole life: a version 7 UUID supplied by th
 
 ### Identifier
 
-- A repeated write with the same id and the same content changes nothing and creates no revision.
+- A repeated write with the same id and the same content does not change the object.
 - The store checks the UUID version and variant. An object is identified by its type and its id together, so the store does not look for the id under other types.
 - The time embedded in the UUID comes from the caller’s clock. The store records its own creation timestamp and does not use the UUID date for audit.
 - Cursor pagination runs on the id. The order is close to creation order, but not strict.
@@ -311,20 +309,20 @@ An object has one identifier for its whole life: a version 7 UUID supplied by th
 
 1. Validate the document against the active type version.
 2. Check references: the target exists, has the right type, and a pinned revision exists.
-3. Lock the registry row and allocate the revision number. It grows with every change, whether or not a revision is kept.
-4. In one transaction: the data row, the registry, the change number, and optionally a revision and an audit entry.
+3. Lock the registry row and allocate the revision number. It grows with every change.
+4. In one transaction: the data row, the registry, the change number, and, as the type says, a revision and an audit entry.
 
 A client may send the revision number it expects. A mismatch means someone wrote earlier, and the write is rejected.
 
 ### Revisions
 
 - Switched on with the type option `versioned`. A type without it has no table of revisions.
-- Not every write to a versioned type has to keep a revision, so the kept numbers can have gaps, such as 1, 4 and 9.
+- Every change to an object of a versioned type is a revision, without exceptions and without gaps in the numbers. Drafts belong where they are edited, such as in a form.
 - The key is `(object_id, rev)`, where `rev` is an integer allocated by the store.
 - A revision is complete: the full document as JSON, with every sub-object and reference, and the number of the type version it was created in.
 - Restoring an old revision is a new write with the old content, passing the same checks. It removes no later revision.
-- When the current state has no revision, restoring keeps it as one first, so a restore can always be undone.
-- Revisions are never trimmed. A kept revision stays for as long as the object exists.
+- The state a restore replaces is a revision like any other, so a restore can always be undone.
+- Revisions are never trimmed. A revision stays for as long as the object exists.
 
 ### Change number
 
@@ -446,7 +444,7 @@ Both foreign keys are needed. The composite key is not checked when `customer_re
 - A change to object B never creates a revision of object A that points to it.
 - A pinned reference does not follow its target. Pointing at a newer state is a new write of A and a new revision of A.
 - A dependent object’s reference to its owner is always floating.
-- Pinning requires the target type to have revisions on, and the pinned number to be a kept revision.
+- Pinning requires the target type to have revisions on, and the pinned number to be one of the object’s revisions.
 - The foreign key to the revisions of the target type guarantees that a pinned revision exists. An object that others pin cannot be archived or deleted while the pin stands.
 - `data_<type>_refs` records links from the objects of one type, from current revisions and all pins. Who points at an object is one indexed query for each type that declares a reference to its type, and the definitions say which those are.
 - Reading an old revision with a floating reference returns the target’s current state by default. A point-in-time read goes by the time the store recorded.
@@ -590,7 +588,7 @@ Each stage ends with something usable on its own. After stage 1 the store is con
 | Stage | Delivers | Done when |
 | --- | --- | --- |
 | 1. Types and objects | type registry, generated tables, idempotent write, get and list with filters and cursor pagination, one protocol, PostgreSQL, MariaDB and SQLite adapters, change number per type | a type defined through the API can be written to and listed on all three databases |
-| 2. History | object revisions, audit log, expected-revision check, changes-since feed | every kept revision of an object, and who wrote it, can be read and restored |
+| 2. History | object revisions, audit log, expected-revision check, changes-since feed | every revision of an object, and who wrote it, can be read and restored |
 | 3. References | reference fields, sub-objects as child tables, dependent objects, delete rules, the record of who points at an object, expansion on read, file fields backed by S3-compatible storage | an object graph can be written, read with its dependencies, and protected from dangling references |
 | 4. Profiles | row filters, hidden and masked fields on the query tree, classification-based rules | two profiles get different rows and fields from the same query, and a masked field cannot be filtered on |
 | 5. Type evolution | compatible changes in place, migration notation, dry run, migration job, cutover, drift check | a breaking change on a populated type completes with no data loss |
@@ -622,7 +620,7 @@ No open questions remain at this stage.
 - Objects are identified by UUIDv7 supplied by the caller.
 - One type version is active at a time.
 - Audit, revisions and archiving are optional per type. Each adds its structures only when it is switched on.
-- A versioned type never loses a kept revision. Nothing trims history, and archiving takes the whole object, never its history alone.
+- A versioned type never loses a revision. Nothing trims history, and archiving takes the whole object, never its history alone.
 - Archived objects live in mirror tables in the same database, read-only, for retention, reporting and restore. They are maintained exactly like the live tables, including type migrations.
 - A field has one kind, a reference field has one target type, and a kind changes only through a supported cast in a migration. Nested structures and lists are sub-object tables that refer to the main object; nothing structured is stored as JSON.
 - By default a read returns referenced and dependent objects as bare ids; a selection opens them.

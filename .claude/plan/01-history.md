@@ -1,0 +1,111 @@
+# 01 — stage 2, history
+
+**Status: approved on 2026-12-29.** Requirements: [`docs/prd.md`](../../docs/prd.md), "Objects, revisions and
+audit". How a block is executed is in `CLAUDE.md`, "Executing a plan".
+
+Done when every revision of an object, and who wrote it, can be read and restored.
+
+## Asked and built as proposed
+
+The owner had the plan built to its end, and corrects the blocks afterwards.
+
+1. **Who says that a write keeps no revision?** Proposed and built: the caller, with the header `Keep-Revision`. **Reversed by the
+   owner on 2026-12-29: nobody.** Drafts belong in forms; a document is saved and versioned every time.
+2. **How is a revision of an older type version restored?** Proposed: it is checked like any other write against the
+   active version, and refused with every finding when it does not fit. Nothing is dropped or filled in silently: the caller can
+   read the revision, adjust it and write it. The alternative is to run the steps of the migration on it, which can be added in
+   stage 5 without breaking anybody.
+3. **Does the audit keep values?** Proposed: only the names of the fields that changed. Values are what revisions
+   are for, and a second copy would also have to be found and removed by a forced deletion. Given up: on a type that is audited
+   but not versioned, nobody can say what the value was before.
+
+## Decisions
+
+### The options of a type
+
+- `versioned` and `audited` in the definition, both `false` when left out, so definitions already stored stay what they are.
+- `versioned` adds a table. `audited` fills two more columns of the table of changes.
+- **They cannot be switched on for a type that exists.** Changing a type is stage 5.
+
+### Revisions
+
+- **Every change of an object of a versioned type is a revision.** The numbers have no gaps, and the newest revision is
+  the current state.
+
+- `data_<type>_revisions`, keyed by the object and the number of its revision: the content as JSON, the version of the
+  type, who and when, and the number it was restored from.
+- **The current state is stored twice**, in the data table and as a revision. Stage 3 needs that: a pinned reference is a
+  foreign key to a revision.
+
+### Expected revision
+
+- `Expected-Revision: 4` on a write or a restore. When the object is at another revision the answer is `412` and nothing changes. `0`
+  means that the object must not exist yet. Without the header the last write wins, as now.
+- **Content that is already there is a success, whatever revision was expected.** Otherwise repeating a write whose answer
+  was lost would be refused because of its own first attempt.
+- A header of our own instead of `If-Match` with an `ETag`: a tag stands for the bytes of an answer, and those will also depend on the
+  profile of the caller in stage 4.
+- **A write answers with `Object-Revision`**, so that the next one can expect it without a read in between.
+
+### Restoring
+
+- `POST /objects/{type}/{id}/revisions/{revision}/restore`, answered with `204`.
+- It is a write with the old content: a new revision with a new number, and no later one is removed.
+- What it replaces is a revision already, so a restore can always be undone.
+- Restoring what the object already holds changes nothing, so it can be repeated.
+
+### Audit
+
+- **An entry is a row of the table of changes**, because each belongs to exactly one change. Every change has its number, the
+  object, its revision, the operation (`create`, `update`, `restore`) and the time; for an `audited` type also who made it and which
+  fields it changed. A table of its own was planned and built first: see the corrections below.
+- **Reads are not audited**, and neither are refused writes.
+
+### Changes since N
+
+- `GET /changes/{type}?after=N&limit=…`: number, object, operation and time, in the order of the commits, for every type.
+- It says *that* an object changed, not what it holds. An object changed three times is there three times, and the reader fetches
+  its current state.
+- A restore is an `update` here: a reader has nothing different to do.
+- **A number the type has not reached yet is refused.** It means that the database was restored from a copy or the
+  reader asks the wrong store, and an empty answer would hide the changes it is going to miss.
+
+## Blocks
+
+| # | Block | Done when |
+|---|---|---|
+| 1 | **Keeping revisions** | a write to a versioned type keeps the whole content, in the transaction of the write |
+| 2 | **Reading revisions** | the history of an object is listed, newest first and in pages, and each revision can be read |
+| 3 | **Expected revision and restoring** | of two writers that expect the same revision one is refused; a restore can be undone |
+| 4 | **Audit** | every change of an audited type says who made it and which fields it touched |
+| 5 | **Changes since N** | a reader that starts from its last number misses no change while others write |
+
+- **Block 1** also brings the events the aggregate records, postponed from stage 1: from here on there is somebody to read them.
+  The repository writes the revision, and later the audit, from what the aggregate recorded.
+- **Block 2**: `GET /objects/{type}/{id}/revisions` lists numbers, who and when, without the contents;
+  `GET /objects/{type}/{id}/revisions/{revision}` shows one. One that is not there is a `404`.
+- **Block 4**: `GET /objects/{type}/{id}/audit`, in pages.
+- **Block 5** is tested with several writers at once on PostgreSQL and MariaDB. `make test-scale` also checks that a page of changes and
+  a page of revisions are read from an index.
+
+**What the building corrected:**
+
+- **A revision does not carry its change number**, which the PRD asked for. Nothing reads it: the number of the revision already orders the history of an object.
+- **`Keep-Revision` is gone.** Letting a write leave out its revision made the object remember whether its state was kept, a
+  repeated write do something after all, and a restore keep the state before it. One rule without exceptions needs none of that.
+- **The audit lost its own table.** It repeated the object, the operation and the time of the change with the same number, and was
+  written while every other write to the type waits. In one table a write needs one insert less, and the audit of an existing type
+  can be switched on without a new table. Given up: the two cannot be trimmed apart.
+- **Every change keeps the number of the revision it made**, audited or not, so that a reader of the changes can tell whether it has that state already.
+
+Every block runs its tests on all three databases, and brings its documentation and the corrections of the PRD with it.
+
+## Left out
+
+- **Switching the options on for an existing type**, and reading a revision with the definition of its own version: stage 5.
+  Until then a type has one version. The version is stored with each revision from the start.
+- **Trimming revisions.** The PRD forbids it.
+- **Comparing two revisions.** A client can read both.
+- **The audit of a whole type or of one caller.** It needs indexes of its own; add it when somebody asks.
+- **Forced deletion**, which also removes revisions: stage 3, with the other rules of deletion.
+- **Who may read the history.** There is no access control before stage 4, and masks will have to cover revisions as well.

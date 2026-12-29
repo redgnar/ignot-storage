@@ -23,6 +23,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Schema\Schema;
+use Doctrine\DBAL\Schema\Table;
 
 final readonly class DbalTypeTables implements TypeTables
 {
@@ -47,7 +48,7 @@ final readonly class DbalTypeTables implements TypeTables
 
     public function drop(TypeName $type, MajorVersion $major): void
     {
-        foreach ([TypeTableNames::data($type, $major), TypeTableNames::changes($type), TypeTableNames::objects($type)] as $table) {
+        foreach ([TypeTableNames::data($type, $major), TypeTableNames::changes($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)] as $table) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS ' . $this->connection->quoteSingleIdentifier($table));
         }
     }
@@ -79,12 +80,18 @@ final readonly class DbalTypeTables implements TypeTables
         $table = $schema->createTable($changes);
         $table->addColumn('seq', 'bigint');
         $table->addColumn('object_id', 'guid');
+        $table->addColumn('rev', 'integer');
         $table->addColumn('operation', 'string', ['length' => 16]);
         $table->addColumn('created_at', 'datetime_immutable');
+        $table->addColumn('created_by', 'string', ['length' => CallerIdentity::MAX_LENGTH, 'notnull' => false]);
+        $table->addColumn('fields', 'text', ['notnull' => false]);
         $table->setPrimaryKey(['seq']);
-        // Without an index on exactly the columns of the key, DBAL adds one named by a short hash.
-        $table->addIndex(['object_id'], $changes . '_object_idx');
-        $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $changes . '_fk');
+        $table->addIndex(['object_id', 'seq'], $changes . '_object_idx');
+        self::addReference($table, $objects, $changes . '_fk');
+
+        if ($definition->versioned) {
+            self::addRevisions($schema, TypeTableNames::revisions($definition->name), $objects);
+        }
 
         $name = TypeTableNames::data($definition->name, $major);
         $table = $schema->createTable($name);
@@ -103,6 +110,33 @@ final readonly class DbalTypeTables implements TypeTables
         }
 
         return $schema;
+    }
+
+    private static function addRevisions(Schema $schema, string $name, string $objects): void
+    {
+        $table = $schema->createTable($name);
+        $table->addColumn('object_id', 'guid');
+        $table->addColumn('rev', 'integer');
+        $table->addColumn('type_major', 'integer');
+        $table->addColumn('type_minor', 'integer');
+        $table->addColumn('content', 'text');
+        $table->addColumn('created_at', 'datetime_immutable');
+        $table->addColumn('created_by', 'string', ['length' => CallerIdentity::MAX_LENGTH]);
+        $table->addColumn('restored_rev', 'integer', ['notnull' => false]);
+        $table->setPrimaryKey(['object_id', 'rev']);
+        self::addReference($table, $objects, $name . '_fk');
+    }
+
+    private static function addReference(Table $table, string $objects, string $name): void
+    {
+        $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $name);
+
+        // DBAL adds an index of its own, although a longer one already begins with this column.
+        foreach ($table->getIndexes() as $index) {
+            if ($index->getColumns() === ['object_id']) {
+                $table->dropIndex($index->getName());
+            }
+        }
     }
 
     /** @return array{string, array<string, mixed>} */

@@ -125,10 +125,22 @@ final class TypeTablesTest extends ConformanceTestCase
         $this->insert('data_order_v1', ['id' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b99']);
     }
 
+    public function testARevisionNeedsItsObject(): void
+    {
+        // GIVEN
+        $this->create(self::definition('order', [['name' => 'a', 'kind' => 'integer']], versioned: true));
+
+        // THEN
+        $this->expectException(ForeignKeyConstraintViolationException::class);
+
+        // WHEN
+        $this->insert('data_order_revisions', ['object_id' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b99', 'rev' => 1, 'type_major' => 1, 'type_minor' => 0, 'content' => '{}', 'created_at' => '2026-12-28 12:00:00', 'created_by' => 'somebody']);
+    }
+
     public function testOnlyKeysAndFilterableFieldsAreIndexed(): void
     {
         // GIVEN
-        $this->create(self::definition('order', [['name' => 'a', 'kind' => 'integer', 'filterable' => true], ['name' => 'b', 'kind' => 'integer']]));
+        $this->create(self::definition('order', [['name' => 'a', 'kind' => 'integer', 'filterable' => true], ['name' => 'b', 'kind' => 'integer']], versioned: true));
 
         // WHEN
         $manager = $this->connection->createSchemaManager();
@@ -138,8 +150,10 @@ final class TypeTablesTest extends ConformanceTestCase
         // THEN
         self::assertSame(['a', 'id'], $data['data_order_v1_a_idx']->getColumns());
         self::assertCount(2, $data);
-        self::assertSame(['object_id'], $changes['data_order_changes_object_idx']->getColumns());
-        self::assertCount(2, $changes);
+        self::assertSame(['object_id', 'seq'], $changes['data_order_changes_object_idx']->getColumns());
+        // introspectTable() answers with the index DBAL would add, whether or not it is there. This leaves out the primary key.
+        self::assertCount(1, $manager->introspectTableIndexesByUnquotedName('data_order_changes'));
+        self::assertCount(0, $manager->introspectTableIndexesByUnquotedName('data_order_revisions'));
     }
 
     public function testNamesMayBeWordsOfSqlAndAsLongAsAllowed(): void
@@ -206,10 +220,10 @@ final class TypeTablesTest extends ConformanceTestCase
         // GIVEN
         $fields = [['name' => 'a', 'kind' => 'integer', 'filterable' => true]];
         // Named after what the databases and the store add to the names of the first one.
-        $names = ['order', 'order_objects', 'order_changes', 'order_objects_pkey', 'order_changes_object_idx'];
+        $names = ['order', 'order_objects', 'order_changes', 'order_revisions', 'order_objects_pkey', 'order_changes_object_idx'];
 
         foreach ($names as $name) {
-            $this->create(self::definition($name, $fields));
+            $this->create(self::definition($name, $fields, versioned: true));
         }
 
         // WHEN
@@ -218,14 +232,26 @@ final class TypeTablesTest extends ConformanceTestCase
 
         // THEN
         $manager = $this->connection->createSchemaManager();
-        self::assertSame([false, false, false], array_map(
+        self::assertSame([false, false, false, false], array_map(
             static fn(string $table): bool => $manager->tablesExist([$table]),
-            ['data_order_v1', 'data_order_changes', 'data_order_objects'],
+            ['data_order_v1', 'data_order_changes', 'data_order_revisions', 'data_order_objects'],
         ));
 
         foreach (\array_slice($names, 1) as $name) {
             self::assertTrue($manager->tablesExist(['data_' . $name . '_v1', 'data_' . $name . '_changes', 'data_' . $name . '_objects']));
         }
+    }
+
+    public function testOnlyAVersionedTypeHasATableOfRevisions(): void
+    {
+        // WHEN
+        $this->create(self::definition('order', [['name' => 'a', 'kind' => 'integer']]));
+        $this->create(self::definition('customer', [['name' => 'a', 'kind' => 'integer']], versioned: true));
+
+        // THEN
+        $manager = $this->connection->createSchemaManager();
+        self::assertFalse($manager->tablesExist(['data_order_revisions']));
+        self::assertTrue($manager->tablesExist(['data_customer_revisions']));
     }
 
     public function testAChangeNeedsAnObjectOfItsOwnType(): void
@@ -235,7 +261,7 @@ final class TypeTablesTest extends ConformanceTestCase
         $this->create(self::definition('customer', $fields));
         $this->create(self::definition('order', $fields));
         $id = $this->plantObject(1);
-        $change = ['seq' => 1, 'object_id' => $id, 'operation' => 'create', 'created_at' => '2026-12-28 12:00:00'];
+        $change = ['seq' => 1, 'object_id' => $id, 'rev' => 1, 'operation' => 'create', 'created_at' => '2026-12-28 12:00:00'];
         $this->insert('data_order_changes', $change);
 
         // THEN
@@ -287,10 +313,10 @@ final class TypeTablesTest extends ConformanceTestCase
     }
 
     /** @param list<array<string, mixed>> $fields */
-    private static function definition(string $name, array $fields): TypeDefinition
+    private static function definition(string $name, array $fields, bool $versioned = false): TypeDefinition
     {
         $fields = array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'], $fields);
 
-        return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields], \JSON_THROW_ON_ERROR));
+        return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned], \JSON_THROW_ON_ERROR));
     }
 }

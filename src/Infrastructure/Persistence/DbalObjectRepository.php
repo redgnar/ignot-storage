@@ -7,6 +7,8 @@ namespace App\Infrastructure\Persistence;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
+use App\Domain\Objects\Event\ObjectChanged;
+use App\Domain\Objects\Event\ObjectCreated;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Type;
@@ -25,37 +27,69 @@ final readonly class DbalObjectRepository implements ObjectRepository
         // One created since then would be read without its lock.
         $object = $locked === false ? null : $this->objects->read(ObjectQuery::one($type, $id))->last();
 
-        return $object === null ? null : new DataObject($object->id, $object->revision, $object->content, $object->created, $object->changed);
+        return $object === null ? null : new DataObject(
+            $object->id,
+            $object->revision,
+            $object->content,
+            $object->created,
+            $object->changed,
+        );
     }
 
-    public function add(Type $type, DataObject $object): void
+    public function save(Type $type, DataObject $object): void
+    {
+        foreach ($object->releaseEvents() as $event) {
+            match (true) {
+                $event instanceof ObjectCreated => $this->insert($type, $object),
+                $event instanceof ObjectChanged => $this->update($type, $object),
+                default => throw new \LogicException(\sprintf('Nothing is written for %s.', $event::class)),
+            };
+
+            if ($type->definition->versioned) {
+                $this->keepRevision($type, $object);
+            }
+
+            $this->recordChange($type, $object, $event instanceof ObjectCreated ? 'create' : 'update');
+        }
+    }
+
+    private function insert(Type $type, DataObject $object): void
     {
         $id = ['id' => $object->id->value];
         $this->connection->insert(TypeTableNames::objects($type->definition->name), $id + RegistryRow::write($object));
         $row = $this->quoted($id + self::dataRow($type, $object));
         $this->connection->insert(self::dataTable($type), $row, self::types($row));
-        $this->recordChange($type, $object, 'create');
     }
 
-    public function update(Type $type, DataObject $object): void
+    private function update(Type $type, DataObject $object): void
     {
         $id = ['id' => $object->id->value];
         $this->connection->update(TypeTableNames::objects($type->definition->name), RegistryRow::write($object), $id);
         $row = $this->quoted(self::dataRow($type, $object));
         $this->connection->update(self::dataTable($type), $row, $id, self::types($row));
-        $this->recordChange($type, $object, 'update');
+    }
+
+    private function keepRevision(Type $type, DataObject $object): void
+    {
+        $this->connection->insert(TypeTableNames::revisions($type->definition->name), [
+            'object_id' => $object->id->value,
+            'rev' => $object->revision->value,
+            'type_major' => $type->version->major->value,
+            'type_minor' => $type->version->minor->value,
+            'content' => $object->content->toJson(),
+            'created_at' => RegistryRow::moment($object->changed),
+            'created_by' => $object->changed->by->value,
+        ]);
     }
 
     /** Last in the transaction: from here on, every other write to the type waits. */
     private function recordChange(Type $type, DataObject $object, string $operation): void
     {
         $this->connection->executeStatement('UPDATE types SET last_change = last_change + 1 WHERE id = ?', [$type->id->value]);
-        $this->connection->insert(TypeTableNames::changes($type->definition->name), [
-            'seq' => $this->connection->fetchOne('SELECT last_change FROM types WHERE id = ?', [$type->id->value]),
-            'object_id' => $object->id->value,
-            'operation' => $operation,
-            'created_at' => RegistryRow::moment($object->changed),
-        ]);
+        $this->connection->executeStatement(
+            \sprintf('INSERT INTO %s (seq, object_id, rev, operation, created_at) VALUES ((SELECT last_change FROM types WHERE id = ?), ?, ?, ?, ?)', TypeTableNames::changes($type->definition->name)),
+            [$type->id->value, $object->id->value, $object->revision->value, $operation, RegistryRow::moment($object->changed)],
+        );
     }
 
     private static function dataTable(Type $type): string

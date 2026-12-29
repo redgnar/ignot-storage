@@ -27,6 +27,11 @@ Caller-Identity: billing/anna
 - **The document is the whole content.** A field that is left out, or `null`, has no value afterwards.
 - A document has at most 4 MiB. No field holds an object or a list.
 
+## Revisions
+
+The revision number of an object grows with every change. When its type is `versioned`, **every change is also kept as a
+revision** of that number: the whole content, who made it and when. No write can leave it out, so save drafts elsewhere.
+
 ## Values
 
 What the table says, within the limits the definition sets for the field.
@@ -46,7 +51,7 @@ What the table says, within the limits the definition sets for the field.
 
 | Status | When |
 |---|---|
-| `400` | the body is not JSON; the id or the caller is missing or malformed |
+| `400` | the body is not JSON; the id or a header is missing or malformed |
 | `404` | there is no such type |
 | `413` | the document is too large |
 | `415` | the document is not sent as `application/json` |

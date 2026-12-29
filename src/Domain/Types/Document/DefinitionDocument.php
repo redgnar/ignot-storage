@@ -12,5 +12,6 @@ final readonly class DefinitionDocument
         public string $name,
         public string $description,
         public array $fields,
+        public ?bool $versioned = null,
     ) {}
 }

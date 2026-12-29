@@ -15,6 +15,7 @@ use App\Application\Objects\ObjectView;
 use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
+use App\Domain\Objects\Event\ObjectCreated;
 use App\Domain\Objects\NamedValue;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
@@ -38,14 +39,13 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
         return $object === null ? null : clone $object;
     }
 
-    public function add(Type $type, DataObject $object): void
+    public function save(Type $type, DataObject $object): void
     {
-        $this->keep('create', $type, $object);
-    }
+        foreach ($object->releaseEvents() as $event) {
+            $this->changes[] = \sprintf('%s %s %d', $event instanceof ObjectCreated ? 'create' : 'update', $type->definition->name->value, $object->revision->value);
+        }
 
-    public function update(Type $type, DataObject $object): void
-    {
-        $this->keep('update', $type, $object);
+        $this->objects[self::key($type, $object->id)] = clone $object;
     }
 
     public function read(ObjectQuery $query): ObjectViews
@@ -136,12 +136,6 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
         }
 
         return new ObjectContent($fields, ...$values);
-    }
-
-    private function keep(string $operation, Type $type, DataObject $object): void
-    {
-        $this->objects[self::key($type, $object->id)] = clone $object;
-        $this->changes[] = \sprintf('%s %s %d', $operation, $type->definition->name->value, $object->revision->value);
     }
 
     private static function key(Type $type, ObjectId $id): string

@@ -7,8 +7,12 @@ namespace App\Tests\Domain\Objects;
 use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\DataObject;
+use App\Domain\Objects\Event\ObjectChanged;
+use App\Domain\Objects\Event\ObjectCreated;
+use App\Domain\Objects\Event\ObjectEvent;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\RevisionNumber;
 
 final class DataObjectTest extends ObjectsTestCase
 {
@@ -24,40 +28,53 @@ final class DataObjectTest extends ObjectsTestCase
         // THEN
         self::assertSame(1, $object->revision->value);
         self::assertSame([$content, $authorship, $authorship], [$object->content, $object->created, $object->changed]);
+        self::assertEquals([new ObjectCreated($authorship)], self::events($object));
     }
 
     public function testAChangeIsTheNextRevisionAndKeepsWhoCreated(): void
     {
         // GIVEN
-        $object = self::object(self::content('{"integer": 1}'), $created = self::by('anna'));
+        $object = self::found(self::content('{"integer": 1}'), $created = self::by('anna'));
         $content = self::content('{"integer": 2}');
 
         // WHEN
-        $changed = $object->change($content, $by = self::by('jan'));
+        $object->change($content, $by = self::by('jan'));
 
         // THEN
-        self::assertTrue($changed);
         self::assertSame(2, $object->revision->value);
         self::assertSame([$content, $created, $by], [$object->content, $object->created, $object->changed]);
+        self::assertEquals([new ObjectChanged($by)], self::events($object));
+        self::assertSame([], self::events($object));
     }
 
     public function testTheSameContentChangesNothing(): void
     {
         // GIVEN
-        $object = self::object(self::content('{"integer": 1}'), $created = self::by('anna'));
+        $object = self::found(self::content('{"integer": 1}'), $created = self::by('anna'));
 
         // WHEN
-        $changed = $object->change(self::content('{"integer": 1, "text": null}'), self::by('jan'));
+        $object->change(self::content('{"integer": 1, "text": null}'), self::by('jan'));
 
         // THEN
-        self::assertFalse($changed);
         self::assertSame(1, $object->revision->value);
         self::assertSame($created, $object->changed);
+        self::assertSame([], self::events($object));
     }
 
     private static function object(ObjectContent $content, Authorship $authorship): DataObject
     {
         return DataObject::create(new ObjectId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11'), $content, $authorship);
+    }
+
+    private static function found(ObjectContent $content, Authorship $authorship): DataObject
+    {
+        return new DataObject(new ObjectId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11'), new RevisionNumber(1), $content, $authorship, $authorship);
+    }
+
+    /** @return list<ObjectEvent> */
+    private static function events(DataObject $object): array
+    {
+        return iterator_to_array($object->releaseEvents(), false);
     }
 
     private static function by(string $caller): Authorship

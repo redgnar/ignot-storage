@@ -312,6 +312,8 @@ components:
           $ref: '#/components/schemas/Description'
         fields:
           $ref: '#/components/schemas/Fields'
+        versioned:
+          type: boolean
       type: object
       additionalProperties: false
     TypeName:

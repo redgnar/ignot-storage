@@ -24,7 +24,7 @@ final class DocumentedDefinitionTest extends DefinitionTestCase
     public function testTheDocumentListsExactlyTheKindsThereAre(): void
     {
         // GIVEN
-        $section = explode("\n## ", self::documentation())[2];
+        $section = explode("\n## ", self::documentation())[3];
 
         // WHEN
         preg_match_all('/^\| `(\w+)` \|/m', $section, $rows);
