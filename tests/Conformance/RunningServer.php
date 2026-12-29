@@ -58,6 +58,40 @@ final readonly class RunningServer
         return [(int) $matches[1], $answer];
     }
 
+    /**
+     * Sends all of them at the same time.
+     *
+     * @param list<array{string, string}> $writes an address and a body
+     * @param callable(): void $meanwhile called again and again until all are answered
+     *
+     * @return list<int> the statuses
+     */
+    public function writeAtOnce(array $writes, callable $meanwhile): array
+    {
+        $all = curl_multi_init();
+        $requests = [];
+
+        foreach ($writes as [$uri, $body]) {
+            $request = curl_init(\sprintf('http://127.0.0.1:%d%s', self::PORT, $uri));
+            curl_setopt_array($request, [
+                \CURLOPT_CUSTOMREQUEST => 'PUT',
+                \CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Caller-Identity: somebody'],
+                \CURLOPT_POSTFIELDS => $body,
+                \CURLOPT_RETURNTRANSFER => true,
+            ]);
+            curl_multi_add_handle($all, $request);
+            $requests[] = $request;
+        }
+
+        do {
+            curl_multi_exec($all, $running);
+            $meanwhile();
+            curl_multi_select($all, 0.005);
+        } while ($running > 0);
+
+        return array_map(static fn(\CurlHandle $request): int => curl_getinfo($request, \CURLINFO_RESPONSE_CODE), $requests);
+    }
+
     /** @return list<int> the process ids */
     public function workers(): array
     {

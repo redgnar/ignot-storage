@@ -240,6 +240,55 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+  '/changes/{type}':
+    get:
+      summary: 'What changed in a type after a change its reader has already seen, oldest first.'
+      description: 'The "last" of an answer is the "after" of the next request. An answer without changes means that there is nothing new.'
+      operationId: get_list_changes
+      parameters:
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+        -
+          name: after
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 100
+            maximum: 100
+            minimum: 1
+      responses:
+        '200':
+          description: 'The next changes.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - changes
+                  - last
+                properties:
+                  changes: { type: array, items: { required: [change, operation, id, at], properties: { change: { description: 'The number of the change, among those of the type.', type: integer }, operation: { type: string, enum: [create, update] }, id: { description: 'The object that changed.', type: string, format: uuid }, at: { type: string, format: date-time } }, type: object } }
+                  last: { description: 'The number of the last change that was answered, or the "after" that was sent.', type: integer }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   '/objects/{type}':
     get:
       summary: 'Objects of a type, a page at a time.'
@@ -1047,6 +1096,18 @@ components:
             - integer
             - 'null'
           default: null
+          minimum: 1
+      type: object
+    ListChangesQuery:
+      properties:
+        after:
+          type: integer
+          default: 0
+          minimum: 0
+        limit:
+          type: integer
+          default: 100
+          maximum: 100
           minimum: 1
       type: object
     ListObjectsQuery:

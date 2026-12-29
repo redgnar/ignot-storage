@@ -99,6 +99,12 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 - **The refusal of a revision that does not fit the active version comes with stage 5.** Until then a type has one version, so
   the case cannot be built or tested.
 
+- **The table of revisions got its last column in block 3**, the number a revision was restored from. A versioned type defined
+  between the blocks has to be defined again.
+- **An answer with changes has no `next`, but the `last` number**, also when there is nothing new. Its reader keeps that number
+  between runs, and `null` on the last page would have taken it away.
+- `make test-scale` got a type of its own for the history: ten objects with a hundred thousand changes each.
+
 Every block runs its tests on all three databases, and brings its documentation and the corrections of the PRD with it.
 
 ## Left out

@@ -73,5 +73,5 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 `make ci` is every gate, and the pipeline runs nothing else. While working, run the narrowest target that covers the change;
 `make` lists them.
 
-`make test-scale DB=postgresql` fills a type with a million objects, prints the plan and the time of several filtered
-and sorted pages, and fails when one of them does not use an index. It takes minutes, so it is run by hand.
+`make test-scale DB=postgresql` fills a type with a million objects and another one with a million changes, prints the plan and
+the time of several pages, and fails when one of them does not use an index. It takes minutes, so it is run by hand.

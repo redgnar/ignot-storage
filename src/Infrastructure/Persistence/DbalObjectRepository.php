@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence;
 
 use App\Application\Objects\AuditedOperation;
+use App\Application\Objects\ChangeOperation;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
@@ -115,7 +116,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
             default => AuditedOperation::Update,
         };
         // Whoever follows the changes has nothing different to do after a restore.
-        $this->connection->insert(TypeTableNames::changes($type->definition->name), $change + ['operation' => $operation === AuditedOperation::Create ? 'create' : 'update']);
+        $this->connection->insert(TypeTableNames::changes($type->definition->name), $change + ['operation' => ($operation === AuditedOperation::Create ? ChangeOperation::Create : ChangeOperation::Update)->value]);
 
         if ($type->definition->audited) {
             $this->connection->insert(TypeTableNames::audit($type->definition->name), $change + [

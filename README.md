@@ -4,8 +4,9 @@ A standalone service where data types are defined at runtime, and objects of tho
 written, versioned and read through a generic API. Requirements: [`docs/prd.md`](docs/prd.md).
 
 **Status:** in progress. Types can be defined, read and searched for, and objects can be written, read, listed
-and filtered. Revisions of objects are kept, and can be read and restored, and an audit says who changed what. **There is no access control yet**: whoever reaches the service reads and writes everything. What comes next is in
-[`.claude/plan/01-history.md`](.claude/plan/01-history.md).
+and filtered. Revisions of objects are kept, and can be read and restored. An audit says who changed what, and other systems
+can ask what changed since they last did. **There is no access control yet**: whoever reaches the service reads and writes
+everything. What comes next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
 
 ## From an empty checkout to a listed object
 

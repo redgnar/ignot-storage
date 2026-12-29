@@ -95,11 +95,27 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 - Every change has an entry, also one that kept no revision. A write that changed nothing, a refused one and a read have none.
 - It takes `limit` and `cursor` like a list of objects.
 
+## What changed since
+
+`GET /changes/{type}?after=120` answers with the changes of a type after the one numbered 120, oldest first, for any type:
+
+`{"changes": [{"change": 121, "operation": "update", "id": "…", "at": "…"}, …], "last": 220}`
+
+- **Send `last` as the next `after`**, and keep it between runs. Without `after` it starts from the first change ever. An
+  answer without changes means that there is nothing new for now.
+- **No change is missed**: a number is never seen before all the lower ones.
+- It says that an object changed, not what it holds. An object changed three times is there three times; read its current state.
+- `operation` is `create` or `update`. A restore is an `update`.
+- `limit` is from 1 to 100, by default 100.
+- **A number the type has not reached is refused** with `409`. It comes from another store, or this one was brought back from
+  a copy: read everything again.
+- Numbers of different types cannot be compared.
+
 ## Refusals
 
 | Status | When |
 |---|---|
 | `400` | a parameter or the id is wrong; wrong fields, a wrong filter and a wrong order are named at once, a cursor is judged once its order is right |
 | `404` | there is no such type or object, or the revision was not kept |
-| `409` | revisions are asked of a type that is not `versioned`, or the audit of one that is not `audited` |
+| `409` | revisions are asked of a type that is not `versioned`, or the audit of one that is not `audited`; or the changes after one that has not happened |
 | `503` | the list took too long. SQLite has no such limit |
