@@ -17,6 +17,8 @@ use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRevision;
 use App\Domain\Objects\RevisionNumber;
+use App\Domain\Types\Field\FieldName;
+use App\Domain\Types\Field\FieldNames;
 
 final class DataObjectTest extends ObjectsTestCase
 {
@@ -32,7 +34,7 @@ final class DataObjectTest extends ObjectsTestCase
         // THEN
         self::assertSame(1, $object->revision->value);
         self::assertSame([$content, $authorship, $authorship], [$object->content, $object->created, $object->changed]);
-        self::assertEquals([new ObjectCreated($authorship)], self::events($object));
+        self::assertEquals([new ObjectCreated($authorship, self::names('integer'))], self::events($object));
     }
 
     public function testAChangeIsTheNextRevisionAndKeepsWhoCreated(): void
@@ -47,7 +49,7 @@ final class DataObjectTest extends ObjectsTestCase
         // THEN
         self::assertSame(2, $object->revision->value);
         self::assertSame([$content, $created, $by], [$object->content, $object->created, $object->changed]);
-        self::assertEquals([new ObjectChanged($by)], self::events($object));
+        self::assertEquals([new ObjectChanged($by, self::names('integer'))], self::events($object));
         self::assertSame([], self::events($object));
     }
 
@@ -109,7 +111,7 @@ final class DataObjectTest extends ObjectsTestCase
 
         // THEN
         self::assertSame([2, $revision->content, $jan], [$object->revision->value, $object->content, $object->changed]);
-        self::assertEquals([new ObjectRestored($jan, new RevisionNumber(5))], self::events($object));
+        self::assertEquals([new ObjectRestored($jan, self::names('integer'), new RevisionNumber(5))], self::events($object));
     }
 
     public function testARestoreCanExpectNothing(): void
@@ -138,6 +140,11 @@ final class DataObjectTest extends ObjectsTestCase
             // THEN
             self::assertSame([], self::events($object));
         }
+    }
+
+    private static function names(string ...$names): FieldNames
+    {
+        return new FieldNames(...array_map(static fn(string $name): FieldName => new FieldName($name), $names));
     }
 
     private static function revision(int $number, string $json): ObjectRevision

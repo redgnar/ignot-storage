@@ -174,6 +174,64 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+  '/objects/{type}/{id}/audit':
+    get:
+      summary: 'Who changed an object, when, and which of its fields. Newest first.'
+      description: 'The "next" of a page is the "cursor" of the one after it.'
+      operationId: get_list_audit
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
+            minimum: 1
+        -
+          name: cursor
+          in: query
+          required: false
+          schema:
+            type:
+              - integer
+              - 'null'
+            default: null
+            minimum: 1
+      responses:
+        '200':
+          description: 'One page of the audit.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - entries
+                  - next
+                properties:
+                  entries: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
+                  next: { description: 'Null on the last page.', type: [integer, 'null'] }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   '/objects/{type}':
     get:
       summary: 'Objects of a type, a page at a time.'
@@ -494,6 +552,8 @@ components:
         fields:
           $ref: '#/components/schemas/Fields'
         versioned:
+          type: boolean
+        audited:
           type: boolean
       type: object
       additionalProperties: false
@@ -896,6 +956,43 @@ components:
             - integer
             - 'null'
       type: object
+    AuditEntry:
+      required:
+        - change
+        - operation
+        - revision
+        - changed
+        - fields
+      properties:
+        change:
+          description: 'The number of the change, among those of the whole type.'
+          type: integer
+        operation:
+          type: string
+          enum:
+            - create
+            - update
+            - restore
+        revision:
+          description: 'The revision the object was at after the change.'
+          type: integer
+        changed:
+          required:
+            - at
+            - by
+          properties:
+            at:
+              type: string
+              format: date-time
+            by:
+              type: string
+          type: object
+        fields:
+          description: 'The fields that got another value, or lost it.'
+          type: array
+          items:
+            type: string
+      type: object
     Problem:
       required:
         - status
@@ -929,6 +1026,20 @@ components:
               message:
                 type: string
             type: object
+      type: object
+    ListAuditQuery:
+      properties:
+        limit:
+          type: integer
+          default: 50
+          maximum: 100
+          minimum: 1
+        cursor:
+          type:
+            - integer
+            - 'null'
+          default: null
+          minimum: 1
       type: object
     ListObjectsQuery:
       properties:

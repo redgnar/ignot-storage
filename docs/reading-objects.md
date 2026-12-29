@@ -81,11 +81,24 @@ For a `versioned` type, the content after each change is a [revision](writing-ob
 - The numbers have no gaps, and the newest revision is the current state.
 - `restored_from` is the revision whose content was restored, and `null` for any other change.
 
+## Audit
+
+For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an object, newest first:
+
+`{"entries": [{"change": 12, "operation": "update", "revision": 3, "changed": {…}, "fields": ["status"]}, …], "next": 12}`
+
+- `operation` is `create`, `update` or `restore`.
+- **`fields` are those that got another value, or lost it.** The values are not here, but in the
+  [revisions](#revisions), if the type is `versioned`.
+- `change` is the number of the change among those of the whole type.
+- Every change has an entry. A write that changed nothing, a refused one and a read have none.
+- It takes `limit` and `cursor` like a list of objects.
+
 ## Refusals
 
 | Status | When |
 |---|---|
 | `400` | a parameter or the id is wrong; wrong fields, a wrong filter and a wrong order are named at once, a cursor is judged once its order is right |
 | `404` | there is no such type, object or revision |
-| `409` | revisions are asked of a type that is not `versioned` |
+| `409` | revisions are asked of a type that is not `versioned`, or the audit of one that is not `audited` |
 | `503` | the list took too long. SQLite has no such limit |

@@ -13,5 +13,6 @@ final readonly class DefinitionDocument
         public string $description,
         public array $fields,
         public ?bool $versioned = null,
+        public ?bool $audited = null,
     ) {}
 }

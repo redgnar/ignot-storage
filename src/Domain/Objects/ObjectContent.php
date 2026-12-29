@@ -6,6 +6,7 @@ namespace App\Domain\Objects;
 
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\FieldName;
+use App\Domain\Types\Field\FieldNames;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Value\FieldValue;
 
@@ -50,6 +51,16 @@ final readonly class ObjectContent
     public function equals(self $other): bool
     {
         return $this->written() === $other->written();
+    }
+
+    /** @param self|null $before null for content that is the first one */
+    public function fieldsChangedSince(?self $before): FieldNames
+    {
+        $now = $this->written();
+        $then = $before?->written() ?? [];
+        $names = array_filter(array_keys($now + $then), static fn(string $name): bool => ($now[$name] ?? null) !== ($then[$name] ?? null));
+
+        return new FieldNames(...array_map(static fn(string $name): FieldName => new FieldName($name), $names));
     }
 
     /** A document that is read back as the same content. Fields without a value are left out. */

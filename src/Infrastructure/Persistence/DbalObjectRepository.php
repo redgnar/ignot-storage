@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Objects\ChangeOperation;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectChanged;
 use App\Domain\Objects\Event\ObjectCreated;
+use App\Domain\Objects\Event\ObjectEvent;
 use App\Domain\Objects\Event\ObjectRestored;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
+use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Type;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -51,11 +54,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
                 $this->keepRevision($type, $object, $event instanceof ObjectRestored ? $event->from : null);
             }
 
-            $this->recordChange($type, $object, match (true) {
-                $event instanceof ObjectCreated => 'create',
-                $event instanceof ObjectRestored => 'restore',
-                default => 'update',
-            });
+            $this->recordChange($type, $object, $event);
         }
     }
 
@@ -90,12 +89,25 @@ final readonly class DbalObjectRepository implements ObjectRepository
     }
 
     /** Last in the transaction: from here on, every other write to the type waits. */
-    private function recordChange(Type $type, DataObject $object, string $operation): void
+    private function recordChange(Type $type, DataObject $object, ObjectEvent $event): void
     {
         $this->connection->executeStatement('UPDATE types SET last_change = last_change + 1 WHERE id = ?', [$type->id->value]);
+        $operation = match (true) {
+            $event instanceof ObjectCreated => ChangeOperation::Create,
+            $event instanceof ObjectRestored => ChangeOperation::Restore,
+            default => ChangeOperation::Update,
+        };
+        $fields = array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($event->fields, false));
         $this->connection->executeStatement(
-            \sprintf('INSERT INTO %s (seq, object_id, rev, operation, created_at) VALUES ((SELECT last_change FROM types WHERE id = ?), ?, ?, ?, ?)', TypeTableNames::changes($type->definition->name)),
-            [$type->id->value, $object->id->value, $object->revision->value, $operation, RegistryRow::moment($object->changed)],
+            \sprintf('INSERT INTO %s (seq, object_id, rev, operation, created_at, created_by, fields) VALUES ((SELECT last_change FROM types WHERE id = ?), ?, ?, ?, ?, ?, ?)', TypeTableNames::changes($type->definition->name)),
+            [
+                $type->id->value,
+                $object->id->value,
+                $object->revision->value,
+                $operation->value,
+                RegistryRow::moment($event->authorship),
+                ...$type->definition->audited ? [$event->authorship->by->value, json_encode($fields, \JSON_THROW_ON_ERROR)] : [null, null],
+            ],
         );
     }
 

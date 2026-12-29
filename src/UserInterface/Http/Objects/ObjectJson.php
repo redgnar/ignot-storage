@@ -64,7 +64,7 @@ final class ObjectJson
     }
 
     /** @return array{at: string, by: string} */
-    private static function authorship(Authorship $authorship): array
+    public static function authorship(Authorship $authorship): array
     {
         return ['at' => $authorship->at->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'), 'by' => $authorship->by->value];
     }
