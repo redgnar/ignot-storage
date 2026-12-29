@@ -103,7 +103,7 @@ SQLite\
 S3 API\
 Relational database\
 System tables · types, profiles, jobs\
-Tables per type · objects, changes, revisions, · links, audit, files\
+Tables per type · objects, changes, revisions, · links, files\
 Generated data tables · one table per major type · version, native columns\
 S3-compatible storage · file bytes only · metadata and the storage key · stay in the database
 
@@ -141,9 +141,8 @@ type\_versions · type\_id, major, minor · fields (JSON), state\
 data\_order\_revisions · object\_id, rev · document (JSON), type version\
 data\_order\_v3\_items · parent\_id, position · one row per list entry\
 Written in the same transaction as every object change\
-data\_order\_changes · seq, increasing in the type · object\_id, operation\
+data\_order\_changes · seq, increasing in the type · object\_id, rev, operation · who and fields, when audited\
 data\_order\_refs · what an order points at: source\_id, source\_rev, field · target\_id, target\_rev\
-data\_order\_audit · who, when, operation · object\_id, diff
 
 An arrow points from a table to the one it references. The example type is an order with a list of items and a reference to a customer; the dashed arrow is a pinned reference, which also names a revision.
 
@@ -163,10 +162,9 @@ One set per type, kept when the version of the type changes:
 | Table | Contents | Key |
 | --- | --- | --- |
 | `data_<type>_objects` | object id, current revision number, archived marker, deletion marker, who created it and who changed it last, and when | `id` (UUIDv7) |
-| `data_<type>_changes` | the change number, increasing within the type, with the operation and the object | `seq` |
+| `data_<type>_changes` | the change number, increasing within the type, with the operation, the object and the revision it got; for an `audited` type also who made it and which fields it changed | `seq` |
 | `data_<type>_revisions` | the full object document as JSON, type version, who and when | `(object_id, rev)` |
 | `data_<type>_refs` | links from the objects of this type: source, field, target, optionally the target revision | `(source_id, source_rev, field, position)` |
-| `data_<type>_audit` | who, when, operation, object, optionally a diff | `id` |
 | `data_<type>_rejected` | objects rejected by the transformation of a migration | `object_id` |
 
 ### Tables of a version
