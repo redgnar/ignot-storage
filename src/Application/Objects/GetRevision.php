@@ -19,7 +19,7 @@ final readonly class GetRevision
     /**
      * @throws TypeNotFound
      * @throws TypeNotVersioned
-     * @throws RevisionNotFound also for one that was not kept
+     * @throws RevisionNotFound
      */
     public function __invoke(TypeName $typeName, ObjectId $id, RevisionNumber $number): RevisionView
     {

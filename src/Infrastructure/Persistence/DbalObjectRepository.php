@@ -10,10 +10,8 @@ use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectChanged;
 use App\Domain\Objects\Event\ObjectCreated;
 use App\Domain\Objects\Event\ObjectRestored;
-use App\Domain\Objects\Event\RevisionKept;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
-use App\Domain\Objects\ObjectRevision;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Type;
 use Doctrine\DBAL\Connection;
@@ -37,39 +35,28 @@ final readonly class DbalObjectRepository implements ObjectRepository
             $object->content,
             $object->created,
             $object->changed,
-            $type->definition->versioned && $this->isKept($type, $id, $object->revision),
         );
     }
 
     public function save(Type $type, DataObject $object): void
     {
-        $change = null;
-
         foreach ($object->releaseEvents() as $event) {
             match (true) {
                 $event instanceof ObjectCreated => $this->insert($type, $object),
                 $event instanceof ObjectChanged, $event instanceof ObjectRestored => $this->update($type, $object),
-                $event instanceof RevisionKept => $this->keep($type, $object->id, $event->revision),
                 default => throw new \LogicException(\sprintf('Nothing is written for %s.', $event::class)),
             };
-            $change = $event instanceof RevisionKept ? $change : $event;
-        }
 
-        if ($change !== null) {
+            if ($type->definition->versioned) {
+                $this->keepRevision($type, $object, $event instanceof ObjectRestored ? $event->from : null);
+            }
+
             $this->recordChange($type, $object, match (true) {
-                $change instanceof ObjectCreated => 'create',
-                $change instanceof ObjectRestored => 'restore',
+                $event instanceof ObjectCreated => 'create',
+                $event instanceof ObjectRestored => 'restore',
                 default => 'update',
             });
         }
-    }
-
-    private function isKept(Type $type, ObjectId $id, RevisionNumber $revision): bool
-    {
-        return $this->connection->fetchOne(
-            \sprintf('SELECT 1 FROM %s WHERE object_id = ? AND rev = ?', TypeTableNames::revisions($type->definition->name)),
-            [$id->value, $revision->value],
-        ) !== false;
     }
 
     private function insert(Type $type, DataObject $object): void
@@ -88,17 +75,17 @@ final readonly class DbalObjectRepository implements ObjectRepository
         $this->connection->update(self::dataTable($type), $row, $id, self::types($row));
     }
 
-    private function keep(Type $type, ObjectId $id, ObjectRevision $revision): void
+    private function keepRevision(Type $type, DataObject $object, ?RevisionNumber $restoredFrom): void
     {
         $this->connection->insert(TypeTableNames::revisions($type->definition->name), [
-            'object_id' => $id->value,
-            'rev' => $revision->number->value,
+            'object_id' => $object->id->value,
+            'rev' => $object->revision->value,
             'type_major' => $type->version->major->value,
             'type_minor' => $type->version->minor->value,
-            'content' => $revision->content->toJson(),
-            'created_at' => RegistryRow::moment($revision->authorship),
-            'created_by' => $revision->authorship->by->value,
-            'restored_rev' => $revision->restoredFrom?->value,
+            'content' => $object->content->toJson(),
+            'created_at' => RegistryRow::moment($object->changed),
+            'created_by' => $object->changed->by->value,
+            'restored_rev' => $restoredFrom?->value,
         ]);
     }
 

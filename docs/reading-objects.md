@@ -70,23 +70,22 @@ The expression is a value in a URL, so it has to be percent-encoded.
 
 ## Revisions
 
-For a `versioned` type, the content after each write is [kept](writing-objects.md#revisions).
+For a `versioned` type, the content after each change is a [revision](writing-objects.md#revisions).
 
-`GET /objects/{type}/{id}/revisions` lists the kept revisions of an object, newest first and without their contents:
+`GET /objects/{type}/{id}/revisions` lists the revisions of an object, newest first and without their contents:
 `{"revisions": [{"revision": 3, "changed": {…}, "restored_from": null}, …], "next": 3}`. It takes `limit` and `cursor` like a list of objects.
 
 `GET /objects/{type}/{id}/revisions/{revision}` answers with one of them: `id`, `revision`, `changed`,
 `restored_from` and `content`. How to restore one: [`writing-objects.md`](writing-objects.md#restoring).
 
-- The numbers can have gaps.
+- The numbers have no gaps, and the newest revision is the current state.
 - `restored_from` is the revision whose content was restored, and `null` for any other change.
-- An object whose revisions were never kept has an empty list.
 
 ## Refusals
 
 | Status | When |
 |---|---|
 | `400` | a parameter or the id is wrong; wrong fields, a wrong filter and a wrong order are named at once, a cursor is judged once its order is right |
-| `404` | there is no such type or object, or the revision was not kept |
+| `404` | there is no such type, object or revision |
 | `409` | revisions are asked of a type that is not `versioned` |
 | `503` | the list took too long. SQLite has no such limit |

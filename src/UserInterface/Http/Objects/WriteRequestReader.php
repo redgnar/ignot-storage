@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Objects;
 
-use App\Application\Objects\KeepRevision;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
@@ -17,8 +16,6 @@ use Symfony\Component\HttpFoundation\Request;
 final class WriteRequestReader
 {
     public const string CALLER = 'Caller-Identity';
-
-    public const string KEEP_REVISION = 'Keep-Revision';
 
     public const string EXPECTED_REVISION = 'Expected-Revision';
 
@@ -41,16 +38,6 @@ final class WriteRequestReader
     public function caller(): ?CallerIdentity
     {
         return $this->header(self::CALLER, static fn(?string $value): CallerIdentity => new CallerIdentity($value ?? ''));
-    }
-
-    public function keepRevision(): ?KeepRevision
-    {
-        return $this->header(self::KEEP_REVISION, static fn(?string $value): KeepRevision => match ($value) {
-            null => KeepRevision::ByDefault,
-            'true' => KeepRevision::Yes,
-            'false' => KeepRevision::No,
-            default => throw new ValueNotValid('It is "true" or "false".'),
-        });
     }
 
     /** @return ExpectedRevision|null null when there is none, and when it is not valid */

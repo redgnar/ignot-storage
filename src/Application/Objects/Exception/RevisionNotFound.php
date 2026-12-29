@@ -11,6 +11,6 @@ final class RevisionNotFound extends \RuntimeException
 {
     public static function of(ObjectId $id, RevisionNumber $number): self
     {
-        return new self(\sprintf('There is no kept revision %d of the object "%s".', $number->value, $id->value));
+        return new self(\sprintf('There is no revision %d of the object "%s".', $number->value, $id->value));
     }
 }

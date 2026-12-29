@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Conformance;
 
 use App\Application\Objects\Exception\WriteInterrupted;
-use App\Application\Objects\KeepRevision;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectViews;
@@ -106,29 +105,24 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         self::assertSame(['ola', '2026-12-29T11:45:00+00:00'], [$object->changed->by->value, $object->changed->at->format(\DATE_ATOM)]);
     }
 
-    public function testAKeptRevisionHoldsTheWholeContentAndWhoMadeIt(): void
+    public function testEveryChangeIsARevisionWithTheWholeContentAndWhoMadeIt(): void
     {
         // GIVEN
-        $type = $this->define('order', [['name' => 'number', 'kind' => 'integer'], ['name' => 'note', 'kind' => 'text']], versioned: true);
+        $this->define('order', [['name' => 'number', 'kind' => 'integer'], ['name' => 'note', 'kind' => 'text']], versioned: true);
         $this->write($this->connection, 'order', 2, '{"number": 5}');
         $this->write($this->connection, 'order', 2, '{"number": 6}');
 
         // WHEN
         $this->write($this->connection, 'order', 1, '{"number": 1, "note": "ż/\"\\\\ 😀"}', 'anna', '10:00:00');
-        $this->write($this->connection, 'order', 1, '{"number": 2}', 'jan', '11:00:00', keepRevision: KeepRevision::No);
-        $before = $this->find($type, 1)->revisionKept;
-        $this->write($this->connection, 'order', 1, '{"number": 3}', 'ewa', '12:00:00', keepRevision: KeepRevision::No);
-        $this->write($this->connection, 'order', 1, '{"number": 3}', 'ola', '13:00:00');
-        $this->write($this->connection, 'order', 1, '{"number": 3}', 'ola', '14:00:00');
+        $this->write($this->connection, 'order', 1, '{"number": 2}', 'jan', '11:00:00');
+        $this->write($this->connection, 'order', 1, '{"number": 2}', 'ola', '12:00:00');
 
         // THEN
-        self::assertFalse($before);
-        self::assertTrue($this->find($type, 1)->revisionKept);
-        self::assertSame([1, 2, 1, 2, 3], $this->connection->fetchFirstColumn('SELECT rev FROM data_order_changes ORDER BY seq'));
+        self::assertSame([1, 2, 1, 2], $this->connection->fetchFirstColumn('SELECT rev FROM data_order_changes ORDER BY seq'));
         self::assertEquals(
             [
                 [1, 1, 0, '{"number":1,"note":"ż/\"\\\\ 😀"}', '2026-12-29 09:00:00', 'anna'],
-                [3, 1, 0, '{"number":3}', '2026-12-29 11:00:00', 'ewa'],
+                [2, 1, 0, '{"number":2}', '2026-12-29 10:00:00', 'jan'],
             ],
             $this->connection->fetchAllNumeric('SELECT rev, type_major, type_minor, content, created_at, created_by FROM data_order_revisions WHERE object_id = ? ORDER BY rev', [self::id(1)]),
         );
@@ -213,7 +207,7 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         // GIVEN
         $type = $this->define('order', self::oneNumber(), versioned: true);
         $this->write($this->connection, 'order', 1, '{"number": 1}', 'anna', '10:00:00');
-        $this->write($this->connection, 'order', 1, '{"number": 2}', 'jan', '11:00:00', keepRevision: KeepRevision::No);
+        $this->write($this->connection, 'order', 1, '{"number": 2}', 'jan', '11:00:00');
 
         // WHEN
         $restored = $this->restore('order', 1, 1, 'ewa', '12:00:00');

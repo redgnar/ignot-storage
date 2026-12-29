@@ -3,22 +3,21 @@
 **Status: approved on 2026-12-29.** Requirements: [`docs/prd.md`](../../docs/prd.md), "Objects, revisions and
 audit". How a block is executed is in `CLAUDE.md`, "Executing a plan".
 
-Done when every kept revision of an object, and who wrote it, can be read and restored.
+Done when every revision of an object, and who wrote it, can be read and restored.
 
 ## Asked and built as proposed
 
 The owner had the plan built to its end, and corrects the blocks afterwards.
 
-1. **Who says that a write keeps no revision?** Proposed: the caller, for each write, and a revision is kept unless they
-   say otherwise. The alternative is a rule in the definition of the type, which cannot tell a draft saved every
-   few seconds from the save that matters.
+1. **Who says that a write keeps no revision?** Proposed and built: the caller, with the header `Keep-Revision`. **Reversed by the
+   owner on 2026-12-29: nobody.** Drafts belong in forms; a document is saved and versioned every time.
 2. **How is a revision of an older type version restored?** Proposed: it is checked like any other write against the
    active version, and refused with every finding when it does not fit. Nothing is dropped or filled in silently: the caller can
    read the revision, adjust it and write it. The alternative is to run the steps of the migration on it, which can be added in
    stage 5 without breaking anybody.
 3. **Does the audit keep values?** Proposed: only the names of the fields that changed. Values are what revisions
    are for, and a second copy would also have to be found and removed by a forced deletion. Given up: on a type that is audited
-   but not versioned, and after a write that kept no revision, nobody can say what the value was before.
+   but not versioned, nobody can say what the value was before.
 
 ## Decisions
 
@@ -28,17 +27,15 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 - `versioned` adds a table. `audited` fills two more columns of the table of changes.
 - **They cannot be switched on for a type that exists.** Changing a type is stage 5.
 
-### Kept revisions
+### Revisions
+
+- **Every change of an object of a versioned type is a revision.** The numbers have no gaps, and the newest revision is
+  the current state.
 
 - `data_<type>_revisions`, keyed by the object and the number of its revision: the content as JSON, the version of the
   type, who and when, and the number it was restored from.
 - **The current state is stored twice**, in the data table and as a revision. Stage 3 needs that: a pinned reference is a
-  foreign key to a kept revision.
-- `Keep-Revision: false` on a write keeps none. The number still grows, so the kept ones have gaps.
-- **The same content sent again without that header keeps the current state**, if it was not kept yet. Drafts are saved
-  without revisions, and the final save usually has the content of the last draft. It gets no new revision number and no
-  change number, because the object did not change.
-- `Keep-Revision` on a type without revisions is refused: accepted and ignored, it would be a false promise.
+  foreign key to a revision.
 
 ### Expected revision
 
@@ -54,7 +51,7 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 
 - `POST /objects/{type}/{id}/revisions/{revision}/restore`, answered with `204`.
 - It is a write with the old content: a new revision with a new number, and no later one is removed.
-- **It always keeps a revision**, and before that the current state, if that was not kept. A restore can always be undone.
+- What it replaces is a revision already, so a restore can always be undone.
 - Restoring what the object already holds changes nothing, so it can be repeated.
 
 ### Audit
@@ -62,7 +59,6 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 - **An entry is a row of the table of changes**, because each belongs to exactly one change. Every change has its number, the
   object, its revision, the operation (`create`, `update`, `restore`) and the time; for an `audited` type also who made it and which
   fields it changed. A table of its own was planned and built first: see the corrections below.
-- An entry is written for every change, also when no revision is kept.
 - **Reads are not audited**, and neither are refused writes.
 
 ### Changes since N
@@ -78,8 +74,8 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 
 | # | Block | Done when |
 |---|---|---|
-| 1 | **Keeping revisions** | a write to a versioned type keeps the whole content or, when told so, none, in the transaction of the write |
-| 2 | **Reading revisions** | the history of an object is listed, newest first and in pages, and each kept revision can be read |
+| 1 | **Keeping revisions** | a write to a versioned type keeps the whole content, in the transaction of the write |
+| 2 | **Reading revisions** | the history of an object is listed, newest first and in pages, and each revision can be read |
 | 3 | **Expected revision and restoring** | of two writers that expect the same revision one is refused; a restore can be undone |
 | 4 | **Audit** | every change of an audited type says who made it and which fields it touched |
 | 5 | **Changes since N** | a reader that starts from its last number misses no change while others write |
@@ -87,16 +83,17 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 - **Block 1** also brings the events the aggregate records, postponed from stage 1: from here on there is somebody to read them.
   The repository writes the revision, and later the audit, from what the aggregate recorded.
 - **Block 2**: `GET /objects/{type}/{id}/revisions` lists numbers, who and when, without the contents;
-  `GET /objects/{type}/{id}/revisions/{revision}` shows one. A revision that was not kept is a `404` that says so.
+  `GET /objects/{type}/{id}/revisions/{revision}` shows one. One that is not there is a `404`.
 - **Block 4**: `GET /objects/{type}/{id}/audit`, in pages.
 - **Block 5** is tested with several writers at once on PostgreSQL and MariaDB. `make test-scale` also checks that a page of changes and
   a page of revisions are read from an index.
 
 **What the building corrected:**
 
-- **A revision does not carry its change number**, which the PRD asked for. A state kept afterwards would need the number
-  of an earlier change, and nothing reads it: the number of the revision already orders the history of an object.
-- `Keep-Revision: false` is accepted for a type without revisions, because nothing is promised that is not kept.
+- **A revision does not carry its change number**, which the PRD asked for. Nothing reads it: the number of the revision already
+  orders the history of an object.
+- **`Keep-Revision` is gone.** Letting a write leave out its revision made the object remember whether its state was kept, a
+  repeated write do something after all, and a restore keep the state before it. One rule without exceptions needs none of that.
 - **The refusal of a revision that does not fit the active version comes with stage 5.** Until then a type has one version, so
   the case cannot be built or tested.
 - **The audit lost its own table.** It repeated the object, the operation and the time of the change with the same number, and was

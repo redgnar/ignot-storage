@@ -8,7 +8,6 @@ use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\Port\WriteTransaction;
 use App\Tests\UserInterface\Http\ApiTestCase;
-use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -73,13 +72,13 @@ final class WriteObjectTest extends ApiTestCase
     public function testThePathAndTheHeadersAreJudgedTogether(): void
     {
         // WHEN
-        $response = $this->send('PUT', '/objects/order/1', '{"number": 1}', headers: ['Keep-Revision' => 'maybe']);
+        $response = $this->send('PUT', '/objects/order/1', '{"number": 1}', headers: ['Expected-Revision' => 'maybe']);
 
         // THEN
         self::assertProblem(400, [
             ['parameter' => 'id', 'code' => 'path.not_valid'],
             ['header' => 'Caller-Identity', 'code' => 'header.not_valid'],
-            ['header' => 'Keep-Revision', 'code' => 'header.not_valid'],
+            ['header' => 'Expected-Revision', 'code' => 'header.not_valid'],
         ], $response);
     }
 
@@ -121,37 +120,6 @@ final class WriteObjectTest extends ApiTestCase
         yield 'a word' => ['last'];
         yield 'below 0' => ['-1'];
         yield 'over the limit' => ['2147483648'];
-    }
-
-    public function testAWriteSaysWhetherItsRevisionIsKept(): void
-    {
-        // GIVEN
-        $this->send('POST', '/types', '{"name": "page", "description": "A page.", "versioned": true, "fields": [{"name": "number", "kind": "integer", "classification": "public", "description": "A number."}]}');
-        $address = '/objects/page/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11';
-
-        // WHEN
-        $statuses = [
-            $this->write('{"number": 1}', $address)->getStatusCode(),
-            $this->write('{"number": 2}', $address, ['Keep-Revision' => 'false'])->getStatusCode(),
-            $this->write('{"number": 3}', $address, ['Keep-Revision' => 'true'])->getStatusCode(),
-        ];
-
-        // THEN
-        self::assertSame([201, 204, 204], $statuses);
-        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
-        self::assertInstanceOf(Connection::class, $connection);
-        self::assertSame([1, 3], $connection->fetchFirstColumn('SELECT rev FROM data_page_revisions ORDER BY rev'));
-    }
-
-    public function testATypeThatIsNotVersionedCannotKeepARevision(): void
-    {
-        self::assertProblem(409, [], $this->write('{"number": 1}', headers: ['Keep-Revision' => 'true']));
-        self::assertSame(201, $this->write('{"number": 1}', headers: ['Keep-Revision' => 'false'])->getStatusCode());
-    }
-
-    public function testAnotherWordForKeepingARevisionIsRefused(): void
-    {
-        self::assertProblem(400, [['header' => 'Keep-Revision', 'code' => 'header.not_valid']], $this->write('{"number": 1}', headers: ['Keep-Revision' => 'no']));
     }
 
     public function testABodyOfAnotherMediaTypeIsRefused(): void
