@@ -4,4 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Types\Field;
 
-final class BooleanField extends Field {}
+use App\Domain\Types\Value\BooleanValue;
+use Ingot\Tree\JsonNode;
+
+final class BooleanField extends Field
+{
+    public function read(JsonNode $json): BooleanValue
+    {
+        return new BooleanValue($json->bool());
+    }
+}

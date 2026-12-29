@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence;
 
 use App\Application\Types\Port\TypeTables;
+use App\Domain\Objects\CallerIdentity;
 use App\Domain\Types\Field\BooleanField;
 use App\Domain\Types\Field\ChoiceField;
 use App\Domain\Types\Field\ChoiceOption;
@@ -46,7 +47,7 @@ final readonly class DbalTypeTables implements TypeTables
 
     public function drop(TypeName $type, MajorVersion $major): void
     {
-        foreach ([self::data($type, $major), self::changes($type), self::objects($type)] as $table) {
+        foreach ([TypeTableNames::data($type, $major), TypeTableNames::changes($type), TypeTableNames::objects($type)] as $table) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS ' . $this->connection->quoteSingleIdentifier($table));
         }
     }
@@ -62,14 +63,19 @@ final readonly class DbalTypeTables implements TypeTables
     private function schema(TypeDefinition $definition, MajorVersion $major): Schema
     {
         $schema = new Schema([], [], $this->connection->createSchemaManager()->createSchemaConfig());
-        $objects = self::objects($definition->name);
+        $objects = TypeTableNames::objects($definition->name);
         $table = $schema->createTable($objects);
         $table->addColumn('id', 'guid');
         $table->addColumn('rev', 'integer');
-        $table->addColumn('created_at', 'datetime_immutable');
+
+        foreach (['created', 'updated'] as $write) {
+            $table->addColumn($write . '_at', 'datetime_immutable');
+            $table->addColumn($write . '_by', 'string', ['length' => CallerIdentity::MAX_LENGTH]);
+        }
+
         $table->setPrimaryKey(['id']);
 
-        $changes = self::changes($definition->name);
+        $changes = TypeTableNames::changes($definition->name);
         $table = $schema->createTable($changes);
         $table->addColumn('seq', 'bigint');
         $table->addColumn('object_id', 'guid');
@@ -80,7 +86,7 @@ final readonly class DbalTypeTables implements TypeTables
         $table->addIndex(['object_id'], $changes . '_object_idx');
         $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $changes . '_fk');
 
-        $name = self::data($definition->name, $major);
+        $name = TypeTableNames::data($definition->name, $major);
         $table = $schema->createTable($name);
         $table->addColumn(self::quoted('id'), 'guid');
         $table->setPrimaryKey([self::quoted('id')]);
@@ -125,22 +131,6 @@ final readonly class DbalTypeTables implements TypeTables
         return $length === null
             ? ['text', $options]
             : ['string', ['length' => max(self::SHORTEST_VARCHAR, $length)] + $options];
-    }
-
-    /** One row for each object, whatever version its type is in. */
-    private static function objects(TypeName $type): string
-    {
-        return \sprintf('data_%s_objects', $type->value);
-    }
-
-    private static function changes(TypeName $type): string
-    {
-        return \sprintf('data_%s_changes', $type->value);
-    }
-
-    private static function data(TypeName $type, MajorVersion $major): string
-    {
-        return \sprintf('data_%s_v%d', $type->value, $major->value);
     }
 
     /** Without quotes, a name that is a word of SQL is quoted only when DBAL knows the word. */

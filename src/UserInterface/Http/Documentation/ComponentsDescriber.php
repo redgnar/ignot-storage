@@ -57,7 +57,8 @@ final readonly class ComponentsDescriber implements DescriberInterface
                     'required' => ['code', 'message'],
                     'properties' => [
                         'pointer' => $text + ['description' => 'A JSON Pointer to what is wrong in the body.'],
-                        'parameter' => $text + ['description' => 'The query parameter that is wrong.'],
+                        'parameter' => $text + ['description' => 'The parameter of the path or of the query that is wrong.'],
+                        'header' => $text + ['description' => 'The header that is wrong.'],
                         'code' => $text,
                         'message' => $text,
                     ],

@@ -162,7 +162,7 @@ One set per type, kept when the version of the type changes:
 
 | Table | Contents | Key |
 | --- | --- | --- |
-| `data_<type>_objects` | object id, current revision number, archived marker, deletion marker, who created it and when | `id` (UUIDv7) |
+| `data_<type>_objects` | object id, current revision number, archived marker, deletion marker, who created it and who changed it last, and when | `id` (UUIDv7) |
 | `data_<type>_changes` | the change number, increasing within the type, with the operation and the object | `seq` |
 | `data_<type>_revisions` | the full object document as JSON, type version, change number, who and when | `(object_id, rev)` |
 | `data_<type>_refs` | links from the objects of this type: source, field, target, optionally the target revision | `(source_id, source_rev, field, position)` |

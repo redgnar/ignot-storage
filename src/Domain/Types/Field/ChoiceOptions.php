@@ -34,6 +34,11 @@ final readonly class ChoiceOptions implements \Countable, \IteratorAggregate
         $this->options = array_values($options);
     }
 
+    public function contain(ChoiceOption $option): bool
+    {
+        return \in_array($option->value, array_map(static fn(ChoiceOption $one): string => $one->value, $this->options), true);
+    }
+
     public function count(): int
     {
         return \count($this->options);

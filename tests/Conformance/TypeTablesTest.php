@@ -268,7 +268,14 @@ final class TypeTablesTest extends ConformanceTestCase
     private function plantObject(int $number): string
     {
         $id = \sprintf('0195c1a2-7b3e-7f10-9c44-%012d', $number);
-        $this->insert('data_order_objects', ['id' => $id, 'rev' => 1, 'created_at' => '2026-12-28 12:00:00']);
+        $this->insert('data_order_objects', [
+            'id' => $id,
+            'rev' => 1,
+            'created_at' => '2026-12-28 12:00:00',
+            'created_by' => 'somebody',
+            'updated_at' => '2026-12-28 12:00:00',
+            'updated_by' => 'somebody',
+        ]);
 
         return $id;
     }

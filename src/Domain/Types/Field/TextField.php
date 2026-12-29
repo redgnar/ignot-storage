@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Types\Field;
 
 use App\Domain\Types\Description;
+use App\Domain\Types\Value\TextValue;
 use Ingot\Attribute\Name as Key;
+use Ingot\Tree\JsonNode;
 
 final class TextField extends Field
 {
@@ -24,5 +26,10 @@ final class TextField extends Field
     public function characters(): int
     {
         return $this->maxLength->value;
+    }
+
+    public function read(JsonNode $json): TextValue
+    {
+        return new TextValue($json->string(), $this->maxLength);
     }
 }
