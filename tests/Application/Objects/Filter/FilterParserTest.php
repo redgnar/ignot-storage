@@ -34,6 +34,8 @@ final class FilterParserTest extends DefinitionTestCase
         yield ['price > -1.5', 'price > -1.50'];
         yield ['status == "a\'b"', "status == a'b"];
         yield ["status == 'żółć'", 'status == żółć'];
+        yield ['status == "\\\\u\\/\\n"', "status == \\u/\n"];
+        yield ['status == "\\"\\\'\\t\\r"', "status == \"'\t\r"];
         yield ["at == '2026-12-31T00:00:00+01:00'", 'at == 2026-12-30T23:00:00Z'];
 
         // An object without a value has another value than every one there is.
@@ -101,9 +103,13 @@ final class FilterParserTest extends DefinitionTestCase
         yield 'a value of another type' => ['total == 1.5', ['query.not_valid'], '"total" cannot have this value'];
         yield 'a value beyond the limits of the field' => ['must == 100', ['query.not_valid'], 'above the highest one allowed, which is 99'];
         yield 'an infinite number' => ['price < 1e999', ['query.not_valid'], '"price"'];
-        yield 'a text that is not UTF-8' => ['status == "\xff"', ['query.not_valid'], 'not UTF-8'];
-        yield 'a text that is not UTF-8 once it is read' => ['status == "\\xff"', ['query.not_valid'], 'not UTF-8'];
-        yield 'a text with a character that cannot be stored' => ['status == "\\0"', ['query.not_valid'], 'NUL'];
+        yield 'a text that is not UTF-8' => ["status == '\xff'", ['query.not_valid'], 'not UTF-8'];
+        yield 'a text with a character that cannot be stored' => ["status == \"\0\"", ['query.not_valid'], 'NUL'];
+
+        foreach (['\u017c', '\\\\\u017c', '\xff', '\0', '\d', '\101'] as $text) {
+            yield 'a text with ' . $text => [\sprintf('status == "%s"', $text), ['query.not_valid'], 'written as it is'];
+        }
+
 
         yield 'a value alone' => ['true', ['query.not_allowed'], 'made of comparisons'];
         yield 'a field that is no answer' => ['not total', ['query.not_allowed'], 'not a boolean'];
@@ -116,6 +122,8 @@ final class FilterParserTest extends DefinitionTestCase
         yield 'null in a list' => ['total in [null]', ['query.not_allowed'], 'not a value'];
         yield 'an empty list' => ['total in []', ['query.not_allowed'], 'at least one value'];
         yield 'no list' => ['total in 1', ['query.not_allowed'], 'at least one value'];
+        yield 'a list with names' => ['total in {a: 1}', ['query.not_allowed'], 'at least one value'];
+        yield 'a list with numbers of its own' => ['total in {"1": 2, "5": 5}', ['query.not_allowed'], 'at least one value'];
         yield 'a range' => ['total in 1..5', ['query.not_allowed'], 'at least one value'];
 
         foreach (['total === 1', 'status matches "/a/"', 'status contains "a"', 'paid xor paid', 'constant("PHP_VERSION")', 'total.a', 'total["a"]', 'paid ? paid : paid', 'paid ?? paid', '-total', '[1]', '{a: 1}'] as $expression) {

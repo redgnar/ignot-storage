@@ -32,29 +32,21 @@ final readonly class DbalObjectReader implements ObjectReader
         }
 
         try {
-            return $this->connection->transactional(function () use ($query): ObjectViews {
-                if ($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
-                    $this->connection->executeStatement(\sprintf("SET LOCAL statement_timeout = '%ds'", $this->seconds));
-                }
-
-                return $this->views($query);
-            });
+            return $this->connection->transactional(fn(): ObjectViews => $this->views($query, microtime(true) + $this->seconds));
         } catch (DriverException $exception) {
             throw \in_array($exception->getSQLState(), self::TIMED_OUT, true) ? new ReadInterrupted($exception) : $exception;
         }
     }
 
-    private function views(ObjectQuery $query): ObjectViews
+    /** @param float|null $until when to give up */
+    private function views(ObjectQuery $query, ?float $until = null): ObjectViews
     {
-        $limited = $query->id === null && $this->connection->getDatabasePlatform() instanceof MariaDBPlatform
-            ? \sprintf('SET STATEMENT max_statement_time = %d FOR ', $this->seconds)
-            : '';
         $views = [];
 
         foreach ($this->compiler->compile($query) as $part) {
             /** @var list<array{id: string, rev: int|numeric-string, created_at: string, created_by: string, updated_at: string, updated_by: string, ...<string, string|int|float|bool|null>}> $rows */
             $rows = $this->connection->fetchAllAssociative(
-                $limited . $part->setMaxResults($query->size->value + 1 - \count($views))->getSQL(),
+                ($until === null ? '' : $this->limit($until)) . $part->setMaxResults($query->size->value + 1 - \count($views))->getSQL(),
                 $part->getParameters(),
                 $part->getParameterTypes(),
             );
@@ -77,6 +69,20 @@ final readonly class DbalObjectReader implements ObjectReader
         }
 
         return new ObjectViews(...$views);
+    }
+
+    /** @return string what the statement has to begin with */
+    private function limit(float $until): string
+    {
+        $platform = $this->connection->getDatabasePlatform();
+        // Zero would be no limit at all.
+        $milliseconds = max(1, (int) (($until - microtime(true)) * 1000));
+
+        if ($platform instanceof PostgreSQLPlatform) {
+            $this->connection->executeStatement(\sprintf('SET LOCAL statement_timeout = %d', $milliseconds));
+        }
+
+        return $platform instanceof MariaDBPlatform ? \sprintf('SET STATEMENT max_statement_time = %.3F FOR ', $milliseconds / 1000) : '';
     }
 
     /** @param array<string, string|int|float|bool|null> $row */

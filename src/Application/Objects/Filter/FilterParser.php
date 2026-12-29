@@ -54,6 +54,13 @@ final class FilterParser
             return $this->refuse('query.not_valid', \sprintf('A filter has at most %d characters.', self::MAX_LENGTH));
         }
 
+        // The lexer would take "\u017c" for "u017c", and a backslash means nothing outside a text.
+        preg_match_all('/\\\\(.?)/s', $expression, $escapes);
+
+        if (array_diff($escapes[1], ['\\', '\'', '"', '/', 'b', 'f', 'n', 'r', 't']) !== []) {
+            return $this->refuse('query.not_valid', 'In a text, "\\" comes before a quote, another "\\", or one of the letters b, f, n, r, t. Any other character is written as it is.');
+        }
+
         try {
             $tree = new Parser([])->parse(new Lexer()->tokenize($expression), [], Parser::IGNORE_UNKNOWN_VARIABLES | Parser::IGNORE_UNKNOWN_FUNCTIONS);
         } catch (SyntaxError $error) {
@@ -164,14 +171,17 @@ final class FilterParser
             return null;
         }
 
-        if (!$right instanceof ArrayNode || $right->nodes === []) {
+        // Keys and values take turns, and a list numbers its keys.
+        $list = $right instanceof ArrayNode ? array_chunk(array_filter($right->nodes, static fn(mixed $child): bool => $child instanceof Node), 2) : [];
+        $keys = array_map(static fn(array $pair): mixed => $pair[0]->attributes['value'] ?? null, $list);
+
+        if ($list === [] || $keys !== array_keys($list)) {
             return $this->refuse('query.not_allowed', 'After "in" comes a list of at least one value, such as [1, 2].');
         }
 
         $comparisons = [];
 
-        // Keys and values take turns.
-        foreach (array_chunk(array_filter($right->nodes, static fn(mixed $child): bool => $child instanceof Node), 2) as [, $element]) {
+        foreach ($list as [, $element]) {
             $value = $this->value($field, $element);
             ++$this->comparisons;
 

@@ -9,7 +9,12 @@ use App\Application\Objects\Filter\FilterParser;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectSort;
 use App\Application\PageSize;
+use App\Domain\Types\Field\Field;
+use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Type;
+use App\Infrastructure\Persistence\DbalObjectReader;
+use App\Infrastructure\Persistence\ObjectQueryCompiler;
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 
@@ -111,6 +116,48 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
         } finally {
             $other->close();
         }
+
+        self::assertCount(0, self::reader($this->connection, 1)->read($query));
+        self::assertEquals(0, $this->connection->fetchOne($platform instanceof PostgreSQLPlatform ? 'SHOW statement_timeout' : 'SELECT @@max_statement_time'));
+    }
+
+    public function testThePartsOfAPageShareItsTime(): void
+    {
+        // GIVEN
+        $type = $this->define('order', [['name' => 'n', 'kind' => 'integer', 'filterable' => true]]);
+        $statements = [];
+        $connection = self::createStub(Connection::class);
+        $connection->method('getDatabasePlatform')->willReturn($this->connection->getDatabasePlatform());
+        $connection->method('transactional')->willReturnCallback(static fn(\Closure $work): mixed => $work());
+        $connection->method('executeStatement')->willReturnCallback(static function (string $sql) use (&$statements): int {
+            $statements[] = $sql;
+
+            return 0;
+        });
+        $connection->method('fetchAllAssociative')->willReturnCallback(static function (string $sql) use (&$statements): array {
+            $statements[] = $sql;
+            usleep(300_000);
+
+            return [];
+        });
+        $fields = $type->definition->fields;
+        $sort = new ObjectSort(self::sorted($fields, 'n'));
+
+        // WHEN
+        new DbalObjectReader($connection, new ObjectQueryCompiler($this->connection), 1)->read(ObjectQuery::page($type, $fields, null, $sort, new PageSize(1), null));
+
+        // THEN
+        preg_match_all('/(?:statement_timeout|max_statement_time) = ([0-9.]+)/', implode("\n", $statements), $limits);
+        $limits = array_map(floatval(...), $limits[1]);
+
+        if ($this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            self::assertSame([], $limits);
+
+            return;
+        }
+
+        self::assertCount(2, $limits);
+        self::assertLessThanOrEqual(0.7 * $limits[0] * 1.05, $limits[1]);
     }
 
     /** @return list<int> */
@@ -118,7 +165,7 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
     {
         $fields = $type->definition->fields;
         $numbers = [];
-        $field = array_find(iterator_to_array($fields), static fn($field): bool => $field->name->value === ltrim($sort, '-'));
+        $field = self::sorted($fields, ltrim($sort, '-'));
         $query = ObjectQuery::page($type, $fields, FilterParser::parse($expression, $fields), new ObjectSort($field, str_starts_with($sort, '-')), new PageSize(100), null);
 
         foreach (self::reader($this->connection)->read($query) as $object) {
@@ -126,5 +173,10 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
         }
 
         return $numbers;
+    }
+
+    private static function sorted(Fields $fields, string $name): ?Field
+    {
+        return array_find(iterator_to_array($fields), static fn(Field $field): bool => $field->name->value === $name);
     }
 }

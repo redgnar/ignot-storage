@@ -60,7 +60,8 @@ The expression is a value in a URL, so it has to be percent-encoded.
 - **Without a value, only `==` with something, `<`, `<=`, `>`, `>=` and `in` fail; `!=` and `not in` hold.** So
   `status != 'open'` also finds objects without a status, and `not (…)` always finds exactly the others.
 - **Values are written as in a document**: texts, dates and moments in quotes, a moment with its offset. In a
-  text, `\` starts an escape, so a backslash is written as `\\`.
+  text, `\` comes before a quote or another `\`, or in `\b`, `\f`, `\n`, `\r`, `\t`. Every other character is written
+  as it is, so `\u017c` is refused.
 - **A value the field cannot have is refused**, such as one that is not among its `options` or beyond its `max`.
 - A filter has at most 4000 characters and 100 comparisons. Every value of a list is one.
 - **A filter that few objects meet can take long** when nothing but reading them all finds them. A list that takes
