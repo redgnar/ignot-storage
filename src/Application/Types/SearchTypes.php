@@ -11,11 +11,11 @@ final readonly class SearchTypes
 {
     public function __construct(private TypeCatalogue $catalogue) {}
 
-    public function __invoke(SearchWords $words, int $limit, ?TypeName $cursor): TypePage
+    public function __invoke(SearchWords $words, PageSize $size, ?TypeName $cursor): TypePage
     {
-        $found = $this->catalogue->search($words, $limit + 1, $cursor);
-        $page = $found->first($limit);
+        $found = $this->catalogue->search($words, $size, $cursor);
+        $page = $found->first($size);
 
-        return new TypePage($page, \count($found) > $limit ? $page->last()?->name : null);
+        return new TypePage($page, \count($found) > $size->value ? $page->last()?->name : null);
     }
 }

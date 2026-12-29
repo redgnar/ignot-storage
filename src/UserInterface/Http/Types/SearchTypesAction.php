@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Types;
 
+use App\Application\Types\PageSize;
 use App\Application\Types\SearchTypes;
 use App\Application\Types\SearchWords;
 use App\Application\Types\TypeSummary;
@@ -48,7 +49,7 @@ final readonly class SearchTypesAction
         #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         SearchTypesQuery $query = new SearchTypesQuery(),
     ): JsonResponse {
-        $page = ($this->searchTypes)(SearchWords::in($query->search), $query->limit, ($query->cursor ?? '') === '' ? null : new TypeName($query->cursor));
+        $page = ($this->searchTypes)(SearchWords::in($query->search), new PageSize($query->limit), ($query->cursor ?? '') === '' ? null : new TypeName($query->cursor));
 
         return new JsonResponse([
             'types' => array_map(

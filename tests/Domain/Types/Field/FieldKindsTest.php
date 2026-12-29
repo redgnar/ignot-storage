@@ -47,14 +47,24 @@ final class FieldKindsTest extends DefinitionTestCase
         yield 'the longest text' => [['kind' => 'text', 'max_length' => 1_000_000], TextField::class, ['maxLength' => 1_000_000]];
         yield 'the longest filterable text' => [['kind' => 'text', 'max_length' => 255] + $filterable, TextField::class, ['maxLength' => 255, 'filterable' => true]];
         yield 'integer' => [['kind' => 'integer', 'required' => true] + $filterable, IntegerField::class, ['required' => true, 'filterable' => true]];
-        yield 'the smallest decimal' => [['kind' => 'decimal', 'precision' => 1, 'scale' => 0] + $filterable, DecimalField::class, ['precision' => 1, 'scale' => 0]];
-        yield 'decimal with nothing before the point' => [['kind' => 'decimal', 'precision' => 15, 'scale' => 15], DecimalField::class, ['precision' => 15, 'scale' => 15]];
+        yield 'the smallest decimal' => [['kind' => 'decimal', 'precision' => 1, 'scale' => 0] + $filterable, DecimalField::class, []];
+        yield 'decimal with nothing before the point' => [['kind' => 'decimal', 'precision' => 15, 'scale' => 15], DecimalField::class, []];
         yield 'date' => [['kind' => 'date'] + $filterable, DateField::class, []];
         yield 'datetime' => [['kind' => 'datetime'] + $filterable, DateTimeField::class, []];
         yield 'boolean' => [['kind' => 'boolean'] + $filterable, BooleanField::class, []];
         yield 'choice' => [['kind' => 'choice', 'options' => ['é', str_repeat('ż', 64)]] + $filterable, ChoiceField::class, []];
         yield 'choice with the most options' => [['kind' => 'choice', 'options' => array_map(strval(...), range(1, 200))], ChoiceField::class, []];
         yield 'external address' => [['kind' => 'external_address'], ExternalAddressField::class, []];
+    }
+
+    public function testADecimalKeepsItsPrecisionAndScale(): void
+    {
+        // WHEN
+        $field = self::firstOf(self::parse([self::field(['kind' => 'decimal', 'precision' => 5, 'scale' => 2])])->fields);
+
+        // THEN
+        self::assertInstanceOf(DecimalField::class, $field);
+        self::assertSame([5, 2], [$field->precision->value, $field->scale->value]);
     }
 
     public function testAChoiceKeepsItsOptionsInOrder(): void

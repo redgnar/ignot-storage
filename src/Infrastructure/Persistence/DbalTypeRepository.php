@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence;
 
 use App\Domain\Types\Exception\DefinitionNotValid;
+use App\Domain\Types\Major;
+use App\Domain\Types\Minor;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
@@ -41,7 +43,7 @@ final readonly class DbalTypeRepository implements TypeRepository
         return new Type(
             new TypeId($row['id']),
             $this->definition($name, $row['definition']),
-            new Version((int) $row['major'], (int) $row['minor']),
+            new Version(new Major((int) $row['major']), new Minor((int) $row['minor'])),
             TypeState::from($row['state']),
             new \DateTimeImmutable($row['created_at'], new \DateTimeZone('UTC')),
         );
@@ -50,12 +52,12 @@ final readonly class DbalTypeRepository implements TypeRepository
     public function save(Type $type): void
     {
         $this->connection->transactional(function () use ($type): void {
-            $version = ['type_id' => $type->id->value, 'major' => $type->version->major, 'minor' => $type->version->minor];
+            $version = ['type_id' => $type->id->value, 'major' => $type->version->major->value, 'minor' => $type->version->minor->value];
             $typeRow = [
                 'description' => $type->definition->description->value,
                 'search_text' => SearchText::of($type->definition->name->value, $type->definition->description->value),
-                'active_major' => $type->isActive() ? $type->version->major : null,
-                'active_minor' => $type->isActive() ? $type->version->minor : null,
+                'active_major' => $type->isActive() ? $type->version->major->value : null,
+                'active_minor' => $type->isActive() ? $type->version->minor->value : null,
             ];
             $versionRow = ['definition' => $this->parser->write($type->definition), 'state' => $type->state->value];
 

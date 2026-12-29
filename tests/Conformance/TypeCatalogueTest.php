@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Types\PageSize;
 use App\Application\Types\SearchWords;
 use App\Application\Types\TypeSummaries;
 use App\Application\Types\TypeSummary;
@@ -47,7 +48,7 @@ final class TypeCatalogueTest extends ConformanceTestCase
     public function testItFindsTypesByTheirWords(string $words, array $expected): void
     {
         // WHEN
-        $found = new DbalTypeCatalogue($this->connection)->search(SearchWords::in($words), 100, null);
+        $found = new DbalTypeCatalogue($this->connection)->search(SearchWords::in($words), new PageSize(100), null);
 
         // THEN
         self::assertSame($expected, self::names($found));
@@ -70,10 +71,10 @@ final class TypeCatalogueTest extends ConformanceTestCase
     public function testAPageStartsAfterItsCursor(): void
     {
         // WHEN
-        $found = new DbalTypeCatalogue($this->connection)->search(SearchWords::in(''), 2, new TypeName('a_b'));
+        $found = new DbalTypeCatalogue($this->connection)->search(SearchWords::in(''), new PageSize(1), new TypeName('a_b'));
 
         // THEN
-        $first = $found->first(1)->last();
+        $first = $found->first(new PageSize(1))->last();
         self::assertSame(['invoice', 'order_line'], self::names($found));
         self::assertSame(self::TYPES['invoice'], $first?->description->value);
         self::assertSame('1.0', $first->version->toString());

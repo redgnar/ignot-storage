@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Application\Types\Fake;
 
 use App\Application\Types\Port\TypeTables;
+use App\Domain\Types\Major;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeName;
 
@@ -17,9 +18,9 @@ final class InMemoryTables implements TypeTables
 
     public bool $breaks = false;
 
-    public function create(TypeDefinition $definition, int $major): void
+    public function create(TypeDefinition $definition, Major $major): void
     {
-        $table = $definition->name->value . ' ' . $major;
+        $table = $definition->name->value . ' ' . $major->value;
 
         if (isset($this->tables[$table])) {
             throw new \RuntimeException('The table exists.');
@@ -33,8 +34,8 @@ final class InMemoryTables implements TypeTables
         }
     }
 
-    public function drop(TypeName $type, int $major): void
+    public function drop(TypeName $type, Major $major): void
     {
-        unset($this->tables[$type->value . ' ' . $major]);
+        unset($this->tables[$type->value . ' ' . $major->value]);
     }
 }

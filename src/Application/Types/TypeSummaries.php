@@ -15,9 +15,9 @@ final readonly class TypeSummaries implements \Countable, \IteratorAggregate
         $this->types = array_values($types);
     }
 
-    public function first(int $count): self
+    public function first(PageSize $size): self
     {
-        return new self(...\array_slice($this->types, 0, $count));
+        return new self(...\array_slice($this->types, 0, $size->value));
     }
 
     public function last(): ?TypeSummary

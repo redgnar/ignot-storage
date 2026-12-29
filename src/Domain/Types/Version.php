@@ -6,15 +6,15 @@ namespace App\Domain\Types;
 
 final readonly class Version
 {
-    public function __construct(public int $major, public int $minor) {}
+    public function __construct(public Major $major, public Minor $minor) {}
 
     public static function first(): self
     {
-        return new self(1, 0);
+        return new self(new Major(1), new Minor(0));
     }
 
     public function toString(): string
     {
-        return $this->major . '.' . $this->minor;
+        return $this->major->value . '.' . $this->minor->value;
     }
 }

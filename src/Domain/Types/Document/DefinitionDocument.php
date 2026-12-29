@@ -1,0 +1,16 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Types\Document;
+
+/** A definition as it was sent: its shape is right, and its rules are not checked yet. */
+final readonly class DefinitionDocument
+{
+    /** @param list<FieldDocument> $fields */
+    public function __construct(
+        public string $name,
+        public string $description,
+        public array $fields,
+    ) {}
+}

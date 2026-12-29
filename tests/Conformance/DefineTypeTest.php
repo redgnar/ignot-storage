@@ -6,8 +6,10 @@ namespace App\Tests\Conformance;
 
 use App\Application\Types\DefineType;
 use App\Application\Types\Exception\DefinitionLockTaken;
+use App\Application\Types\PageSize;
 use App\Application\Types\Port\TypeTables;
 use App\Application\Types\SearchWords;
+use App\Domain\Types\Major;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
@@ -38,7 +40,7 @@ final class DefineTypeTest extends ConformanceTestCase
     protected function tearDown(): void
     {
         foreach ($this->defined as $name) {
-            $this->tables->drop($name, 1);
+            $this->tables->drop($name, new Major(1));
         }
 
         parent::tearDown();
@@ -68,14 +70,14 @@ final class DefineTypeTest extends ConformanceTestCase
         $breaking = new class ($this->tables) implements TypeTables {
             public function __construct(private readonly TypeTables $tables) {}
 
-            public function create(TypeDefinition $definition, int $major): void
+            public function create(TypeDefinition $definition, Major $major): void
             {
                 $this->tables->create($definition, $major);
 
                 throw new \RuntimeException('Interrupted.');
             }
 
-            public function drop(TypeName $type, int $major): void
+            public function drop(TypeName $type, Major $major): void
             {
                 $this->tables->drop($type, $major);
             }
@@ -90,7 +92,7 @@ final class DefineTypeTest extends ConformanceTestCase
 
         $left = $this->types->find(new TypeName('order'));
         self::assertSame($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform, $left !== null);
-        self::assertCount(0, new DbalTypeCatalogue($this->connection)->search(SearchWords::in(''), 10, null));
+        self::assertCount(0, new DbalTypeCatalogue($this->connection)->search(SearchWords::in(''), new PageSize(10), null));
         $definition = self::definition('order', 'The second one.');
 
         // WHEN

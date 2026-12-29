@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Types;
 
+use App\Application\Types\PageSize;
 use App\Application\Types\SearchTypes;
 use App\Application\Types\SearchWords;
 use App\Application\Types\TypePage;
@@ -19,8 +20,8 @@ final class SearchTypesTest extends TestCase
         $search = new SearchTypes(new InMemoryCatalogue(['a', 'b', 'c', 'd']));
 
         // WHEN
-        $first = $search(SearchWords::in(''), 2, null);
-        $second = $search(SearchWords::in(''), 2, $first->next);
+        $first = $search(SearchWords::in(''), new PageSize(2), null);
+        $second = $search(SearchWords::in(''), new PageSize(2), $first->next);
 
         // THEN
         self::assertSame([['a', 'b'], 'b'], [self::names($first), $first->next?->value]);
@@ -30,7 +31,7 @@ final class SearchTypesTest extends TestCase
     public function testNothingFoundIsAnEmptyLastPage(): void
     {
         // WHEN
-        $page = new SearchTypes(new InMemoryCatalogue([]))(SearchWords::in(''), 2, null);
+        $page = new SearchTypes(new InMemoryCatalogue([]))(SearchWords::in(''), new PageSize(2), null);
 
         // THEN
         self::assertCount(0, $page->types);
@@ -40,7 +41,7 @@ final class SearchTypesTest extends TestCase
     public function testItLooksForEachWord(): void
     {
         // WHEN
-        $page = new SearchTypes(new InMemoryCatalogue(['order', 'sales', 'sales_order']))(SearchWords::in('order sales'), 2, null);
+        $page = new SearchTypes(new InMemoryCatalogue(['order', 'sales', 'sales_order']))(SearchWords::in('order sales'), new PageSize(2), null);
 
         // THEN
         self::assertSame(['sales_order'], self::names($page));

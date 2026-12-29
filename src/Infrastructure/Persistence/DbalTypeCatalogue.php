@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Types\PageSize;
 use App\Application\Types\Port\TypeCatalogue;
 use App\Application\Types\SearchWords;
 use App\Application\Types\TypeSummaries;
 use App\Application\Types\TypeSummary;
 use App\Domain\Types\Description;
+use App\Domain\Types\Major;
+use App\Domain\Types\Minor;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\Version;
 use Doctrine\DBAL\Connection;
@@ -17,14 +20,14 @@ final readonly class DbalTypeCatalogue implements TypeCatalogue
 {
     public function __construct(private Connection $connection) {}
 
-    public function search(SearchWords $words, int $limit, ?TypeName $after): TypeSummaries
+    public function search(SearchWords $words, PageSize $size, ?TypeName $after): TypeSummaries
     {
         $query = $this->connection->createQueryBuilder()
             ->select('name', 'description', 'active_major', 'active_minor')
             ->from('types')
             ->where('active_major IS NOT NULL')
             ->orderBy('name')
-            ->setMaxResults($limit);
+            ->setMaxResults($size->value + 1);
 
         if ($after !== null) {
             $query->andWhere('name > ' . $query->createNamedParameter($after->value));
@@ -41,7 +44,7 @@ final readonly class DbalTypeCatalogue implements TypeCatalogue
             static fn(array $row): TypeSummary => new TypeSummary(
                 new TypeName($row['name']),
                 new Description($row['description']),
-                new Version((int) $row['active_major'], (int) $row['active_minor']),
+                new Version(new Major((int) $row['active_major']), new Minor((int) $row['active_minor'])),
             ),
             $rows,
         ));

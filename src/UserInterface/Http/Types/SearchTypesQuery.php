@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Types;
 
+use App\Application\Types\PageSize;
 use App\Domain\Types\TypeName;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -13,7 +14,7 @@ final readonly class SearchTypesQuery
         #[Assert\Length(max: 200)]
         #[Assert\Regex('/^[^\x00]*$/D', message: 'This value contains a NUL character.')]
         public string $search = '',
-        #[Assert\Range(min: 1, max: 100)]
+        #[Assert\Range(min: 1, max: PageSize::MAX)]
         public int $limit = 50,
         #[Assert\Length(max: TypeName::MAX_LENGTH)]
         #[Assert\Regex('/' . TypeName::PATTERN . '/D')]

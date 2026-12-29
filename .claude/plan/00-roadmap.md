@@ -151,12 +151,17 @@ its own.
 **What the building corrected**
 
 - `DefinitionRules` judged the finished objects. Those now refuse to be built on the first thing
-  wrong, so it judges the document instead, and still finds everything at once.
+  wrong, so it judges the document instead, and still finds everything at once. The document has
+  classes of its own (`DefinitionDocument`, `FieldDocument`), read once its shape is known to be
+  right; only `DefinitionShape` handles JSON nothing is known about.
 - What fits only a whole definition is kept by `Fields` and `Options`: names used once and the limits
   on filterable fields. What one field allows, such as its scale, is still checked only in
   the document.
 - One answer changed: a `cursor` no type can have as its name, such as `order_v1`, is refused with
   `400`. It used to be taken for a place in the list.
+- Numbers with a limit became types as well, on the owner's word: `Major`, `Minor`, `Precision`,
+  `Scale`, `PageSize`. The length of a text waits for `ingot`: it writes out a default that is an
+  object, which would change the stored definitions.
 - The parser takes and gives JSON as a `string`: that is where a text becomes the domain.
 
 ### 5. Writing an object

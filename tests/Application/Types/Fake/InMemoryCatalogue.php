@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Types\Fake;
 
+use App\Application\Types\PageSize;
 use App\Application\Types\Port\TypeCatalogue;
 use App\Application\Types\SearchWords;
 use App\Application\Types\TypeSummaries;
@@ -17,7 +18,7 @@ final readonly class InMemoryCatalogue implements TypeCatalogue
     /** @param list<string> $names in order */
     public function __construct(private array $names) {}
 
-    public function search(SearchWords $words, int $limit, ?TypeName $after): TypeSummaries
+    public function search(SearchWords $words, PageSize $size, ?TypeName $after): TypeSummaries
     {
         $found = array_filter($this->names, static function (string $name) use ($words, $after): bool {
             foreach ($words as $word) {
@@ -31,7 +32,7 @@ final readonly class InMemoryCatalogue implements TypeCatalogue
 
         return new TypeSummaries(...array_map(
             static fn(string $name): TypeSummary => new TypeSummary(new TypeName($name), new Description('A type.'), Version::first()),
-            \array_slice($found, 0, $limit),
+            \array_slice($found, 0, $size->value + 1),
         ));
     }
 }

@@ -255,15 +255,19 @@ components:
         filterable:
           type: boolean
         precision:
-          type: integer
-          maximum: 15
-          minimum: 1
+          $ref: '#/components/schemas/Precision'
         scale:
-          type: integer
-          maximum: 15
-          minimum: 0
+          $ref: '#/components/schemas/Scale'
       type: object
       additionalProperties: false
+    Precision:
+      type: integer
+      maximum: 15
+      minimum: 1
+    Scale:
+      type: integer
+      maximum: 15
+      minimum: 0
     DateField:
       required:
         - kind
