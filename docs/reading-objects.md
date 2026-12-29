@@ -75,8 +75,8 @@ For a `versioned` type, the content after each write is [kept](writing-objects.m
 `GET /objects/{type}/{id}/revisions` lists the kept revisions of an object, newest first and without their contents:
 `{"revisions": [{"revision": 3, "changed": {…}, "restored_from": null}, …], "next": "…"}`. It takes `limit` and `cursor` like a list of objects.
 
-`GET /objects/{type}/{id}/revisions/{revision}` answers with one of them: `id`, `revision`, `changed` and `content`, which
-look the same as in an object. How to restore one: [`writing-objects.md`](writing-objects.md#restoring).
+`GET /objects/{type}/{id}/revisions/{revision}` answers with one of them: `id`, `revision`, `changed`,
+`restored_from` and `content`. How to restore one: [`writing-objects.md`](writing-objects.md#restoring).
 
 - The numbers can have gaps.
 - `restored_from` is the revision whose content was restored, and `null` for any other change.
