@@ -53,7 +53,7 @@ also kept as a revision of that number, and [can be read](reading-objects.md#rev
 
 - **It is a change like any other**, with a new revision number. No later revision is removed.
 - **It can always be undone**: the state it replaces is kept as a revision, even if it was not before, and so is the new one.
-- Restoring what the object already holds changes nothing.
+- Restoring what the object already holds does not change it. It only keeps the current state, if that was not kept yet.
 
 ## Values
 

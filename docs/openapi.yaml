@@ -421,7 +421,7 @@ paths:
   '/objects/{type}/{id}/revisions/{revision}/restore':
     post:
       summary: 'Gives an object the content of one of its kept revisions.'
-      description: 'It is a change like any other, and removes no later revision. The state it replaces is kept as a revision too. Restoring what the object already holds changes nothing.'
+      description: 'It is a change like any other, and removes no later revision. The state it replaces is kept as a revision too. Restoring what the object already holds does not change it.'
       operationId: post_restore_revision
       parameters:
         -
