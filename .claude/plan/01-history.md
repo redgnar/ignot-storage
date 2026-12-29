@@ -103,7 +103,7 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
   writes. The review found that a type defined between the blocks would otherwise have failed after the third.
 - **An answer with changes has no `next`, but the `last` number**, also when there is nothing new. Its reader keeps that number
   between runs, and `null` on the last page would have taken it away.
-- `make test-scale` got a type of its own for the history: ten objects with a hundred thousand changes each.
+- `make test-scale` got a type of its own for the history: a thousand objects with a thousand changes each.
 
 Every block runs its tests on all three databases, and brings its documentation and the corrections of the PRD with it.
 

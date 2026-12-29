@@ -20,12 +20,12 @@ use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Psr\Log\AbstractLogger;
 
-/** Ten objects with a hundred thousand changes each. Prints the plans and the times, and asserts the plans. */
+/** A thousand objects with a thousand changes each. Prints the plans and the times, and asserts the plans. */
 final class MillionChangesTest extends ObjectsConformanceTestCase
 {
     private const int CHANGES = 1_000_000;
 
-    private const int OBJECTS = 10;
+    private const int OBJECTS = 1000;
 
     public function testAPageOfTheHistoryIsReadThroughAnIndex(): void
     {
@@ -53,14 +53,14 @@ final class MillionChangesTest extends ObjectsConformanceTestCase
             }
         };
         $connection = DriverManager::getConnection($this->connection->getParams(), new Configuration()->setMiddlewares([new Middleware($log)]));
-        $id = new ObjectId(self::id(5));
+        $id = new ObjectId(self::id(100_000_000_005));
         $size = new PageSize(50);
         $middle = new ChangeNumber(self::CHANGES >> 1);
         $reads = [
             'the first changes' => static fn(): object => new DbalChangeReader($connection)->list($type, $size, null),
             'changes in the middle' => static fn(): object => new DbalChangeReader($connection)->list($type, $size, $middle),
             'the newest revisions' => static fn(): object => new DbalRevisionReader($connection)->list($type, $id, $size, null),
-            'revisions in the middle' => static fn(): object => new DbalRevisionReader($connection)->list($type, $id, $size, new RevisionNumber(50_000)),
+            'revisions in the middle' => static fn(): object => new DbalRevisionReader($connection)->list($type, $id, $size, new RevisionNumber(500)),
             'the newest entries of the audit' => static fn(): object => new DbalAuditReader($connection)->list($type, $id, $size, null),
             'entries in the middle' => static fn(): object => new DbalAuditReader($connection)->list($type, $id, $size, $middle),
         ];
@@ -95,10 +95,10 @@ final class MillionChangesTest extends ObjectsConformanceTestCase
         }
 
         foreach (range(0, self::OBJECTS - 1) as $number) {
-            $this->connection->insert('data_sale_objects', ['id' => self::id($number), 'rev' => 1, 'created_at' => '2026-12-29 11:00:00', 'created_by' => 'somebody', 'updated_at' => '2026-12-29 11:00:00', 'updated_by' => 'somebody']);
+            $this->connection->insert('data_sale_objects', ['id' => self::id(100_000_000_000 + $number), 'rev' => 1, 'created_at' => '2026-12-29 11:00:00', 'created_by' => 'somebody', 'updated_at' => '2026-12-29 11:00:00', 'updated_by' => 'somebody']);
         }
 
-        $id = \sprintf('CAST(%s AS %s)', $platform->getConcatExpression("'0195c1a2-7b3e-7f10-9c44-00000000000'", \sprintf('CAST(n %% %d AS CHAR(1))', self::OBJECTS)), $platform->getGuidTypeDeclarationSQL([]));
+        $id = \sprintf('CAST(%s AS %s)', $platform->getConcatExpression("'0195c1a2-7b3e-7f10-9c44-'", \sprintf('CAST(100000000000 + n %% %d AS CHAR(12))', self::OBJECTS)), $platform->getGuidTypeDeclarationSQL([]));
         $rev = \sprintf('(n - n %% %1$d) / %1$d + 1', self::OBJECTS);
         $moment = $platform instanceof PostgreSQLPlatform ? "CAST('2026-12-29 11:00:00' AS TIMESTAMP)" : "'2026-12-29 11:00:00'";
 
@@ -132,7 +132,7 @@ final class MillionChangesTest extends ObjectsConformanceTestCase
         ));
     }
 
-    /** Through an index, and without sorting what was found. */
+    /** Through an index, without sorting what was found or leaving out what belongs to other objects. */
     private function readsOnlyThePage(string $plan): bool
     {
         $platform = $this->connection->getDatabasePlatform();
@@ -140,7 +140,7 @@ final class MillionChangesTest extends ObjectsConformanceTestCase
         return preg_match(match (true) {
             $platform instanceof PostgreSQLPlatform => '/Index (Only )?Scan/',
             $platform instanceof SQLitePlatform => '/SEARCH .* USING .*(INDEX|PRIMARY KEY)/',
-            default => '/^\S+ SIMPLE \S+ (?!ALL )/m',
-        }, $plan) === 1 && preg_match('/Sort|TEMP B-TREE|filesort/', $plan) === 0;
+            default => '/^\S+ SIMPLE \S+ (?!ALL |index )/m',
+        }, $plan) === 1 && preg_match('/Sort|Filter:|TEMP B-TREE|filesort/', $plan) === 0;
     }
 }
