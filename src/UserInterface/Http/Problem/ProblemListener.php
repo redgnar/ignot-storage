@@ -6,6 +6,7 @@ namespace App\UserInterface\Http\Problem;
 
 use App\Application\Objects\Exception\ListNotValid;
 use App\Application\Objects\Exception\ObjectNotFound;
+use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\ListFinding;
 use App\Application\Types\Exception\DefinitionLockTaken;
@@ -36,6 +37,7 @@ final class ProblemListener
             $exception instanceof TypeAlreadyDefined => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
             $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
             $exception instanceof DefinitionLockTaken, $exception instanceof WriteInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),
+            $exception instanceof ReadInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(),
             $exception instanceof ExtraAttributesException => self::unknownParameters($exception)->toResponse(),
             $exception instanceof HttpExceptionInterface && $exception->getStatusCode() < 500 => self::http($exception)->toResponse($exception->getHeaders()),
             default => null,

@@ -243,6 +243,19 @@ type of `min` depends on the kind.
 - Only filterable fields; values are always bound parameters; nothing is filtered in PHP.
 - A limit on the length and depth of an expression, and a query timeout where the database has one.
 
+**What the building corrected:**
+
+- **A condition has two answers, not the three of SQL.** `status != 'open'` holds for an object without a status, and
+  `not` finds exactly the objects its condition does not. Otherwise objects without a value would vanish from a
+  condition and from its opposite, and a row filter of stage 4 would hide them without a word.
+- **The filter tree has no "not"**: the parser turns every condition into its opposite, so the SQL needs no rule
+  about missing values of its own.
+- **The limit is on comparisons, 100, instead of depth**: it also bounds the depth, and the library refuses a deeper
+  nesting itself.
+- **A value the field cannot have is refused**, not taken for a condition nothing meets, because it is most often a typo.
+- **The timeout covers lists only.** The read before a write waits for locks under the limit of the write.
+- **For stage 5:** a narrower limit on values can make a stored filter invalid.
+
 ### 8. Running it
 
 - RoadRunner with a test that two requests handled by one worker share no state.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
+use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\PageSize;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\Fields;
@@ -17,6 +18,7 @@ final readonly class ObjectQuery
         public Type $type,
         public Fields $fields,
         public ?ObjectId $id,
+        public ?ObjectFilter $filter,
         public ObjectSort $sort,
         public PageSize $size,
         public ?PagePosition $after,
@@ -24,11 +26,11 @@ final readonly class ObjectQuery
 
     public static function one(Type $type, ObjectId $id): self
     {
-        return new self($type, $type->definition->fields, $id, new ObjectSort(), new PageSize(1), null);
+        return new self($type, $type->definition->fields, $id, null, new ObjectSort(), new PageSize(1), null);
     }
 
-    public static function page(Type $type, Fields $fields, ObjectSort $sort, PageSize $size, ?PagePosition $after): self
+    public static function page(Type $type, Fields $fields, ?ObjectFilter $filter, ObjectSort $sort, PageSize $size, ?PagePosition $after): self
     {
-        return new self($type, $fields, null, $sort, $size, $after);
+        return new self($type, $fields, null, $filter, $sort, $size, $after);
     }
 }

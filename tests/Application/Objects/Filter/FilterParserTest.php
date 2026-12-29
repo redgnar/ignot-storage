@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Application\Objects\Filter;
+
+use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\Filter\AnyFilter;
+use App\Application\Objects\Filter\EveryFilter;
+use App\Application\Objects\Filter\FieldComparison;
+use App\Application\Objects\Filter\FieldPresence;
+use App\Application\Objects\Filter\FilterParser;
+use App\Application\Objects\Filter\ObjectFilter;
+use App\Application\Objects\ListFinding;
+use App\Domain\Types\Field\Fields;
+use App\Tests\Domain\Types\DefinitionTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+final class FilterParserTest extends DefinitionTestCase
+{
+    #[DataProvider('filters')]
+    public function testAnExpressionBecomesAFilter(string $expression, string $filter): void
+    {
+        self::assertSame($filter, self::written(FilterParser::parse($expression, self::fields())));
+    }
+
+    /** @return iterable<array{string, string}> */
+    public static function filters(): iterable
+    {
+        yield ['total == 1', 'total == 1'];
+        yield ['total >= -1', 'total >= -1'];
+        yield ['total < +1', 'total < 1'];
+        yield ['price <= 1', 'price <= 1.00'];
+        yield ['price > -1.5', 'price > -1.50'];
+        yield ['status == "a\'b"', "status == a'b"];
+        yield ["status == 'żółć'", 'status == żółć'];
+        yield ["at == '2026-12-31T00:00:00+01:00'", 'at == 2026-12-30T23:00:00Z'];
+
+        // An object without a value has another value than every one there is.
+        yield ['total != 1', '(total != 1 or total is empty)'];
+        yield ['must != 1', 'must != 1'];
+        yield ['total == null', 'total is empty'];
+        yield ['total != null', 'total is given'];
+        yield ['total in [1]', '(total == 1)'];
+        yield ['total in [1, -2,]', '(total == 1 or total == -2)'];
+        yield ['total not in [1, 2]', '((total != 1 and total != 2) or total is empty)'];
+        yield ['must not in [1, 2]', '(must != 1 and must != 2)'];
+
+        yield ['paid', 'paid == true'];
+        yield ['!paid', '(paid != true or paid is empty)'];
+        yield ['paid == false', 'paid == false'];
+
+        yield ['must == 1 or must == 2 and must == 3', '(must == 1 or (must == 2 and must == 3))'];
+        yield ['(must == 1 || must == 2) && must == 3', '((must == 1 or must == 2) and must == 3)'];
+
+        yield ['not (total == 1)', '(total != 1 or total is empty)'];
+        yield ['not (total != 1)', 'total == 1'];
+        yield ['not (total < 1)', '(total >= 1 or total is empty)'];
+        yield ['not (must <= 1)', 'must > 1'];
+        yield ['not (must > 1)', 'must <= 1'];
+        yield ['not (must >= 1)', 'must < 1'];
+        yield ['not (total == null)', 'total is given'];
+        yield ['not (total != null)', 'total is empty'];
+        yield ['not (total in [1, 2])', '((total != 1 and total != 2) or total is empty)'];
+        yield ['not (total not in [1, 2])', '(total == 1 or total == 2)'];
+        yield ['not (must == 1 and must == 2)', '(must != 1 or must != 2)'];
+        yield ['not (must == 1 or not (must == 2))', '(must != 1 and must == 2)'];
+        yield ['not not paid', 'paid == true'];
+    }
+
+    /** @param list<string> $codes */
+    #[DataProvider('refused')]
+    public function testWhatIsNoFilterIsRefused(string $expression, array $codes, string $message): void
+    {
+        try {
+            // WHEN
+            FilterParser::parse($expression, self::fields());
+            self::fail('The filter was accepted.');
+        } catch (ListNotValid $refusal) {
+            // THEN
+            self::assertSame($codes, array_map(static fn(ListFinding $finding): string => $finding->code, $refusal->findings));
+            self::assertSame('filter', $refusal->findings[0]->parameter);
+            self::assertStringContainsString($message, $refusal->findings[0]->message);
+        }
+    }
+
+    /** @return iterable<string, array{string, list<string>, string}> */
+    public static function refused(): iterable
+    {
+        yield 'nothing' => [' ', ['query.not_valid'], 'Unexpected token "end of expression"'];
+        yield 'half an expression' => ['total ==', ['query.not_valid'], 'position'];
+        yield 'two expressions' => ['paid paid', ['query.not_valid'], 'Unexpected token'];
+        yield 'too deep a nesting' => [str_repeat('(', 500) . 'paid' . str_repeat(')', 500), ['query.not_valid'], ''];
+
+        yield 'an unknown field' => ['other == 1', ['query.unknown_field'], '"other"'];
+        yield 'the id' => ['id == 1', ['query.unknown_field'], '"id"'];
+        yield 'a field without an index' => ['note == null', ['query.not_filterable'], '"note"'];
+        yield 'everything that is wrong' => ['other == 1 and (note == "a" or total == "1") and total', ['query.unknown_field', 'query.not_filterable', 'query.not_valid', 'query.not_allowed'], '"other"'];
+        yield 'every wrong value of a list' => ['total in ["a", 1, "b"]', ['query.not_valid', 'query.not_valid'], '"total"'];
+
+        yield 'a value of another type' => ['total == 1.5', ['query.not_valid'], '"total" cannot have this value'];
+        yield 'a value beyond the limits of the field' => ['must == 100', ['query.not_valid'], 'above the highest one allowed, which is 99'];
+        yield 'an infinite number' => ['price < 1e999', ['query.not_valid'], '"price"'];
+        yield 'a text that is not UTF-8' => ['status == "\xff"', ['query.not_valid'], 'not UTF-8'];
+        yield 'a text that is not UTF-8 once it is read' => ['status == "\\xff"', ['query.not_valid'], 'not UTF-8'];
+        yield 'a text with a character that cannot be stored' => ['status == "\\0"', ['query.not_valid'], 'NUL'];
+
+        yield 'a value alone' => ['true', ['query.not_allowed'], 'made of comparisons'];
+        yield 'a field that is no answer' => ['not total', ['query.not_allowed'], 'not a boolean'];
+        yield 'a "not" without parentheses' => ['not total == 1', ['query.not_allowed'], 'needs parentheses'];
+        yield 'a value on the left' => ['1 == total', ['query.not_allowed'], 'on its left'];
+        yield 'two fields' => ['total == must', ['query.not_allowed'], 'not a value'];
+        yield 'a sum' => ['total == 1 + 1', ['query.not_allowed'], 'not a value'];
+        yield 'a negative text' => ['status == -"a"', ['query.not_allowed'], 'not a value'];
+        yield 'an order around null' => ['total < null', ['query.not_allowed'], 'compare with null'];
+        yield 'null in a list' => ['total in [null]', ['query.not_allowed'], 'not a value'];
+        yield 'an empty list' => ['total in []', ['query.not_allowed'], 'at least one value'];
+        yield 'no list' => ['total in 1', ['query.not_allowed'], 'at least one value'];
+        yield 'a range' => ['total in 1..5', ['query.not_allowed'], 'at least one value'];
+
+        foreach (['total === 1', 'status matches "/a/"', 'status contains "a"', 'paid xor paid', 'constant("PHP_VERSION")', 'total.a', 'total["a"]', 'paid ? paid : paid', 'paid ?? paid', '-total', '[1]', '{a: 1}'] as $expression) {
+            yield $expression => [$expression, ['query.not_allowed'], 'made of comparisons'];
+        }
+    }
+
+    public function testTheLimitsAreAllowed(): void
+    {
+        // GIVEN
+        $values = static fn(int $count): string => 'must in [' . implode(',', array_fill(0, $count, '1')) . ']';
+        $long = static fn(int $length): string => str_pad('must == 1', $length);
+
+        // THEN
+        self::assertInstanceOf(AnyFilter::class, FilterParser::parse($values(FilterParser::MAX_COMPARISONS), self::fields()));
+        self::assertInstanceOf(FieldComparison::class, FilterParser::parse($long(FilterParser::MAX_LENGTH), self::fields()));
+        $this->testWhatIsNoFilterIsRefused($values(FilterParser::MAX_COMPARISONS + 1), ['query.not_valid'], 'at most 100 comparisons');
+        $this->testWhatIsNoFilterIsRefused($values(99) . ' or total == null or paid', ['query.not_valid'], 'at most 100 comparisons');
+        $this->testWhatIsNoFilterIsRefused($long(FilterParser::MAX_LENGTH + 1), ['query.not_valid'], 'at most 4000 characters');
+    }
+
+    private static function written(ObjectFilter $filter): string
+    {
+        return match (true) {
+            $filter instanceof EveryFilter => '(' . implode(' and ', array_map(self::written(...), $filter->filters)) . ')',
+            $filter instanceof AnyFilter => '(' . implode(' or ', array_map(self::written(...), $filter->filters)) . ')',
+            $filter instanceof FieldPresence => $filter->field->name->value . ($filter->present ? ' is given' : ' is empty'),
+            $filter instanceof FieldComparison => $filter->field->name->value . ' ' . $filter->operator->value . ' ' . (\is_bool($filter->value->value) ? json_encode($filter->value->value) : $filter->value->value),
+            default => self::fail('A filter of another kind.'),
+        };
+    }
+
+    private static function fields(): Fields
+    {
+        return self::parse([
+            self::field(['name' => 'total', 'kind' => 'integer', 'filterable' => true]),
+            self::field(['name' => 'must', 'kind' => 'integer', 'filterable' => true, 'required' => true, 'max' => 99]),
+            self::field(['name' => 'price', 'kind' => 'decimal', 'precision' => 5, 'scale' => 2, 'filterable' => true]),
+            self::field(['name' => 'status', 'kind' => 'text', 'max_length' => 5, 'filterable' => true]),
+            self::field(['name' => 'at', 'kind' => 'datetime', 'filterable' => true]),
+            self::field(['name' => 'paid', 'kind' => 'boolean', 'filterable' => true]),
+            self::field(['name' => 'note', 'kind' => 'text']),
+        ])->fields;
+    }
+}

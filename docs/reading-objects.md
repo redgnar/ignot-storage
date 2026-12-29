@@ -32,21 +32,44 @@ above.
 | Parameter | Meaning |
 |---|---|
 | `fields` | the fields to show, separated by commas; without it, all of them |
+| `filter` | a condition the objects meet, see below; without it, every object |
 | `sort` | `id` or the name of a `filterable` field, ascending; `-` in front reverses it. By default `id` |
 | `limit` | how many objects a page has, from 1 to 100; by default 50 |
 | `cursor` | the `next` of the page before |
 
 - **`next` is `null` on the last page.** Take it as it is: what is inside may change.
-- **A cursor belongs to its order.** Repeat `sort` with it; `fields` and `limit` may change.
+- **A cursor belongs to its order.** Repeat `sort` with it; `fields` and `limit` may change, and `filter` should not.
 - Objects with the same value follow by their id, in the same direction.
 - **Objects without a value come last**, in both directions.
 - Texts are compared by their characters' codes, so `Z` comes before `a`, and `ą` after `z`.
 - An object whose sorted value changes while the list is read may appear twice, or not at all.
 - **Leave large texts out with `fields`.** A page is held in memory as a whole.
 
+## Filters
+
+```
+status == 'open' and (total > 100 or due_on < '2026-12-31') and not (country in ['PL', 'DE'])
+```
+
+The expression is a value in a URL, so it has to be percent-encoded.
+
+- **Compare** a `filterable` field, on the left, with a value: `==`, `!=`, `<`, `<=`, `>`, `>=`, `in [1, 2]`,
+  `not in [1, 2]`. A `boolean` field also stands on its own: `paid and total > 100`.
+- **Join** with `and`, `or` and `not`. `and` binds stronger than `or`, and what follows `not` needs parentheses.
+- **`== null` and `!= null`** ask whether there is a value.
+- **Without a value, only `==` with something, `<`, `<=`, `>`, `>=` and `in` fail; `!=` and `not in` hold.** So
+  `status != 'open'` also finds objects without a status, and `not (…)` always finds exactly the others.
+- **Values are written as in a document**: texts, dates and moments in quotes, a moment with its offset. In a
+  text, `\` starts an escape, so a backslash is written as `\\`.
+- **A value the field cannot have is refused**, such as one that is not among its `options` or beyond its `max`.
+- A filter has at most 4000 characters and 100 comparisons. Every value of a list is one.
+- **A filter that few objects meet can take long** when nothing but reading them all finds them. A list that takes
+  over five seconds is refused with `503`.
+
 ## Refusals
 
 | Status | When |
 |---|---|
-| `400` | a parameter or the id is wrong; wrong fields and a wrong order are named at once, a cursor is judged once its order is right |
+| `400` | a parameter or the id is wrong; wrong fields, a wrong filter and a wrong order are named at once, a cursor is judged once its order is right |
 | `404` | there is no such type, or no such object |
+| `503` | the list took too long. SQLite has no such limit |

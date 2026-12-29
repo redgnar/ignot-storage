@@ -15,8 +15,6 @@ use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Type;
 use App\Infrastructure\Persistence\DbalObjectRepository;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
-use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -230,11 +228,6 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         // THEN
         self::assertCount(2, $this->changes('order'));
         self::assertSame(838_851, $this->connection->fetchOne('SELECT LENGTH(f5) FROM data_order_v1'));
-    }
-
-    private function otherConnection(): Connection
-    {
-        return DriverManager::getConnection($this->connection->getParams());
     }
 
     private function find(Type $type, int $number): DataObject

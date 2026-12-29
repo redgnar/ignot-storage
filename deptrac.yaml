@@ -37,17 +37,22 @@ deptrac:
       collectors:
         - type: classLike
           value: ^Psr\\Clock\\
+    - name: ExpressionLanguage
+      collectors:
+        - type: classLike
+          value: ^Symfony\\Component\\ExpressionLanguage\\
     - name: Framework
       collectors:
         - type: classLike
-          value: ^(?!App\\|Ingot\\|Psr\\Clock\\)[^\\]+\\
+          value: ^(?!App\\|Ingot\\|Psr\\Clock\\|Symfony\\Component\\ExpressionLanguage\\)[^\\]+\\
   ruleset:
     Domain: [Ingot]
-    Application: [Domain, Ingot, Clock]
+    Application: [Domain, Ingot, Clock, ExpressionLanguage]
     Infrastructure: [Domain, Application, Framework, Ingot]
     UserInterface: [Domain, Application, Framework, Ingot]
     Kernel: [Framework]
     Unassigned: ~
     Ingot: ~
     Clock: ~
+    ExpressionLanguage: ~
     Framework: ~

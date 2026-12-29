@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Objects\Filter\AnyFilter;
+use App\Application\Objects\Filter\ComparisonOperator;
+use App\Application\Objects\Filter\EveryFilter;
+use App\Application\Objects\Filter\FieldComparison;
+use App\Application\Objects\Filter\FieldPresence;
+use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Objects\ObjectQuery;
 use App\Domain\Types\Value\FieldValue;
 use Doctrine\DBAL\Connection;
@@ -71,7 +77,32 @@ final readonly class ObjectQueryCompiler
             $select->andWhere('d.id = ' . $select->createNamedParameter($query->id->value));
         }
 
+        if ($query->filter !== null) {
+            $select->andWhere($this->condition($select, $query->filter));
+        }
+
         return $select->addOrderBy('d.id', $direction);
+    }
+
+    private function condition(QueryBuilder $part, ObjectFilter $filter): string
+    {
+        return match (true) {
+            $filter instanceof EveryFilter => $this->joined($part, ' AND ', $filter->filters),
+            $filter instanceof AnyFilter => $this->joined($part, ' OR ', $filter->filters),
+            $filter instanceof FieldPresence => $this->column($filter->field->name->value) . ($filter->present ? ' IS NOT NULL' : ' IS NULL'),
+            $filter instanceof FieldComparison => \sprintf('%s %s %s', $this->column($filter->field->name->value), match ($filter->operator) {
+                ComparisonOperator::Equal => '=',
+                ComparisonOperator::NotEqual => '<>',
+                default => $filter->operator->value,
+            }, self::parameter($part, $filter->value)),
+            default => throw new \LogicException(\sprintf('No SQL for "%s".', $filter::class)),
+        };
+    }
+
+    /** @param list<ObjectFilter> $filters */
+    private function joined(QueryBuilder $part, string $with, array $filters): string
+    {
+        return '(' . implode($with, array_map(fn(ObjectFilter $filter): string => $this->condition($part, $filter), $filters)) . ')';
     }
 
     private function after(QueryBuilder $part, ObjectQuery $query): QueryBuilder

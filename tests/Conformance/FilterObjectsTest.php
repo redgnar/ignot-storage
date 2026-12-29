@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Conformance;
+
+use App\Application\Objects\Exception\ReadInterrupted;
+use App\Application\Objects\Filter\FilterParser;
+use App\Application\Objects\ObjectQuery;
+use App\Application\Objects\ObjectSort;
+use App\Application\PageSize;
+use App\Domain\Types\Type;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+
+final class FilterObjectsTest extends ObjectsConformanceTestCase
+{
+    public function testEveryConditionAndItsOppositeShareAllObjects(): void
+    {
+        // GIVEN
+        $type = $this->define('order', [
+            ['name' => 'text', 'kind' => 'text', 'max_length' => 20, 'filterable' => true],
+            ['name' => 'order', 'kind' => 'integer', 'filterable' => true],
+            ['name' => 'decimal', 'kind' => 'decimal', 'precision' => 15, 'scale' => 2, 'filterable' => true],
+            ['name' => 'date', 'kind' => 'date', 'filterable' => true],
+            ['name' => 'moment', 'kind' => 'datetime', 'filterable' => true],
+            ['name' => 'boolean', 'kind' => 'boolean', 'filterable' => true],
+            ['name' => 'choice', 'kind' => 'choice', 'options' => ['b', '10', 'B', '9'], 'filterable' => true],
+        ]);
+
+        foreach ([
+            '{"text": "a", "order": -9223372036854775808, "decimal": -0.01, "date": "0001-01-01", "moment": "2026-12-31T23:59:59Z", "boolean": false, "choice": "10"}',
+            '{"text": "a ", "order": 0, "decimal": 0, "date": "2026-12-31", "moment": "2027-01-01T00:59:59+01:00", "boolean": true, "choice": "9"}',
+            '{"text": "A", "order": 10, "decimal": 9999999999999.98, "date": "2027-01-01", "moment": "2027-01-01T00:00:00Z", "choice": "B"}',
+            '{"text": "ą", "order": 9223372036854775807, "decimal": 9999999999999.99, "date": "9999-12-31", "choice": "b"}',
+            '{}',
+        ] as $index => $document) {
+            $this->write($this->connection, 'order', $index + 1, $document);
+        }
+
+        foreach ([
+            "text == 'a'" => [1],
+            "text != 'a'" => [2, 3, 4, 5],
+            "text > 'a'" => [2, 4],
+            "text in ['A', 'ą', '\"; --']" => [3, 4],
+            "text == '\\'\\\\?:x'" => [],
+            'text == null' => [5],
+            'order < 10' => [1, 2],
+            'order >= 9223372036854775807' => [4],
+            'order not in [0, 10]' => [1, 4, 5],
+            'decimal == 9999999999999.99' => [4],
+            'decimal < 0' => [1],
+            'decimal <= 0.00' => [1, 2],
+            "date > '2026-12-31'" => [3, 4],
+            "moment == '2027-01-01T01:59:59+02:00'" => [1, 2],
+            "moment > '2026-12-31T23:59:59Z'" => [3],
+            'boolean' => [2],
+            'boolean == false' => [1],
+            'boolean != false' => [2, 3, 4, 5],
+            'boolean != null' => [1, 2],
+            "choice > '9'" => [3, 4],
+            "order == 0 or text == 'A' and decimal > 0" => [2, 3],
+            "(order == 0 or text == 'A') and decimal > 0" => [3],
+        ] as $expression => $numbers) {
+            // THEN
+            self::assertSame($numbers, $this->found($type, $expression), $expression);
+            self::assertSame(array_values(array_diff([1, 2, 3, 4, 5], $numbers)), $this->found($type, \sprintf('not (%s)', $expression)), $expression);
+        }
+
+        self::assertSame([4, 3, 5], $this->found($type, 'order > 0 or order == null', '-order'));
+        self::assertSame([2, 5], $this->found($type, 'order == 0 or order == null', 'text'));
+    }
+
+    public function testTheLargestFilterIsAnswered(): void
+    {
+        // GIVEN
+        $type = $this->define('order', [['name' => 'n', 'kind' => 'integer', 'filterable' => true]]);
+        $this->write($this->connection, 'order', 1, '{"n": 50}');
+        $nested = str_repeat('n < 9 or (n > 9 and (', 32);
+
+        // THEN
+        self::assertSame([1], $this->found($type, 'n in [' . implode(',', range(1, 100)) . ']'));
+        self::assertSame([1], $this->found($type, substr($nested, 0, -\strlen(' and (')) . str_repeat(')', 63)));
+    }
+
+    public function testAPageThatTakesTooLongIsInterrupted(): void
+    {
+        // GIVEN
+        $type = $this->define('order', [['name' => 'n', 'kind' => 'integer', 'filterable' => true]]);
+        $query = ObjectQuery::page($type, $type->definition->fields, null, new ObjectSort(), new PageSize(1), null);
+        $platform = $this->connection->getDatabasePlatform();
+
+        if ($platform instanceof SQLitePlatform) {
+            // Nothing can interrupt it there.
+            self::assertCount(0, self::reader($this->connection)->read($query));
+
+            return;
+        }
+
+        $other = $this->otherConnection();
+        $other->beginTransaction();
+        $other->executeStatement($platform instanceof PostgreSQLPlatform ? 'LOCK TABLE data_order_v1' : 'LOCK TABLES data_order_v1 WRITE');
+
+        try {
+            // WHEN
+            self::reader($this->connection, 1)->read($query);
+            self::fail('The page was read.');
+        } catch (ReadInterrupted) {
+            // THEN
+            self::assertFalse($this->connection->isTransactionActive());
+        } finally {
+            $other->close();
+        }
+    }
+
+    /** @return list<int> */
+    private function found(Type $type, string $expression, string $sort = ''): array
+    {
+        $fields = $type->definition->fields;
+        $numbers = [];
+        $field = array_find(iterator_to_array($fields), static fn($field): bool => $field->name->value === ltrim($sort, '-'));
+        $query = ObjectQuery::page($type, $fields, FilterParser::parse($expression, $fields), new ObjectSort($field, str_starts_with($sort, '-')), new PageSize(100), null);
+
+        foreach (self::reader($this->connection)->read($query) as $object) {
+            $numbers[] = (int) substr($object->id->value, -12);
+        }
+
+        return $numbers;
+    }
+}
