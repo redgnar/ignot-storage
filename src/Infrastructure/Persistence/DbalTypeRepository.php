@@ -90,15 +90,24 @@ final readonly class DbalTypeRepository implements TypeRepository
     {
         $this->connection->delete('type_references', ['type_id' => $type->id->value]);
 
+        $targets = [];
+
         foreach (LocatedField::all($type->definition->fields) as $located) {
             if ($located->field instanceof ReferenceField) {
-                $this->connection->insert('type_references', [
-                    'type_id' => $type->id->value,
-                    'field' => $located->path(),
-                    // Within the INSERT, MariaDB would lock the row.
-                    'target_id' => $this->connection->fetchOne('SELECT id FROM types WHERE name = ?', [$located->field->to->value]),
-                ]);
+                $targets[$located->path()] = $located->field->to->value;
             }
+        }
+
+        // MariaDB locks the rows of the targets, and whoever takes several of them does it by name.
+        asort($targets, \SORT_STRING);
+
+        foreach ($targets as $field => $target) {
+            $this->connection->insert('type_references', [
+                'type_id' => $type->id->value,
+                'field' => $field,
+                // Within the INSERT, MariaDB would lock the row.
+                'target_id' => $this->connection->fetchOne('SELECT id FROM types WHERE name = ?', [$target]),
+            ]);
         }
     }
 
