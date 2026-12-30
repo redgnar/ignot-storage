@@ -8,7 +8,7 @@ use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\TextMaxLength;
 use App\Domain\Types\Field\TextMinLength;
 
-final readonly class TextValue extends FieldValue
+final readonly class TextValue extends SimpleValue
 {
     public function __construct(string $text, TextMinLength $minLength, TextMaxLength $maxLength)
     {

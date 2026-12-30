@@ -21,7 +21,7 @@ final class DocumentedObjectTest extends TestCase
         $content = ObjectContentParser::parse($type->fields, self::example('writing-objects.md'));
 
         // THEN
-        self::assertSame('1500.50', $content->valueOf(new FieldName('credit_limit'))?->value);
+        self::assertSame(1500.5, $content->valueOf(new FieldName('credit_limit'))?->toJson());
     }
 
     public function testTheDocumentedAnswerCanBeSentBack(): void
@@ -37,7 +37,7 @@ final class DocumentedObjectTest extends TestCase
 
         // THEN
         self::assertSame(array_map(static fn(Field $field): string => $field->name->value, iterator_to_array($type->fields)), array_keys($answer['content']));
-        self::assertSame('1500.50', $content->valueOf(new FieldName('credit_limit'))?->value);
+        self::assertSame(1500.5, $content->valueOf(new FieldName('credit_limit'))?->toJson());
     }
 
     public function testTheDocumentListsExactlyTheKindsThereAre(): void

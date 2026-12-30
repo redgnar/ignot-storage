@@ -23,10 +23,12 @@ names the implementation of a port.
 |---|---|
 | `data_book_objects` | each object: its revision, who wrote it and when |
 | `data_book_v1` | the content of each object, a column for each field |
+| `data_book_v1_cover` | each object: its structure `cover`, a column for each field. All of them are empty when the object has none |
 | `data_book_changes` | each change, numbered in the order of the commits: the revision it made and, when the type is `audited`, who made it and which fields it touched |
 | `data_book_revisions` | the content after every change, as JSON; only when the type is `versioned` |
 
 - **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one.
+- **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name.
 - Moments are kept in UTC, to the second.
 - `TypeDefinition` is read from the database on every request, so a type is known to every worker at once.
 

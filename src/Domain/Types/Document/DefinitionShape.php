@@ -7,6 +7,7 @@ namespace App\Domain\Types\Document;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldOfUnknownKind;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\TypeDefinition;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
@@ -43,17 +44,19 @@ final readonly class DefinitionShape
             return ErrorReport::of(new MappingError(JsonPointer::root(), 'source.malformed_json', $exception->getMessage()));
         }
 
-        $report = $this->validator->validate($document, $this->envelope());
+        $report = $this->validator->validate($document, $this->envelope(TypeDefinition::class));
 
-        if (!$document instanceof \stdClass || !\is_array($document->fields ?? null)) {
-            return $report;
-        }
+        return $document instanceof \stdClass ? $report->merge($this->fields($document, Field::KINDS)) : $report;
+    }
 
-        $findings = $report->errors;
+    /** @param array<string, class-string<Field>> $kinds */
+    private function fields(\stdClass $holder, array $kinds): ErrorReport
+    {
+        $findings = [];
 
-        foreach (\array_slice($document->fields, 0, Fields::MAX) as $index => $field) {
+        foreach (\is_array($holder->fields ?? null) ? \array_slice($holder->fields, 0, Fields::MAX) : [] as $index => $field) {
             $at = JsonPointer::fromSegments(['fields', $index]);
-            $report = $field instanceof \stdClass ? $this->field($field) : $this->validator->validate($field, $this->schemas->generate(FieldOfUnknownKind::class));
+            $report = $field instanceof \stdClass ? $this->field($field, $kinds) : $this->validator->validate($field, $this->schemas->generate(FieldOfUnknownKind::class));
 
             foreach ($report as $finding) {
                 $findings[] = new MappingError($at->join($finding->pointer), $finding->code, $finding->message, $finding->input);
@@ -63,11 +66,17 @@ final readonly class DefinitionShape
         return ErrorReport::of(...$findings);
     }
 
-    private function field(\stdClass $field): ErrorReport
+    /** @param array<string, class-string<Field>> $kinds */
+    private function field(\stdClass $field, array $kinds): ErrorReport
     {
         $kind = $field->kind ?? null;
-        $class = \is_string($kind) ? Field::KINDS[$kind] ?? null : null;
+        $class = \is_string($kind) ? $kinds[$kind] ?? null : null;
         unset($field->kind);
+
+        if ($class === StructureField::class) {
+            return $this->validator->validate($field, $this->envelope($class))->merge($this->fields($field, Field::SIMPLE_KINDS));
+        }
+
         $findings = $this->validator->validate($field, $this->schemas->generate($class ?? FieldOfUnknownKind::class));
 
         if ($class !== null) {
@@ -77,16 +86,20 @@ final readonly class DefinitionShape
         return ErrorReport::of(new MappingError(
             JsonPointer::fromSegments(['kind']),
             'definition.unknown_kind',
-            \sprintf('The kind of a field is one of: %s.', implode(', ', array_keys(Field::KINDS))),
+            \sprintf('The kind of a field here is one of: %s.', implode(', ', array_keys($kinds))),
             $kind,
         ))->merge($findings);
     }
 
-    /** Everything but what a field looks like. */
-    private function envelope(): Schema
+    /**
+     * Everything but what a field looks like.
+     *
+     * @param class-string $class
+     */
+    private function envelope(string $class): Schema
     {
         /** @var array{'$defs': array<string, array<string, mixed>>} $document */
-        $document = json_decode(json_encode($this->schemas->generate(TypeDefinition::class)->document, \JSON_THROW_ON_ERROR), true, flags: \JSON_THROW_ON_ERROR);
+        $document = json_decode(json_encode($this->schemas->generate($class)->document, \JSON_THROW_ON_ERROR), true, flags: \JSON_THROW_ON_ERROR);
         unset($document['$defs'][strtr(Fields::class, '\\', '.')]['items']);
 
         return Schema::fromJson(json_encode($document, \JSON_THROW_ON_ERROR));

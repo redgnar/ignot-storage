@@ -23,6 +23,7 @@ final class FieldKindsTest extends DefinitionTestCase
             self::field(['name' => 'f', 'kind' => 'boolean']),
             self::field(['name' => 'g', 'kind' => 'choice', 'options' => ['01', '1']]),
             self::field(['name' => 'h', 'kind' => 'external_address']),
+            self::field(['name' => 'i', 'kind' => 'structure', 'fields' => [self::field([])]]),
         ];
         $parser = new TypeDefinitionParser();
 
@@ -58,9 +59,9 @@ final class FieldKindsTest extends DefinitionTestCase
 
     public function testEveryKindHasATestOfItsOwn(): void
     {
-        foreach (Field::KINDS as $kind) {
+        foreach (Field::KINDS as $name => $kind) {
             $test = __NAMESPACE__ . '\\' . new \ReflectionClass($kind)->getShortName() . 'Test';
-            self::assertTrue(is_subclass_of($test, FieldTestCase::class), $test);
+            self::assertTrue(is_subclass_of($test, isset(Field::SIMPLE_KINDS[$name]) ? FieldTestCase::class : DefinitionTestCase::class), $test);
         }
     }
 }

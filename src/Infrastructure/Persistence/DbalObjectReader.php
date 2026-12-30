@@ -9,10 +9,14 @@ use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectView;
 use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectReader;
-use App\Domain\Objects\NamedValue;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\SimpleField;
+use App\Domain\Types\Field\StructureField;
+use App\Domain\Types\Value\FieldValues;
+use App\Domain\Types\Value\NamedValue;
+use App\Domain\Types\Value\StructureValue;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
@@ -59,7 +63,7 @@ final readonly class DbalObjectReader implements ObjectReader
                     $registry->created,
                     $registry->changed,
                     $query->fields,
-                    self::content($query->fields, $row),
+                    new ObjectContent($query->fields, ...self::values($query->fields, $row, 'f')),
                 );
             }
 
@@ -85,19 +89,27 @@ final readonly class DbalObjectReader implements ObjectReader
         return $platform instanceof MariaDBPlatform ? \sprintf('SET STATEMENT max_statement_time = %.3F FOR ', $milliseconds / 1000) : '';
     }
 
-    /** @param array<string, string|int|float|bool|null> $row */
-    private static function content(Fields $fields, array $row): ObjectContent
+    /**
+     * @param array<string, string|int|float|bool|null> $row
+     *
+     * @return list<NamedValue>
+     */
+    private static function values(Fields $fields, array $row, string $prefix): array
     {
         $values = [];
 
         foreach ($fields as $index => $field) {
-            $stored = $row['f' . $index];
+            if ($field instanceof SimpleField && $row[$prefix . $index] !== null) {
+                $values[] = new NamedValue($field->name, StoredValue::read($field, $row[$prefix . $index]));
+            } elseif ($field instanceof StructureField) {
+                $inner = self::values($field->fields, $row, $prefix . $index . '_');
 
-            if ($stored !== null) {
-                $values[] = new NamedValue($field->name, StoredValue::read($field, $stored));
+                if ($inner !== []) {
+                    $values[] = new NamedValue($field->name, new StructureValue(new FieldValues($field->fields, ...$inner)));
+                }
             }
         }
 
-        return new ObjectContent($fields, ...$values);
+        return $values;
     }
 }

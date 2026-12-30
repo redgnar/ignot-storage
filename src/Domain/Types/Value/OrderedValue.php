@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Types\Value;
 
-abstract readonly class OrderedValue extends FieldValue
+abstract readonly class OrderedValue extends SimpleValue
 {
     /** @param string|int|float $order what the order goes by: a written date sorts as it is */
     protected function __construct(string|int $value, private string|int|float $order)

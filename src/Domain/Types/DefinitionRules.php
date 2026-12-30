@@ -43,12 +43,19 @@ final class DefinitionRules
             $this->add('/name', 'definition.reserved_name', 'The name of a type cannot contain a version, such as "_v1".', $document->name);
         }
 
+        $this->fields($document->fields, '/fields');
+    }
+
+    /** @param list<FieldDocument> $fields */
+    private function fields(array $fields, string $within): void
+    {
         $seen = [];
         $filterable = 0;
         $characters = 0;
+        $structures = 0;
 
-        foreach ($document->fields as $index => $field) {
-            $at = '/fields/' . $index;
+        foreach ($fields as $index => $field) {
+            $at = $within . '/' . $index;
 
             if (isset($seen[$field->name])) {
                 $this->add($at . '/name', 'definition.duplicate_name', \sprintf('"%s" is already the name of field %d.', $field->name, $seen[$field->name]), $field->name);
@@ -80,10 +87,18 @@ final class DefinitionRules
             }
 
             $this->options($field->options, $at);
+
+            if ($field->kind === 'structure') {
+                $this->fields($field->fields, $at . '/fields');
+
+                if (++$structures === Fields::MAX_STRUCTURES + 1) {
+                    $this->add($at . '/kind', 'definition.too_many_structures', \sprintf('A type has at most %d structures.', Fields::MAX_STRUCTURES), $field->kind);
+                }
+            }
         }
 
         if ($characters > Fields::MAX_FILTERABLE_CHARACTERS) {
-            $this->add('/fields', 'definition.too_much_filterable_text', \sprintf(
+            $this->add($within, 'definition.too_much_filterable_text', \sprintf(
                 'Filterable texts, by max_length, and choices, at %d each, can have %d characters together; these have %d.',
                 ChoiceOption::MAX_LENGTH,
                 Fields::MAX_FILTERABLE_CHARACTERS,

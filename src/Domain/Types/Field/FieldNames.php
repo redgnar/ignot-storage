@@ -15,6 +15,16 @@ final readonly class FieldNames implements \IteratorAggregate
         $this->names = $names;
     }
 
+    public function areNone(): bool
+    {
+        return $this->names === [];
+    }
+
+    public function has(FieldName $name): bool
+    {
+        return array_any($this->names, static fn(FieldName $one): bool => $one->value === $name->value);
+    }
+
     public function getIterator(): \Traversable
     {
         return new \ArrayIterator($this->names);

@@ -6,10 +6,10 @@ namespace App\Tests\Conformance;
 
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\Filter\FilterParser;
+use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectSort;
 use App\Application\PageSize;
-use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Type;
 use App\Infrastructure\Persistence\DbalObjectReader;
@@ -272,8 +272,10 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
         return $numbers;
     }
 
-    private static function sorted(Fields $fields, string $name): ?Field
+    private static function sorted(Fields $fields, string $path): ?LocatedField
     {
-        return array_find(iterator_to_array($fields), static fn(Field $field): bool => $field->name->value === $name);
+        $field = LocatedField::find($fields, $path);
+
+        return $field instanceof LocatedField ? $field : null;
     }
 }

@@ -639,6 +639,8 @@ components:
           $ref: '#/components/schemas/ChoiceField'
         -
           $ref: '#/components/schemas/ExternalAddressField'
+        -
+          $ref: '#/components/schemas/StructureField'
     TextField:
       required:
         - kind
@@ -905,6 +907,28 @@ components:
         required:
           type: boolean
         filterable:
+          type: boolean
+      type: object
+      additionalProperties: false
+    StructureField:
+      required:
+        - kind
+        - name
+        - classification
+        - description
+        - fields
+      properties:
+        kind:
+          const: structure
+        name:
+          $ref: '#/components/schemas/FieldName'
+        classification:
+          $ref: '#/components/schemas/Classification'
+        description:
+          $ref: '#/components/schemas/Description'
+        fields:
+          $ref: '#/components/schemas/Fields'
+        required:
           type: boolean
       type: object
       additionalProperties: false

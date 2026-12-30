@@ -16,13 +16,13 @@ use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectCreated;
-use App\Domain\Objects\NamedValue;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Type;
-use App\Domain\Types\Value\FieldValue;
+use App\Domain\Types\Value\NamedValue;
+use App\Domain\Types\Value\SimpleValue;
 
 final class InMemoryObjects implements ObjectReader, ObjectRepository
 {
@@ -53,7 +53,7 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
         $sorted = $query->sort->field;
         $found = array_filter($this->objects, static fn(string $key): bool => str_starts_with($key, $query->type->definition->name->value . ' '), \ARRAY_FILTER_USE_KEY);
         $found = array_filter($found, static function (DataObject $object) use ($query, $sorted): bool {
-            $value = $sorted === null ? null : $object->content->valueOf($sorted->name);
+            $value = $sorted === null ? null : $sorted->valueIn($object->content);
 
             return ($query->filter === null || self::meets($query->filter, $object->content))
                 && ($query->id === null || $object->id->value === $query->id->value)
@@ -61,8 +61,8 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
         });
         usort($found, static fn(DataObject $one, DataObject $other): int => self::compare(
             $query,
-            [$sorted === null ? null : $one->content->valueOf($sorted->name), $one->id],
-            [$sorted === null ? null : $other->content->valueOf($sorted->name), $other->id],
+            [$sorted === null ? null : $sorted->valueIn($one->content), $one->id],
+            [$sorted === null ? null : $sorted->valueIn($other->content), $other->id],
         ));
 
         return new ObjectViews(...array_map(
@@ -82,14 +82,14 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
         }
 
         if ($filter instanceof FieldPresence) {
-            return ($content->valueOf($filter->field->name) !== null) === $filter->present;
+            return ($filter->field->valueIn($content) !== null) === $filter->present;
         }
 
         if (!$filter instanceof FieldComparison) {
             throw new \LogicException('A filter of another kind.');
         }
 
-        $value = $content->valueOf($filter->field->name);
+        $value = $filter->field->valueIn($content);
         $order = $value === null ? null : self::order($value->toJson(), $filter->value->toJson());
 
         return $order !== null && match ($filter->operator) {
@@ -108,8 +108,8 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
     }
 
     /**
-     * @param array{FieldValue|null, ObjectId} $one
-     * @param array{FieldValue|null, ObjectId} $other
+     * @param array{SimpleValue|null, ObjectId} $one
+     * @param array{SimpleValue|null, ObjectId} $other
      */
     private static function compare(ObjectQuery $query, array $one, array $other): int
     {

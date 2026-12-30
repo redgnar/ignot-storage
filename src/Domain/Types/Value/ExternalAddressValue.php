@@ -6,7 +6,7 @@ namespace App\Domain\Types\Value;
 
 use App\Domain\Types\Exception\ValueNotValid;
 
-final readonly class ExternalAddressValue extends FieldValue
+final readonly class ExternalAddressValue extends SimpleValue
 {
     public const int MAX_LENGTH = 2048;
 

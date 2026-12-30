@@ -7,9 +7,11 @@ namespace App\UserInterface\Http\Objects;
 use App\Application\Objects\ObjectView;
 use App\Application\Objects\RevisionView;
 use App\Domain\Objects\Authorship;
-use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\StructureField;
+use App\Domain\Types\Value\FieldValues;
+use App\Domain\Types\Value\StructureValue;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
 /** An object in an answer. Its "content" can be sent back as it is. */
@@ -33,7 +35,7 @@ final class ObjectJson
             'revision' => $object->revision->value,
             'created' => self::authorship($object->created),
             'changed' => self::authorship($object->changed),
-            'content' => self::content($object->content, $shown),
+            'content' => self::content($object->content->values, $shown),
         ];
     }
 
@@ -42,7 +44,7 @@ final class ObjectJson
     {
         return ['id' => $view->id->value]
             + self::revision($view->revision->number, $view->revision->authorship, $view->revision->restoredFrom)
-            + ['content' => self::content($view->revision->content, $view->fields)];
+            + ['content' => self::content($view->revision->content->values, $view->fields)];
     }
 
     /** @return array{revision: int, changed: array{at: string, by: string}, restored_from: int|null} */
@@ -51,13 +53,16 @@ final class ObjectJson
         return ['revision' => $number->value, 'changed' => self::authorship($authorship), 'restored_from' => $restoredFrom?->value];
     }
 
-    /** @return array<string, string|int|float|bool|null> */
-    private static function content(ObjectContent $content, Fields $shown): array
+    /** @return array<string, mixed> */
+    private static function content(FieldValues $content, Fields $shown): array
     {
         $values = [];
 
         foreach ($shown as $field) {
-            $values[$field->name->value] = $content->valueOf($field->name)?->toJson();
+            $value = $content->of($field->name);
+            $values[$field->name->value] = $field instanceof StructureField && $value instanceof StructureValue
+                ? self::content($value->values, $field->fields)
+                : $value?->toJson();
         }
 
         return $values;

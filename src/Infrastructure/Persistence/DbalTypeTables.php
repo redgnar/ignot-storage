@@ -13,8 +13,10 @@ use App\Domain\Types\Field\DateField;
 use App\Domain\Types\Field\DateTimeField;
 use App\Domain\Types\Field\DecimalField;
 use App\Domain\Types\Field\ExternalAddressField;
-use App\Domain\Types\Field\Field;
+use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\IntegerField;
+use App\Domain\Types\Field\SimpleField;
+use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Field\TextField;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
@@ -22,6 +24,7 @@ use App\Domain\Types\TypeName;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Schema\Name\OptionallyQualifiedName;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\Table;
 
@@ -48,7 +51,14 @@ final readonly class DbalTypeTables implements TypeTables
 
     public function drop(TypeName $type, MajorVersion $major): void
     {
-        foreach ([TypeTableNames::data($type, $major), TypeTableNames::changes($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)] as $table) {
+        $data = TypeTableNames::data($type, $major);
+        // A creation that was interrupted may have been one of another definition.
+        $structures = array_filter(
+            array_map(static fn(OptionallyQualifiedName $name): string => $name->getUnqualifiedName()->getValue(), $this->connection->createSchemaManager()->introspectTableNames()),
+            static fn(string $table): bool => str_starts_with($table, $data . '_'),
+        );
+
+        foreach ([...$structures, $data, TypeTableNames::changes($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)] as $table) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS ' . $this->connection->quoteSingleIdentifier($table));
         }
     }
@@ -68,6 +78,7 @@ final readonly class DbalTypeTables implements TypeTables
         $table = $schema->createTable($objects);
         $table->addColumn('id', 'guid');
         $table->addColumn('rev', 'integer');
+        $table->addColumn('deleted', 'boolean', ['default' => false]);
 
         foreach (['created', 'updated'] as $write) {
             $table->addColumn($write . '_at', 'datetime_immutable');
@@ -86,30 +97,47 @@ final readonly class DbalTypeTables implements TypeTables
         $table->addColumn('created_by', 'string', ['length' => CallerIdentity::MAX_LENGTH, 'notnull' => false]);
         $table->addColumn('fields', 'text', ['notnull' => false]);
         $table->setPrimaryKey(['seq']);
-        $table->addIndex(['object_id', 'seq'], $changes . '_object_idx');
-        self::addReference($table, $objects, $changes . '_fk');
+        $table->addIndex(['object_id', 'seq'], TypeTableNames::index($changes, 1));
+        self::addReference($table, $objects);
 
         if ($definition->versioned) {
             self::addRevisions($schema, TypeTableNames::revisions($definition->name), $objects);
         }
 
         $name = TypeTableNames::data($definition->name, $major);
-        $table = $schema->createTable($name);
-        $table->addColumn(self::quoted('id'), 'guid');
-        $table->setPrimaryKey([self::quoted('id')]);
-        $table->addForeignKeyConstraint($objects, [self::quoted('id')], ['id'], [], $name . '_fk');
+        $this->addFields($schema, $name, 'id', $objects, $definition->fields);
 
         foreach ($definition->fields as $field) {
-            [$type, $options] = $this->column($field);
-            $table->addColumn(self::quoted($field->name->value), $type, ['notnull' => $field->required] + $options);
-
-            if ($field->filterable) {
-                // The id makes the order of a page complete.
-                $table->addIndex([self::quoted($field->name->value), self::quoted('id')], \sprintf('%s_%s_idx', $name, $field->name->value));
+            if ($field instanceof StructureField) {
+                $this->addFields($schema, TypeTableNames::structure($definition->name, $major, $field->name), 'parent_id', $name, $field->fields, $field->required);
             }
         }
 
         return $schema;
+    }
+
+    /** @param bool $required false when a row may be without any value */
+    private function addFields(Schema $schema, string $name, string $key, string $parent, Fields $fields, bool $required = true): void
+    {
+        $table = $schema->createTable($name);
+        $table->addColumn(self::quoted($key), 'guid');
+        $table->setPrimaryKey([self::quoted($key)]);
+        $table->addForeignKeyConstraint($parent, [self::quoted($key)], [self::quoted('id')], [], TypeTableNames::foreignKey($name));
+        $indexes = 0;
+
+        foreach ($fields as $field) {
+            if (!$field instanceof SimpleField) {
+                continue;
+            }
+
+            [$type, $options] = $this->column($field);
+            $table->addColumn(self::quoted($field->name->value), $type, ['notnull' => $required && $field->required] + $options);
+
+            if ($field->filterable) {
+                // The id makes the order of a page complete.
+                $table->addIndex([self::quoted($field->name->value), self::quoted($key)], TypeTableNames::index($name, ++$indexes));
+            }
+        }
     }
 
     private static function addRevisions(Schema $schema, string $name, string $objects): void
@@ -119,17 +147,17 @@ final readonly class DbalTypeTables implements TypeTables
         $table->addColumn('rev', 'integer');
         $table->addColumn('type_major', 'integer');
         $table->addColumn('type_minor', 'integer');
-        $table->addColumn('content', 'text');
+        $table->addColumn('content', 'text', ['notnull' => false]);
         $table->addColumn('created_at', 'datetime_immutable');
         $table->addColumn('created_by', 'string', ['length' => CallerIdentity::MAX_LENGTH]);
         $table->addColumn('restored_rev', 'integer', ['notnull' => false]);
         $table->setPrimaryKey(['object_id', 'rev']);
-        self::addReference($table, $objects, $name . '_fk');
+        self::addReference($table, $objects);
     }
 
-    private static function addReference(Table $table, string $objects, string $name): void
+    private static function addReference(Table $table, string $objects): void
     {
-        $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], $name);
+        $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], TypeTableNames::foreignKey($table->getObjectName()->getUnqualifiedName()->getValue()));
 
         // DBAL adds an index of its own, although a longer one already begins with this column.
         foreach ($table->getIndexes() as $index) {
@@ -140,7 +168,7 @@ final readonly class DbalTypeTables implements TypeTables
     }
 
     /** @return array{string, array<string, mixed>} */
-    private function column(Field $field): array
+    private function column(SimpleField $field): array
     {
         return match (true) {
             $field instanceof TextField => $this->text($field->filterable ? $field->maxLength->value : null),

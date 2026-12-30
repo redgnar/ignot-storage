@@ -2,10 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Domain\Objects;
+namespace App\Domain\Types\Value;
 
 use App\Domain\Types\Field\FieldName;
-use App\Domain\Types\Value\FieldValue;
 
 final readonly class NamedValue
 {

@@ -6,6 +6,7 @@ namespace App\Tests\Domain\Types\Field;
 
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Field;
+use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Tests\Domain\Types\DefinitionTestCase;
 use Ingot\Error\MappingFailed;
@@ -13,7 +14,7 @@ use Ingot\Source;
 use Ingot\Tree\JsonNode;
 use PHPUnit\Framework\Attributes\DataProvider;
 
-/** What every kind of field is asked; the answers are in the test of each kind. */
+/** What every kind of simple field is asked; the answers are in the test of each kind. */
 abstract class FieldTestCase extends DefinitionTestCase
 {
     abstract protected static function kind(): string;
@@ -110,8 +111,11 @@ abstract class FieldTestCase extends DefinitionTestCase
     }
 
     /** @param array<string, mixed> $options */
-    private static function defined(array $options): Field
+    private static function defined(array $options): SimpleField
     {
-        return self::firstOf(self::parse([self::field(['kind' => static::kind()] + $options)])->fields);
+        $field = self::firstOf(self::parse([self::field(['kind' => static::kind()] + $options)])->fields);
+        self::assertInstanceOf(SimpleField::class, $field);
+
+        return $field;
     }
 }

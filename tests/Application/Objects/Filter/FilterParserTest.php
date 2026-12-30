@@ -36,6 +36,12 @@ final class FilterParserTest extends DefinitionTestCase
         yield ["status == 'żółć'", 'status == żółć'];
         yield ['status == "\\\\u\\/\\n"', "status == \\u/\n"];
         yield ['status == "\\"\\\'\\t\\r"', "status == \"'\t\r"];
+        yield ["address.city == 'a'", 'address.city == a'];
+        yield ["address.city != 'a'", '(address.city != a or address.city is empty)'];
+        yield ["office.city != 'a'", 'office.city != a'];
+        yield ['office.floor != 1', '(office.floor != 1 or office.floor is empty)'];
+        yield ['not address.lift and address.city != null', '((address.lift != true or address.lift is empty) and address.city is given)'];
+        yield ['address.floor in [1, 2] and total == 1', '((address.floor == 1 or address.floor == 2) and total == 1)'];
         yield ["at == '2026-12-31T00:00:00+01:00'", 'at == 2026-12-30T23:00:00Z'];
 
         // An object without a value has another value than every one there is.
@@ -97,6 +103,16 @@ final class FilterParserTest extends DefinitionTestCase
         yield 'an unknown field' => ['other == 1', ['query.unknown_field'], '"other"'];
         yield 'the id' => ['id == 1', ['query.unknown_field'], '"id"'];
         yield 'a field without an index' => ['note == null', ['query.not_filterable'], '"note"'];
+        yield 'a field of a field' => ['total.a == 1', ['query.unknown_field'], '"total.a"'];
+        yield 'a field that is not in the structure' => ['address.total == 1', ['query.unknown_field'], '"address.total"'];
+        yield 'a field of a structure without an index' => ['address.note == null', ['query.not_filterable'], '"address.note"'];
+        yield 'a structure' => ['address == null', ['query.not_filterable'], 'such as "address.city"'];
+        yield 'a structure on its own' => ['address', ['query.not_filterable'], '"address" is a structure'];
+        yield 'a field of a structure that is no boolean' => ['address.city', ['query.not_allowed'], '"address.city" is not a boolean'];
+        yield 'too deep a field' => ['address.city.a == 1', ['query.not_allowed'], 'name of a field on its left'];
+        yield 'a field that is called' => ['address.city() == 1', ['query.not_allowed'], 'name of a field on its left'];
+        yield 'a field in brackets' => ['address["city"] == 1', ['query.not_allowed'], 'name of a field on its left'];
+        yield 'a field that may be missing' => ['address?.city == 1', ['query.not_allowed'], 'name of a field on its left'];
         yield 'everything that is wrong' => ['other == 1 and (note == "a" or total == "1") and total', ['query.unknown_field', 'query.not_filterable', 'query.not_valid', 'query.not_allowed'], '"other"'];
         yield 'every wrong value of a list' => ['total in ["a", 1, "b"]', ['query.not_valid', 'query.not_valid'], '"total"'];
 
@@ -126,7 +142,7 @@ final class FilterParserTest extends DefinitionTestCase
         yield 'a list with numbers of its own' => ['total in {"1": 2, "5": 5}', ['query.not_allowed'], 'at least one value'];
         yield 'a range' => ['total in 1..5', ['query.not_allowed'], 'at least one value'];
 
-        foreach (['total === 1', 'status matches "/a/"', 'status contains "a"', 'paid xor paid', 'constant("PHP_VERSION")', 'total.a', 'total["a"]', 'paid ? paid : paid', 'paid ?? paid', '-total', '[1]', '{a: 1}'] as $expression) {
+        foreach (['total === 1', 'status matches "/a/"', 'status contains "a"', 'paid xor paid', 'constant("PHP_VERSION")', 'total["a"]', 'paid ? paid : paid', 'paid ?? paid', '-total', '[1]', '{a: 1}'] as $expression) {
             yield $expression => [$expression, ['query.not_allowed'], 'made of comparisons'];
         }
     }
@@ -150,14 +166,21 @@ final class FilterParserTest extends DefinitionTestCase
         return match (true) {
             $filter instanceof EveryFilter => '(' . implode(' and ', array_map(self::written(...), $filter->filters)) . ')',
             $filter instanceof AnyFilter => '(' . implode(' or ', array_map(self::written(...), $filter->filters)) . ')',
-            $filter instanceof FieldPresence => $filter->field->name->value . ($filter->present ? ' is given' : ' is empty'),
-            $filter instanceof FieldComparison => $filter->field->name->value . ' ' . $filter->operator->value . ' ' . (\is_bool($filter->value->value) ? json_encode($filter->value->value) : $filter->value->value),
+            $filter instanceof FieldPresence => $filter->field->path() . ($filter->present ? ' is given' : ' is empty'),
+            $filter instanceof FieldComparison => $filter->field->path() . ' ' . $filter->operator->value . ' ' . (\is_bool($filter->value->value) ? json_encode($filter->value->value) : $filter->value->value),
             default => self::fail('A filter of another kind.'),
         };
     }
 
     private static function fields(): Fields
     {
+        $inner = [
+            self::field(['name' => 'city', 'max_length' => 9, 'required' => true, 'filterable' => true]),
+            self::field(['name' => 'floor', 'kind' => 'integer', 'filterable' => true]),
+            self::field(['name' => 'lift', 'kind' => 'boolean', 'filterable' => true]),
+            self::field(['name' => 'note']),
+        ];
+
         return self::parse([
             self::field(['name' => 'total', 'kind' => 'integer', 'filterable' => true]),
             self::field(['name' => 'must', 'kind' => 'integer', 'filterable' => true, 'required' => true, 'max' => 99]),
@@ -166,6 +189,8 @@ final class FilterParserTest extends DefinitionTestCase
             self::field(['name' => 'at', 'kind' => 'datetime', 'filterable' => true]),
             self::field(['name' => 'paid', 'kind' => 'boolean', 'filterable' => true]),
             self::field(['name' => 'note', 'kind' => 'text']),
+            self::field(['name' => 'address', 'kind' => 'structure', 'fields' => $inner]),
+            self::field(['name' => 'office', 'kind' => 'structure', 'required' => true, 'fields' => $inner]),
         ])->fields;
     }
 }

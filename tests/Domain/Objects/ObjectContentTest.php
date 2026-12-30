@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Domain\Objects;
 
-use App\Domain\Objects\NamedValue;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Value\IntegerValue;
+use App\Domain\Types\Value\NamedValue;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class ObjectContentTest extends ObjectsTestCase

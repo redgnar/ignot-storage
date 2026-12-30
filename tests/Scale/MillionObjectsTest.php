@@ -35,6 +35,13 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         ["status == 'lost'", 'total'],
         ["status != 'closed' and placed_on >= '2026-06-01'", '-placed_on'],
         ["total == 1234.5 or placed_on == '2026-02-02'", '-id'],
+        ['', 'address.city'],
+        ['', '-address.city'],
+        ["address.city == 'city 00103'", 'id'],
+        ["address.city == 'city 00103'", '-total'],
+        ["address.city > 'city 10000' and status == 'open'", 'address.city'],
+        ['address.city == null', 'id'],
+        ["status == 'open'", 'address.city'],
     ];
 
     public function testAPageIsReadThroughAnIndex(): void
@@ -45,6 +52,10 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
             ['name' => 'total', 'kind' => 'decimal', 'precision' => 10, 'scale' => 2, 'filterable' => true],
             ['name' => 'placed_on', 'kind' => 'date', 'required' => true, 'filterable' => true],
             ['name' => 'note', 'kind' => 'text', 'max_length' => 200],
+            ['name' => 'address', 'kind' => 'structure', 'fields' => [
+                ['name' => 'city', 'kind' => 'text', 'max_length' => 50, 'filterable' => true, 'classification' => 'public', 'description' => 'A field.'],
+                ['name' => 'street', 'kind' => 'text', 'max_length' => 100, 'classification' => 'public', 'description' => 'A field.'],
+            ]],
         ]);
         $this->fill();
         $reader = new class (self::reader($this->connection)) implements ObjectReader {
@@ -100,18 +111,22 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         $day = $platform->getConcatExpression("'2026-'", 'SUBSTR(CAST(101 + n % 12 AS CHAR(3)), 2, 2)', "'-'", 'SUBSTR(CAST(101 + n % 28 AS CHAR(3)), 2, 2)');
         $day = $platform instanceof SQLitePlatform ? $day : \sprintf('CAST(%s AS DATE)', $day);
 
+        $city = $platform->getConcatExpression("'city '", 'SUBSTR(CAST(100000 + n % 20000 * 7919 % 20000 AS CHAR(6)), 2, 5)');
+
         foreach ([
             'data_sale_objects (id, rev, created_at, created_by, updated_at, updated_by)' => "$id, 1, '2026-12-29 11:00:00', 'somebody', '2026-12-29 11:00:00', 'somebody'",
             // One in ten is open, one in a thousand is lost, one in fifty has no total.
             'data_sale_v1 (id, status, total, placed_on, note)' => "$id, CASE WHEN n % 1000 = 7 THEN 'lost' WHEN n % 10 = 3 THEN 'open' ELSE 'closed' END, "
                 . "CASE WHEN n % 50 = 9 THEN NULL ELSE (n * 1009 % 1000003) / 100.0 END, $day, 'A sale like any other, with a few words about it.'",
+            // One in ten has no address.
+            'data_sale_v1_address (parent_id, city, street)' => "$id, CASE WHEN n % 10 = 0 THEN NULL ELSE $city END, CASE WHEN n % 10 = 0 THEN NULL ELSE 'A street 1' END",
         ] as $table => $values) {
             $numbers = \sprintf('WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < %d)', self::OBJECTS);
             $this->connection->executeStatement(\sprintf('INSERT INTO %s %s SELECT %s FROM numbers', $table, $numbers, $values));
         }
 
         // The servers do this on their own, some time later. Nothing does it for SQLite.
-        foreach ($platform instanceof SQLitePlatform ? [] : ['data_sale_objects', 'data_sale_v1'] as $table) {
+        foreach ($platform instanceof SQLitePlatform ? [] : ['data_sale_objects', 'data_sale_v1', 'data_sale_v1_address'] as $table) {
             $this->connection->executeQuery(\sprintf('ANALYZE %s %s', $platform instanceof AbstractMySQLPlatform ? 'TABLE' : '', $table))->free();
         }
     }
@@ -136,11 +151,12 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
     {
         $platform = $this->connection->getDatabasePlatform();
 
-        return preg_match(match (true) {
-            $platform instanceof PostgreSQLPlatform => '/Index (Only )?Scan.* (using|on) data_sale_v1_/',
-            $platform instanceof SQLitePlatform => '/^.*(SCAN|SEARCH) d USING .*(INDEX|PRIMARY KEY)/m',
-            // The type of access is there, and it is not the one of a whole table.
-            default => '/^\S+ SIMPLE d (?!ALL )/m',
-        }, $plan) === 1;
+        $whole = match (true) {
+            $platform instanceof PostgreSQLPlatform => '/Seq Scan/',
+            $platform instanceof SQLitePlatform => '/SCAN \w+(?! USING)/',
+            default => '/^\S+ SIMPLE \w+ ALL /m',
+        };
+
+        return $plan !== '' && preg_match($whole, $plan) === 0;
     }
 }

@@ -17,10 +17,14 @@ use Ingot\Attribute\Name as Key;
     'boolean' => FieldWithoutRangeDocument::class,
     'choice' => FieldWithoutRangeDocument::class,
     'external_address' => FieldWithoutRangeDocument::class,
+    'structure' => FieldWithoutRangeDocument::class,
 ])]
 abstract class FieldDocument
 {
-    /** @param list<string> $options */
+    /**
+     * @param list<string> $options
+     * @param list<FieldDocument> $fields
+     */
     public function __construct(
         public readonly string $name,
         public readonly string $kind,
@@ -33,5 +37,6 @@ abstract class FieldDocument
         #[Key('min_length')]
         public readonly ?int $minLength = null,
         public readonly array $options = [],
+        public readonly array $fields = [],
     ) {}
 }

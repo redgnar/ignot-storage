@@ -7,7 +7,7 @@ namespace App\Domain\Types\Field;
 use App\Domain\Types\Value\ChoiceValue;
 use Ingot\Tree\JsonNode;
 
-final class ChoiceField extends Field
+final class ChoiceField extends SimpleField
 {
     public private(set) ChoiceOptions $options;
 
