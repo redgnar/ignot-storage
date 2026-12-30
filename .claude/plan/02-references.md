@@ -233,8 +233,9 @@ Declared on the reference field as `on_delete`:
 - Measured: a deletion that changes 1000 objects takes 3 to 4 s on PostgreSQL, 3 s on MariaDB and up to 1.4 s on SQLite. The writes to the types it
   touches wait for the last part of it.
 - `referrers` also names the fields nothing points with, with what a deletion would do. It does not name what points at a dependent, which can refuse the deletion too.
-- **What a deletion changes is locked in one statement for each field.** Found in the review: one by one, a deletion of an object whose referrers were written all the time lost to a
-  deadlock every time on PostgreSQL.
+- **What a deletion changes is locked in one statement for each field.** Found in the review: one by one, a deletion of an object whose 500 referrers were written by
+  four writers lost to a deadlock every time on PostgreSQL. It still does when 900 are written without any pause: it ends in `503` and changes nothing. Locking them before the
+  object itself would close that too, and is left out until somebody needs it.
 - **For the owner:** erasing an owner with more than 1000 dependents deleted earlier is refused until enough of them are erased one by one. And a dependent that moved to another owner keeps
   its old revisions when the first owner is erased.
 
