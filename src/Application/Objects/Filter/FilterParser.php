@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Application\Objects\Filter;
 
-use App\Application\Objects\Exception\ListNotValid;
-use App\Application\Objects\ListFinding;
+use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\LocatedField;
+use App\Application\Objects\QueryFinding;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\BooleanField;
 use App\Domain\Types\Field\Fields;
@@ -35,20 +35,20 @@ final class FilterParser
 
     public const int MAX_COMPARISONS = 100;
 
-    /** @var list<ListFinding> */
+    /** @var list<QueryFinding> */
     private array $findings = [];
 
     private int $comparisons = 0;
 
     private function __construct(private readonly Fields $fields) {}
 
-    /** @throws ListNotValid with everything that is wrong */
+    /** @throws QueryNotValid with everything that is wrong */
     public static function parse(string $expression, Fields $fields): ObjectFilter
     {
         $parser = new self($fields);
         $filter = $parser->expression($expression);
 
-        return $filter !== null && $parser->findings === [] ? $filter : throw new ListNotValid(...$parser->findings);
+        return $filter !== null && $parser->findings === [] ? $filter : throw new QueryNotValid(...$parser->findings);
     }
 
     private function expression(string $expression): ?ObjectFilter
@@ -147,8 +147,8 @@ final class FilterParser
             ++$this->comparisons;
 
             return match ($operator) {
-                ComparisonOperator::Equal => new FieldPresence($field, $opposite),
-                ComparisonOperator::NotEqual => new FieldPresence($field, !$opposite),
+                ComparisonOperator::Equal => self::presence($field, $opposite),
+                ComparisonOperator::NotEqual => self::presence($field, !$opposite),
                 default => $this->refuse('query.not_allowed', 'Only "==" and "!=" compare with null.'),
             };
         }
@@ -161,6 +161,14 @@ final class FilterParser
     private function compare(LocatedField $field, ComparisonOperator $operator, SimpleValue $value, bool $opposite): ObjectFilter
     {
         ++$this->comparisons;
+
+        if ($field->part instanceof ListField) {
+            // "!=" is the opposite of "==" for the whole list, not for one entry.
+            $differs = $operator === ComparisonOperator::NotEqual;
+
+            return new EntryFilter($field->part, new FieldComparison($field, $differs ? ComparisonOperator::Equal : $operator, $value), $opposite === $differs);
+        }
+
         $comparison = new FieldComparison($field, $opposite ? $operator->opposite() : $operator, $value);
 
         return $opposite === ($operator === ComparisonOperator::NotEqual) ? $comparison : self::orWithoutValue($field, $comparison);
@@ -175,21 +183,22 @@ final class FilterParser
         }
 
         // Keys and values take turns, and a list numbers its keys.
-        $list = $right instanceof ArrayNode ? array_chunk(array_filter($right->nodes, static fn(mixed $child): bool => $child instanceof Node), 2) : [];
-        $keys = array_map(static fn(array $pair): mixed => $pair[0]->attributes['value'] ?? null, $list);
+        $elements = $right instanceof ArrayNode ? array_chunk(array_filter($right->nodes, static fn(mixed $child): bool => $child instanceof Node), 2) : [];
+        $keys = array_map(static fn(array $pair): mixed => $pair[0]->attributes['value'] ?? null, $elements);
 
-        if ($list === [] || $keys !== array_keys($list)) {
+        if ($elements === [] || $keys !== array_keys($elements)) {
             return $this->refuse('query.not_allowed', 'After "in" comes a list of at least one value, such as [1, 2].');
         }
 
         $comparisons = [];
+        $list = $field->part instanceof ListField ? $field->part : null;
 
-        foreach ($list as [, $element]) {
+        foreach ($elements as [, $element]) {
             $value = $this->value($field, $element);
             ++$this->comparisons;
 
             if ($value !== null) {
-                $comparisons[] = new FieldComparison($field, $opposite ? ComparisonOperator::NotEqual : ComparisonOperator::Equal, $value);
+                $comparisons[] = new FieldComparison($field, $opposite && $list === null ? ComparisonOperator::NotEqual : ComparisonOperator::Equal, $value);
             }
         }
 
@@ -197,7 +206,16 @@ final class FilterParser
             return null;
         }
 
-        return $opposite ? self::orWithoutValue($field, new EveryFilter(...$comparisons)) : new AnyFilter(...$comparisons);
+        return match (true) {
+            $list !== null => new EntryFilter($list, new AnyFilter(...$comparisons), !$opposite),
+            $opposite => self::orWithoutValue($field, new EveryFilter(...$comparisons)),
+            default => new AnyFilter(...$comparisons),
+        };
+    }
+
+    private static function presence(LocatedField $field, bool $present): ObjectFilter
+    {
+        return $field->part instanceof ListField ? new EntryFilter($field->part, new FieldPresence($field, true), $present) : new FieldPresence($field, $present);
     }
 
     private static function orWithoutValue(LocatedField $field, ObjectFilter $filter): ObjectFilter
@@ -283,7 +301,7 @@ final class FilterParser
 
     private function refuse(string $code, string $message): null
     {
-        $this->findings[] = new ListFinding('filter', $code, $message);
+        $this->findings[] = new QueryFinding('filter', $code, $message);
 
         return null;
     }

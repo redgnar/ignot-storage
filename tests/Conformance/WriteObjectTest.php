@@ -99,6 +99,7 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         self::assertSame(1, $this->find($customer, 1)->revision->value);
         $object = $this->find($order, 1);
         self::assertSame(3, $object->revision->value);
+        self::assertNotNull($object->content);
         self::assertNull($object->content->valueOf(new FieldName('number')));
         // The clock of the test is an hour ahead of UTC.
         self::assertSame(['anna', '2026-12-29T09:00:00+00:00'], [$object->created->by->value, $object->created->at->format(\DATE_ATOM)]);
@@ -331,6 +332,11 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
                 ($this->create)();
 
                 return $this->objects->read($query);
+            }
+
+            public function snapshot(\Closure $work): mixed
+            {
+                return $this->objects->snapshot($work);
             }
         };
 

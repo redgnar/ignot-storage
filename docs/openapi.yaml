@@ -21,7 +21,8 @@ paths:
                 type: object
   '/objects/{type}/{id}':
     get:
-      summary: 'One object, with every field of its type.'
+      summary: 'One object, with every field of its type or with what "select" names.'
+      description: '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure or a list, or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}.'
       operationId: get_get_object
       parameters:
         -
@@ -38,6 +39,13 @@ paths:
           schema:
             type: string
             pattern: '[a-z][a-z0-9_]*'
+        -
+          name: select
+          in: query
+          required: false
+          schema:
+            type: string
+            default: ''
       responses:
         '200':
           description: 'The object.'
@@ -48,6 +56,10 @@ paths:
         '400':
           $ref: '#/components/responses/Problem'
         '404':
+          $ref: '#/components/responses/Problem'
+        '410':
+          $ref: '#/components/responses/Problem'
+        '503':
           $ref: '#/components/responses/Problem'
     put:
       summary: 'Creates an object, or replaces its content.'
@@ -124,6 +136,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+        '410':
+          $ref: '#/components/responses/Problem'
         '412':
           $ref: '#/components/responses/Problem'
         '413':
@@ -134,9 +148,110 @@ paths:
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
+    delete:
+      summary: 'Deletes an object.'
+      description: 'It can be sent again, and changes nothing then. What points at it keeps it, loses the reference or is deleted too, as each reference field says. An object of a versioned type can be brought back by restoring one of its revisions, unless it is deleted with "erase", which removes their content too and is for types that are "erasable".'
+      operationId: delete_delete_object
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: Caller-Identity
+          in: header
+          description: 'Who deletes. It is kept with the object and not checked.'
+          required: true
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
+        -
+          name: Expected-Revision
+          in: header
+          description: 'The revision the object has to be at. Without it, the object is deleted whatever was written last.'
+          schema:
+            type: integer
+            maximum: 2147483647
+            minimum: 0
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+        -
+          name: erase
+          in: query
+          required: false
+          schema:
+            type: string
+            default: 'false'
+            enum:
+              - 'true'
+              - 'false'
+      responses:
+        '204':
+          description: 'The object is deleted.'
+          headers:
+            Object-Revision:
+              description: 'The revision the object is at.'
+              schema:
+                type: integer
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  '/objects/{type}/{id}/referrers':
+    get:
+      summary: 'What points at an object, and what its deletion would do to it.'
+      description: 'The objects are named field by field. All of those of one type are a list with a filter, such as "customer == ''…''".'
+      operationId: get_get_referrers
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '200':
+          description: 'Every field that can point at the object.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - referrers
+                properties:
+                  referrers: { type: array, items: { required: [type, field, on_delete, ids], properties: { type: { type: string }, field: { type: string }, on_delete: { type: string, enum: [refuse, clear, cascade] }, ids: { description: 'The first 10 of them.', type: array, items: { type: string, format: uuid } } }, type: object } }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '410':
+          $ref: '#/components/responses/Problem'
   '/objects/{type}/{id}/revisions/{revision}':
     get:
-      summary: 'One revision of an object, with every field of its type.'
+      summary: 'One revision of an object, with every field of its type or those "select" names.'
       operationId: get_get_revision
       parameters:
         -
@@ -161,6 +276,13 @@ paths:
           schema:
             type: string
             pattern: '[a-z][a-z0-9_]*'
+        -
+          name: select
+          in: query
+          required: false
+          schema:
+            type: string
+            default: ''
       responses:
         '200':
           description: 'The revision.'
@@ -272,7 +394,7 @@ paths:
                   - last
                   - more
                 properties:
-                  changes: { type: array, items: { required: [operation, id, revision, at], properties: { operation: { type: string, enum: [create, update, restore] }, id: { description: 'The object that changed.', type: string, format: uuid }, revision: { description: 'The one the change made.', type: integer }, at: { type: string, format: date-time } }, type: object } }
+                  changes: { type: array, items: { required: [operation, id, revision, at], properties: { operation: { type: string, enum: [create, update, restore, delete, erase] }, id: { description: 'The object that changed.', type: string, format: uuid }, revision: { description: 'The one the change made.', type: integer }, at: { type: string, format: date-time } }, type: object } }
                   last: { description: 'Everything up to here has been answered.', type: string }
                   more: { description: 'Whether the next request has something to answer already.', type: boolean }
                 type: object
@@ -285,7 +407,7 @@ paths:
   '/objects/{type}':
     get:
       summary: 'Objects of a type, a page at a time.'
-      description: '"fields" names the fields to show, separated by commas. "filter" is a condition on filterable fields, such as: status == ''open'' and total > 100. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.'
+      description: '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure or a list, or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}. "filter" is a condition on filterable fields, such as: status == ''open'' and total > 100. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.'
       operationId: get_list_objects
       parameters:
         -
@@ -296,7 +418,7 @@ paths:
             type: string
             pattern: '[a-z][a-z0-9_]*'
         -
-          name: fields
+          name: select
           in: query
           required: false
           schema:
@@ -605,6 +727,8 @@ components:
           type: boolean
         audited:
           type: boolean
+        erasable:
+          type: boolean
       type: object
       additionalProperties: false
     TypeName:
@@ -639,6 +763,8 @@ components:
           $ref: '#/components/schemas/ChoiceField'
         -
           $ref: '#/components/schemas/ExternalAddressField'
+        -
+          $ref: '#/components/schemas/ReferenceField'
         -
           $ref: '#/components/schemas/StructureField'
         -
@@ -912,6 +1038,35 @@ components:
           type: boolean
       type: object
       additionalProperties: false
+    ReferenceField:
+      required:
+        - kind
+        - name
+        - classification
+        - description
+        - to
+      properties:
+        kind:
+          const: reference
+        name:
+          $ref: '#/components/schemas/FieldName'
+        classification:
+          $ref: '#/components/schemas/Classification'
+        description:
+          $ref: '#/components/schemas/Description'
+        to:
+          $ref: '#/components/schemas/TypeName'
+        required:
+          type: boolean
+        filterable:
+          type: boolean
+        on_delete:
+          enum:
+            - refuse
+            - clear
+            - cascade
+      type: object
+      additionalProperties: false
     StructureField:
       required:
         - kind
@@ -982,6 +1137,8 @@ components:
             $ref: '#/components/schemas/ChoiceField'
           -
             $ref: '#/components/schemas/ExternalAddressField'
+          -
+            $ref: '#/components/schemas/ReferenceField'
       maxItems: 100
       minItems: 1
     ListEntry:
@@ -1130,6 +1287,24 @@ components:
         -
           required:
             - kind
+            - to
+          properties:
+            kind:
+              const: reference
+            to:
+              $ref: '#/components/schemas/TypeName'
+            filterable:
+              type: boolean
+            on_delete:
+              enum:
+                - refuse
+                - clear
+                - cascade
+          type: object
+          additionalProperties: false
+        -
+          required:
+            - kind
             - fields
           properties:
             kind:
@@ -1175,7 +1350,7 @@ components:
               type: string
           type: object
         content:
-          description: 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out.'
+          description: 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out. With "select", an opened reference is an object with its "id" and what was selected of it, and the objects that depend on this one are at the name of their type: "objects", and "next" for the list that goes on.'
           type: object
       type: object
     Revision:
@@ -1208,14 +1383,17 @@ components:
             - integer
             - 'null'
         content:
-          description: 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out.'
-          type: object
+          description: 'As in an object. Null when the change deleted the object, or when it was erased.'
+          type:
+            - object
+            - 'null'
       type: object
     RevisionSummary:
       required:
         - revision
         - changed
         - restored_from
+        - has_content
       properties:
         revision:
           type: integer
@@ -1235,6 +1413,9 @@ components:
           type:
             - integer
             - 'null'
+        has_content:
+          description: 'Whether it still has its content.'
+          type: boolean
       type: object
     AuditEntry:
       required:
@@ -1253,6 +1434,8 @@ components:
             - create
             - update
             - restore
+            - delete
+            - erase
         revision:
           description: 'The revision the object was at after the change.'
           type: integer
@@ -1293,7 +1476,7 @@ components:
               - message
             properties:
               pointer:
-                description: 'A JSON Pointer to what is wrong in the body.'
+                description: 'A JSON Pointer to what is wrong in the body, or in the content of the revision to restore.'
                 type: string
               parameter:
                 description: 'The parameter of the path or of the query that is wrong.'
@@ -1301,11 +1484,40 @@ components:
               header:
                 description: 'The header that is wrong.'
                 type: string
+              type:
+                description: 'The type of the objects that are in the way.'
+                type: string
+              field:
+                description: 'The field with which they point at the object.'
+                type: string
+              ids:
+                description: 'The first 10 of them.'
+                type: array
+                items:
+                  type: string
+                  format: uuid
               code:
                 type: string
               message:
                 type: string
             type: object
+      type: object
+    DeleteObjectQuery:
+      properties:
+        erase:
+          type: string
+          default: 'false'
+          enum:
+            - 'true'
+            - 'false'
+      type: object
+    SelectQuery:
+      properties:
+        select:
+          type: string
+          default: ''
+      type: object
+    EmptyQuery:
       type: object
     ListAuditQuery:
       properties:
@@ -1334,7 +1546,7 @@ components:
       type: object
     ListObjectsQuery:
       properties:
-        fields:
+        select:
           type: string
           default: ''
         filter:

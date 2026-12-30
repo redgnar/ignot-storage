@@ -9,7 +9,15 @@ use App\Domain\Types\Type;
 /** Every method belongs in one transaction: what find() read stays as it is until its end. */
 interface ObjectRepository
 {
+    /** Also one that is deleted. */
     public function find(Type $type, ObjectId $id): ?DataObject;
+
+    /**
+     * Locks what find() would, all at once and in one order.
+     *
+     * @param bool $toDelete whether nothing may start to point at the objects either
+     */
+    public function lock(Type $type, ObjectIds $ids, bool $toDelete): void;
 
     /** Writes what happened to the object since it was found or created. */
     public function save(Type $type, DataObject $object): void;

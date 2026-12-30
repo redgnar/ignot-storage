@@ -4,24 +4,29 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
-use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\CheckReferences;
 use App\Application\Objects\Exception\ObjectNotFound;
+use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\GetObject;
-use App\Application\Objects\ListFinding;
 use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\ObjectPage;
+use App\Application\Objects\QueryFinding;
+use App\Application\Objects\ReadSelection;
+use App\Application\Objects\Selection\SelectedField;
+use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Objects\WriteObject;
 use App\Application\PageSize;
 use App\Application\Types\GetType;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ObjectId;
-use App\Domain\Types\Field\Field;
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
+use App\Tests\Application\Objects\Filter\FilterConditions;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
 use App\Tests\Domain\Types\DefinitionTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -43,11 +48,12 @@ final class ListObjectsTest extends DefinitionTestCase
             self::field(['name' => 'note', 'kind' => 'text']),
             self::field(['name' => 'code', 'kind' => 'text', 'max_length' => 5, 'filterable' => true]),
             self::field(['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 5, 'filterable' => true]]),
+            self::field(['name' => 'items', 'kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => [self::field(['name' => 'name', 'max_length' => 5, 'filterable' => true])]]]),
             self::field(['name' => 'address', 'kind' => 'structure', 'fields' => [self::field(['name' => 'city', 'max_length' => 5, 'filterable' => true])]]),
         ]), $clock->now());
         $type->activate();
         $this->types->save($type);
-        $write = new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $clock);
+        $write = new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, new CheckReferences($this->objects), $clock);
 
         foreach (['{"total": 2, "note": "x"}', '{"total": 1, "code": "ą/?"}', '{}', '{"total": 1}'] as $index => $json) {
             $write(new TypeName('customer'), new ObjectId(self::id($index + 1)), new ObjectDocument($json), new CallerIdentity('anna'));
@@ -76,12 +82,12 @@ final class ListObjectsTest extends DefinitionTestCase
     public function testTheSortedFieldIsNotShownUnlessItWasAskedFor(): void
     {
         // WHEN
-        $page = $this->list(fields: 'note,note', sort: '-total', size: 1);
+        $page = $this->list(fields: 'note', sort: '-total', size: 1);
 
         // THEN
         self::assertSame(['note'], self::names($page));
         self::assertSame([4], self::numbers($this->list(fields: 'note', sort: '-total', cursor: $page->next ?? '', size: 1)));
-        self::assertSame(['total', 'note', 'code', 'tags', 'address'], self::names($this->list()));
+        self::assertSame(['total', 'note', 'code', 'tags', 'items', 'address'], self::names($this->list()));
     }
 
     /** @param list<string> $expected the parameter and the code of each finding */
@@ -92,25 +98,25 @@ final class ListObjectsTest extends DefinitionTestCase
             // WHEN
             $this->list($fields, $sort, $cursor);
             self::fail('The list was accepted.');
-        } catch (ListNotValid $refusal) {
+        } catch (QueryNotValid $refusal) {
             // THEN
-            self::assertSame($expected, array_map(static fn(ListFinding $finding): string => $finding->parameter . ' ' . $finding->code, $refusal->findings));
+            self::assertSame($expected, array_map(static fn(QueryFinding $finding): string => $finding->parameter . ' ' . $finding->code, $refusal->findings));
         }
     }
 
     /** @return iterable<string, array{string, string, string, list<string>}> */
     public static function refused(): iterable
     {
-        yield 'fields that are not there' => ['total,Total,, note', '', '', array_fill(0, 3, 'fields query.unknown_field')];
-        yield 'as many fields as a type can have' => [str_repeat(',', 99), '', '', array_fill(0, 100, 'fields query.unknown_field')];
-        yield 'more fields than a type can have' => [str_repeat(',', 100), '', '', ['fields query.not_valid']];
+        yield 'fields that are not there' => ['total,Total,x, note', '', '', array_fill(0, 3, 'select query.unknown_field')];
         yield 'an order by a field that is not there' => ['', '-nothing', '', ['sort query.unknown_field']];
         yield 'an order by nothing' => ['', '-', '', ['sort query.unknown_field']];
         yield 'an order by a field without an index' => ['', 'note', '', ['sort query.not_sortable']];
         yield 'an order by a list' => ['', 'tags', '', ['sort query.not_sortable']];
-        yield 'an order by something in a list' => ['', '-tags.value', '', ['sort query.not_sortable']];
+        yield 'an order by something in a list' => ['', '-items.name', '', ['sort query.not_sortable']];
+        yield 'an order by a list of structures' => ['', 'items', '', ['sort query.not_sortable']];
+        yield 'an order by what the store calls an entry' => ['', 'tags.value', '', ['sort query.unknown_field']];
         yield 'an order by a structure' => ['', 'address', '', ['sort query.not_sortable']];
-        yield 'a wrong field and a wrong cursor' => ['nothing', 'total', 'x', ['fields query.unknown_field', 'cursor query.not_valid']];
+        yield 'a wrong field and a wrong cursor' => ['nothing', 'total', 'x', ['select query.unknown_field', 'cursor query.not_valid']];
 
         foreach ([
             'no base64' => '*',
@@ -140,19 +146,19 @@ final class ListObjectsTest extends DefinitionTestCase
     public function testAnObjectThatIsNotThereIsNotFound(): void
     {
         // GIVEN
-        $get = new GetObject(new GetType($this->types), $this->objects);
+        $get = new GetObject(new GetType($this->types), new SelectionParser(new GetType($this->types), $this->objects), new ReadSelection($this->objects), $this->objects);
 
         // THEN
-        self::assertSame(self::id(4), $get(new TypeName('customer'), new ObjectId(self::id(4)))->id->value);
+        self::assertSame(self::id(4), $get(new TypeName('customer'), new ObjectId(self::id(4)))->view->id->value);
         $this->expectException(ObjectNotFound::class);
 
         // WHEN
         $get(new TypeName('customer'), new ObjectId(self::id(5)));
     }
 
-    private function list(string $fields = '', string $sort = '', string $cursor = '', int $size = 50, string $filter = ''): ObjectPage
+    private function list(string $fields = '', string $sort = '', string $cursor = '', int $size = 50, string $filter = '', string $type = 'customer'): ObjectPage
     {
-        return new ListObjects(new GetType($this->types), $this->objects)(new TypeName('customer'), new ListParameters($fields, $filter, $sort, $cursor, new PageSize($size)));
+        return new ListObjects(new GetType($this->types), new SelectionParser(new GetType($this->types), $this->objects), new ReadSelection($this->objects))(new TypeName($type), new ListParameters($fields, $filter, $sort, $cursor, new PageSize($size)));
     }
 
     public function testAFilterIsPagedLikeAnythingElse(): void
@@ -166,17 +172,36 @@ final class ListObjectsTest extends DefinitionTestCase
         self::assertSame([4, 2, 3], self::numbers($second));
     }
 
+    public function testEveryConditionOnAListIsAboutAnyOfItsEntries(): void
+    {
+        // GIVEN
+        $clock = new MockClock('2026-12-29 10:00:00');
+        $type = Type::define($this->types->nextId(), new TypeDefinitionParser()->parse(self::document(['name' => 'order', 'fields' => array_map(self::field(...), FilterConditions::LISTS)])), $clock->now());
+        $type->activate();
+        $this->types->save($type);
+        $write = new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, new CheckReferences($this->objects), $clock);
+
+        foreach (FilterConditions::entries() as $number => $places) {
+            $write(new TypeName('order'), new ObjectId(self::id($number)), new ObjectDocument(FilterConditions::document($places)), new CallerIdentity('anna'));
+        }
+
+        foreach (FilterConditions::onLists() as $condition => $numbers) {
+            // THEN
+            self::assertSame($numbers, self::numbers($this->list(filter: $condition, type: 'order')), $condition);
+        }
+    }
+
     public function testAWrongFilterIsReportedWithTheRest(): void
     {
         try {
             // WHEN
             $this->list('nothing', 'note', filter: 'note == 1 or other == 1');
             self::fail('The list was accepted.');
-        } catch (ListNotValid $refusal) {
+        } catch (QueryNotValid $refusal) {
             // THEN
             self::assertSame(
-                ['fields query.unknown_field', 'filter query.not_filterable', 'filter query.unknown_field', 'sort query.not_sortable'],
-                array_map(static fn(ListFinding $finding): string => $finding->parameter . ' ' . $finding->code, $refusal->findings),
+                ['select query.unknown_field', 'filter query.not_filterable', 'filter query.unknown_field', 'sort query.not_sortable'],
+                array_map(static fn(QueryFinding $finding): string => $finding->parameter . ' ' . $finding->code, $refusal->findings),
             );
         }
     }
@@ -187,7 +212,7 @@ final class ListObjectsTest extends DefinitionTestCase
         $numbers = [];
 
         foreach ($page->objects as $object) {
-            $numbers[] = (int) substr($object->id->value, -12);
+            $numbers[] = (int) substr($object->view->id->value, -12);
         }
 
         return $numbers;
@@ -196,7 +221,7 @@ final class ListObjectsTest extends DefinitionTestCase
     /** @return list<string> */
     private static function names(ObjectPage $page): array
     {
-        return array_values(array_map(static fn(Field $field): string => $field->name->value, iterator_to_array($page->shown)));
+        return array_values(array_map(static fn(SelectedField $selected): string => $selected->field->name->value, iterator_to_array($page->objects->last()->selection->fields ?? [])));
     }
 
     private static function cursor(string $text): string

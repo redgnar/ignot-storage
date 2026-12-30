@@ -107,8 +107,9 @@ whose name or description contains every word.
 | `fields` | mandatory | 1 to 100 of them, see below |
 | `versioned` | default `false` | [revisions](writing-objects.md#revisions) of its objects are kept |
 | `audited` | default `false` | it is kept [who changed which fields](reading-objects.md#audit) of its objects |
+| `erasable` | default `false` | its objects can be [erased](writing-objects.md#deleting), revisions included |
 
-`versioned` and `audited` cannot be switched on later, because a type cannot be changed yet.
+`versioned`, `audited` and `erasable` cannot be switched on later, because a type cannot be changed yet.
 
 ## Every field
 
@@ -119,10 +120,10 @@ whose name or description contains every word.
 | `classification` | mandatory | a word of your own, written like a name; access rules refer to it |
 | `description` | mandatory | what somebody searching for a type needs to know |
 | `required` | default `false` | every object has to carry a value |
-| `filterable` | default `false` | the field is indexed, and lists can be filtered and sorted by it; a `structure` and a `list` have theirs inside |
+| `filterable` | default `false` | the field is indexed, and objects can be filtered and sorted by it, in a `list` only filtered; a `structure` and a `list` have theirs inside |
 
 A definition has at most 512 KiB; a larger one is refused with `413`. At most 100 fields, 32 of them filterable. Filterable texts, counted by `max_length`, and filterable
-choices, counted as 64, can have 1500 characters together.
+choices, counted as 64, and references, counted as 36, can have 1500 characters together.
 
 Names of the store's own columns, names the databases keep for themselves and words of the filter
 language are reserved. The refusal says so.
@@ -140,8 +141,9 @@ The name of the type cannot contain a version, such as `_v1`, because the names 
 | `boolean` | | yes |
 | `choice` | `options`, up to 200 different texts of up to 64 characters | yes |
 | `external_address` | | no |
+| `reference` | `to`, the name of the type it points at; `on_delete`, see [below](#what-a-deletion-does) | always |
 | `structure` | `fields`, written like those of the type | the fields inside it |
-| `list` | `of`, what an entry is; `max_items`, up to 1000, which is also the default | what an entry holds, but no filter can name it yet |
+| `list` | `of`, what an entry is; `max_items`, up to 1000, which is also the default | what an entry holds |
 
 `min` and `max` are optional, written like a value of the field, and belong to the range: positive integers
 have `"min": 1`. A required text can still be empty, unless it has `"min_length": 1`.
@@ -165,6 +167,30 @@ own, one row for each entry.
   three with the list, and every entry has a value.
 - **The order is kept.** An empty list is the same as none, so a required list has an entry.
 - **What has a life of its own is a type of its own**, such as the orders of a customer. So is what there are more than 1000 of.
+
+## References
+
+A reference points at one object of another type, such as the customer of an order: `{"name": "customer", "kind": "reference", "to": "customer", …}`.
+
+- **The type in `to` has to exist**, or be the one that is being defined. Two types cannot point at each other yet, because a type cannot be changed.
+- It can stand in a structure and in a list, and be the whole entry of a list: `"of": {"kind": "reference", "to": "product"}`.
+- **It is always filterable**, and counts among the 32 fields that are.
+- What points at an object is found with a filter: `GET /objects/order?filter=customer == '0195…'`.
+- **When something has several of what has a life of its own, let those point at it.** The addresses of a customer are objects of a type `customer_address`
+  with a reference `customer`.
+
+### What a deletion does
+
+`on_delete` says what happens to an object when the one it points at is deleted:
+
+| `on_delete` | Then |
+|---|---|
+| `refuse`, the default | the other object cannot be deleted |
+| `clear` | this one loses the reference. Not for a required field, nor where a required structure or list could be left empty |
+| `cascade` | this one is deleted too. It always has an owner, so the field is `required`, it stands in the type itself, and a type has one such field at most |
+
+A type whose objects are deleted with those of an `erasable` type has to be `erasable` too.
+Its name must not be `id` or the name of a field of the other type, because that is where [a read](reading-objects.md#what-to-show) shows them.
 
 ## Refusals
 

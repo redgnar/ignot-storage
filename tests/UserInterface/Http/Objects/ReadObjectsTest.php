@@ -87,9 +87,9 @@ final class ReadObjectsTest extends ApiTestCase
     public function testAListIsReadPageByPage(): void
     {
         // WHEN
-        $first = self::json($this->send('GET', '/objects/order?sort=-total&limit=1&fields=note'));
+        $first = self::json($this->send('GET', '/objects/order?sort=-total&limit=1&select=note'));
         self::assertIsString($first['next']);
-        $second = self::json($this->send('GET', '/objects/order?sort=-total&limit=1&fields=note&cursor=' . $first['next']));
+        $second = self::json($this->send('GET', '/objects/order?sort=-total&limit=1&select=note&cursor=' . $first['next']));
 
         // THEN
         self::assertSame([['note' => null]], self::contents($first));
@@ -151,7 +151,7 @@ final class ReadObjectsTest extends ApiTestCase
         // THEN
         self::assertSame([1, $content], array_values(array_intersect_key(self::json($this->send('GET', $uri)), ['revision' => 1, 'content' => 1])));
         self::assertSame($content, self::json($this->send('GET', $uri . '/revisions/1'))['content']);
-        self::assertSame([['tags' => []]], self::contents(self::json($this->send('GET', '/objects/customer?fields=tags'))));
+        self::assertSame([['tags' => []]], self::contents(self::json($this->send('GET', '/objects/customer?select=tags'))));
         self::assertProblem(422, [['pointer' => '/phones/1/number', 'code' => 'object.required'], ['pointer' => '/tags/0', 'code' => 'object.empty_entry']], $this->send('PUT', $uri, '{"phones": [{"number": "1"}, {"note": "a"}], "tags": [null]}', caller: 'anna'));
         self::assertStringContainsString('"of":{"kind":"text"}', (string) $this->send('GET', '/types/customer')->getContent());
     }
@@ -159,7 +159,7 @@ final class ReadObjectsTest extends ApiTestCase
     public function testAListIsFiltered(): void
     {
         // WHEN
-        $page = self::json($this->send('GET', '/objects/order?fields=note&filter=' . rawurlencode('total >= 1.5 and not (total > 2)')));
+        $page = self::json($this->send('GET', '/objects/order?select=note&filter=' . rawurlencode('total >= 1.5 and not (total > 2)')));
 
         // THEN
         self::assertSame([['note' => 'żółć']], self::contents($page));
@@ -179,8 +179,8 @@ final class ReadObjectsTest extends ApiTestCase
         yield 'too long a page' => ['/objects/order?limit=101', 400, [['parameter' => 'limit', 'code' => 'query.not_valid']]];
         yield 'a parameter that is not there' => ['/objects/order?where=1', 400, [['parameter' => 'where', 'code' => 'query.unknown_parameter']]];
         yield 'a list for a parameter' => ['/objects/order?sort[]=id', 400, [['parameter' => 'sort', 'code' => 'query.not_valid']]];
-        yield 'a wrong field and a wrong order' => ['/objects/order?fields=x&sort=note', 400, [
-            ['parameter' => 'fields', 'code' => 'query.unknown_field'],
+        yield 'a wrong field and a wrong order' => ['/objects/order?select=x&sort=note', 400, [
+            ['parameter' => 'select', 'code' => 'query.unknown_field'],
             ['parameter' => 'sort', 'code' => 'query.not_sortable'],
         ]];
         yield 'a filter that is no expression' => ['/objects/order?filter=total%20%3D', 400, [['parameter' => 'filter', 'code' => 'query.not_valid']]];
@@ -188,8 +188,8 @@ final class ReadObjectsTest extends ApiTestCase
             ['parameter' => 'filter', 'code' => 'query.unknown_field'],
             ['parameter' => 'filter', 'code' => 'query.not_valid'],
         ]];
-        yield 'bytes that are no text' => ['/objects/order?fields=%FF%00&cursor=%FF', 400, [
-            ['parameter' => 'fields', 'code' => 'query.unknown_field'],
+        yield 'bytes that are no text' => ['/objects/order?select=%FF%00&cursor=%FF', 400, [
+            ['parameter' => 'select', 'code' => 'query.unknown_field'],
             ['parameter' => 'cursor', 'code' => 'query.not_valid'],
         ]];
         yield 'a wrong id' => ['/objects/order/1', 400, [['parameter' => 'id', 'code' => 'path.not_valid']]];

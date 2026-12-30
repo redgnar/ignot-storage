@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace App\Tests\Conformance;
 
 use App\Application\Objects\GetObject;
-use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectPage;
+use App\Application\Objects\ReadSelection;
 use App\Application\PageSize;
 use App\Application\Types\GetType;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Infrastructure\Persistence\DbalObjectRegistry;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -100,7 +101,7 @@ final class ReadObjectsTest extends ObjectsConformanceTestCase
         $this->write($this->connection, 'order', 1, '{"number": 1, "order": "a", "status": "b"}');
 
         // WHEN
-        $object = $this->page(new ListParameters('status,order', '', '', '', new PageSize(1)))->objects->last();
+        $object = $this->page(new ListParameters('status,order', '', '', '', new PageSize(1)))->objects->last()?->view;
 
         // THEN
         self::assertNotNull($object);
@@ -119,7 +120,7 @@ final class ReadObjectsTest extends ObjectsConformanceTestCase
         $this->write($this->connection, 'order', 2, '{"number": 3}');
 
         // WHEN
-        $object = new GetObject($this->getType(), self::reader($this->connection))(new TypeName('order'), new ObjectId(self::id(1)));
+        $object = new GetObject($this->getType(), $this->selections(), new ReadSelection(self::reader($this->connection)), new DbalObjectRegistry($this->connection))(new TypeName('order'), new ObjectId(self::id(1)))->view;
 
         // THEN
         self::assertSame([self::id(1), 2, 2], [$object->id->value, $object->revision->value, $object->content->valueOf(new FieldName('number'))?->toJson()]);
@@ -139,7 +140,7 @@ final class ReadObjectsTest extends ObjectsConformanceTestCase
             self::assertLessThanOrEqual($size, \count($page->objects));
 
             foreach ($page->objects as $object) {
-                $numbers[] = (int) substr($object->id->value, -12);
+                $numbers[] = (int) substr($object->view->id->value, -12);
             }
 
             $cursor = $page->next ?? '';
@@ -150,7 +151,7 @@ final class ReadObjectsTest extends ObjectsConformanceTestCase
 
     private function page(ListParameters $parameters): ObjectPage
     {
-        return new ListObjects($this->getType(), self::reader($this->connection))(new TypeName('order'), $parameters);
+        return $this->listObjects()(new TypeName('order'), $parameters);
     }
 
     private function getType(): GetType

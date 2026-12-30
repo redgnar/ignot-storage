@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects\Filter;
 
-use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Filter\AnyFilter;
+use App\Application\Objects\Filter\EntryFilter;
 use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
 use App\Application\Objects\Filter\FilterParser;
 use App\Application\Objects\Filter\ObjectFilter;
-use App\Application\Objects\ListFinding;
+use App\Application\Objects\QueryFinding;
 use App\Domain\Types\Field\Fields;
 use App\Tests\Domain\Types\DefinitionTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -43,6 +44,21 @@ final class FilterParserTest extends DefinitionTestCase
         yield ['not address.lift and address.city != null', '((address.lift != true or address.lift is empty) and address.city is given)'];
         yield ['address.floor in [1, 2] and total == 1', '((address.floor == 1 or address.floor == 2) and total == 1)'];
         yield ["at == '2026-12-31T00:00:00+01:00'", 'at == 2026-12-30T23:00:00Z'];
+
+        // An opposite is about the whole list, not about one of its entries.
+        yield ["items.city == 'a'", 'some items(items.city == a)'];
+        yield ["items.city != 'a'", 'no items(items.city == a)'];
+        yield ["not (items.city != 'a')", 'some items(items.city == a)'];
+        yield ['items.floor < 1', 'some items(items.floor < 1)'];
+        yield ['not (items.floor < 1)', 'no items(items.floor < 1)'];
+        yield ['items.floor in [1, 2]', 'some items((items.floor == 1 or items.floor == 2))'];
+        yield ['items.floor not in [1, 2]', 'no items((items.floor == 1 or items.floor == 2))'];
+        yield ['not (items.floor not in [1])', 'some items((items.floor == 1))'];
+        yield ['items.floor == null', 'no items(items.floor is given)'];
+        yield ['items.floor != null', 'some items(items.floor is given)'];
+        yield ['not (items.floor == null)', 'some items(items.floor is given)'];
+        yield ['items.lift and not items.lift', '(some items(items.lift == true) and no items(items.lift == true))'];
+        yield ["tags == 'a' and tags != null", '(some tags(tags == a) and some tags(tags is given))'];
 
         // An object without a value has another value than every one there is.
         yield ['total != 1', '(total != 1 or total is empty)'];
@@ -84,9 +100,9 @@ final class FilterParserTest extends DefinitionTestCase
             // WHEN
             FilterParser::parse($expression, self::fields());
             self::fail('The filter was accepted.');
-        } catch (ListNotValid $refusal) {
+        } catch (QueryNotValid $refusal) {
             // THEN
-            self::assertSame($codes, array_map(static fn(ListFinding $finding): string => $finding->code, $refusal->findings));
+            self::assertSame($codes, array_map(static fn(QueryFinding $finding): string => $finding->code, $refusal->findings));
             self::assertSame('filter', $refusal->findings[0]->parameter);
             self::assertStringContainsString($message, $refusal->findings[0]->message);
         }
@@ -107,8 +123,12 @@ final class FilterParserTest extends DefinitionTestCase
         yield 'a field that is not in the structure' => ['address.total == 1', ['query.unknown_field'], '"address.total"'];
         yield 'a field of a structure without an index' => ['address.note == null', ['query.not_filterable'], '"address.note"'];
         yield 'a structure' => ['address == null', ['query.not_filterable'], 'such as "address.city"'];
-        yield 'a list' => ['items == null', ['query.not_filterable'], '"items" is a list'];
-        yield 'a field of a list' => ["items.city == 'a'", ['query.not_filterable'], '"items" is a list'];
+        yield 'a list of structures' => ['items == null', ['query.not_filterable'], '"items" is a list. Name one of its fields, such as "items.city"'];
+        yield 'a field of a list without an index' => ['items.note == null', ['query.not_filterable'], '"items.note"'];
+        yield 'a list without an index' => ['words == null', ['query.not_filterable'], '"words"'];
+        yield 'what the store calls an entry' => ["tags.value == 'a'", ['query.unknown_field'], '"tags.value"'];
+        yield 'a list that is no boolean' => ['tags', ['query.not_allowed'], '"tags" is not a boolean'];
+        yield 'a value an entry cannot have' => ["tags == 'abcdef'", ['query.not_valid'], '"tags" cannot have this value'];
         yield 'a structure on its own' => ['address', ['query.not_filterable'], '"address" is a structure'];
         yield 'a field of a structure that is no boolean' => ['address.city', ['query.not_allowed'], '"address.city" is not a boolean'];
         yield 'too deep a field' => ['address.city.a == 1', ['query.not_allowed'], 'name of a field on its left'];
@@ -168,6 +188,7 @@ final class FilterParserTest extends DefinitionTestCase
         return match (true) {
             $filter instanceof EveryFilter => '(' . implode(' and ', array_map(self::written(...), $filter->filters)) . ')',
             $filter instanceof AnyFilter => '(' . implode(' or ', array_map(self::written(...), $filter->filters)) . ')',
+            $filter instanceof EntryFilter => \sprintf('%s %s(%s)', $filter->some ? 'some' : 'no', $filter->list->name->value, self::written($filter->condition)),
             $filter instanceof FieldPresence => $filter->field->path() . ($filter->present ? ' is given' : ' is empty'),
             $filter instanceof FieldComparison => $filter->field->path() . ' ' . $filter->operator->value . ' ' . (\is_bool($filter->value->value) ? json_encode($filter->value->value) : $filter->value->value),
             default => self::fail('A filter of another kind.'),
@@ -193,6 +214,8 @@ final class FilterParserTest extends DefinitionTestCase
             self::field(['name' => 'note', 'kind' => 'text']),
             self::field(['name' => 'address', 'kind' => 'structure', 'fields' => $inner]),
             self::field(['name' => 'items', 'kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => $inner]]),
+            self::field(['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 5, 'filterable' => true]]),
+            self::field(['name' => 'words', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 5]]),
             self::field(['name' => 'office', 'kind' => 'structure', 'required' => true, 'fields' => $inner]),
         ])->fields;
     }

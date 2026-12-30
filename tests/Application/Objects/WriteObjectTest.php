@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
+use App\Application\Objects\CheckReferences;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\Exception\TypeNotFound;
@@ -13,6 +14,7 @@ use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
@@ -93,15 +95,72 @@ final class WriteObjectTest extends DefinitionTestCase
         $this->write('{}', 'anna');
     }
 
+    public function testWhatAnObjectPointsAtHasToBeThere(): void
+    {
+        // GIVEN
+        $other = substr(self::ID, 0, -1) . '2';
+        $type = Type::define($this->types->nextId(), self::parse([self::field(['name' => 'same', 'kind' => 'list', 'of' => ['kind' => 'reference', 'to' => 'customer']])]), $this->clock->now());
+        $type->activate();
+        $this->types->save($type);
+
+        try {
+            // WHEN
+            $this->write(json_encode(['same' => [self::ID, $other]], \JSON_THROW_ON_ERROR), 'anna');
+            self::fail('The object was accepted.');
+        } catch (ObjectNotValid $refusal) {
+            // THEN
+            self::assertCount(1, $refusal->findings);
+            self::assertSame(['/same/1', 'object.no_such_target', $other], [$refusal->findings->errors[0]->pointer->toString(), $refusal->findings->errors[0]->code, $refusal->findings->errors[0]->input]);
+            self::assertSame([], $this->objects->changes);
+        }
+
+        self::assertTrue($this->write(json_encode(['same' => [self::ID]], \JSON_THROW_ON_ERROR), 'anna'));
+    }
+
+    public function testOnlyTheObjectOfItsOwnTypeIsItself(): void
+    {
+        // GIVEN
+        $type = Type::define($this->types->nextId(), new TypeDefinitionParser()->parse(self::document(['name' => 'order', 'fields' => [self::field(['name' => 'customer', 'kind' => 'reference', 'to' => 'customer'])]])), $this->clock->now());
+        $type->activate();
+        $this->types->save($type);
+
+        // THEN
+        $this->expectException(ObjectNotValid::class);
+
+        // WHEN
+        $this->write(json_encode(['customer' => self::ID], \JSON_THROW_ON_ERROR), 'anna', 'order');
+    }
+
+    public function testNotEveryMissingTargetIsNamed(): void
+    {
+        // GIVEN
+        $list = static fn(string $name): \stdClass => self::field(['name' => $name, 'kind' => 'list', 'max_items' => 1000, 'of' => ['kind' => 'reference', 'to' => 'customer']]);
+        $type = Type::define($this->types->nextId(), self::parse([$list('one'), $list('two')]), $this->clock->now());
+        $type->activate();
+        $this->types->save($type);
+        $missing = array_fill(0, 1000, substr(self::ID, 0, -1) . '2');
+
+        // THEN
+        foreach (['{"one": %s}', '{"one": %1$s, "two": %1$s}'] as $document) {
+            try {
+                // WHEN
+                $this->write(\sprintf($document, json_encode($missing, \JSON_THROW_ON_ERROR)), 'anna');
+                self::fail('The object was accepted.');
+            } catch (ObjectNotValid $refusal) {
+                self::assertCount(1000, $refusal->findings);
+            }
+        }
+    }
+
     private function defineType(): Type
     {
         return Type::define($this->types->nextId(), self::parse([self::field([])]), $this->clock->now());
     }
 
-    private function write(string $json, string $caller): bool
+    private function write(string $json, string $caller, string $type = 'customer'): bool
     {
-        return new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->clock)(
-            new TypeName('customer'),
+        return new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, new CheckReferences($this->objects), $this->clock)(
+            new TypeName($type),
             new ObjectId(self::ID),
             new ObjectDocument($json),
             new CallerIdentity($caller),

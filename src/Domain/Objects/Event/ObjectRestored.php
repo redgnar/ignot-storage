@@ -10,5 +10,6 @@ use App\Domain\Types\Field\FieldNames;
 
 final readonly class ObjectRestored implements ObjectEvent
 {
-    public function __construct(public Authorship $authorship, public FieldNames $fields, public RevisionNumber $from) {}
+    /** @param bool $wasDeleted whether the object came back */
+    public function __construct(public Authorship $authorship, public FieldNames $fields, public RevisionNumber $from, public bool $wasDeleted = false) {}
 }

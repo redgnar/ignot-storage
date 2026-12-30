@@ -21,6 +21,7 @@ final class StructureField extends Field
             throw new ValueNotValid('A structure holds simple fields only.');
         }
 
+        $fields->checkInside($required);
         parent::__construct($name, $classification, $description, $required);
     }
 }

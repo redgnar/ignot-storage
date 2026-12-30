@@ -17,17 +17,19 @@ names the implementation of a port.
 
 ## How data is stored
 
-`types` and `type_versions` hold the definitions. Everything that grows with objects is generated for each type:
+`types` and `type_versions` hold the definitions, and `type_references` says which field of which type points at which type. Everything that grows with objects is generated for each type:
 
 | Table of a type `book` | One row for |
 |---|---|
-| `data_book_objects` | each object: its revision, who wrote it and when |
+| `data_book_objects` | each object, also a deleted one: its revision, who wrote it and when, and the `owner_id` of one that is deleted with another |
 | `data_book_v1` | the content of each object, a column for each field |
 | `data_book_v1_cover` | each object: its structure `cover`, a column for each field. All of them are empty when the object has none |
 | `data_book_v1_authors` | each entry of the list `authors`: a column for each field, or `value`. `_position` is its place, counted from 0 |
 | `data_book_changes` | each change, numbered in the order of the commits: the revision it made and, when the type is `audited`, who made it and which fields it touched |
 | `data_book_revisions` | the content after every change, as JSON; only when the type is `versioned` |
 
+- **A write locks the registry rows of what it points at**, in the order of type and id, after its own object. Whoever deletes an object takes
+  `FOR UPDATE` on its row, and looks for what points at it afterwards, through the index of each reference field. What is deleted with it is locked the same way first, and what loses a reference afterwards. A write of an object takes `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at it meanwhile.
 - **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one.
 - **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name.
 - **An object and its lists are read in one transaction of the level `REPEATABLE READ`**, one query for each list and page.
@@ -37,9 +39,12 @@ names the implementation of a port.
 ## From a request to the database
 
 A list shows the whole way: `ListObjectsAction` takes the query string, `ListParameters` checks it against the
-fields of the type, `FilterParser` turns the filter into a tree, `ObjectQueryCompiler` turns the query into SQL with
+fields of the type, `SelectionParser` and `FilterParser` turn the selection and the filter into trees, `ObjectQueryCompiler` turns the query into SQL with
 bound parameters, and `DbalObjectReader` runs it within the time a page may take. A page in the order of a field is read
 in up to three parts, each of them from an index.
+
+What a selection opens is read by `OpenedObjects`, level by level: one query for all objects of a type on a level, one more for each of their lists,
+one for the ids of what depends on up to 100 of them, and one for the length of the texts before those are read. All of it happens in one transaction, within the same time.
 
 ## How it is served
 
@@ -67,6 +72,10 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
 PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance suite. They differ in this:
 
 - A list that takes over five seconds is given up on PostgreSQL and MariaDB. SQLite has no such limit.
+- **On MariaDB, a value that very many entries of a list have is slow to find in the order of another field.** Among a million objects, a page of
+  a tag that a hundred thousand have took 1.1 s, and 0.06 s on PostgreSQL. In the order of the ids it took 0.01 s on both.
+- **On MariaDB, `or` between conditions on lists takes longer with each of them**, when few entries meet them: two took up to 3 s, ten over
+  five. `in` asks for several values of one field at once.
 - SQLite has one writer at a time for the whole file. Reading does not hold it up, because a migration sets the journal to `WAL`;
   the files `-wal` and `-shm` next to the database belong to it.
 - **SQLite needs `ANALYZE` from time to time**, which the servers do on their own. Among a million objects, one filtered

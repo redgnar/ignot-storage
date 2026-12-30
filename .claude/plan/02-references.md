@@ -187,7 +187,80 @@ Declared on the reference field as `on_delete`:
   not be sent back.
 - **SQLite needed another journal, `WAL`.** Without it a write could not be committed while somebody read, and the worker that tried was left inside a
   transaction. Pages could cause that before, and lists make reading longer.
-- `data_<type>_v<n>_<list>` cannot be filtered by yet, and the refusal says so. That is block 3.
+
+### Block 3, filters inside lists
+
+- **`== null` on a list says that no entry has a value**, so that `!= null` holds when some entry has one.
+- **A list of simple values is named by itself**: `tags == 'urgent'`. A list of structures as a whole cannot be asked about.
+- **The two halves need different SQL.** "Some entry" is `IN`, and "no entry" is a subquery with `LIMIT 1`. MariaDB answers `NOT EXISTS` and a common
+  value by collecting every entry first, which took more than five seconds among a million objects. The second half and a switch of its optimizer
+  brought that to 10 ms. `EXISTS` in place of `IN` made SQLite look through all objects for a rare value, 3.3 s in place of 0.01 s.
+- What stays slow: on MariaDB a common value in the order of another field, 1.1 s, and `or` between two conditions on a list, 2.1 s, more with each further one.
+  Two ways out were measured and left: without the switch of the optimizer, `or` with a common value takes over 8 s in place of 1 ms, and one subquery for the
+  conditions on one list does the same to two common values in the order of another field.
+
+### Block 4, references
+
+- **The table `type_references` moves to block 5, and `on_delete` to block 6.** Nothing reads either of them before, and a definition that promised `cascade`
+  while no deletion kept it would be false.
+- **A reference that is not there is looked for after everything else in the document is right**, so its findings do not come together with the others. The
+  search needs ids that were already read.
+- **`filterable` can be left out or `true`**, and is not written back. `false` is refused.
+- **Two objects that point at each other can block each other on MariaDB** when both are written at once. The store repeats one of the writes up to three
+  times. Eight clients that keep writing the same two such objects still get `503` for one write in ten or more. PostgreSQL and SQLite have none of it.
+- `FOR NO KEY UPDATE` of a write means that an ordinary `UPDATE` of the mark of deletion would not stop anybody from pointing at the object: a deletion has to
+  begin with `FOR UPDATE`.
+
+### Block 5, deletion
+
+- **The default `refuse` came with the deletion**, because without it a deletion would leave references that point at nothing.
+- **The registry has a second mark, `erased`.** Without it, erasing again would be another change every time. A type defined before it has to be defined again in
+  a fresh database.
+- **Erasing is a change of its own**, `erase`, also when the object was deleted before: whoever keeps copies of the revisions has to learn of it.
+- **A revision without content cannot be restored**, `409`, and the list of revisions says which have content.
+- An unknown parameter of a deletion is refused: a misspelled `erase` would leave the content and look like a success.
+
+### Block 6, rules of deletion
+
+- **`type_references` says nothing about `on_delete`.** The definitions are read anyway to learn where a field is, and they hold it. The field in the table is not read any more
+  either, and stays for whoever reads the database. No migration came with this block.
+- **The registry of a type that cascades has the column `owner_id`**, with an index. The content of a deleted object is gone, and erasing its owner still has to
+  find it to erase its revisions. A type defined before is not affected: none could cascade.
+- **`clear` has more limits than a required field.** A required list or structure that could be left without any value cannot have it inside either.
+- **An entry of a list that held only the reference is removed**, because a list has no empty entries. The later ones move up.
+- **`cascade` stands only in a field of the object itself.** An object that belongs to an owner through an entry of a list would belong to several.
+- **What loses a reference is read twice**: once to lock it, and once more to change it, one object at a time. A thousand objects with their lists together
+  would not fit in the memory of a worker, and taking the change number of a type before the locks could block a writer for ever.
+- Measured: a deletion that changes 1000 objects takes 3 to 4 s on PostgreSQL, 3 s on MariaDB and up to 1.4 s on SQLite. The writes to the types it
+  touches wait for the last part of it.
+- `referrers` also names the fields nothing points with, with what a deletion would do. It does not name what points at a dependent, which can refuse the deletion too.
+- **What a deletion changes is locked in one statement for each field.** Found in the review: one by one, a deletion of an object whose 500 referrers were written by
+  four writers lost to a deadlock every time on PostgreSQL. It still does when 900 are written without any pause: it ends in `503` and changes nothing. Locking them before the
+  object itself would close that too, and is left out until somebody needs it.
+- **A deletion also has a limit of 100 000 values** in the objects it changes besides the one that is deleted. The writes to their types wait for it, and a thousand objects with long lists took
+  half a minute.
+- **The limit does not count characters.** Clearing a reference in 990 objects with a text of a million characters each took 14 s, and writes to their type were answered with `503` meanwhile.
+- **For the owner:** erasing an owner with more than 1000 dependents deleted earlier is refused until enough of them are erased one by one. And a dependent that moved to another owner keeps
+  its old revisions when the first owner is erased.
+
+### Block 7, selection
+
+- **20 dependent objects for each owner stay.** Their ids are read with one query for up to 100 owners, a limited part of it for each. Measured among a million sales, one
+  buyer with a hundred thousand of them: a page of 100 buyers with 20 sales each takes 120 ms on PostgreSQL and 90 ms on MariaDB, and a page of 100 sales with their
+  buyers 19 and 12 ms.
+- **An object is read once for each level, not for the whole request.** The levels need different fields of it, and all reads are of one moment.
+- **What is read and what is shown have limits of their own.** What is opened counts with the lists in the 100 000 values of a page, which take 61 MB to read, and can have 10 million
+  characters. One large object opened in every item of an order is read once and written a thousand times, so what is opened can also show 100 000 values and 10 MB. The
+  review ran out of memory with only the last of these: empty fields, long texts and dependent objects have to be counted before they are read or written.
+- **A name used twice is refused**, except beside `*`. With `customer{name},customer{note}` one of them would be lost without a word.
+- **Dependent objects need braces.** Without them there is nothing to say what to show, and a list of ids would look like a field.
+- **An unknown parameter of a read of one object is refused**, as in a list. Before, `?fields=` was ignored there.
+
+### The review of the whole stage
+
+- **The column of a pinned reference will be `_<field>_rev`.** `<field>_rev` can already be the name of a field.
+- **Every read of objects goes through `ObjectQuery`**, also of opened ones, which had two queries of their own. Only the ids of dependent objects are found apart from it.
+- **A moment was read twenty times slower than any other value**, because of how PHP reads a `Z`. A page of nothing but moments ran out of time.
 
 ## Left out
 
@@ -201,6 +274,7 @@ Declared on the reference field as `on_delete`:
 
 ## What the later stages have to mind
 
-- **Stage 4**: a refused deletion and `referrers` name objects the caller may not see. An opened reference needs the rules of its own type. Erasing
+- **Stage 4**: a row filter belongs to `ObjectQuery`, which every read of objects goes through, and to `ObjectSnapshot::firstDependents()`, which finds the ids of the dependent ones. A refused deletion and `referrers` name objects the caller may not see. An opened reference needs the rules of its own type. Erasing
   needs a right of its own; until then whoever reaches the service can erase what an `erasable` type holds.
-- **Stage 5**: a new major version gets its own tables of structures and lists, and the references of the old one must not count any more when something is deleted.
+- **Stage 5**: a new major version gets its own tables of structures and lists, and the references of the old one must not count any more when something is deleted. What is checked when a dependent type is
+  defined, its name and whether it is `erasable`, has to be checked from the other side too when its owner gets a field or becomes `erasable`.

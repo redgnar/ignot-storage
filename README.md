@@ -5,7 +5,8 @@ written, versioned and read through a generic API. Requirements: [`docs/prd.md`]
 
 **Status:** in progress. Types can be defined, read and searched for, and objects can be written, read, listed
 and filtered. Every change of a versioned object is kept as a revision, and can be read and restored. An audit says who
-changed what, and other systems can ask what changed since they last did. **There is no access control yet**: whoever
+changed what, and other systems can ask what changed since they last did. Objects hold structures and lists and point at each other: one
+request can read an object with those it points at, and a deletion follows the rule of each reference. **There is no access control yet**: whoever
 reaches the service reads and writes everything. What comes next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
 
 ## From an empty checkout to a listed object

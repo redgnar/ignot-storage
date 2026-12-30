@@ -23,6 +23,7 @@ final class FieldKindsTest extends DefinitionTestCase
             self::field(['name' => 'f', 'kind' => 'boolean']),
             self::field(['name' => 'g', 'kind' => 'choice', 'options' => ['01', '1']]),
             self::field(['name' => 'h', 'kind' => 'external_address']),
+            self::field(['name' => 'r', 'kind' => 'reference', 'to' => 'order']),
             self::field(['name' => 'i', 'kind' => 'structure', 'fields' => [self::field([])]]),
             self::field(['name' => 'j', 'kind' => 'list', 'of' => ['kind' => 'date']]),
         ];

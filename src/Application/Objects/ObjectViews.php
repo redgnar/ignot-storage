@@ -21,6 +21,12 @@ final readonly class ObjectViews implements \Countable, \IteratorAggregate
         return array_last($this->views);
     }
 
+    /** @return array<string, ObjectView> */
+    public function byId(): array
+    {
+        return array_column(array_map(static fn(ObjectView $view): array => [$view->id->value, $view], $this->views), 1, 0);
+    }
+
     public function count(): int
     {
         return \count($this->views);

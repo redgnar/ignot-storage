@@ -25,6 +25,7 @@ final class ListField extends Field
         }
 
         parent::__construct($name, $classification, $description, $required);
+        $this->fields()->checkInside($required);
     }
 
     /** What an entry is made of: the fields of a structure, or the entry itself. */

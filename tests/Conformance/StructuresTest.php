@@ -6,15 +6,13 @@ namespace App\Tests\Conformance;
 
 use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
+use App\Application\Objects\Selection\SelectedField;
 use App\Application\PageSize;
-use App\Application\Types\GetType;
 use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Type;
-use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
-use App\Infrastructure\Persistence\DbalTypeRepository;
 
 final class StructuresTest extends ObjectsConformanceTestCase
 {
@@ -37,7 +35,7 @@ final class StructuresTest extends ObjectsConformanceTestCase
 
             // THEN
             self::assertSame($revision + 1, $object?->revision->value);
-            self::assertTrue($object->content->equals(ObjectContentParser::parse($type->definition->fields, $json)));
+            self::assertTrue($object->content?->equals(ObjectContentParser::parse($type->definition->fields, $json)));
             self::assertEquals(1, $this->connection->fetchOne('SELECT COUNT(*) FROM data_customer_v1_address'));
         }
 
@@ -98,7 +96,7 @@ final class StructuresTest extends ObjectsConformanceTestCase
         $this->write($this->connection, 'customer', 1, '{"address": {"city": "Lublin"}}');
 
         // THEN
-        self::assertSame('{"address":{"city":"Lublin"}}', self::repository($this->connection)->find($type, new ObjectId(self::id(1)))?->content->toJson());
+        self::assertSame('{"address":{"city":"Lublin"}}', self::repository($this->connection)->find($type, new ObjectId(self::id(1)))?->content?->toJson());
     }
 
     public function testObjectsAreFoundByAFieldOfAStructure(): void
@@ -173,9 +171,9 @@ final class StructuresTest extends ObjectsConformanceTestCase
         $page = $this->listOf()(new TypeName('customer'), new ListParameters('other', "address.city == 'Kraków'", '-address.city', '', new PageSize(1)));
 
         // THEN
-        $object = $page->objects->last();
+        $object = $page->objects->last()?->view;
         self::assertSame(self::id(6), $object?->id->value);
-        self::assertSame(['other'], array_map(static fn($field): string => $field->name->value, iterator_to_array($page->shown)));
+        self::assertSame(['other'], array_map(static fn(SelectedField $one): string => $one->field->name->value, iterator_to_array($page->objects->last()->selection->fields)));
         self::assertNotNull($object->content->valueOf(new FieldName('other')));
         self::assertNull($object->content->valueOf(new FieldName('name')));
     }
@@ -220,7 +218,7 @@ final class StructuresTest extends ObjectsConformanceTestCase
             $page = $this->listOf()(new TypeName('customer'), new ListParameters('', $filter, $sort, $cursor, new PageSize($size)));
 
             foreach ($page->objects as $object) {
-                $numbers[] = (int) substr($object->id->value, -12);
+                $numbers[] = (int) substr($object->view->id->value, -12);
             }
 
             $cursor = $page->next ?? '';
@@ -231,7 +229,7 @@ final class StructuresTest extends ObjectsConformanceTestCase
 
     private function listOf(): ListObjects
     {
-        return new ListObjects(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser())), self::reader($this->connection));
+        return $this->listObjects();
     }
 
     /**

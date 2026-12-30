@@ -9,7 +9,9 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Types\TypeName;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[AsController]
@@ -18,15 +20,19 @@ final readonly class GetObjectAction
     public function __construct(private GetObject $getObject) {}
 
     #[Route('/objects/{type}/{id}', name: 'get_object', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
-    #[OA\Get(summary: 'One object, with every field of its type.')]
+    #[OA\Get(summary: 'One object, with every field of its type or with what "select" names.', description: ListObjectsAction::SELECT)]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Response(response: 200, description: 'The object.', content: new OA\JsonContent(ref: '#/components/schemas/Object'))]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
-    public function __invoke(TypeName $type, ObjectId $id): JsonResponse
-    {
-        $object = ($this->getObject)($type, $id);
-
-        return ObjectJson::response(ObjectJson::of($object, $object->fields));
+    #[OA\Response(response: 410, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
+    public function __invoke(
+        TypeName $type,
+        ObjectId $id,
+        #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
+        SelectQuery $query = new SelectQuery(),
+    ): JsonResponse {
+        return ObjectJson::response(ObjectJson::of(($this->getObject)($type, $id, $query->select)));
     }
 }

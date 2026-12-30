@@ -5,20 +5,28 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Problem;
 
 use App\Application\Objects\Exception\ChangeNotReached;
-use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\Exception\DeletionTooLarge;
 use App\Application\Objects\Exception\ObjectNotFound;
+use App\Application\Objects\Exception\ObjectReferenced;
+use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\Exception\RevisionNotFound;
+use App\Application\Objects\Exception\RevisionNotRestorable;
 use App\Application\Objects\Exception\TypeNotAudited;
+use App\Application\Objects\Exception\TypeNotErasable;
 use App\Application\Objects\Exception\TypeNotVersioned;
 use App\Application\Objects\Exception\WriteInterrupted;
-use App\Application\Objects\ListFinding;
+use App\Application\Objects\QueryFinding;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
+use App\Domain\Objects\Exception\ObjectIsDeleted;
 use App\Domain\Objects\Exception\ObjectNotValid;
+use App\Domain\Objects\Exception\RevisionWithoutContent;
 use App\Domain\Objects\Exception\UnexpectedRevision;
+use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
+use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Response;
@@ -37,10 +45,13 @@ final class ProblemListener
         $exception = $event->getThrowable();
         $response = match (true) {
             $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid => self::bodyNotValid($exception)->toResponse(),
-            $exception instanceof ListNotValid => self::listNotValid($exception)->toResponse(),
+            $exception instanceof RevisionNotRestorable => new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), self::errors($exception->findings))->toResponse(),
+            $exception instanceof ObjectReferenced => self::referenced($exception)->toResponse(),
+            $exception instanceof QueryNotValid => self::queryNotValid($exception)->toResponse(),
             $exception instanceof RequestNotValid => new Problem(Response::HTTP_BAD_REQUEST, $exception->getMessage(), $exception->errors)->toResponse(),
-            $exception instanceof TypeAlreadyDefined, $exception instanceof ChangeNotReached, $exception instanceof TypeNotAudited, $exception instanceof TypeNotVersioned => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
+            $exception instanceof TypeAlreadyDefined, $exception instanceof ChangeNotReached, $exception instanceof TypeNotAudited, $exception instanceof TypeNotVersioned, $exception instanceof TypeNotErasable, $exception instanceof DeletionTooLarge, $exception instanceof RevisionWithoutContent => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
             $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound, $exception instanceof RevisionNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
+            $exception instanceof ObjectIsDeleted => new Problem(Response::HTTP_GONE, $exception->getMessage())->toResponse(),
             $exception instanceof UnexpectedRevision => new Problem(Response::HTTP_PRECONDITION_FAILED, $exception->getMessage())->toResponse(),
             $exception instanceof DefinitionLockTaken, $exception instanceof WriteInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),
             $exception instanceof ReadInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(),
@@ -67,19 +78,44 @@ final class ProblemListener
 
     private static function bodyNotValid(DefinitionNotValid|ObjectNotValid $exception): Problem
     {
-        $errors = array_map(
-            static fn(MappingError $finding): array => ['pointer' => $finding->pointer->toString(), 'code' => $finding->code, 'message' => $finding->message],
-            $exception->findings->errors,
-        );
+        $errors = self::errors($exception->findings);
         $malformed = ($errors[0]['code'] ?? null) === 'source.malformed_json';
 
         return new Problem($malformed ? Response::HTTP_BAD_REQUEST : Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage(), $errors);
     }
 
-    private static function listNotValid(ListNotValid $exception): Problem
+    /** @return list<array{pointer: string, code: string, message: string}> */
+    private static function errors(ErrorReport $findings): array
+    {
+        return array_map(
+            static fn(MappingError $finding): array => ['pointer' => $finding->pointer->toString(), 'code' => $finding->code, 'message' => $finding->message],
+            $findings->errors,
+        );
+    }
+
+    private static function referenced(ObjectReferenced $exception): Problem
+    {
+        $errors = [];
+
+        foreach ($exception->referrers as $referrers) {
+            $type = $referrers->field->type->definition->name->value;
+            $path = $referrers->field->field->path();
+            $errors[] = [
+                'type' => $type,
+                'field' => $path,
+                'ids' => array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($referrers->ids, false)),
+                'code' => 'object.referenced',
+                'message' => \sprintf('Objects of the type "%s" point at it, or at what would be deleted with it, with "%s".', $type, $path),
+            ];
+        }
+
+        return new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), $errors);
+    }
+
+    private static function queryNotValid(QueryNotValid $exception): Problem
     {
         return new Problem(Response::HTTP_BAD_REQUEST, $exception->getMessage(), array_map(
-            static fn(ListFinding $finding): array => ['parameter' => $finding->parameter, 'code' => $finding->code, 'message' => $finding->message],
+            static fn(QueryFinding $finding): array => ['parameter' => $finding->parameter, 'code' => $finding->code, 'message' => $finding->message],
             $exception->findings,
         ));
     }

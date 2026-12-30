@@ -16,6 +16,7 @@ use App\Domain\Types\Field\ExternalAddressField;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\IntegerField;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Field\TextField;
@@ -80,6 +81,7 @@ final readonly class DbalTypeTables implements TypeTables
         $table->addColumn('id', 'guid');
         $table->addColumn('rev', 'integer');
         $table->addColumn('deleted', 'boolean', ['default' => false]);
+        $table->addColumn('erased', 'boolean', ['default' => false]);
 
         foreach (['created', 'updated'] as $write) {
             $table->addColumn($write . '_at', 'datetime_immutable');
@@ -87,6 +89,11 @@ final readonly class DbalTypeTables implements TypeTables
         }
 
         $table->setPrimaryKey(['id']);
+
+        if ($definition->fields->owner() !== null) {
+            $table->addColumn('owner_id', 'guid');
+            $table->addIndex(['owner_id', 'id'], TypeTableNames::index($objects, 1));
+        }
 
         $changes = TypeTableNames::changes($definition->name);
         $table = $schema->createTable($changes);
@@ -187,6 +194,7 @@ final readonly class DbalTypeTables implements TypeTables
             $field instanceof TextField => $this->text($field->filterable ? $field->maxLength->value : null),
             $field instanceof ChoiceField => $this->text($field->filterable ? ChoiceOption::MAX_LENGTH : null),
             $field instanceof ExternalAddressField => $this->text(null),
+            $field instanceof ReferenceField => ['guid', []],
             $field instanceof IntegerField => ['bigint', []],
             $field instanceof DecimalField => ['decimal', ['precision' => $field->precision->value, 'scale' => $field->scale->value]],
             $field instanceof DateField => ['date_immutable', []],

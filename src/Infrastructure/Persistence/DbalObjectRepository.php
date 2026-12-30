@@ -10,9 +10,12 @@ use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectChanged;
 use App\Domain\Objects\Event\ObjectCreated;
+use App\Domain\Objects\Event\ObjectDeleted;
+use App\Domain\Objects\Event\ObjectErased;
 use App\Domain\Objects\Event\ObjectEvent;
 use App\Domain\Objects\Event\ObjectRestored;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\FieldName;
@@ -25,10 +28,13 @@ use App\Domain\Types\Type;
 use App\Domain\Types\Value\FieldValues;
 use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\NamedValue;
+use App\Domain\Types\Value\ReferenceValue;
 use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 
 final readonly class DbalObjectRepository implements ObjectRepository
@@ -40,17 +46,28 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
     public function find(Type $type, ObjectId $id): ?DataObject
     {
-        $lock = $this->connection->getDatabasePlatform() instanceof SQLitePlatform ? '' : ' FOR UPDATE';
-        $locked = $this->connection->fetchOne(\sprintf('SELECT id FROM %s WHERE id = ?', TypeTableNames::objects($type->definition->name)) . $lock, [$id->value]);
-        // One created since then would be read without its lock.
-        $object = $locked === false ? null : $this->objects->read(ObjectQuery::one($type, $id))->last();
+        /** @var array{deleted: bool|int, erased: bool|int, rev: int|numeric-string, created_at: string, created_by: string, updated_at: string, updated_by: string}|false $row */
+        $row = $this->connection->fetchAssociative(
+            \sprintf('SELECT deleted, erased, %s FROM %s WHERE id = ?', implode(', ', RegistryRow::COLUMNS), TypeTableNames::objects($type->definition->name)) . $this->lockClause(false),
+            [$id->value],
+        );
 
-        return $object === null ? null : new DataObject(
-            $object->id,
-            $object->revision,
-            $object->content,
-            $object->created,
-            $object->changed,
+        if ($row === false) {
+            return null;
+        }
+
+        $registry = RegistryRow::read($row);
+        $content = (bool) $row['deleted'] ? null : $this->objects->read(ObjectQuery::one($type, $id))->last()?->content;
+
+        return new DataObject($id, $registry->revision, $content, $registry->created, $registry->changed, (bool) $row['erased']);
+    }
+
+    public function lock(Type $type, ObjectIds $ids, bool $toDelete): void
+    {
+        $this->connection->fetchFirstColumn(
+            \sprintf('SELECT id FROM %s WHERE id IN (?) ORDER BY id%s', TypeTableNames::objects($type->definition->name), $this->lockClause($toDelete)),
+            [array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($ids, false))],
+            [ArrayParameterType::STRING],
         );
     }
 
@@ -58,8 +75,11 @@ final readonly class DbalObjectRepository implements ObjectRepository
     {
         foreach ($object->releaseEvents() as $event) {
             match (true) {
-                $event instanceof ObjectCreated => $this->insert($type, $object),
-                $event instanceof ObjectChanged, $event instanceof ObjectRestored => $this->update($type, $object, $event->fields),
+                $event instanceof ObjectCreated => $this->create($type, $object),
+                $event instanceof ObjectChanged, $event instanceof ObjectRestored && !$event->wasDeleted => $this->change($type, $object, $event->fields),
+                $event instanceof ObjectRestored => $this->bringBack($type, $object),
+                $event instanceof ObjectDeleted => $this->delete($type, $object),
+                $event instanceof ObjectErased => $this->erase($type, $object),
                 default => throw new \LogicException(\sprintf('Nothing is written for %s.', $event::class)),
             };
 
@@ -71,11 +91,71 @@ final readonly class DbalObjectRepository implements ObjectRepository
         }
     }
 
-    private function insert(Type $type, DataObject $object): void
+    private function lockClause(bool $toDelete): string
+    {
+        $platform = $this->connection->getDatabasePlatform();
+
+        return match (true) {
+            $platform instanceof SQLitePlatform => '',
+            // The weaker lock of PostgreSQL lets others point at the object meanwhile.
+            $platform instanceof PostgreSQLPlatform && !$toDelete => ' FOR NO KEY UPDATE',
+            default => ' FOR UPDATE',
+        };
+    }
+
+    private function create(Type $type, DataObject $object): void
+    {
+        $this->insertRows(TypeTableNames::objects($type->definition->name), ['id' => $object->id->value] + self::registryRow($type, $object));
+        $this->insertContent($type, $object);
+    }
+
+    private function bringBack(Type $type, DataObject $object): void
+    {
+        $this->updateRegistry($type, $object);
+        $this->insertContent($type, $object);
+    }
+
+    private function delete(Type $type, DataObject $object): void
+    {
+        $this->updateRegistry($type, $object);
+
+        foreach ($type->definition->fields as $field) {
+            if ($field instanceof StructureField || $field instanceof ListField) {
+                $this->connection->delete(self::partTable($type, $field), ['parent_id' => $object->id->value]);
+            }
+        }
+
+        $this->connection->delete(self::dataTable($type), ['id' => $object->id->value]);
+    }
+
+    private function erase(Type $type, DataObject $object): void
+    {
+        $this->delete($type, $object);
+
+        if ($type->definition->versioned) {
+            $this->connection->update(TypeTableNames::revisions($type->definition->name), ['content' => null], ['object_id' => $object->id->value]);
+        }
+    }
+
+    private function updateRegistry(Type $type, DataObject $object): void
+    {
+        $this->updateRow(TypeTableNames::objects($type->definition->name), self::registryRow($type, $object), ['id' => $object->id->value]);
+    }
+
+    /** @return array<string, string|int|bool> */
+    private static function registryRow(Type $type, DataObject $object): array
+    {
+        $field = $type->definition->fields->owner();
+        $owner = $field === null ? null : $object->content?->valueOf($field->name);
+
+        // The registry still knows the owner of a deleted object.
+        return RegistryRow::write($object) + ($owner instanceof ReferenceValue ? ['owner_id' => $owner->id->value] : []);
+    }
+
+    private function insertContent(Type $type, DataObject $object): void
     {
         $id = $object->id->value;
-        $this->connection->insert(TypeTableNames::objects($type->definition->name), ['id' => $id] + RegistryRow::write($object));
-        $this->insertRows(self::dataTable($type), ['id' => $id] + self::row($type->definition->fields, $object->content->values));
+        $this->insertRows(self::dataTable($type), ['id' => $id] + self::row($type->definition->fields, $object->content?->values));
 
         foreach ($type->definition->fields as $field) {
             if ($field instanceof StructureField) {
@@ -86,12 +166,12 @@ final readonly class DbalObjectRepository implements ObjectRepository
         }
     }
 
-    private function update(Type $type, DataObject $object, FieldNames $changed): void
+    private function change(Type $type, DataObject $object, FieldNames $changed): void
     {
         $id = $object->id->value;
-        $this->connection->update(TypeTableNames::objects($type->definition->name), RegistryRow::write($object), ['id' => $id]);
+        $this->updateRegistry($type, $object);
         $row = array_filter(
-            self::row($type->definition->fields, $object->content->values),
+            self::row($type->definition->fields, $object->content?->values),
             static fn(string $name): bool => $changed->has(new FieldName($name)),
             \ARRAY_FILTER_USE_KEY,
         );
@@ -151,7 +231,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
             'rev' => $object->revision->value,
             'type_major' => $type->version->major->value,
             'type_minor' => $type->version->minor->value,
-            'content' => $object->content->toJson(),
+            'content' => $object->content?->toJson(),
             'created_at' => RegistryRow::moment($object->changed),
             'created_by' => $object->changed->by->value,
             'restored_rev' => $restoredFrom?->value,
@@ -165,6 +245,8 @@ final readonly class DbalObjectRepository implements ObjectRepository
         $operation = match (true) {
             $event instanceof ObjectCreated => ChangeOperation::Create,
             $event instanceof ObjectRestored => ChangeOperation::Restore,
+            $event instanceof ObjectDeleted => ChangeOperation::Delete,
+            $event instanceof ObjectErased => ChangeOperation::Erase,
             default => ChangeOperation::Update,
         };
         $fields = array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($event->fields, false));
@@ -194,7 +276,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
     /** @return list<array<string, string|int|bool|null>> */
     private static function entryRows(ListField $field, DataObject $object): array
     {
-        $list = $object->content->valueOf($field->name);
+        $list = $object->content?->valueOf($field->name);
         $rows = [];
 
         foreach ($list instanceof ListValue ? $list->entries : [] as $position => $entry) {
@@ -208,7 +290,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
     /** @return array<string, string|int|bool|null> without any value when the object has no such structure */
     private static function structureRow(StructureField $field, DataObject $object): array
     {
-        $structure = $object->content->valueOf($field->name);
+        $structure = $object->content?->valueOf($field->name);
 
         return self::row($field->fields, $structure instanceof StructureValue ? $structure->values : null);
     }

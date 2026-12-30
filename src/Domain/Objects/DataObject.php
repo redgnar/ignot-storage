@@ -6,9 +6,13 @@ namespace App\Domain\Objects;
 
 use App\Domain\Objects\Event\ObjectChanged;
 use App\Domain\Objects\Event\ObjectCreated;
+use App\Domain\Objects\Event\ObjectDeleted;
+use App\Domain\Objects\Event\ObjectErased;
 use App\Domain\Objects\Event\ObjectEvent;
 use App\Domain\Objects\Event\ObjectEvents;
 use App\Domain\Objects\Event\ObjectRestored;
+use App\Domain\Objects\Exception\ObjectIsDeleted;
+use App\Domain\Objects\Exception\RevisionWithoutContent;
 use App\Domain\Objects\Exception\UnexpectedRevision;
 use App\Domain\Types\Field\FieldNames;
 
@@ -17,12 +21,14 @@ final class DataObject
     /** @var list<ObjectEvent> */
     private array $events = [];
 
+    /** @param ObjectContent|null $content null when the object is deleted */
     public function __construct(
         public readonly ObjectId $id,
         public private(set) RevisionNumber $revision,
-        public private(set) ObjectContent $content,
+        public private(set) ?ObjectContent $content,
         public readonly Authorship $created,
         public private(set) Authorship $changed,
+        public private(set) bool $erased = false,
     ) {}
 
     public static function create(ObjectId $id, ObjectContent $content, Authorship $authorship): self
@@ -36,10 +42,15 @@ final class DataObject
     /**
      * The same content changes nothing, whatever revision was expected: a write may be sent again.
      *
+     * @throws ObjectIsDeleted
      * @throws UnexpectedRevision
      */
     public function change(ObjectContent $content, Authorship $authorship, ?ExpectedRevision $expected = null): void
     {
+        if ($this->content === null) {
+            throw ObjectIsDeleted::of($this->id);
+        }
+
         if ($this->content->equals($content)) {
             return;
         }
@@ -49,18 +60,53 @@ final class DataObject
     }
 
     /**
-     * A change to the content of an earlier revision, and like any other it can be sent again.
+     * A change to the content of an earlier revision, and like any other it can be sent again. It brings a deleted object back.
      *
+     * @throws RevisionWithoutContent
      * @throws UnexpectedRevision
      */
     public function restore(ObjectRevision $revision, Authorship $authorship, ?ExpectedRevision $expected = null): void
     {
-        if ($this->content->equals($revision->content)) {
+        $content = $revision->content ?? throw RevisionWithoutContent::of($revision->number);
+
+        if ($this->content?->equals($content) === true) {
             return;
         }
 
         $expected?->check($this->revision);
-        $this->events[] = new ObjectRestored($authorship, $this->replaceContent($revision->content, $authorship), $revision->number);
+        $wasDeleted = $this->content === null;
+        $this->events[] = new ObjectRestored($authorship, $this->replaceContent($content, $authorship), $revision->number, $wasDeleted);
+    }
+
+    /**
+     * It can be sent again.
+     *
+     * @throws UnexpectedRevision
+     */
+    public function delete(Authorship $authorship, ?ExpectedRevision $expected = null): void
+    {
+        if ($this->content === null) {
+            return;
+        }
+
+        $expected?->check($this->revision);
+        $this->events[] = new ObjectDeleted($authorship, $this->removeContent($authorship));
+    }
+
+    /**
+     * Deletes the object for good, also one that is already deleted. It can be sent again.
+     *
+     * @throws UnexpectedRevision
+     */
+    public function erase(Authorship $authorship, ?ExpectedRevision $expected = null): void
+    {
+        if ($this->erased) {
+            return;
+        }
+
+        $expected?->check($this->revision);
+        $this->erased = true;
+        $this->events[] = new ObjectErased($authorship, $this->removeContent($authorship));
     }
 
     /** Each event is given out once. */
@@ -76,10 +122,25 @@ final class DataObject
     private function replaceContent(ObjectContent $content, Authorship $authorship): FieldNames
     {
         $fields = $content->fieldsChangedSince($this->content);
-        $this->revision = $this->revision->next();
         $this->content = $content;
-        $this->changed = $authorship;
+        $this->advance($authorship);
 
         return $fields;
+    }
+
+    /** @return FieldNames those that had a value */
+    private function removeContent(Authorship $authorship): FieldNames
+    {
+        $fields = $this->content?->fieldsChangedSince(null) ?? new FieldNames();
+        $this->content = null;
+        $this->advance($authorship);
+
+        return $fields;
+    }
+
+    private function advance(Authorship $authorship): void
+    {
+        $this->revision = $this->revision->next();
+        $this->changed = $authorship;
     }
 }

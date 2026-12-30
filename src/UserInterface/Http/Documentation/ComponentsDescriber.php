@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Documentation;
 
 use App\Application\Objects\ChangeOperation;
+use App\Application\Objects\ObjectReferrers;
 use App\Domain\Types\Document\ListEntryNotation;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
@@ -95,14 +96,14 @@ final readonly class ComponentsDescriber implements DescriberInterface
     /** @return array<string, mixed> */
     private static function content(): array
     {
-        return ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out.'];
+        return ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out. With "select", an opened reference is an object with its "id" and what was selected of it, and the objects that depend on this one are at the name of their type: "objects", and "next" for the list that goes on.'];
     }
 
     /** @return array<string, mixed> */
     private static function revision(bool $withContent): array
     {
         $number = ['revision' => ['type' => 'integer'], 'changed' => self::authorship(), 'restored_from' => ['type' => ['integer', 'null'], 'description' => 'The revision whose content was restored.']];
-        $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['content' => self::content()] : $number;
+        $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['content' => ['type' => ['object', 'null'], 'description' => 'As in an object. Null when the change deleted the object, or when it was erased.']] : $number + ['has_content' => ['type' => 'boolean', 'description' => 'Whether it still has its content.']];
 
         return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
     }
@@ -153,9 +154,12 @@ final readonly class ComponentsDescriber implements DescriberInterface
                     'type' => 'object',
                     'required' => ['code', 'message'],
                     'properties' => [
-                        'pointer' => $text + ['description' => 'A JSON Pointer to what is wrong in the body.'],
+                        'pointer' => $text + ['description' => 'A JSON Pointer to what is wrong in the body, or in the content of the revision to restore.'],
                         'parameter' => $text + ['description' => 'The parameter of the path or of the query that is wrong.'],
                         'header' => $text + ['description' => 'The header that is wrong.'],
+                        'type' => $text + ['description' => 'The type of the objects that are in the way.'],
+                        'field' => $text + ['description' => 'The field with which they point at the object.'],
+                        'ids' => ['type' => 'array', 'items' => $text + ['format' => 'uuid'], 'description' => 'The first ' . ObjectReferrers::NAMED . ' of them.'],
                         'code' => $text,
                         'message' => $text,
                     ],

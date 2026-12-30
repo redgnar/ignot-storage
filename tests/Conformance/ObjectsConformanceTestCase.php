@@ -4,15 +4,24 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Objects\CheckReferences;
+use App\Application\Objects\DeleteObject;
 use App\Application\Objects\GetVersionedType;
+use App\Application\Objects\ListObjects;
 use App\Application\Objects\ObjectDocument;
+use App\Application\Objects\Port\ObjectReader;
+use App\Application\Objects\Port\ReferenceTargets;
+use App\Application\Objects\ReadSelection;
 use App\Application\Objects\RestoreRevision;
+use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\DefineType;
 use App\Application\Types\GetType;
+use App\Application\Types\ReferencedTypes;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
@@ -21,6 +30,8 @@ use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalObjectReader;
 use App\Infrastructure\Persistence\DbalObjectRepository;
+use App\Infrastructure\Persistence\DbalReferenceTargets;
+use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalRevisionReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
@@ -46,21 +57,60 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     }
 
     /** @param list<array<string, mixed>> $fields */
-    protected function define(string $name, array $fields, bool $versioned = false, bool $audited = false): Type
+    protected function define(string $name, array $fields, bool $versioned = false, bool $audited = false, bool $erasable = false): Type
     {
         $fields = array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'], $fields);
-        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited], \JSON_THROW_ON_ERROR));
+        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited, 'erasable' => $erasable], \JSON_THROW_ON_ERROR));
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
         $this->defined[] = $definition->name;
-        new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new MockClock())($definition);
+        new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new ReferencedTypes($types), new MockClock())($definition);
 
         return $types->find($definition->name) ?? self::fail('The type is not there.');
     }
 
     /** @param (callable(): void)|null $meanwhile what happens after the write found what is stored */
-    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, ?int $expected = null): bool
+    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, ?int $expected = null, ?ReferenceTargets $targets = null): bool
     {
-        $clock = new class ('2026-12-29 ' . $time . ' +01:00', $meanwhile) implements ClockInterface {
+        return new WriteObject(
+            new GetType(new DbalTypeRepository($connection, new TypeDefinitionParser())),
+            new DbalWriteTransaction($connection, 1),
+            self::repository($connection),
+            new CheckReferences($targets ?? new DbalReferenceTargets($connection)),
+            self::clock($time, $meanwhile),
+        )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $expected === null ? null : new ExpectedRevision($expected))->created;
+    }
+
+    /** @param (callable(): void)|null $meanwhile what happens after the object was found */
+    protected function delete(Connection $connection, string $type, int $number, bool $erase = false, ?callable $meanwhile = null, ?ObjectRepository $objects = null): int
+    {
+        $types = new DbalTypeRepository($connection, new TypeDefinitionParser());
+
+        return new DeleteObject(
+            new GetType($types),
+            new DbalWriteTransaction($connection, 1),
+            $objects ?? self::repository($connection),
+            new DbalReferrerReader($connection, $types),
+            self::clock('14:00:00', $meanwhile),
+        )(new TypeName($type), new ObjectId(self::id($number)), $erase, new CallerIdentity('jan'))->value;
+    }
+
+    /** @return int the revision the object is at afterwards */
+    protected function restore(string $type, int $number, int $revision, string $caller, string $time): int
+    {
+        return new RestoreRevision(
+            new GetVersionedType(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()))),
+            new DbalWriteTransaction($this->connection, 1),
+            self::repository($this->connection),
+            new DbalRevisionReader($this->connection),
+            new CheckReferences(new DbalReferenceTargets($this->connection)),
+            new MockClock('2026-12-29 ' . $time . ' +01:00'),
+        )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;
+    }
+
+    /** @param (callable(): void)|null $meanwhile what happens when somebody asks for the time */
+    protected static function clock(string $time, ?callable $meanwhile): ClockInterface
+    {
+        return new class ('2026-12-29 ' . $time . ' +01:00', $meanwhile) implements ClockInterface {
             /** @param (callable(): void)|null $meanwhile */
             public function __construct(private readonly string $now, private readonly mixed $meanwhile) {}
 
@@ -73,25 +123,18 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
                 return new \DateTimeImmutable($this->now);
             }
         };
-
-        return new WriteObject(
-            new GetType(new DbalTypeRepository($connection, new TypeDefinitionParser())),
-            new DbalWriteTransaction($connection, 1),
-            self::repository($connection),
-            $clock,
-        )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $expected === null ? null : new ExpectedRevision($expected))->created;
     }
 
-    /** @return int the revision the object is at afterwards */
-    protected function restore(string $type, int $number, int $revision, string $caller, string $time): int
+    protected function listObjects(?ObjectReader $objects = null): ListObjects
     {
-        return new RestoreRevision(
-            new GetVersionedType(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()))),
-            new DbalWriteTransaction($this->connection, 1),
-            self::repository($this->connection),
-            new DbalRevisionReader($this->connection),
-            new MockClock('2026-12-29 ' . $time . ' +01:00'),
-        )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;
+        return new ListObjects(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser())), $this->selections(), new ReadSelection($objects ?? self::reader($this->connection)));
+    }
+
+    protected function selections(): SelectionParser
+    {
+        $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
+
+        return new SelectionParser(new GetType($types), new DbalReferrerReader($this->connection, $types));
     }
 
     protected static function id(int $number): string

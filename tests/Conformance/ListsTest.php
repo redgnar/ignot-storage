@@ -4,24 +4,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
-use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
-use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectPage;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectSort;
 use App\Application\Objects\ObjectView;
 use App\Application\PageSize;
-use App\Application\Types\GetType;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Type;
-use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
-use App\Infrastructure\Persistence\DbalTypeRepository;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
@@ -147,7 +143,7 @@ final class ListsTest extends ObjectsConformanceTestCase
         $this->write($this->connection, 'order', 1, '{"number": 1, "items": [{"name": "a"}], "tags": ["x"]}');
 
         // WHEN
-        $content = $this->page(new ListParameters('items', '', '-number', '', new PageSize(1)))->objects->last()?->content;
+        $content = $this->page(new ListParameters('items', '', '-number', '', new PageSize(1)))->objects->last()?->view->content;
 
         // THEN
         self::assertNotNull($content?->valueOf(new FieldName('items')));
@@ -179,9 +175,9 @@ final class ListsTest extends ObjectsConformanceTestCase
                 // WHEN
                 $this->page(new ListParameters('', '', '', '', $size));
                 self::fail('The page was read.');
-            } catch (ListNotValid $refusal) {
+            } catch (QueryNotValid $refusal) {
                 // THEN
-                self::assertSame(['limit', 'query.too_many_entries'], [$refusal->findings[0]->parameter, $refusal->findings[0]->code]);
+                self::assertSame(['limit', 'query.too_many_values'], [$refusal->findings[0]->parameter, $refusal->findings[0]->code]);
             }
         }
     }
@@ -199,7 +195,7 @@ final class ListsTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame($json, $this->stored($type, 1)->toJson());
-        self::assertSame($json, $this->page(new ListParameters('', '', '', '', new PageSize(1)))->objects->last()?->content->toJson());
+        self::assertSame($json, $this->page(new ListParameters('', '', '', '', new PageSize(1)))->objects->last()?->view->content->toJson());
     }
 
     public function testAReadIsOfOneStateWhateverIsWrittenMeanwhile(): void
@@ -218,7 +214,7 @@ final class ListsTest extends ObjectsConformanceTestCase
 
         foreach ([
             '2' => static fn(): mixed => $reader->read(ObjectQuery::one($type, new ObjectId(self::id(1))))->last(),
-            '3' => static fn(): mixed => new ListObjects(new GetType(new DbalTypeRepository($interrupted, new TypeDefinitionParser())), $reader)(new TypeName('order'), new ListParameters('', '', 'number', '', new PageSize(10)))->objects->last(),
+            '3' => fn(): mixed => $this->listObjects($reader)(new TypeName('order'), new ListParameters('', '', 'number', '', new PageSize(10)))->objects->last()?->view,
         ] as $next => $read) {
             $before = $this->stored($type, 1);
             $interrupted->afterTheFirst = function () use ($write, $next): void {
@@ -287,7 +283,7 @@ final class ListsTest extends ObjectsConformanceTestCase
 
     private function page(ListParameters $parameters): ObjectPage
     {
-        return new ListObjects(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser())), self::reader($this->connection))(new TypeName('order'), $parameters);
+        return $this->listObjects()(new TypeName('order'), $parameters);
     }
 
     /** @return array<int, mixed> the tags of each object, by its number */
@@ -296,7 +292,7 @@ final class ListsTest extends ObjectsConformanceTestCase
         $tags = [];
 
         foreach ($page->objects as $object) {
-            $tags[(int) substr($object->id->value, -12)] = $object->content->valueOf(new FieldName('tags'))?->toJson() ?? [];
+            $tags[(int) substr($object->view->id->value, -12)] = $object->view->content->valueOf(new FieldName('tags'))?->toJson() ?? [];
         }
 
         return $tags;

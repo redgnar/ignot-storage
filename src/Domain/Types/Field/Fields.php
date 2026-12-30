@@ -57,7 +57,46 @@ final readonly class Fields implements \Countable, \IteratorAggregate
             throw new ValueNotValid(\sprintf('Filterable fields can have %d characters together.', self::MAX_FILTERABLE_CHARACTERS));
         }
 
+        if (\count(array_filter($fields, self::isOwner(...))) > 1) {
+            throw new ValueNotValid('The objects of a type are deleted with one other object only.');
+        }
+
         $this->fields = array_values($fields);
+    }
+
+    /**
+     * Whether a structure or a list can be made of them.
+     *
+     * @param bool $required whether it always has to have a value
+     */
+    public function checkInside(bool $required): void
+    {
+        if ($this->owner() !== null) {
+            throw new ValueNotValid('Only a field of the object itself can say with what it is deleted.');
+        }
+
+        $canBeEmpty = array_all($this->fields, static fn(Field $field): bool => !$field->required);
+
+        if ($required && $canBeEmpty && array_any($this->fields, static fn(Field $field): bool => $field instanceof ReferenceField && $field->onDelete === OnDelete::Clear)) {
+            throw new ValueNotValid('Clearing a reference could leave a required value empty.');
+        }
+    }
+
+    /** What the objects depend on: they are deleted with the object it points at. */
+    public function owner(): ?ReferenceField
+    {
+        return array_find($this->fields, self::isOwner(...));
+    }
+
+    /** @phpstan-assert-if-true ReferenceField $field */
+    private static function isOwner(Field $field): bool
+    {
+        return $field instanceof ReferenceField && $field->onDelete === OnDelete::Cascade;
+    }
+
+    public function first(): self
+    {
+        return new self($this->fields[0]);
     }
 
     public function count(): int

@@ -7,7 +7,7 @@ namespace App\Application\Objects;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\TypeNotAudited;
 use App\Application\Objects\Port\AuditReader;
-use App\Application\Objects\Port\ObjectReader;
+use App\Application\Objects\Port\ObjectRegistry;
 use App\Application\PageSize;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
@@ -17,7 +17,7 @@ use App\Domain\Types\TypeName;
 
 final readonly class ListAudit
 {
-    public function __construct(private GetType $getType, private AuditReader $audit, private ObjectReader $objects) {}
+    public function __construct(private GetType $getType, private AuditReader $audit, private ObjectRegistry $registry) {}
 
     /**
      * @throws TypeNotFound
@@ -35,7 +35,7 @@ final readonly class ListAudit
         $found = $this->audit->list($type, $id, $size, $cursor);
 
         // A cursor can also point beyond the oldest entry of an object that is there.
-        if (\count($found) === 0 && \count($this->objects->read(ObjectQuery::one($type, $id))) === 0) {
+        if (\count($found) === 0 && $this->registry->presence($type, $id) === ObjectPresence::Never) {
             throw ObjectNotFound::of($typeName, $id);
         }
 

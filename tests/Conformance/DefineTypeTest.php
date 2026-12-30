@@ -8,6 +8,7 @@ use App\Application\PageSize;
 use App\Application\Types\DefineType;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Port\TypeTables;
+use App\Application\Types\ReferencedTypes;
 use App\Application\Types\SearchWords;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
@@ -131,7 +132,7 @@ final class DefineTypeTest extends ConformanceTestCase
     private function define(TypeDefinition $definition, ?TypeTables $tables = null): void
     {
         $this->defined[] = $definition->name;
-        new DefineType(new DbalDefinitionLock($this->connection), $this->types, $tables ?? $this->tables, new MockClock('2026-12-29 10:00:00 +01:00'))($definition);
+        new DefineType(new DbalDefinitionLock($this->connection), $this->types, $tables ?? $this->tables, new ReferencedTypes($this->types), new MockClock('2026-12-29 10:00:00 +01:00'))($definition);
     }
 
     private static function definition(string $name, string $description): TypeDefinition

@@ -32,7 +32,7 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
                 "archived": true,
                 "fields": [
                     {"kind": "decimal", "name": "2x", "precision": 99, "extra": 1},
-                    {"kind": "reference", "name": "customer", "target": "customer"},
+                    {"kind": "file", "name": "customer", "target": "customer"},
                     {"kind": "choice", "name": "status", "classification": "public", "description": " "},
                     {"name": "a", "classification": "public", "description": "No kind."},
                     {"kind": 5, "name": "b", "classification": "public", "description": "Not a kind."},
@@ -72,7 +72,7 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
         $refusal = self::assertRefused(['/fields/0/kind definition.unknown_kind'], self::document(['fields' => [self::field(['kind' => 'map'])]]));
 
         // THEN
-        self::assertSame('The kind of a field here is one of: text, integer, decimal, date, datetime, boolean, choice, external_address, structure, list.', $refusal->findings->errors[0]->message);
+        self::assertSame('The kind of a field here is one of: text, integer, decimal, date, datetime, boolean, choice, external_address, reference, structure, list.', $refusal->findings->errors[0]->message);
         self::assertSame('map', $refusal->findings->errors[0]->input);
     }
 
@@ -181,6 +181,7 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
     {
         yield 'versioned' => ['versioned'];
         yield 'audited' => ['audited'];
+        yield 'erasable' => ['erasable'];
     }
 
     public function testItWritesTextAsItIsAndLeavesDefaultsOut(): void

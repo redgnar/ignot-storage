@@ -4,33 +4,62 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects\Fake;
 
+use App\Application\Objects\DependentIds;
 use App\Application\Objects\Filter\AnyFilter;
 use App\Application\Objects\Filter\ComparisonOperator;
+use App\Application\Objects\Filter\EntryFilter;
 use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
 use App\Application\Objects\Filter\ObjectFilter;
+use App\Application\Objects\LocatedField;
+use App\Application\Objects\ObjectPresence;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectView;
 use App\Application\Objects\ObjectViews;
+use App\Application\Objects\PointingField;
+use App\Application\Objects\PointingFields;
 use App\Application\Objects\Port\ObjectReader;
+use App\Application\Objects\Port\ObjectRegistry;
+use App\Application\Objects\Port\ObjectSnapshot;
+use App\Application\Objects\Port\ReferenceTargets;
+use App\Application\Objects\Port\ReferrerReader;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectCreated;
+use App\Domain\Objects\Event\ObjectDeleted;
+use App\Domain\Objects\Event\ObjectErased;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectIds;
+use App\Domain\Objects\ObjectReferences;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeName;
+use App\Domain\Types\Value\FieldValue;
+use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\NamedValue;
+use App\Domain\Types\Value\ReferenceValue;
 use App\Domain\Types\Value\SimpleValue;
+use App\Domain\Types\Value\StructureValue;
 
-final class InMemoryObjects implements ObjectReader, ObjectRepository
+final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnapshot, ObjectRepository, ReferenceTargets, ReferrerReader
 {
     /** @var list<string> the operation, the type and the revision */
     public array $changes = [];
 
     /** @var array<string, DataObject> */
     private array $objects = [];
+
+    /** @var array<string, ObjectId> of each object that has one, or had until it was deleted */
+    private array $owners = [];
+
+    /** @var array<string, Type> */
+    private array $known = [];
+
+    /** @var array<string, Type> of each object */
+    private array $types = [];
 
     public function find(Type $type, ObjectId $id): ?DataObject
     {
@@ -39,57 +68,176 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
         return $object === null ? null : clone $object;
     }
 
+    public function lock(Type $type, ObjectIds $ids, bool $toDelete): void {}
+
     public function save(Type $type, DataObject $object): void
     {
         foreach ($object->releaseEvents() as $event) {
-            $this->changes[] = \sprintf('%s %s %d', $event instanceof ObjectCreated ? 'create' : 'update', $type->definition->name->value, $object->revision->value);
+            $this->changes[] = \sprintf('%s %s %d', match (true) {
+                $event instanceof ObjectCreated => 'create',
+                $event instanceof ObjectDeleted => 'delete',
+                $event instanceof ObjectErased => 'erase',
+                default => 'update',
+            }, $type->definition->name->value, $object->revision->value);
         }
 
         $this->objects[self::key($type, $object->id)] = clone $object;
+        $this->types[self::key($type, $object->id)] = $type;
+        $owner = $type->definition->fields->owner();
+        $value = $owner === null ? null : $object->content?->valueOf($owner->name);
+
+        if ($value instanceof ReferenceValue) {
+            $this->owners[self::key($type, $object->id)] = $value->id;
+        }
+    }
+
+    public function hold(TypeName $type, ObjectIds $ids): ObjectIds
+    {
+        return new ObjectIds(...array_filter(iterator_to_array($ids), fn(ObjectId $id): bool => ($this->objects[$type->value . ' ' . $id->value] ?? null)?->content !== null));
+    }
+
+    public function presence(Type $type, ObjectId $id): ObjectPresence
+    {
+        $object = $this->objects[self::key($type, $id)] ?? null;
+
+        return $object === null ? ObjectPresence::Never : ($object->content === null ? ObjectPresence::Deleted : ObjectPresence::There);
+    }
+
+    /** A type is known with its first object, or from here. */
+    public function know(Type $type): void
+    {
+        $this->known[$type->definition->name->value] = $type;
+    }
+
+    public function fields(TypeName $target): PointingFields
+    {
+        $fields = [];
+
+        foreach ([...array_values($this->types), ...array_values($this->known)] as $type) {
+            foreach (LocatedField::all($type->definition->fields) as $located) {
+                if ($located->field instanceof ReferenceField && $located->field->to->value === $target->value) {
+                    $fields[$type->definition->name->value . ' ' . $located->path()] = new PointingField($type, $located, $located->field->onDelete);
+                }
+            }
+        }
+
+        return new PointingFields(...array_values($fields));
+    }
+
+    public function pointing(PointingField $field, ObjectIds $targets, int $limit): ObjectIds
+    {
+        $found = [];
+
+        foreach ($this->objects as $key => $object) {
+            foreach ($object->content === null ? [] : ObjectReferences::in($this->types[$key]->definition->fields, $object->content) as $reference) {
+                $path = strtr((string) preg_replace('~/\d+~', '', substr($reference->at->toString(), 1)), '/', '.');
+
+                if ($this->types[$key]->id->value === $field->type->id->value && $path === $field->field->path() && $targets->has($reference->id)) {
+                    $found[] = $object->id;
+                }
+            }
+        }
+
+        return new ObjectIds(...$found)->first($limit);
+    }
+
+    public function dependents(PointingField $field, ObjectIds $owners, bool $deletedToo, int $limit): ObjectIds
+    {
+        $found = [];
+
+        foreach ($this->owners as $key => $owner) {
+            $object = $this->objects[$key];
+
+            if ($this->types[$key]->id->value === $field->type->id->value && $owners->has($owner) && !($deletedToo ? $object->erased : $object->content === null)) {
+                $found[] = $object->id;
+            }
+        }
+
+        return new ObjectIds(...$found)->first($limit);
     }
 
     public function read(ObjectQuery $query): ObjectViews
     {
         $sorted = $query->sort->field;
-        $found = array_filter($this->objects, static fn(string $key): bool => str_starts_with($key, $query->type->definition->name->value . ' '), \ARRAY_FILTER_USE_KEY);
-        $found = array_filter($found, static function (DataObject $object) use ($query, $sorted): bool {
+        $found = [];
+
+        foreach ($this->objects as $key => $object) {
+            if ($object->content !== null && str_starts_with($key, $query->type->definition->name->value . ' ')) {
+                $found[] = new ObjectView($object->id, $object->revision, $object->created, $object->changed, $query->fields, $object->content);
+            }
+        }
+
+        $found = array_filter($found, static function (ObjectView $object) use ($query, $sorted): bool {
             $value = $sorted === null ? null : $sorted->valueIn($object->content);
 
             return ($query->filter === null || self::meets($query->filter, $object->content))
-                && ($query->id === null || $object->id->value === $query->id->value)
+                && ($query->ids === null || $query->ids->has($object->id))
                 && ($query->after === null || self::compare($query, [$value, $object->id], [$query->after->value, $query->after->id]) > 0);
         });
-        usort($found, static fn(DataObject $one, DataObject $other): int => self::compare(
+        usort($found, static fn(ObjectView $one, ObjectView $other): int => self::compare(
             $query,
             [$sorted === null ? null : $sorted->valueIn($one->content), $one->id],
             [$sorted === null ? null : $sorted->valueIn($other->content), $other->id],
         ));
 
-        return new ObjectViews(\count($found) > $query->size->value, ...array_map(
-            static fn(DataObject $object): ObjectView => new ObjectView($object->id, $object->revision, $object->created, $object->changed, $query->fields, self::only($query->fields, $object->content)),
-            \array_slice($found, 0, $query->size->value),
+        return new ObjectViews($query->size !== null && \count($found) > $query->size->value, ...array_map(
+            static fn(ObjectView $object): ObjectView => new ObjectView($object->id, $object->revision, $object->created, $object->changed, $query->fields, self::only($query->fields, $object->content)),
+            \array_slice($found, 0, $query->size?->value),
         ));
     }
 
-    private static function meets(ObjectFilter $filter, ObjectContent $content): bool
+    public function snapshot(\Closure $work): mixed
+    {
+        return $work($this);
+    }
+
+    public function firstDependents(Type $type, ObjectIds $owners, int $each): DependentIds
+    {
+        $dependents = new DependentIds();
+
+        foreach ($owners as $owner) {
+            $ids = [];
+
+            foreach ($this->objects as $key => $object) {
+                if ($this->types[$key]->id->value === $type->id->value && ($this->owners[$key] ?? null)?->value === $owner->value && $object->content !== null) {
+                    $ids[] = $object->id;
+                }
+            }
+
+            foreach (new ObjectIds(...$ids)->first($each) as $id) {
+                $dependents->add($owner, $id);
+            }
+        }
+
+        return $dependents;
+    }
+
+    /** @param FieldValue|null $entry of the list a condition is about */
+    private static function meets(ObjectFilter $filter, ObjectContent $content, ?FieldValue $entry = null): bool
     {
         if ($filter instanceof EveryFilter) {
-            return array_all($filter->filters, static fn(ObjectFilter $each): bool => self::meets($each, $content));
+            return array_all($filter->filters, static fn(ObjectFilter $each): bool => self::meets($each, $content, $entry));
         }
 
         if ($filter instanceof AnyFilter) {
-            return array_any($filter->filters, static fn(ObjectFilter $each): bool => self::meets($each, $content));
+            return array_any($filter->filters, static fn(ObjectFilter $each): bool => self::meets($each, $content, $entry));
+        }
+
+        if ($filter instanceof EntryFilter) {
+            $list = $content->valueOf($filter->list->name);
+
+            return array_any($list instanceof ListValue ? $list->entries : [], static fn(FieldValue $each): bool => self::meets($filter->condition, $content, $each)) === $filter->some;
         }
 
         if ($filter instanceof FieldPresence) {
-            return ($filter->field->valueIn($content) !== null) === $filter->present;
+            return (self::value($filter->field, $content, $entry) !== null) === $filter->present;
         }
 
         if (!$filter instanceof FieldComparison) {
             throw new \LogicException('A filter of another kind.');
         }
 
-        $value = $filter->field->valueIn($content);
+        $value = self::value($filter->field, $content, $entry);
         $order = $value === null ? null : self::order($value->toJson(), $filter->value->toJson());
 
         return $order !== null && match ($filter->operator) {
@@ -100,6 +248,13 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
             ComparisonOperator::Above => $order > 0,
             ComparisonOperator::AtLeast => $order >= 0,
         };
+    }
+
+    private static function value(LocatedField $field, ObjectContent $content, ?FieldValue $entry): ?SimpleValue
+    {
+        $value = $entry instanceof StructureValue ? $entry->values->of($field->field->name) : ($entry ?? $field->valueIn($content));
+
+        return $value instanceof SimpleValue ? $value : null;
     }
 
     private static function order(string|int|float|bool|null $one, string|int|float|bool|null $other): int

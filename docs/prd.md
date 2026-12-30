@@ -136,13 +136,12 @@ Generated per major type version\
 pin: id + rev\
 types · id, name, options · active version pointer, last change number\
 data\_order\_objects · id (UUIDv7) · current rev, deleted marker\
-data\_order\_v3 · id = data\_order\_objects.id · one native column per field · customer\_id, customer\_rev\
+data\_order\_v3 · id = data\_order\_objects.id · one native column per field · customer, \_customer\_rev\
 type\_versions · type\_id, major, minor · fields (JSON), state\
 data\_order\_revisions · object\_id, rev · document (JSON), type version\
 data\_order\_v3\_items · parent\_id, position · one row per list entry\
 Written in the same transaction as every object change\
 data\_order\_changes · seq, increasing in the type · object\_id, rev, operation · who and fields, when audited\
-data\_order\_refs · what an order points at: source\_id, source\_rev, field · target\_id, target\_rev\
 
 An arrow points from a table to the one it references. The example type is an order with a list of items and a reference to a customer; the dashed arrow is a pinned reference, which also names a revision.
 
@@ -150,8 +149,9 @@ An arrow points from a table to the one it references. The example type is an or
 
 | Table | Contents | Key |
 | --- | --- | --- |
-| `types` | type name, description, options (`audited`, `versioned`, archiving with its rules), pointer to the active version, last change number | `id` |
+| `types` | type name, description, options (`audited`, `versioned`, `erasable`, archiving with its rules), pointer to the active version, last change number | `id` |
 | `type_versions` | type, version number major.minor, field definition as JSON, state | `(type_id, major, minor)` |
+| `type_references` | the reference fields of every type: the type that points, the field and the type it points at | `(type_id, field)` |
 | `profiles`, `profile_rules` | a profile and its per-type rules: row filter, hidden fields, masked fields | `id` |
 | `migration_jobs` | migration job state, cursor | `id` |
 
@@ -164,7 +164,6 @@ One set per type, kept when the version of the type changes:
 | `data_<type>_objects` | object id, current revision number, archived marker, deletion marker, who created it and who changed it last, and when | `id` (UUIDv7) |
 | `data_<type>_changes` | the change number, increasing within the type, with the operation, the object and the revision it got; for an `audited` type also who made it and which fields it changed | `seq` |
 | `data_<type>_revisions` | the full object document as JSON, type version, who and when | `(object_id, rev)` |
-| `data_<type>_refs` | links from the objects of this type: source, field, target, optionally the target revision | `(source_id, source_rev, field, position)` |
 | `data_<type>_rejected` | objects rejected by the transformation of a migration | `object_id` |
 
 ### Tables of a version
@@ -174,7 +173,7 @@ Each major version of a type has its own table, for example `data_customer_v3`:
 - an `id` column with a foreign key to `data_<type>_objects`,
 - simple fields as native columns,
 - lists and nested structures as child tables described below,
-- reference fields as `<field>_id` and optionally `<field>_rev`,
+- reference fields as `<field>`, each with an index, and optionally `_<field>_rev`,
 - indexes only on fields marked as filterable in the definition.
 
 ### Sub-object tables
@@ -322,7 +321,7 @@ A client may send the revision number it expects. A mismatch means someone wrote
 - A revision is complete: the full document as JSON, with every sub-object and reference, and the number of the type version it was created in.
 - Restoring an old revision is a new write with the old content, passing the same checks. It removes no later revision.
 - The state a restore replaces is a revision like any other, so a restore can always be undone.
-- Revisions are never trimmed. A revision stays for as long as the object exists.
+- Revisions are never trimmed. They stay also when the object is deleted, and only erasing the object removes their content.
 
 ### Change number
 
@@ -337,8 +336,9 @@ Every write gets a number allocated by the store, increasing within the type. It
 ### Deletion and retention
 
 - Deleting an object that others point to follows the rule declared on the reference field.
+- A deletion removes the data and keeps the revisions, so an object of a versioned type can be brought back by restoring one. Its id is never used again.
 - Archiving applies to the whole object and has its own section below. History alone is never archived or cut.
-- A forced deletion, for example at the request of the person the data is about, removes the data and revisions and leaves a tombstone in the registry.
+- Erasing, for example at the request of the person the data is about, removes the data and the content of the revisions for good and leaves a tombstone in the registry. Only a type with the option `erasable` allows it.
 
 ## Archiving
 
@@ -401,8 +401,8 @@ The order’s items are part of its document. The order points at a customer in 
 | Kind | Own id and history | Stored as | Versioned | On delete of the parent or target |
 | --- | --- | --- | --- | --- |
 | Sub-object | no | child table keyed by `(parent_id, position)` | with the parent, as part of its document | removed with the parent |
-| Reference | yes | `<field>_id`, optionally `<field>_rev` | independently | refuse or clear, declared on the field |
-| Dependent object | yes | `owner_id` on the dependent object | independently | cascade |
+| Reference | yes | `<field>`, optionally `_<field>_rev` | independently | refuse or clear, declared on the field |
+| Dependent object | yes | a required reference to the owner, repeated as `owner_id` in the registry, where it outlives a deletion | independently | cascade |
 
 ### Choosing between a sub-object and a separate object
 
@@ -431,13 +431,13 @@ A third variant, a copy of selected target fields, is available for objects that
 ### Storage
 
 ```sql
-customer_id   UUID    NOT NULL REFERENCES data_customer_objects(id),
-customer_rev  INTEGER NULL,
-FOREIGN KEY (customer_id, customer_rev)
+customer      UUID    NOT NULL,
+_customer_rev INTEGER NULL,
+FOREIGN KEY (customer, _customer_rev)
   REFERENCES data_customer_revisions(object_id, rev)
 ```
 
-Both foreign keys are needed. The composite key is not checked when `customer_rev` is null, so the first key guards the existence of the object itself. A revision is identified by the object id and an integer, not by a second UUID.
+The existence of the object itself is guarded by the write, not by a key: the registry row of a deleted object stays, and a key would accept it. The write locks what it points at until it ends. A revision is identified by the object id and an integer, not by a second UUID.
 
 ### Rules
 
@@ -446,12 +446,12 @@ Both foreign keys are needed. The composite key is not checked when `customer_re
 - A dependent object’s reference to its owner is always floating.
 - Pinning requires the target type to have revisions on, and the pinned number to be one of the object’s revisions.
 - The foreign key to the revisions of the target type guarantees that a pinned revision exists. An object that others pin cannot be archived or deleted while the pin stands.
-- `data_<type>_refs` records links from the objects of one type, from current revisions and all pins. Who points at an object is one indexed query for each type that declares a reference to its type, and the definitions say which those are.
+- A reference field always has an index, and no table repeats who points at what. Who points at an object is one indexed query for each field that refers to its type, and the definitions say which those are.
 - Reading an old revision with a floating reference returns the target’s current state by default. A point-in-time read goes by the time the store recorded.
 
 ### Wire format
 
-In the API a reference can be written as an address, compatible with JSON-LD: `/customer/{uuid}` for the current state and `/customer/{uuid}/revisions/4` for a pinned revision. The database stores the id and revision number, never the address, so moving the installation does not break references. On write the store accepts a full address, a relative address or a bare UUID and normalises it. On read an unexpanded reference is the bare id, with the revision number when it is pinned; the address form is returned on request. A separate field kind, external address, holds links outside the store with no integrity checks.
+In the API a reference can be written as an address, compatible with JSON-LD: `/objects/customer/{uuid}` for the current state and `/objects/customer/{uuid}/revisions/4` for a pinned revision. The database stores the id and revision number, never the address, so moving the installation does not break references. On write the store accepts the address without a host or a bare UUID and normalises it. On read an unexpanded reference is the bare id, with the revision number when it is pinned; the address form is returned on request. A separate field kind, external address, holds links outside the store with no integrity checks.
 
 ## Reads, profiles and masks
 
@@ -465,6 +465,8 @@ A client can ask for anything its profile allows, through one query model: type,
 | define a type, change a type | runtime modelling |
 | write an object | create or update, idempotent, optional expected revision |
 | get an object, list objects | reads with filters, sorting, cursor pagination, field selection, expansion |
+| delete an object, erase an object | with everything that depends on it; erasing only for types that allow it |
+| who points at an object | what a deletion would refuse, clear or take with it |
 | object history, read a revision, restore a revision | for types with revisions on |
 | changes of a type since N | feed driven by the change number of the type |
 | start a migration, read job state | long operations as jobs |
@@ -474,7 +476,7 @@ Protocols are frontends over the same query tree. The first one is REST with JSO
 
 ### Selection and expansion
 
-By default a read returns an object’s own fields, with every referenced or dependent object as a bare id. A client gets more in the same request by naming it in a selection, written in a GraphQL-style notation.
+By default a read returns an object’s own fields, with every referenced object as a bare id. It does not show dependent objects. A client gets more in the same request by naming it in a selection, written in a GraphQL-style notation.
 
 ```graphql
 order(id: "0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11") {
@@ -484,7 +486,7 @@ order(id: "0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11") {
     quantity
     product { name }
   }
-  shipments(first: 20) { status }
+  shipment { status }
 }
 ```
 
@@ -492,18 +494,18 @@ The same selection works in every protocol. In GraphQL it is the query itself; i
 
 Rules of the notation:
 
-- **Nothing expands unless it is named.** A reference or dependent object that the selection does not open stays a bare id.
+- **Nothing expands unless it is named.** A reference that the selection does not open stays a bare id, and dependent objects that it does not name are not shown.
 - **A wildcard covers own fields only.** It never opens a reference.
-- **A reverse relation is selectable.** Dependent objects, such as the shipments of an order, are selected from their owner and always paginated.
+- **A reverse relation is selectable.** Dependent objects, such as the shipments of an order, are selected from their owner by the name of their type and always paginated: the first 20, and a cursor with which their own list goes on.
 - **No recursive selections.** A selection is a finite tree written out in full; fragments cannot refer to themselves.
 
 ### Loop and size protection
 
 - **Cycle cut.** An object that already appears on the path from the root is returned as a bare id, whatever the selection asks for at that point.
-- **Depth limit.** A selection deeper than the configured maximum is refused.
-- **Cost limit.** The store estimates the number of objects a selection can return, from list sizes and page limits, and refuses a request over budget before running it.
-- **Paginated lists at every level.** An expanded list or reverse relation returns one page and a cursor.
-- **Each object is loaded once per request.** Objects are fetched per level and per type in batches, not one query per parent.
+- **Depth limit.** A selection deeper than the maximum, 4 levels of objects, is refused.
+- **Cost limit.** The store counts the objects and the values as it goes, before each step reads them, and refuses the request as soon as it is over budget.
+- **Paginated at every level.** A reverse relation returns one page and a cursor. A list of an object is always whole, and has a limit of its own.
+- **Each object is loaded once per level.** Objects are fetched per level and per type in batches, not one query per parent.
 - **A request over a limit is refused with an error.** A response is never cut short silently.
 
 ### Profiles
@@ -589,7 +591,7 @@ Each stage ends with something usable on its own. After stage 1 the store is con
 | --- | --- | --- |
 | 1. Types and objects | type registry, generated tables, idempotent write, get and list with filters and cursor pagination, one protocol, PostgreSQL, MariaDB and SQLite adapters, change number per type | a type defined through the API can be written to and listed on all three databases |
 | 2. History | object revisions, audit log, expected-revision check, changes-since feed | every revision of an object, and who wrote it, can be read and restored |
-| 3. References | reference fields, sub-objects as child tables, dependent objects, delete rules, the record of who points at an object, expansion on read, file fields backed by S3-compatible storage | an object graph can be written, read with its dependencies, and protected from dangling references |
+| 3. References | reference fields, sub-objects as child tables, dependent objects, delete rules, finding who points at an object, expansion on read, file fields backed by S3-compatible storage | an object graph can be written, read with its dependencies, and protected from dangling references |
 | 4. Profiles | row filters, hidden and masked fields on the query tree, classification-based rules | two profiles get different rows and fields from the same query, and a masked field cannot be filtered on |
 | 5. Type evolution | compatible changes in place, migration notation, dry run, migration job, cutover, drift check | a breaking change on a populated type completes with no data loss |
 | 6. Extensions | archiving and restore, reporting over sub-objects, pinned references and point-in-time reads, second protocol, agent tools, saved views, further databases | chosen by what real use has asked for |
@@ -623,7 +625,7 @@ No open questions remain at this stage.
 - A versioned type never loses a revision. Nothing trims history, and archiving takes the whole object, never its history alone.
 - Archived objects live in mirror tables in the same database, read-only, for retention, reporting and restore. They are maintained exactly like the live tables, including type migrations.
 - A field has one kind, a reference field has one target type, and a kind changes only through a supported cast in a migration. Nested structures and lists are sub-object tables that refer to the main object; nothing structured is stored as JSON.
-- By default a read returns referenced and dependent objects as bare ids; a selection opens them.
+- By default a read returns referenced objects as bare ids and no dependent ones; a selection opens them.
 - The store is the only application path to the data.
 - Identity and profile arrive with each call; authentication happens elsewhere.
 - There is no multi-tenancy. An installation has one database connection, and another tenant means another installation with its own database instance.
