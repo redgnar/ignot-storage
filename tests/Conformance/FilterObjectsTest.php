@@ -249,6 +249,8 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
         }
 
         self::assertCount(2, $limits);
+        // Without it a page of a value that many entries have takes too long, which only a large table shows.
+        self::assertSame($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform ? 0 : 2, substr_count(implode("\n", $statements), "optimizer_switch = 'materialization=off'"));
         self::assertLessThanOrEqual(0.7 * $limits[0] * 1.05, $limits[1]);
     }
 
