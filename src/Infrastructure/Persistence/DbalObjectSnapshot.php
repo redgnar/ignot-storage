@@ -13,6 +13,7 @@ use App\Application\Objects\QueryFinding;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
+use App\Domain\Types\Field\ExternalAddressField;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
@@ -181,13 +182,14 @@ final class DbalObjectSnapshot implements ObjectSnapshot
         }
 
         $platform = $this->connection->getDatabasePlatform();
-        $lengths = array_map(static fn(string $column): string => \sprintf('COALESCE(%s, 0)', $platform->getLengthExpression($column)), $texts);
+        // One sum of them all would be nested too deep for MariaDB.
+        $sums = array_map(static fn(string $column): string => \sprintf('SUM(%s) AS %s', $platform->getLengthExpression($column), $column), $texts);
         $sum = $this->connection->createQueryBuilder()
-            ->select(\sprintf('SUM(%s) AS characters', implode(' + ', $lengths)))
+            ->select(...$sums)
             ->from('(' . $select->getSQL() . ')', 'texts')
             ->setParameters($select->getParameters(), $select->getParameterTypes());
 
-        if (($this->charactersLeft -= (int) $this->fetch($sum)[0]['characters']) < 0) {
+        if (($this->charactersLeft -= (int) array_sum($this->fetch($sum)[0])) < 0) {
             throw new QueryNotValid(new QueryFinding('select', 'query.too_large', \sprintf('The objects to be opened have texts of more than %d characters. Ask for fewer objects, or leave the long texts out.', self::MAX_CHARACTERS)));
         }
     }
@@ -198,7 +200,7 @@ final class DbalObjectSnapshot implements ObjectSnapshot
         $columns = [];
 
         foreach ($fields as $index => $field) {
-            if ($field instanceof TextField) {
+            if ($field instanceof TextField || $field instanceof ExternalAddressField) {
                 $columns[] = $prefix . $index;
             } elseif ($field instanceof StructureField) {
                 array_push($columns, ...self::texts($field->fields, $prefix . $index . '_'));

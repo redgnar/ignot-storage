@@ -225,6 +225,23 @@ final class ReadSelectionTest extends SelectionTestCase
         }
     }
 
+    public function testNothingIsKeptAfterTheAnswer(): void
+    {
+        // GIVEN
+        $this->write('customer', 1, '{}');
+        $this->write('address', 1, '{"customer": "1"}');
+        $this->write('order', 1, '{"customer": "1"}');
+        $order = $this->get('order', 1, 'customer{address{city}}');
+        $kept = \WeakReference::create($order->openedAt(JsonPointer::fromString('/customer')) ?? self::fail('It is not opened.'));
+        self::assertNotNull($kept->get());
+
+        // WHEN
+        unset($order);
+
+        // THEN
+        self::assertNull($kept->get());
+    }
+
     public function testOnlyWhatIsShownCounts(): void
     {
         // GIVEN

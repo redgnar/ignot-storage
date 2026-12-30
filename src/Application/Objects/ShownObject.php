@@ -18,13 +18,19 @@ final class ShownObject
     /** @var array<string, ShownDependents> by the name of their type */
     private array $dependents = [];
 
+    /** @var \WeakReference<self>|null a worker would keep two objects that hold each other after the answer */
+    private readonly ?\WeakReference $from;
+
     /** @param self|null $from the object it was reached from */
-    public function __construct(public readonly ObjectView $view, public readonly Selection $selection, private readonly ?self $from = null) {}
+    public function __construct(public readonly ObjectView $view, public readonly Selection $selection, ?self $from = null)
+    {
+        $this->from = $from === null ? null : \WeakReference::create($from);
+    }
 
     /** Whether it is the object, or was reached from it. */
     public function comesFrom(Type $type, ObjectId $id): bool
     {
-        return ($this->view->id->value === $id->value && $this->selection->type->id->value === $type->id->value) || $this->from?->comesFrom($type, $id) === true;
+        return ($this->view->id->value === $id->value && $this->selection->type->id->value === $type->id->value) || $this->from?->get()?->comesFrom($type, $id) === true;
     }
 
     public function open(JsonPointer $at, self $target): void

@@ -194,6 +194,45 @@ final class SelectionTest extends ObjectsConformanceTestCase
         yield 'in a list' => ['tags', '{"tags":["%s"]}'];
     }
 
+    public function testAnObjectWithAllTheTextsItCanHaveIsOpened(): void
+    {
+        // GIVEN
+        $inner = array_map(static fn(int $number): array => ['name' => 't' . $number, 'kind' => 'text', 'classification' => 'public', 'description' => 'A field.'], range(1, 100));
+        $this->define('wide', array_map(static fn(int $number): array => ['name' => 's' . $number, 'kind' => 'structure', 'fields' => $inner], range(1, 10)));
+        $this->define('holder', [['name' => 'wide', 'kind' => 'reference', 'to' => 'wide']]);
+        $this->write($this->connection, 'wide', 1, '{"s10":{"t100":"x"}}');
+        $this->write($this->connection, 'holder', 1, \sprintf('{"wide":"%s"}', self::id(1)));
+
+        // WHEN
+        $wide = $this->page('holder', 'wide{*}', 1)->objects->last()?->openedAt(JsonPointer::fromString('/wide'));
+
+        // THEN
+        self::assertSame('{"s10":{"t100":"x"}}', $wide?->view->content->toJson());
+    }
+
+    public function testAddressesCountAsTexts(): void
+    {
+        // GIVEN
+        $this->define('page', [['name' => 'links', 'kind' => 'list', 'of' => ['kind' => 'external_address']]]);
+        $this->define('site', [['name' => 'pages', 'kind' => 'list', 'of' => ['kind' => 'reference', 'to' => 'page']]]);
+        $links = json_encode(['links' => array_fill(0, 1000, 'https://example.com/' . str_repeat('x', 2000))], \JSON_THROW_ON_ERROR);
+
+        foreach (range(1, 5) as $number) {
+            $this->write($this->connection, 'page', $number, $links);
+        }
+
+        $this->write($this->connection, 'site', 1, json_encode(['pages' => array_map(self::id(...), range(1, 5))], \JSON_THROW_ON_ERROR));
+
+        try {
+            // WHEN
+            $this->page('site', 'pages{links}', 1);
+            self::fail('The page was read.');
+        } catch (QueryNotValid $refusal) {
+            // THEN
+            self::assertStringContainsString('characters', $refusal->findings[0]->message);
+        }
+    }
+
     private function page(string $type, string $select, int $size, ?ObjectReader $reader = null): ObjectPage
     {
         return $this->listObjects($reader)(new TypeName($type), new ListParameters($select, '', '', '', new PageSize($size)));
