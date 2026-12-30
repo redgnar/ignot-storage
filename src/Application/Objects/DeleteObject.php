@@ -89,13 +89,16 @@ final readonly class DeleteObject
             }
 
             $added = [];
+            $dependents = $this->referrers->dependents($field, $owners, $erase, Deletion::MAX_OBJECTS + 1);
+            // One by one they would take long enough for a deadlock with those that write them.
+            $this->objects->lock($field->type, $dependents, true);
 
-            foreach ($this->referrers->dependents($field, $owners, $erase, Deletion::MAX_OBJECTS + 1) as $id) {
+            foreach ($dependents as $id) {
                 if ($deletion->deletes($field->type->definition->name, $id)) {
                     continue;
                 }
 
-                $dependent = $this->objects->findToDelete($field->type, $id);
+                $dependent = $this->objects->find($field->type, $id);
 
                 // Until it was locked, it could still get another owner.
                 if ($dependent !== null && self::dependsOn($dependent, $field, $owners) && self::remove($dependent, $erase, $authorship)) {
@@ -135,10 +138,13 @@ final readonly class DeleteObject
         $gone = $deletion->keys();
 
         foreach ($this->pointingAt($deletion, OnDelete::Clear) as $field => $targets) {
-            foreach ($this->referrers->pointing($field, $targets, Deletion::MAX_OBJECTS + 1)->without($field->type->definition->name, $gone) as $id) {
+            $cleared = $this->referrers->pointing($field, $targets, Deletion::MAX_OBJECTS + 1)->without($field->type->definition->name, $gone);
+
+            foreach ($cleared as $id) {
                 $deletion->clear($field->type, $id);
-                $this->objects->find($field->type, $id);
             }
+
+            $this->objects->lock($field->type, $cleared, false);
         }
     }
 

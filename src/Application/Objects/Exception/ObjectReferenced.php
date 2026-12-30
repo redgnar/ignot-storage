@@ -16,6 +16,6 @@ final class ObjectReferenced extends \RuntimeException
 
     public static function by(ObjectReferrers $referrers, ObjectId $id): self
     {
-        return new self(\sprintf('The object "%s" cannot be deleted: others point at it.', $id->value), $referrers);
+        return new self(\sprintf('The object "%s" cannot be deleted: others point at it, or at what would be deleted with it.', $id->value), $referrers);
     }
 }

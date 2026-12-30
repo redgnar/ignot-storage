@@ -15,6 +15,7 @@ use App\Domain\Objects\Event\ObjectErased;
 use App\Domain\Objects\Event\ObjectEvent;
 use App\Domain\Objects\Event\ObjectRestored;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\FieldName;
@@ -30,6 +31,7 @@ use App\Domain\Types\Value\NamedValue;
 use App\Domain\Types\Value\ReferenceValue;
 use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
@@ -44,13 +46,21 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
     public function find(Type $type, ObjectId $id): ?DataObject
     {
-        // The weaker lock of PostgreSQL lets others point at the object meanwhile.
-        return $this->findLocked($type, $id, $this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform ? ' FOR NO KEY UPDATE' : ' FOR UPDATE');
+        return $this->findLocked($type, $id, false);
     }
 
     public function findToDelete(Type $type, ObjectId $id): ?DataObject
     {
-        return $this->findLocked($type, $id, ' FOR UPDATE');
+        return $this->findLocked($type, $id, true);
+    }
+
+    public function lock(Type $type, ObjectIds $ids, bool $toDelete): void
+    {
+        $this->connection->fetchFirstColumn(
+            \sprintf('SELECT id FROM %s WHERE id IN (?) ORDER BY id%s', TypeTableNames::objects($type->definition->name), $this->lockClause($toDelete)),
+            [array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($ids, false))],
+            [ArrayParameterType::STRING],
+        );
     }
 
     public function save(Type $type, DataObject $object): void
@@ -73,12 +83,11 @@ final readonly class DbalObjectRepository implements ObjectRepository
         }
     }
 
-    private function findLocked(Type $type, ObjectId $id, string $lock): ?DataObject
+    private function findLocked(Type $type, ObjectId $id, bool $toDelete): ?DataObject
     {
         /** @var array{deleted: bool|int, erased: bool|int, rev: int|numeric-string, created_at: string, created_by: string, updated_at: string, updated_by: string}|false $row */
         $row = $this->connection->fetchAssociative(
-            \sprintf('SELECT deleted, erased, %s FROM %s WHERE id = ?', implode(', ', RegistryRow::COLUMNS), TypeTableNames::objects($type->definition->name))
-                . ($this->connection->getDatabasePlatform() instanceof SQLitePlatform ? '' : $lock),
+            \sprintf('SELECT deleted, erased, %s FROM %s WHERE id = ?', implode(', ', RegistryRow::COLUMNS), TypeTableNames::objects($type->definition->name)) . $this->lockClause($toDelete),
             [$id->value],
         );
 
@@ -90,6 +99,18 @@ final readonly class DbalObjectRepository implements ObjectRepository
         $content = (bool) $row['deleted'] ? null : $this->objects->read(ObjectQuery::one($type, $id))->last()?->content;
 
         return new DataObject($id, $registry->revision, $content, $registry->created, $registry->changed, (bool) $row['erased']);
+    }
+
+    private function lockClause(bool $toDelete): string
+    {
+        $platform = $this->connection->getDatabasePlatform();
+
+        return match (true) {
+            $platform instanceof SQLitePlatform => '',
+            // The weaker lock of PostgreSQL lets others point at the object meanwhile.
+            $platform instanceof PostgreSQLPlatform && !$toDelete => ' FOR NO KEY UPDATE',
+            default => ' FOR UPDATE',
+        };
     }
 
     private function create(Type $type, DataObject $object): void
