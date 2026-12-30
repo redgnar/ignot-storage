@@ -18,4 +18,16 @@ interface ObjectReader
      * @throws ReadInterrupted when a page takes too long
      */
     public function read(ObjectQuery $query): ObjectViews;
+
+    /**
+     * @template T
+     *
+     * @param \Closure(ObjectSnapshot): T $work
+     *
+     * @return T
+     *
+     * @throws QueryNotValid when there is too much to be read at once
+     * @throws ReadInterrupted when all of it takes too long
+     */
+    public function snapshot(\Closure $work): mixed;
 }

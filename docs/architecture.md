@@ -39,9 +39,12 @@ names the implementation of a port.
 ## From a request to the database
 
 A list shows the whole way: `ListObjectsAction` takes the query string, `ListParameters` checks it against the
-fields of the type, `FilterParser` turns the filter into a tree, `ObjectQueryCompiler` turns the query into SQL with
+fields of the type, `SelectionParser` and `FilterParser` turn the selection and the filter into trees, `ObjectQueryCompiler` turns the query into SQL with
 bound parameters, and `DbalObjectReader` runs it within the time a page may take. A page in the order of a field is read
 in up to three parts, each of them from an index.
+
+What a selection opens is read by `OpenedObjects`, level by level: one query for all objects of a type on a level, one more for each of their lists,
+and one for the ids of what depends on them. All of it happens in one transaction, within the same time.
 
 ## How it is served
 

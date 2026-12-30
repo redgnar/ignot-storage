@@ -234,6 +234,18 @@ Declared on the reference field as `on_delete`:
   touches wait for the last part of it.
 - `referrers` also names the fields nothing points with, with what a deletion would do.
 
+### Block 7, selection
+
+- **20 dependent objects for each owner stay.** Their ids are read with one query for up to 100 owners, a limited part of it for each. Measured among a million sales, one
+  buyer with a hundred thousand of them: a page of 100 buyers with 20 sales each takes 120 ms on PostgreSQL and 90 ms on MariaDB, and a page of 100 sales with their
+  buyers 19 and 12 ms.
+- **An object is read once for each level, not for the whole request.** The levels need different fields of it, and all reads are of one moment.
+- **Two more limits.** What is opened counts with the lists in the 100 000 values of a page, which take 61 MB to read. And one large object opened in every item of an order is
+  read once and written a thousand times, so what is opened can have 10 MB in the answer.
+- **A name used twice is refused**, except beside `*`. With `customer{name},customer{note}` one of them would be lost without a word.
+- **Dependent objects need braces.** Without them there is nothing to say what to show, and a list of ids would look like a field.
+- **An unknown parameter of a read of one object is refused**, as in a list. Before, `?fields=` was ignored there.
+
 ## Left out
 
 - **Pinned references**, to one revision of the target. The PRD has them in stage 6, and allows switching them on in place, so waiting costs nothing.

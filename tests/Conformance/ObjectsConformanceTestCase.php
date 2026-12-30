@@ -7,9 +7,13 @@ namespace App\Tests\Conformance;
 use App\Application\Objects\CheckReferences;
 use App\Application\Objects\DeleteObject;
 use App\Application\Objects\GetVersionedType;
+use App\Application\Objects\ListObjects;
 use App\Application\Objects\ObjectDocument;
+use App\Application\Objects\Port\ObjectReader;
 use App\Application\Objects\Port\ReferenceTargets;
+use App\Application\Objects\ReadSelection;
 use App\Application\Objects\RestoreRevision;
+use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\DefineType;
 use App\Application\Types\GetType;
@@ -119,6 +123,18 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
                 return new \DateTimeImmutable($this->now);
             }
         };
+    }
+
+    protected function listObjects(?ObjectReader $objects = null): ListObjects
+    {
+        return new ListObjects(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser())), $this->selections(), new ReadSelection($objects ?? self::reader($this->connection)));
+    }
+
+    protected function selections(): SelectionParser
+    {
+        $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
+
+        return new SelectionParser(new GetType($types), new DbalReferrerReader($this->connection, $types));
     }
 
     protected static function id(int $number): string

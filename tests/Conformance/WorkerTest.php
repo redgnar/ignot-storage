@@ -30,7 +30,7 @@ final class WorkerTest extends ObjectsConformanceTestCase
 
         $requests = [
             ['GET', '/objects/ticket?limit=2&sort=-points'],
-            ['GET', '/objects/ticket?fields=title&filter=' . rawurlencode("points > 1 and title != 'two'")],
+            ['GET', '/objects/ticket?select=title&filter=' . rawurlencode("points > 1 and title != 'two'")],
             ['GET', '/objects/ticket?filter=nonsense&sort=nothing'],
             ['GET', '/objects/broken'],
             ['PUT', '/objects/ticket/' . self::id(1), '{"title": 7, "other": 1}'],

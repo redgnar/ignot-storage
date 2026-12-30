@@ -11,6 +11,8 @@ use App\Application\Objects\Exception\ObjectReferenced;
 use App\Application\Objects\Exception\TypeNotErasable;
 use App\Application\Objects\GetObject;
 use App\Application\Objects\ObjectDocument;
+use App\Application\Objects\ReadSelection;
+use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\GetType;
 use App\Domain\Objects\CallerIdentity;
@@ -54,7 +56,7 @@ final class DeleteObjectTest extends DefinitionTestCase
         self::assertSame([2, 2], $revisions);
         self::assertSame(['create customer 1', 'delete customer 2'], $this->objects->changes);
         $this->expectException(ObjectIsDeleted::class);
-        new GetObject(new GetType($this->types), $this->objects, $this->objects)(new TypeName('customer'), new ObjectId(self::ID));
+        new GetObject(new GetType($this->types), new SelectionParser(new GetType($this->types), $this->objects), new ReadSelection($this->objects), $this->objects)(new TypeName('customer'), new ObjectId(self::ID));
     }
 
     public function testWhatIsPointedAtIsNotDeleted(): void

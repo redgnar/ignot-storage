@@ -7,18 +7,20 @@ namespace App\Application\Objects;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Filter\FilterParser;
 use App\Application\Objects\Filter\ObjectFilter;
+use App\Application\Objects\Selection\Selection;
+use App\Application\Objects\Selection\SelectionParser;
 use App\Application\PageSize;
 use App\Domain\Types\Exception\ValueNotValid;
-use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\StructureField;
+use App\Domain\Types\Type;
 
 /** What was asked of a list, as it was written. An empty text asks for nothing. */
 final readonly class ListParameters
 {
     public function __construct(
-        private string $fields,
+        private string $select,
         private string $filter,
         private string $sort,
         private string $cursor,
@@ -26,46 +28,30 @@ final readonly class ListParameters
     ) {}
 
     /** @throws QueryNotValid with everything that is wrong */
-    public function against(Fields $fields): ListRequest
+    public function against(Type $type, SelectionParser $selections): ListRequest
     {
         $findings = [];
-        $shown = $this->shown($fields, $findings);
+        $fields = $type->definition->fields;
+        $shown = $this->shown($type, $selections, $findings);
         $filter = $this->filter($fields, $findings);
         $sort = $this->sort($fields, $findings);
         $after = $sort === null ? null : $this->after($sort, $findings);
 
-        return $findings === [] && $sort !== null
-            ? new ListRequest(new Fields(...array_values($shown)), $filter, $sort, $after)
+        return $findings === [] && $shown !== null && $sort !== null
+            ? new ListRequest($shown, $filter, $sort, $after)
             : throw new QueryNotValid(...$findings);
     }
 
-    /**
-     * @param list<QueryFinding> $findings
-     *
-     * @return array<array-key, Field>
-     */
-    private function shown(Fields $fields, array &$findings): array
+    /** @param list<QueryFinding> $findings */
+    private function shown(Type $type, SelectionParser $selections, array &$findings): ?Selection
     {
-        $shown = [];
-        $names = $this->fields === '' ? [] : explode(',', $this->fields, Fields::MAX + 1);
+        try {
+            return $selections->parse($this->select, $type);
+        } catch (QueryNotValid $refusal) {
+            array_push($findings, ...$refusal->findings);
 
-        if (\count($names) > Fields::MAX) {
-            $findings[] = new QueryFinding('fields', 'query.not_valid', \sprintf('At most %d fields can be named.', Fields::MAX));
-
-            return [];
+            return null;
         }
-
-        foreach ($names as $name) {
-            $field = self::find($fields, $name);
-
-            if ($field === null) {
-                $findings[] = new QueryFinding('fields', 'query.unknown_field', self::unknown($name));
-            } else {
-                $shown[$name] = $field;
-            }
-        }
-
-        return $this->fields === '' ? iterator_to_array($fields) : $shown;
     }
 
     /** @param list<QueryFinding> $findings */
@@ -123,17 +109,6 @@ final readonly class ListParameters
 
             return null;
         }
-    }
-
-    private static function find(Fields $fields, string $name): ?Field
-    {
-        foreach ($fields as $field) {
-            if ($field->name->value === $name) {
-                return $field;
-            }
-        }
-
-        return null;
     }
 
     private static function unknown(string $name): string

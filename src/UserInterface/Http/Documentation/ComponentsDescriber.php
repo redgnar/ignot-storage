@@ -96,7 +96,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     /** @return array<string, mixed> */
     private static function content(): array
     {
-        return ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out.'];
+        return ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out. With "select", an opened reference is an object with its "id" and what was selected of it, and the objects that depend on this one are at the name of their type: "objects", and "next" for the list that goes on.'];
     }
 
     /** @return array<string, mixed> */

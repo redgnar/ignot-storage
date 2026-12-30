@@ -7,7 +7,9 @@ services:
 
     App\Application\:
         resource: ../src/Application/
-        exclude: ../src/Application/**/Exception/
+        exclude:
+            - ../src/Application/**/Exception/
+            - ../src/Application/Objects/ShownObject.php
 
     App\Infrastructure\:
         resource: ../src/Infrastructure/

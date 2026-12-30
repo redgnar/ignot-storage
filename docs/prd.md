@@ -484,7 +484,7 @@ order(id: "0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11") {
     quantity
     product { name }
   }
-  shipments(first: 20) { status }
+  shipment { status }
 }
 ```
 
@@ -494,16 +494,16 @@ Rules of the notation:
 
 - **Nothing expands unless it is named.** A reference or dependent object that the selection does not open stays a bare id.
 - **A wildcard covers own fields only.** It never opens a reference.
-- **A reverse relation is selectable.** Dependent objects, such as the shipments of an order, are selected from their owner and always paginated.
+- **A reverse relation is selectable.** Dependent objects, such as the shipments of an order, are selected from their owner by the name of their type and always paginated: the first 20, and a cursor with which their own list goes on.
 - **No recursive selections.** A selection is a finite tree written out in full; fragments cannot refer to themselves.
 
 ### Loop and size protection
 
 - **Cycle cut.** An object that already appears on the path from the root is returned as a bare id, whatever the selection asks for at that point.
-- **Depth limit.** A selection deeper than the configured maximum is refused.
-- **Cost limit.** The store estimates the number of objects a selection can return, from list sizes and page limits, and refuses a request over budget before running it.
-- **Paginated lists at every level.** An expanded list or reverse relation returns one page and a cursor.
-- **Each object is loaded once per request.** Objects are fetched per level and per type in batches, not one query per parent.
+- **Depth limit.** A selection deeper than the maximum, 4 levels of objects, is refused.
+- **Cost limit.** The store counts the objects and the values as it goes, before each step reads them, and refuses the request as soon as it is over budget.
+- **Paginated at every level.** A reverse relation returns one page and a cursor. A list of an object is always whole, and has a limit of its own.
+- **Each object is loaded once per level.** Objects are fetched per level and per type in batches, not one query per parent.
 - **A request over a limit is refused with an error.** A response is never cut short silently.
 
 ### Profiles

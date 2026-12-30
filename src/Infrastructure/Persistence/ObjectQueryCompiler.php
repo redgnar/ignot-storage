@@ -14,11 +14,14 @@ use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectQuery;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Type;
 use App\Domain\Types\Value\SimpleValue;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
 
@@ -79,18 +82,58 @@ final readonly class ObjectQueryCompiler
         return $select->where($select->expr()->in('parent_id', array_map(static fn(ObjectId $id): string => $select->createNamedParameter($id->value), $objects)));
     }
 
+    /** The objects with these ids, in no order. */
+    public function objects(Type $type, Fields $fields, ObjectId ...$ids): QueryBuilder
+    {
+        $select = $this->from($type, $fields, []);
+
+        return $select->where('d.id IN (' . $select->createNamedParameter(array_map(static fn(ObjectId $id): string => $id->value, array_values($ids)), ArrayParameterType::STRING) . ')');
+    }
+
+    /** The ids of the first objects that depend on each of the owners. */
+    public function dependents(Type $type, ReferenceField $owner, int $each, ObjectId ...$owners): QueryBuilder
+    {
+        $one = \sprintf('SELECT id FROM (SELECT id FROM %s WHERE %s = ? ORDER BY id LIMIT %d) few', TypeTableNames::data($type->definition->name, $type->version->major), $this->connection->quoteSingleIdentifier($owner->name->value), $each);
+
+        return $this->connection->createQueryBuilder()
+            ->select('id')
+            ->from('(' . implode(' UNION ALL ', array_fill(0, \count($owners), $one)) . ')', 'every_owner')
+            ->setParameters(array_map(static fn(ObjectId $id): string => $id->value, array_values($owners)));
+    }
+
     private function select(ObjectQuery $query): QueryBuilder
     {
         $type = $query->type;
-        $columns = ['o.id', ...array_map(static fn(string $column): string => 'o.' . $column, RegistryRow::COLUMNS)];
-
         $structures = self::usedIn($query->filter);
 
         if ($query->sort->field?->part instanceof StructureField) {
             $structures[$query->sort->field->part->name->value] = $query->sort->field->part;
         }
 
-        foreach ($query->fields as $index => $field) {
+        $select = $this->from($type, $query->fields, $structures);
+        $direction = $query->sort->descending ? 'DESC' : 'ASC';
+
+        if ($query->sort->field !== null) {
+            $select->addOrderBy($this->column($query->sort->field), $direction);
+        }
+
+        if ($query->id !== null) {
+            $select->andWhere('d.id = ' . $select->createNamedParameter($query->id->value));
+        }
+
+        if ($query->filter !== null) {
+            $select->andWhere($this->condition($select, $type, $query->filter));
+        }
+
+        return $select->addOrderBy('d.id', $direction);
+    }
+
+    /** @param array<string, StructureField> $structures those that are needed besides the fields */
+    private function from(Type $type, Fields $fields, array $structures): QueryBuilder
+    {
+        $columns = ['o.id', ...array_map(static fn(string $column): string => 'o.' . $column, RegistryRow::COLUMNS)];
+
+        foreach ($fields as $index => $field) {
             if ($field instanceof SimpleField) {
                 $columns[] = \sprintf('%s AS f%d', $this->column(new LocatedField($field)), $index);
             } elseif ($field instanceof StructureField) {
@@ -113,21 +156,7 @@ final readonly class ObjectQueryCompiler
             $select->join('d', TypeTableNames::part($type->definition->name, $type->version->major, $structure->name), $alias, $alias . '.parent_id = d.id');
         }
 
-        $direction = $query->sort->descending ? 'DESC' : 'ASC';
-
-        if ($query->sort->field !== null) {
-            $select->addOrderBy($this->column($query->sort->field), $direction);
-        }
-
-        if ($query->id !== null) {
-            $select->andWhere('d.id = ' . $select->createNamedParameter($query->id->value));
-        }
-
-        if ($query->filter !== null) {
-            $select->andWhere($this->condition($select, $type, $query->filter));
-        }
-
-        return $select->addOrderBy('d.id', $direction);
+        return $select;
     }
 
     private function condition(QueryBuilder $part, Type $type, ObjectFilter $filter): string

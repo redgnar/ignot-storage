@@ -13,12 +13,14 @@ use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\ObjectPage;
 use App\Application\Objects\QueryFinding;
+use App\Application\Objects\ReadSelection;
+use App\Application\Objects\Selection\SelectedField;
+use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Objects\WriteObject;
 use App\Application\PageSize;
 use App\Application\Types\GetType;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ObjectId;
-use App\Domain\Types\Field\Field;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
@@ -80,7 +82,7 @@ final class ListObjectsTest extends DefinitionTestCase
     public function testTheSortedFieldIsNotShownUnlessItWasAskedFor(): void
     {
         // WHEN
-        $page = $this->list(fields: 'note,note', sort: '-total', size: 1);
+        $page = $this->list(fields: 'note', sort: '-total', size: 1);
 
         // THEN
         self::assertSame(['note'], self::names($page));
@@ -105,9 +107,7 @@ final class ListObjectsTest extends DefinitionTestCase
     /** @return iterable<string, array{string, string, string, list<string>}> */
     public static function refused(): iterable
     {
-        yield 'fields that are not there' => ['total,Total,, note', '', '', array_fill(0, 3, 'fields query.unknown_field')];
-        yield 'as many fields as a type can have' => [str_repeat(',', 99), '', '', array_fill(0, 100, 'fields query.unknown_field')];
-        yield 'more fields than a type can have' => [str_repeat(',', 100), '', '', ['fields query.not_valid']];
+        yield 'fields that are not there' => ['total,Total,x, note', '', '', array_fill(0, 3, 'select query.unknown_field')];
         yield 'an order by a field that is not there' => ['', '-nothing', '', ['sort query.unknown_field']];
         yield 'an order by nothing' => ['', '-', '', ['sort query.unknown_field']];
         yield 'an order by a field without an index' => ['', 'note', '', ['sort query.not_sortable']];
@@ -116,7 +116,7 @@ final class ListObjectsTest extends DefinitionTestCase
         yield 'an order by a list of structures' => ['', 'items', '', ['sort query.not_sortable']];
         yield 'an order by what the store calls an entry' => ['', 'tags.value', '', ['sort query.unknown_field']];
         yield 'an order by a structure' => ['', 'address', '', ['sort query.not_sortable']];
-        yield 'a wrong field and a wrong cursor' => ['nothing', 'total', 'x', ['fields query.unknown_field', 'cursor query.not_valid']];
+        yield 'a wrong field and a wrong cursor' => ['nothing', 'total', 'x', ['select query.unknown_field', 'cursor query.not_valid']];
 
         foreach ([
             'no base64' => '*',
@@ -146,10 +146,10 @@ final class ListObjectsTest extends DefinitionTestCase
     public function testAnObjectThatIsNotThereIsNotFound(): void
     {
         // GIVEN
-        $get = new GetObject(new GetType($this->types), $this->objects, $this->objects);
+        $get = new GetObject(new GetType($this->types), new SelectionParser(new GetType($this->types), $this->objects), new ReadSelection($this->objects), $this->objects);
 
         // THEN
-        self::assertSame(self::id(4), $get(new TypeName('customer'), new ObjectId(self::id(4)))->id->value);
+        self::assertSame(self::id(4), $get(new TypeName('customer'), new ObjectId(self::id(4)))->view->id->value);
         $this->expectException(ObjectNotFound::class);
 
         // WHEN
@@ -158,7 +158,7 @@ final class ListObjectsTest extends DefinitionTestCase
 
     private function list(string $fields = '', string $sort = '', string $cursor = '', int $size = 50, string $filter = '', string $type = 'customer'): ObjectPage
     {
-        return new ListObjects(new GetType($this->types), $this->objects)(new TypeName($type), new ListParameters($fields, $filter, $sort, $cursor, new PageSize($size)));
+        return new ListObjects(new GetType($this->types), new SelectionParser(new GetType($this->types), $this->objects), new ReadSelection($this->objects))(new TypeName($type), new ListParameters($fields, $filter, $sort, $cursor, new PageSize($size)));
     }
 
     public function testAFilterIsPagedLikeAnythingElse(): void
@@ -200,7 +200,7 @@ final class ListObjectsTest extends DefinitionTestCase
         } catch (QueryNotValid $refusal) {
             // THEN
             self::assertSame(
-                ['fields query.unknown_field', 'filter query.not_filterable', 'filter query.unknown_field', 'sort query.not_sortable'],
+                ['select query.unknown_field', 'filter query.not_filterable', 'filter query.unknown_field', 'sort query.not_sortable'],
                 array_map(static fn(QueryFinding $finding): string => $finding->parameter . ' ' . $finding->code, $refusal->findings),
             );
         }
@@ -212,7 +212,7 @@ final class ListObjectsTest extends DefinitionTestCase
         $numbers = [];
 
         foreach ($page->objects as $object) {
-            $numbers[] = (int) substr($object->id->value, -12);
+            $numbers[] = (int) substr($object->view->id->value, -12);
         }
 
         return $numbers;
@@ -221,7 +221,7 @@ final class ListObjectsTest extends DefinitionTestCase
     /** @return list<string> */
     private static function names(ObjectPage $page): array
     {
-        return array_values(array_map(static fn(Field $field): string => $field->name->value, iterator_to_array($page->shown)));
+        return array_values(array_map(static fn(SelectedField $selected): string => $selected->field->name->value, iterator_to_array($page->objects->last()->selection->fields ?? [])));
     }
 
     private static function cursor(string $text): string

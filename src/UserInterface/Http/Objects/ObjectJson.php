@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Objects;
 
-use App\Application\Objects\ObjectView;
 use App\Application\Objects\RevisionView;
+use App\Application\Objects\Selection\SelectedField;
+use App\Application\Objects\Selection\SelectedFields;
+use App\Application\Objects\ShownObject;
 use App\Domain\Objects\Authorship;
+use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\StructureField;
+use App\Domain\Types\Value\FieldValue;
 use App\Domain\Types\Value\FieldValues;
+use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\StructureValue;
+use Ingot\JsonPointer;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
 /** An object in an answer. Its "content" can be sent back as it is. */
@@ -29,14 +35,14 @@ final class ObjectJson
     }
 
     /** @return array<string, mixed> */
-    public static function of(ObjectView $object, Fields $shown): array
+    public static function of(ShownObject $object): array
     {
         return [
-            'id' => $object->id->value,
-            'revision' => $object->revision->value,
-            'created' => self::authorship($object->created),
-            'changed' => self::authorship($object->changed),
-            'content' => self::content($object->content->values, $shown),
+            'id' => $object->view->id->value,
+            'revision' => $object->view->revision->value,
+            'created' => self::authorship($object->view->created),
+            'changed' => self::authorship($object->view->changed),
+            'content' => self::shown($object),
         ];
     }
 
@@ -45,7 +51,7 @@ final class ObjectJson
     {
         return ['id' => $view->id->value]
             + self::revision($view->revision->number, $view->revision->authorship, $view->revision->restoredFrom)
-            + ['content' => $view->revision->content === null ? null : self::content($view->revision->content->values, $view->fields)];
+            + ['content' => $view->revision->content === null ? null : self::content($view->revision->content->values, $view->shown)];
     }
 
     /** @return array{revision: int, changed: array{at: string, by: string}, restored_from: int|null} */
@@ -55,21 +61,76 @@ final class ObjectJson
     }
 
     /** @return array<string, mixed> */
-    private static function content(FieldValues $content, Fields $shown): array
+    private static function shown(ShownObject $object): array
     {
-        $values = [];
+        $values = self::content($object->view->content->values, $object->selection->fields, $object);
 
-        foreach ($shown as $field) {
-            $value = $content->of($field->name);
-            $values[$field->name->value] = match (true) {
-                // The empty fields of a thousand entries would make it too large to be sent back.
-                $field instanceof ListField => $value?->toJson() ?? [],
-                $field instanceof StructureField && $value instanceof StructureValue => self::content($value->values, $field->fields),
-                default => $value?->toJson(),
-            };
+        foreach ($object->dependents() as $type => $dependents) {
+            $values[$type] = [
+                'objects' => array_map(static fn(ShownObject|ObjectId $one): string|array => $one instanceof ObjectId ? $one->value : self::connected($one), array_values($dependents->objects)),
+                'next' => $dependents->next,
+            ];
         }
 
         return $values;
+    }
+
+    /** @return array<string, mixed> */
+    private static function connected(ShownObject $object): array
+    {
+        return ['id' => $object->view->id->value] + self::shown($object);
+    }
+
+    /**
+     * @param ShownObject|null $holder null when no reference is opened
+     *
+     * @return array<string, mixed>
+     */
+    private static function content(FieldValues $content, SelectedFields $shown, ?ShownObject $holder = null, ?JsonPointer $within = null): array
+    {
+        $values = [];
+
+        foreach ($shown as $selected) {
+            $name = $selected->field->name;
+            $values[$name->value] = self::value($content->of($name), $selected, $holder, ($within ?? JsonPointer::root())->append($name->value));
+        }
+
+        return $values;
+    }
+
+    private static function value(?FieldValue $value, SelectedField $selected, ?ShownObject $holder, JsonPointer $at): mixed
+    {
+        $field = $selected->field;
+
+        if ($field instanceof ListField) {
+            $entries = [];
+
+            foreach ($value instanceof ListValue ? $value->entries : [] as $position => $entry) {
+                $entries[] = self::entry($entry, $selected, $holder, $at->append($position));
+            }
+
+            return $entries;
+        }
+
+        if ($field instanceof StructureField && $value instanceof StructureValue) {
+            return self::content($value->values, $selected->inside ?? SelectedFields::all($field->fields), $holder, $at);
+        }
+
+        $opened = $selected->opened === null ? null : $holder?->openedAt($at);
+
+        return $opened === null ? $value?->toJson() : self::connected($opened);
+    }
+
+    private static function entry(FieldValue $entry, SelectedField $selected, ?ShownObject $holder, JsonPointer $at): mixed
+    {
+        if ($entry instanceof StructureValue && $selected->inside !== null) {
+            // The empty fields of a thousand entries would make it too large to be sent back.
+            return (object) array_filter(self::content($entry->values, $selected->inside, $holder, $at), static fn(mixed $value): bool => $value !== null);
+        }
+
+        $opened = $selected->opened === null ? null : $holder?->openedAt($at);
+
+        return $opened === null ? $entry->toJson() : self::connected($opened);
     }
 
     public static function moment(\DateTimeImmutable $moment): string

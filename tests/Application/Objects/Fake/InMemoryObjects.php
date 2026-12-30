@@ -20,6 +20,7 @@ use App\Application\Objects\PointingField;
 use App\Application\Objects\PointingFields;
 use App\Application\Objects\Port\ObjectReader;
 use App\Application\Objects\Port\ObjectRegistry;
+use App\Application\Objects\Port\ObjectSnapshot;
 use App\Application\Objects\Port\ReferenceTargets;
 use App\Application\Objects\Port\ReferrerReader;
 use App\Domain\Objects\DataObject;
@@ -42,7 +43,7 @@ use App\Domain\Types\Value\ReferenceValue;
 use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
 
-final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectRepository, ReferenceTargets, ReferrerReader
+final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnapshot, ObjectRepository, ReferenceTargets, ReferrerReader
 {
     /** @var list<string> the operation, the type and the revision */
     public array $changes = [];
@@ -52,6 +53,9 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectRepos
 
     /** @var array<string, ObjectId> of each object that has one, or had until it was deleted */
     private array $owners = [];
+
+    /** @var array<string, Type> */
+    private array $known = [];
 
     /** @var array<string, Type> of each object */
     private array $types = [];
@@ -101,11 +105,17 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectRepos
         return $object === null ? ObjectPresence::Never : ($object->content === null ? ObjectPresence::Deleted : ObjectPresence::There);
     }
 
+    /** A type is known with its first object, or from here. */
+    public function know(Type $type): void
+    {
+        $this->known[$type->definition->name->value] = $type;
+    }
+
     public function fields(TypeName $target): PointingFields
     {
         $fields = [];
 
-        foreach ($this->types as $type) {
+        foreach ([...array_values($this->types), ...array_values($this->known)] as $type) {
             foreach (LocatedField::all($type->definition->fields) as $located) {
                 if ($located->field instanceof ReferenceField && $located->field->to->value === $target->value) {
                     $fields[$type->definition->name->value . ' ' . $located->path()] = new PointingField($type, $located, $located->field->onDelete);
@@ -176,6 +186,48 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectRepos
             static fn(ObjectView $object): ObjectView => new ObjectView($object->id, $object->revision, $object->created, $object->changed, $query->fields, self::only($query->fields, $object->content)),
             \array_slice($found, 0, $query->size->value),
         ));
+    }
+
+    public function snapshot(\Closure $work): mixed
+    {
+        return $work($this);
+    }
+
+    public function objects(Type $type, Fields $fields, ObjectIds $ids): ObjectViews
+    {
+        $found = [];
+
+        foreach ($ids as $id) {
+            $object = $this->objects[self::key($type, $id)] ?? null;
+
+            if ($object?->content !== null) {
+                $found[] = new ObjectView($id, $object->revision, $object->created, $object->changed, $fields, self::only($fields, $object->content));
+            }
+        }
+
+        return new ObjectViews(false, ...array_reverse($found));
+    }
+
+    public function firstDependents(Type $type, Fields $fields, ObjectIds $owners, int $each): ObjectViews
+    {
+        $field = $type->definition->fields->owner();
+        $views = [];
+
+        foreach ($owners as $owner) {
+            $ids = [];
+
+            foreach ($this->objects as $key => $object) {
+                if ($field !== null && $this->types[$key]->id->value === $type->id->value && ($this->owners[$key] ?? null)?->value === $owner->value && $object->content !== null) {
+                    $ids[] = $object->id;
+                }
+            }
+
+            array_push($views, ...iterator_to_array($this->objects($type, $fields, new ObjectIds(...$ids)->first($each)), false));
+        }
+
+        usort($views, static fn(ObjectView $one, ObjectView $other): int => strcmp($one->id->value, $other->id->value));
+
+        return new ObjectViews(false, ...$views);
     }
 
     /** @param FieldValue|null $entry of the list a condition is about */
