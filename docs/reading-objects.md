@@ -22,17 +22,17 @@ How they are written: [`writing-objects.md`](writing-objects.md).
     },
     "phones": [
       {"number": "+48 81 000 00 00", "note": "Until 4 pm."},
-      {"number": "+48 600 000 000", "note": null}
+      {"number": "+48 600 000 000"}
     ],
     "tags": ["wholesale"]
   }
 }
 ```
 
-- A field without a value is `null`, and a list without entries is `[]`.
+- A field without a value is `null`, and a list without entries is `[]`. An entry of a list shows only the fields that have a value.
 - **An object is shown as it was at one moment**, with its structures and lists, whatever is written meanwhile.
 - Every moment is in UTC, whatever offset it was written with.
-- `content` can be sent back with `PUT` as it is.
+- `content` can be sent back with `PUT` as it is, unless its `null`s take a very large one over the limits of a document.
 
 ## A list
 

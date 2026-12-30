@@ -8,13 +8,10 @@ use App\Application\Objects\ObjectView;
 use App\Application\Objects\RevisionView;
 use App\Domain\Objects\Authorship;
 use App\Domain\Objects\RevisionNumber;
-use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\StructureField;
-use App\Domain\Types\Value\FieldValue;
 use App\Domain\Types\Value\FieldValues;
-use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\StructureValue;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
@@ -63,21 +60,16 @@ final class ObjectJson
         $values = [];
 
         foreach ($shown as $field) {
-            $values[$field->name->value] = self::value($content->of($field->name), $field);
+            $value = $content->of($field->name);
+            $values[$field->name->value] = match (true) {
+                // The empty fields of a thousand entries would make it too large to be sent back.
+                $field instanceof ListField => $value?->toJson() ?? [],
+                $field instanceof StructureField && $value instanceof StructureValue => self::content($value->values, $field->fields),
+                default => $value?->toJson(),
+            };
         }
 
         return $values;
-    }
-
-    private static function value(?FieldValue $value, Field $field): mixed
-    {
-        return match (true) {
-            $field instanceof ListField => $value instanceof ListValue
-                ? array_map(static fn(FieldValue $entry): mixed => self::value($entry, $field->of), $value->entries)
-                : [],
-            $field instanceof StructureField && $value instanceof StructureValue => self::content($value->values, $field->fields),
-            default => $value?->toJson(),
-        };
     }
 
     public static function moment(\DateTimeImmutable $moment): string

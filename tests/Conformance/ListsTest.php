@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Conformance;
 
 use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectPage;
 use App\Application\Objects\ObjectQuery;
+use App\Application\Objects\ObjectSort;
 use App\Application\Objects\ObjectView;
 use App\Application\PageSize;
 use App\Application\Types\GetType;
@@ -22,6 +24,8 @@ use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 
 final class ListsTest extends ObjectsConformanceTestCase
 {
@@ -207,6 +211,11 @@ final class ListsTest extends ObjectsConformanceTestCase
         $interrupted = DriverManager::getConnection(['wrapperClass' => InterruptedConnection::class] + $this->connection->getParams());
         $reader = self::reader($interrupted);
 
+        // The default of the server is not to be relied on.
+        if ($interrupted->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+            $interrupted->executeStatement('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
+        }
+
         foreach ([
             '2' => static fn(): mixed => $reader->read(ObjectQuery::one($type, new ObjectId(self::id(1))))->last(),
             '3' => static fn(): mixed => new ListObjects(new GetType(new DbalTypeRepository($interrupted, new TypeDefinitionParser())), $reader)(new TypeName('order'), new ListParameters('', '', 'number', '', new PageSize(10)))->objects->last(),
@@ -227,6 +236,39 @@ final class ListsTest extends ObjectsConformanceTestCase
         }
 
         $interrupted->close();
+    }
+
+    public function testAPageGivesUpWaitingForItsLists(): void
+    {
+        // GIVEN
+        $type = $this->order();
+        $this->write($this->connection, 'order', 1, '{"tags": ["a"]}');
+        $page = ObjectQuery::page($type, $type->definition->fields, null, new ObjectSort(), new PageSize(1), null);
+        $platform = $this->connection->getDatabasePlatform();
+
+        if ($platform instanceof SQLitePlatform) {
+            // Nothing can interrupt it there.
+            self::assertCount(1, self::reader($this->connection)->read($page));
+
+            return;
+        }
+
+        $other = $this->otherConnection();
+        $other->beginTransaction();
+        $other->executeStatement($platform instanceof AbstractMySQLPlatform ? 'LOCK TABLES data_order_v1_tags WRITE' : 'LOCK TABLE data_order_v1_tags IN ACCESS EXCLUSIVE MODE');
+
+        try {
+            // WHEN
+            self::reader($this->connection, 1)->read($page);
+            self::fail('The page was read.');
+        } catch (ReadInterrupted) {
+            // THEN
+            self::assertFalse($this->connection->isTransactionActive());
+        } finally {
+            $other->close();
+        }
+
+        self::assertCount(1, self::reader($this->connection, 1)->read($page));
     }
 
     private function order(bool $versioned = false, bool $audited = false): Type

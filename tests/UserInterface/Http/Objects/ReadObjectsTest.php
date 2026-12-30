@@ -142,7 +142,7 @@ final class ReadObjectsTest extends ApiTestCase
             ]}
             JSON);
         $uri = '/objects/customer/0195c1a2-7b3e-7f10-9c44-000000000001';
-        $content = ['phones' => [['number' => '2', 'note' => null], ['number' => '1', 'note' => 'late']], 'tags' => []];
+        $content = ['phones' => [['number' => '2'], ['number' => '1', 'note' => 'late']], 'tags' => []];
 
         // WHEN
         $this->send('PUT', $uri, '{"phones": [{"number": "2"}, {"number": "1", "note": "late"}]}', caller: 'anna');
