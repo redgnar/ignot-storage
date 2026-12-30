@@ -19,6 +19,9 @@ final class ReferenceFieldTest extends FieldTestCase
     {
         yield 'a target' => [['to' => 'order']];
         yield 'a value in every object' => [['to' => 'order', 'required' => true]];
+        yield 'the rule it has anyway' => [['to' => 'order', 'on_delete' => 'refuse'], ['to' => 'order']];
+        yield 'a reference that can be lost' => [['to' => 'order', 'on_delete' => 'clear']];
+        yield 'an owner' => [['to' => 'order', 'on_delete' => 'cascade', 'required' => true]];
         yield 'the index it has anyway' => [['to' => 'order', 'filterable' => true], ['to' => 'order']];
     }
 
@@ -26,6 +29,9 @@ final class ReferenceFieldTest extends FieldTestCase
     {
         yield 'no target' => [[], ['to schema.required']];
         yield 'a target that is no name' => [['to' => 'Order'], ['to schema.pattern']];
+        yield 'a rule nobody knows' => [['to' => 'order', 'on_delete' => 'ignore'], ['on_delete schema.enum']];
+        yield 'a required value that can be lost' => [['to' => 'order', 'on_delete' => 'clear', 'required' => true], ['on_delete definition.clear_not_possible']];
+        yield 'an owner some have not' => [['to' => 'order', 'on_delete' => 'cascade'], ['on_delete definition.cascade_not_possible']];
         yield 'a target with a version' => [['to' => 'order_v1'], ['to definition.unknown_type']];
     }
 

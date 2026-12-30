@@ -135,6 +135,34 @@ final class DefineTypeTest extends DefinitionTestCase
         }
     }
 
+    public function testWhatIsDeletedWithSomethingErasableHasToBeErasable(): void
+    {
+        // GIVEN
+        ($this->defineType)(new TypeDefinitionParser()->parse(self::document(['name' => 'person', 'erasable' => true])));
+        ($this->defineType)(new TypeDefinitionParser()->parse(self::document(['name' => 'product'])));
+        $define = function (string $name, string $to, string $rule, bool $erasable): void {
+            $reference = self::field(['name' => 'owner', 'kind' => 'reference', 'to' => $to, 'on_delete' => $rule, 'required' => $rule === 'cascade']);
+            ($this->defineType)(new TypeDefinitionParser()->parse(self::document(['name' => $name, 'erasable' => $erasable, 'fields' => [self::field([]), $reference]])));
+        };
+
+        // WHEN
+        $define('address', 'person', 'cascade', true);
+        $define('part', 'product', 'cascade', false);
+        $define('visit', 'person', 'clear', false);
+        $define('branch', 'branch', 'cascade', true);
+
+        try {
+            $define('phone', 'person', 'cascade', false);
+            self::fail('The definition was accepted.');
+        } catch (DefinitionNotValid $refusal) {
+            // THEN
+            self::assertSame(
+                ['/fields/1/on_delete definition.not_erasable "cascade"'],
+                array_map(static fn(MappingError $finding): string => \sprintf('%s %s %s', $finding->pointer->toString(), $finding->code, json_encode($finding->input)), $refusal->findings->errors),
+            );
+        }
+    }
+
     private function interrupt(TypeDefinition $definition): void
     {
         $this->tables->breaks = true;

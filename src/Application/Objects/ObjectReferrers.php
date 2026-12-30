@@ -22,11 +22,6 @@ final readonly class ObjectReferrers implements \IteratorAggregate
         $this->fields = $fields;
     }
 
-    public function areNone(): bool
-    {
-        return $this->fields === [];
-    }
-
     public function getIterator(): \Traversable
     {
         return new \ArrayIterator($this->fields);

@@ -141,7 +141,7 @@ The name of the type cannot contain a version, such as `_v1`, because the names 
 | `boolean` | | yes |
 | `choice` | `options`, up to 200 different texts of up to 64 characters | yes |
 | `external_address` | | no |
-| `reference` | `to`, the name of the type it points at | always |
+| `reference` | `to`, the name of the type it points at; `on_delete`, see [below](#what-a-deletion-does) | always |
 | `structure` | `fields`, written like those of the type | the fields inside it |
 | `list` | `of`, what an entry is; `max_items`, up to 1000, which is also the default | what an entry holds |
 
@@ -178,6 +178,18 @@ A reference points at one object of another type, such as the customer of an ord
 - What points at an object is found with a filter: `GET /objects/order?filter=customer == '0195…'`.
 - **When something has several of what has a life of its own, let those point at it.** The addresses of a customer are objects of a type `customer_address`
   with a reference `customer`.
+
+### What a deletion does
+
+`on_delete` says what happens to an object when the one it points at is deleted:
+
+| `on_delete` | Then |
+|---|---|
+| `refuse`, the default | the other object cannot be deleted |
+| `clear` | this one loses the reference. Not for a required field, nor where a required structure or list could be left empty |
+| `cascade` | this one is deleted too. It always has an owner, so the field is `required`, it stands in the type itself, and a type has one such field at most |
+
+A type whose objects are deleted with those of an `erasable` type has to be `erasable` too.
 
 ## Refusals
 

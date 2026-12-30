@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Objects;
 
+use App\Domain\Types\TypeName;
+
 /**
  * Each of them once, in their order.
  *
@@ -29,6 +31,17 @@ final readonly class ObjectIds implements \Countable, \IteratorAggregate
     public function has(ObjectId $id): bool
     {
         return isset($this->ids[$id->value]);
+    }
+
+    /** @param TypeName $type of these objects */
+    public function without(TypeName $type, ObjectKeys $keys): self
+    {
+        return new self(...array_filter($this->ids, static fn(ObjectId $id): bool => !$keys->has($type, $id)));
+    }
+
+    public function first(int $count): self
+    {
+        return new self(...\array_slice($this->ids, 0, $count));
     }
 
     public function count(): int

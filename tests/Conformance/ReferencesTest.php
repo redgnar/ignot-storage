@@ -81,7 +81,7 @@ final class ReferencesTest extends ObjectsConformanceTestCase
     public function testATargetThatIsNotThereIsNamedAndNothingIsWritten(): void
     {
         // GIVEN
-        $this->delete('customer', 3);
+        $this->markDeleted('customer', 3);
 
         try {
             // WHEN
@@ -122,7 +122,7 @@ final class ReferencesTest extends ObjectsConformanceTestCase
     {
         // GIVEN
         $this->write($this->connection, 'order', 11, self::json(customer: 1));
-        $this->delete('customer', 1);
+        $this->markDeleted('customer', 1);
 
         // THEN
         self::assertFalse($this->write($this->connection, 'order', 11, self::json(customer: 1)));
@@ -135,7 +135,7 @@ final class ReferencesTest extends ObjectsConformanceTestCase
         $this->write($this->connection, 'order', 11, self::json(customer: 1));
         $this->write($this->connection, 'order', 11, self::json(customer: 2));
         $this->write($this->connection, 'order', 11, '{}');
-        $this->delete('customer', 1);
+        $this->markDeleted('customer', 1);
 
         try {
             // WHEN
@@ -255,7 +255,7 @@ final class ReferencesTest extends ObjectsConformanceTestCase
         }
     }
 
-    private function delete(string $type, int $number): void
+    private function markDeleted(string $type, int $number): void
     {
         $this->connection->update('data_' . $type . '_objects', ['deleted' => true], ['id' => self::id($number)], ['deleted' => 'boolean']);
     }

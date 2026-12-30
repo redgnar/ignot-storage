@@ -140,7 +140,7 @@ paths:
           $ref: '#/components/responses/Problem'
     delete:
       summary: 'Deletes an object.'
-      description: 'It can be sent again, and changes nothing then. An object of a versioned type can be brought back by restoring one of its revisions, unless it is deleted with "erase", which removes their content too and is for types that are "erasable".'
+      description: 'It can be sent again, and changes nothing then. What points at it keeps it, loses the reference or is deleted too, as each reference field says. An object of a versioned type can be brought back by restoring one of its revisions, unless it is deleted with "erase", which removes their content too and is for types that are "erasable".'
       operationId: delete_delete_object
       parameters:
         -
@@ -201,6 +201,43 @@ paths:
         '412':
           $ref: '#/components/responses/Problem'
         '503':
+          $ref: '#/components/responses/Problem'
+  '/objects/{type}/{id}/referrers':
+    get:
+      summary: 'What points at an object, and what its deletion would do to it.'
+      description: 'The objects are named field by field. All of those of one type are a list with a filter, such as "customer == ''…''".'
+      operationId: get_get_referrers
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '200':
+          description: 'Every field that can point at the object.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - referrers
+                properties:
+                  referrers: { type: array, items: { required: [type, field, on_delete, ids], properties: { type: { type: string }, field: { type: string }, on_delete: { type: string, enum: [refuse, clear, cascade] }, ids: { description: 'The first 10 of them.', type: array, items: { type: string, format: uuid } } }, type: object } }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '410':
           $ref: '#/components/responses/Problem'
   '/objects/{type}/{id}/revisions/{revision}':
     get:
@@ -1006,6 +1043,11 @@ components:
           type: boolean
         filterable:
           type: boolean
+        on_delete:
+          enum:
+            - refuse
+            - clear
+            - cascade
       type: object
       additionalProperties: false
     StructureField:
@@ -1236,6 +1278,11 @@ components:
               $ref: '#/components/schemas/TypeName'
             filterable:
               type: boolean
+            on_delete:
+              enum:
+                - refuse
+                - clear
+                - cascade
           type: object
           additionalProperties: false
         -
@@ -1446,6 +1493,8 @@ components:
           enum:
             - 'true'
             - 'false'
+      type: object
+    EmptyQuery:
       type: object
     ListAuditQuery:
       properties:

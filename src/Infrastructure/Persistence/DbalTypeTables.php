@@ -90,6 +90,11 @@ final readonly class DbalTypeTables implements TypeTables
 
         $table->setPrimaryKey(['id']);
 
+        if ($definition->fields->owner() !== null) {
+            $table->addColumn('owner_id', 'guid');
+            $table->addIndex(['owner_id', 'id'], TypeTableNames::index($objects, 1));
+        }
+
         $changes = TypeTableNames::changes($definition->name);
         $table = $schema->createTable($changes);
         $table->addColumn('seq', 'bigint');

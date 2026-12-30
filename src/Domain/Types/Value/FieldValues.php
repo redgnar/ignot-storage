@@ -52,6 +52,11 @@ final readonly class FieldValues
         return $this->values === [];
     }
 
+    public function size(): int
+    {
+        return array_sum(array_map(static fn(FieldValue $value): int => $value->size(), $this->values));
+    }
+
     /** @param self|null $before null when there was nothing */
     public function changedSince(?self $before): FieldNames
     {

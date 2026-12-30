@@ -12,8 +12,12 @@ interface ObjectRepository
     /** Also one that is deleted. */
     public function find(Type $type, ObjectId $id): ?DataObject;
 
-    /** Like find(), and until the end of the transaction nothing can start to point at the object. */
-    public function findToDelete(Type $type, ObjectId $id): ?DataObject;
+    /**
+     * Locks what find() would, all at once and in one order.
+     *
+     * @param bool $toDelete whether nothing may start to point at the objects either
+     */
+    public function lock(Type $type, ObjectIds $ids, bool $toDelete): void;
 
     /** Writes what happened to the object since it was found or created. */
     public function save(Type $type, DataObject $object): void;

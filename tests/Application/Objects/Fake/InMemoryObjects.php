@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects\Fake;
 
-use App\Application\Objects\FieldReferrers;
 use App\Application\Objects\Filter\AnyFilter;
 use App\Application\Objects\Filter\ComparisonOperator;
 use App\Application\Objects\Filter\EntryFilter;
@@ -15,9 +14,10 @@ use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectPresence;
 use App\Application\Objects\ObjectQuery;
-use App\Application\Objects\ObjectReferrers;
 use App\Application\Objects\ObjectView;
 use App\Application\Objects\ObjectViews;
+use App\Application\Objects\PointingField;
+use App\Application\Objects\PointingFields;
 use App\Application\Objects\Port\ObjectReader;
 use App\Application\Objects\Port\ObjectRegistry;
 use App\Application\Objects\Port\ReferenceTargets;
@@ -32,11 +32,13 @@ use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectReferences;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\Value\FieldValue;
 use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\NamedValue;
+use App\Domain\Types\Value\ReferenceValue;
 use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
 
@@ -48,6 +50,9 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectRepos
     /** @var array<string, DataObject> */
     private array $objects = [];
 
+    /** @var array<string, ObjectId> of each object that has one, or had until it was deleted */
+    private array $owners = [];
+
     /** @var array<string, Type> of each object */
     private array $types = [];
 
@@ -58,10 +63,7 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectRepos
         return $object === null ? null : clone $object;
     }
 
-    public function findToDelete(Type $type, ObjectId $id): ?DataObject
-    {
-        return $this->find($type, $id);
-    }
+    public function lock(Type $type, ObjectIds $ids, bool $toDelete): void {}
 
     public function save(Type $type, DataObject $object): void
     {
@@ -76,6 +78,12 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectRepos
 
         $this->objects[self::key($type, $object->id)] = clone $object;
         $this->types[self::key($type, $object->id)] = $type;
+        $owner = $type->definition->fields->owner();
+        $value = $owner === null ? null : $object->content?->valueOf($owner->name);
+
+        if ($value instanceof ReferenceValue) {
+            $this->owners[self::key($type, $object->id)] = $value->id;
+        }
     }
 
     public function hold(TypeName $type, ObjectIds $ids): ObjectIds
@@ -90,34 +98,51 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectRepos
         return $object === null ? ObjectPresence::Never : ($object->content === null ? ObjectPresence::Deleted : ObjectPresence::There);
     }
 
-    public function of(TypeName $type, ObjectId $id): ObjectReferrers
+    public function fields(TypeName $target): PointingFields
     {
-        $found = [];
+        $fields = [];
 
-        foreach ($this->objects as $key => $object) {
-            $source = $this->types[$key];
-
-            foreach ($object->content === null ? [] : ObjectReferences::in($source->definition->fields, $object->content) as $reference) {
-                $itself = $key === $type->value . ' ' . $id->value;
-
-                if (!$itself && $reference->to->value === $type->value && $reference->id->value === $id->value) {
-                    $path = strtr((string) preg_replace('~/\d+~', '', substr($reference->at->toString(), 1)), '/', '.');
-                    $found[$source->definition->name->value . ' ' . $path][] = $object->id;
+        foreach ($this->types as $type) {
+            foreach (LocatedField::all($type->definition->fields) as $located) {
+                if ($located->field instanceof ReferenceField && $located->field->to->value === $target->value) {
+                    $fields[$type->definition->name->value . ' ' . $located->path()] = new PointingField($type, $located, $located->field->onDelete);
                 }
             }
         }
 
-        $referrers = [];
+        return new PointingFields(...array_values($fields));
+    }
 
-        foreach ($found as $key => $ids) {
-            [$name, $path] = explode(' ', $key);
-            $source = array_find($this->types, static fn(Type $one): bool => $one->definition->name->value === $name);
-            $field = $source === null ? null : LocatedField::find($source->definition->fields, $path);
-            \assert($field instanceof LocatedField);
-            $referrers[] = new FieldReferrers(new TypeName($name), $field, new ObjectIds(...\array_slice(iterator_to_array(new ObjectIds(...$ids)), 0, ObjectReferrers::NAMED)));
+    public function pointing(PointingField $field, ObjectIds $targets, int $limit): ObjectIds
+    {
+        $found = [];
+
+        foreach ($this->objects as $key => $object) {
+            foreach ($object->content === null ? [] : ObjectReferences::in($this->types[$key]->definition->fields, $object->content) as $reference) {
+                $path = strtr((string) preg_replace('~/\d+~', '', substr($reference->at->toString(), 1)), '/', '.');
+
+                if ($this->types[$key]->id->value === $field->type->id->value && $path === $field->field->path() && $targets->has($reference->id)) {
+                    $found[] = $object->id;
+                }
+            }
         }
 
-        return new ObjectReferrers(...$referrers);
+        return new ObjectIds(...$found)->first($limit);
+    }
+
+    public function dependents(PointingField $field, ObjectIds $owners, bool $deletedToo, int $limit): ObjectIds
+    {
+        $found = [];
+
+        foreach ($this->owners as $key => $owner) {
+            $object = $this->objects[$key];
+
+            if ($this->types[$key]->id->value === $field->type->id->value && $owners->has($owner) && !($deletedToo ? $object->erased : $object->content === null)) {
+                $found[] = $object->id;
+            }
+        }
+
+        return new ObjectIds(...$found)->first($limit);
     }
 
     public function read(ObjectQuery $query): ObjectViews

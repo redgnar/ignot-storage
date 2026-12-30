@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Types\Document;
 
+use App\Domain\Types\Field\OnDelete;
 use App\Domain\Types\Field\TextMaxLength;
 use Ingot\Attribute\Discriminator;
 use Ingot\Attribute\Name as Key;
@@ -44,5 +45,7 @@ abstract class FieldDocument
         #[Key('max_items')]
         public readonly ?int $maxItems = null,
         public readonly ?string $to = null,
+        #[Key('on_delete')]
+        public readonly OnDelete $onDelete = OnDelete::Refuse,
     ) {}
 }
