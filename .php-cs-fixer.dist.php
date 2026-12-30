@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 $finder = new PhpCsFixer\Finder()
     ->in([__DIR__ . '/config', __DIR__ . '/migrations', __DIR__ . '/public', __DIR__ . '/src', __DIR__ . '/tests'])
+    ->in([__DIR__ . '/examples/contract-register/config', __DIR__ . '/examples/contract-register/src', __DIR__ . '/examples/contract-register/tests'])
     ->notName('reference.php')
-    ->append([__FILE__, __DIR__ . '/bin/console']);
+    ->append([__FILE__, __DIR__ . '/bin/console', __DIR__ . '/examples/contract-register/bin/console']);
 
 return new PhpCsFixer\Config()
     ->setRiskyAllowed(true)

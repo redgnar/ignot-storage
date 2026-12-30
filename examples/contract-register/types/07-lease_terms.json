@@ -1,0 +1,74 @@
+{
+  "name": "lease_terms",
+  "description": "What only a contract of lease says.",
+  "versioned": true,
+  "erasable": true,
+  "fields": [
+    {
+      "name": "contract",
+      "kind": "reference",
+      "to": "contract",
+      "on_delete": "cascade",
+      "classification": "internal",
+      "description": "The contract.",
+      "required": true
+    },
+    {
+      "name": "premises",
+      "kind": "choice",
+      "options": [
+        "office",
+        "warehouse",
+        "land"
+      ],
+      "classification": "internal",
+      "description": "What is leased.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "area",
+      "kind": "decimal",
+      "precision": 8,
+      "scale": 2,
+      "min": 0,
+      "classification": "internal",
+      "description": "The area, in square metres.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "deposit",
+      "kind": "decimal",
+      "precision": 12,
+      "scale": 2,
+      "min": 0,
+      "classification": "internal",
+      "description": "The deposit, in euro."
+    },
+    {
+      "name": "handed_over_on",
+      "kind": "date",
+      "classification": "internal",
+      "description": "The day the keys were handed over.",
+      "filterable": true
+    },
+    {
+      "name": "includes",
+      "kind": "list",
+      "of": {
+        "kind": "choice",
+        "options": [
+          "heating",
+          "water",
+          "electricity",
+          "parking"
+        ],
+        "filterable": true
+      },
+      "max_items": 4,
+      "classification": "internal",
+      "description": "What the rent covers."
+    }
+  ]
+}
