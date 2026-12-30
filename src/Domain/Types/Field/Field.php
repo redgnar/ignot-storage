@@ -20,6 +20,7 @@ abstract class Field
         'boolean' => BooleanField::class,
         'choice' => ChoiceField::class,
         'external_address' => ExternalAddressField::class,
+        'reference' => ReferenceField::class,
     ];
 
     /** @var array<string, class-string<self>> each with a table of its own */

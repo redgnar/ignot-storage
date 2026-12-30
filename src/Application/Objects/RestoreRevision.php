@@ -6,6 +6,7 @@ namespace App\Application\Objects;
 
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\RevisionNotFound;
+use App\Application\Objects\Exception\RevisionNotRestorable;
 use App\Application\Objects\Exception\TypeNotVersioned;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Port\RevisionReader;
@@ -28,6 +29,7 @@ final readonly class RestoreRevision
         private WriteTransaction $transaction,
         private ObjectRepository $objects,
         private RevisionReader $revisions,
+        private CheckReferences $checkReferences,
         private ClockInterface $clock,
     ) {}
 
@@ -40,6 +42,7 @@ final readonly class RestoreRevision
      * @throws TypeNotVersioned
      * @throws ObjectNotFound
      * @throws RevisionNotFound
+     * @throws RevisionNotRestorable
      * @throws UnexpectedRevision
      * @throws WriteInterrupted
      */
@@ -50,7 +53,18 @@ final readonly class RestoreRevision
         return $this->transaction->run(function () use ($type, $id, $number, $caller, $expected): RevisionNumber {
             $object = $this->objects->find($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
             $revision = $this->revisions->find($type, $id, $number) ?? throw RevisionNotFound::of($id, $number);
+            $before = $object->revision;
             $object->restore($revision, new Authorship($caller, $this->clock->now()), $expected);
+            if ($object->revision === $before) {
+                return $before;
+            }
+
+            $findings = ($this->checkReferences)($type, $object);
+
+            if (!$findings->isEmpty()) {
+                throw RevisionNotRestorable::for($number, $findings);
+            }
+
             $this->objects->save($type, $object);
 
             return $object->revision;

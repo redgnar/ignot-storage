@@ -199,6 +199,18 @@ Declared on the reference field as `on_delete`:
   Two ways out were measured and left: without the switch of the optimizer, `or` with a common value takes over 8 s in place of 1 ms, and one subquery for the
   conditions on one list does the same to two common values in the order of another field.
 
+### Block 4, references
+
+- **The table `type_references` moves to block 5, and `on_delete` to block 6.** Nothing reads either of them before, and a definition that promised `cascade`
+  while no deletion kept it would be false.
+- **A reference that is not there is looked for after everything else in the document is right**, so its findings do not come together with the others. The
+  search needs ids that were already read.
+- **`filterable` can be left out or `true`**, and is not written back. `false` is refused.
+- **Two objects that point at each other can block each other on MariaDB** when both are written at once. The store repeats one of the writes up to three
+  times. Eight clients that keep writing the same two such objects still get `503` for one write in ten or more. PostgreSQL and SQLite have none of it.
+- `FOR NO KEY UPDATE` of a write means that an ordinary `UPDATE` of the mark of deletion would not stop anybody from pointing at the object: a deletion has to
+  begin with `FOR UPDATE`.
+
 ## Left out
 
 - **Pinned references**, to one revision of the target. The PRD has them in stage 6, and allows switching them on in place, so waiting costs nothing.

@@ -89,7 +89,7 @@ final class DefinitionRulesTest extends DefinitionTestCase
 
         // THEN
         self::assertCount(33, $accepted->fields);
-        self::assertSame('At most 32 fields can be filterable.', $refusal->findings->errors[0]->message);
+        self::assertSame('At most 32 fields can be filterable, and every reference is.', $refusal->findings->errors[0]->message);
         self::assertTrue($refusal->findings->errors[0]->input);
     }
 
@@ -115,7 +115,7 @@ final class DefinitionRulesTest extends DefinitionTestCase
         // THEN
         self::assertCount(11, $accepted->fields);
         self::assertSame(
-            'Filterable texts, by max_length, and choices, at 64 each, can have 1500 characters together; these have 1501.',
+            'Filterable texts, by max_length, choices, at 64 each, and references, at 36 each, can have 1500 characters together; these have 1501.',
             $refusal->findings->errors[0]->message,
         );
     }

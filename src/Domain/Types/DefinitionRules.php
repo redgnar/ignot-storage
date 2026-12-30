@@ -15,6 +15,7 @@ use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\TextMaxLength;
 use App\Domain\Types\Value\OrderedValue;
+use App\Domain\Types\Value\ReferenceValue;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
 use Ingot\JsonPointer;
@@ -68,8 +69,8 @@ final class DefinitionRules
                 $this->add($at . '/name', 'definition.reserved_name', \sprintf('"%s" is reserved by the store.', $field->name), $field->name);
             }
 
-            if ($field->filterable && ++$filterable === Fields::MAX_FILTERABLE + 1) {
-                $this->add($at . '/filterable', 'definition.too_many_filterable', \sprintf('At most %d fields can be filterable.', Fields::MAX_FILTERABLE), true);
+            if (self::isFilterable($field) && ++$filterable === Fields::MAX_FILTERABLE + 1) {
+                $this->add($at . ($field->filterable === null ? '/kind' : '/filterable'), 'definition.too_many_filterable', \sprintf('At most %d fields can be filterable, and every reference is.', Fields::MAX_FILTERABLE), $field->filterable ?? $field->kind);
             }
 
             $characters += $this->field($field, $at);
@@ -81,8 +82,9 @@ final class DefinitionRules
 
         if ($characters > Fields::MAX_FILTERABLE_CHARACTERS) {
             $this->add($within, 'definition.too_much_filterable_text', \sprintf(
-                'Filterable texts, by max_length, and choices, at %d each, can have %d characters together; these have %d.',
+                'Filterable texts, by max_length, choices, at %d each, and references, at %d each, can have %d characters together; these have %d.',
                 ChoiceOption::MAX_LENGTH,
+                ReferenceValue::LENGTH,
                 Fields::MAX_FILTERABLE_CHARACTERS,
                 $characters,
             ), null);
@@ -110,7 +112,20 @@ final class DefinitionRules
             $this->field($field->of, $at . '/of');
         }
 
-        return $field->filterable ? $this->filterable($field, $at) : 0;
+        if ($field->kind === 'reference' && $field->filterable === false) {
+            $this->add($at . '/filterable', 'definition.always_filterable', 'A reference is always filterable, so that what points at an object can be found.', false);
+        }
+
+        if ($field->to !== null && TypeName::isReserved($field->to)) {
+            $this->add($at . '/to', 'definition.unknown_type', 'No type can have a version, such as "_v1", in its name.', $field->to);
+        }
+
+        return self::isFilterable($field) ? $this->filterable($field, $at) : 0;
+    }
+
+    private static function isFilterable(FieldDocument $field): bool
+    {
+        return $field->filterable ?? $field->kind === 'reference';
     }
 
     /** @return int how many characters it adds to the limit of them all */
@@ -121,7 +136,11 @@ final class DefinitionRules
         }
 
         if ($field->kind !== 'text') {
-            return $field->kind === 'choice' ? ChoiceOption::MAX_LENGTH : 0;
+            return match ($field->kind) {
+                'choice' => ChoiceOption::MAX_LENGTH,
+                'reference' => ReferenceValue::LENGTH,
+                default => 0,
+            };
         }
 
         $length = $field->maxLength;

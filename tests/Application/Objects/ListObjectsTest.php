@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
+use App\Application\Objects\CheckReferences;
 use App\Application\Objects\Exception\ListNotValid;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\GetObject;
@@ -50,7 +51,7 @@ final class ListObjectsTest extends DefinitionTestCase
         ]), $clock->now());
         $type->activate();
         $this->types->save($type);
-        $write = new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $clock);
+        $write = new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, new CheckReferences($this->objects), $clock);
 
         foreach (['{"total": 2, "note": "x"}', '{"total": 1, "code": "ą/?"}', '{}', '{"total": 1}'] as $index => $json) {
             $write(new TypeName('customer'), new ObjectId(self::id($index + 1)), new ObjectDocument($json), new CallerIdentity('anna'));
@@ -178,7 +179,7 @@ final class ListObjectsTest extends DefinitionTestCase
         $type = Type::define($this->types->nextId(), new TypeDefinitionParser()->parse(self::document(['name' => 'order', 'fields' => array_map(self::field(...), FilterConditions::LISTS)])), $clock->now());
         $type->activate();
         $this->types->save($type);
-        $write = new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $clock);
+        $write = new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, new CheckReferences($this->objects), $clock);
 
         foreach (FilterConditions::entries() as $number => $places) {
             $write(new TypeName('order'), new ObjectId(self::id($number)), new ObjectDocument(FilterConditions::document($places)), new CallerIdentity('anna'));

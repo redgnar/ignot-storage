@@ -26,7 +26,7 @@ use Ingot\Tree\JsonNode;
 final class ObjectContentParser
 {
     /** One for each of a few hundred thousand unknown members would not fit in memory. */
-    private const int MAX_FINDINGS = 1000;
+    public const int MAX_FINDINGS = 1000;
 
     /** @var list<MappingError> */
     private array $findings = [];

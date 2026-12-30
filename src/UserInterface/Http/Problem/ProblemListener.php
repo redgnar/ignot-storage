@@ -9,6 +9,7 @@ use App\Application\Objects\Exception\ListNotValid;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\Exception\RevisionNotFound;
+use App\Application\Objects\Exception\RevisionNotRestorable;
 use App\Application\Objects\Exception\TypeNotAudited;
 use App\Application\Objects\Exception\TypeNotVersioned;
 use App\Application\Objects\Exception\WriteInterrupted;
@@ -19,6 +20,7 @@ use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\Exception\UnexpectedRevision;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
+use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Response;
@@ -37,6 +39,7 @@ final class ProblemListener
         $exception = $event->getThrowable();
         $response = match (true) {
             $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid => self::bodyNotValid($exception)->toResponse(),
+            $exception instanceof RevisionNotRestorable => new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), self::errors($exception->findings))->toResponse(),
             $exception instanceof ListNotValid => self::listNotValid($exception)->toResponse(),
             $exception instanceof RequestNotValid => new Problem(Response::HTTP_BAD_REQUEST, $exception->getMessage(), $exception->errors)->toResponse(),
             $exception instanceof TypeAlreadyDefined, $exception instanceof ChangeNotReached, $exception instanceof TypeNotAudited, $exception instanceof TypeNotVersioned => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
@@ -67,13 +70,19 @@ final class ProblemListener
 
     private static function bodyNotValid(DefinitionNotValid|ObjectNotValid $exception): Problem
     {
-        $errors = array_map(
-            static fn(MappingError $finding): array => ['pointer' => $finding->pointer->toString(), 'code' => $finding->code, 'message' => $finding->message],
-            $exception->findings->errors,
-        );
+        $errors = self::errors($exception->findings);
         $malformed = ($errors[0]['code'] ?? null) === 'source.malformed_json';
 
         return new Problem($malformed ? Response::HTTP_BAD_REQUEST : Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage(), $errors);
+    }
+
+    /** @return list<array{pointer: string, code: string, message: string}> */
+    private static function errors(ErrorReport $findings): array
+    {
+        return array_map(
+            static fn(MappingError $finding): array => ['pointer' => $finding->pointer->toString(), 'code' => $finding->code, 'message' => $finding->message],
+            $findings->errors,
+        );
     }
 
     private static function listNotValid(ListNotValid $exception): Problem

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\UserInterface\Http\Objects;
 
 use App\Tests\UserInterface\Http\ApiTestCase;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -51,6 +52,25 @@ final class RevisionsTest extends ApiTestCase
         self::assertSame(['title' => 'a', 'note' => '<ż>'], $revision['content']);
         self::assertStringContainsString('<ż>', (string) $response->getContent());
         self::assertSame(['title' => 'c', 'note' => null], self::json($this->send('GET', self::PAGE . '/revisions/3'))['content']);
+    }
+
+    public function testARevisionThatPointsAtNothingIsNotRestored(): void
+    {
+        // GIVEN
+        $target = '0195c1a2-7b3e-7f10-9c44-000000000001';
+        $this->send('POST', '/types', '{"name": "link", "description": "A link.", "versioned": true, "fields": [{"name": "page", "kind": "reference", "to": "page", "classification": "public", "description": "A page."}]}');
+        $refused = $this->send('PUT', '/objects/link/' . $target, '{"page": "0195c1a2-7b3e-7f10-9c44-000000000002"}', caller: 'anna');
+        $this->send('PUT', '/objects/link/' . $target, \sprintf('{"page": "/objects/page/%s"}', $target), caller: 'anna');
+        $this->send('PUT', '/objects/link/' . $target, '{}', caller: 'anna');
+        $connection = self::getContainer()->get(Connection::class);
+        self::assertInstanceOf(Connection::class, $connection);
+        $connection->executeStatement('UPDATE data_page_objects SET deleted = 1');
+
+        // THEN
+        $errors = [['pointer' => '/page', 'code' => 'object.no_such_target']];
+        self::assertProblem(422, $errors, $refused);
+        self::assertSame(['page' => $target], self::json($this->send('GET', '/objects/link/' . $target . '/revisions/1'))['content']);
+        self::assertProblem(409, $errors, $this->restore('/objects/link/' . $target . '/revisions/1/restore', []));
     }
 
     public function testARestoredRevisionIsTheContentAgain(): void

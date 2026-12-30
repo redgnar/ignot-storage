@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Objects\CheckReferences;
 use App\Application\Objects\GetVersionedType;
 use App\Application\Objects\ObjectDocument;
+use App\Application\Objects\Port\ReferenceTargets;
 use App\Application\Objects\RestoreRevision;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\DefineType;
 use App\Application\Types\GetType;
+use App\Application\Types\ReferencedTypes;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
@@ -21,6 +24,7 @@ use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalObjectReader;
 use App\Infrastructure\Persistence\DbalObjectRepository;
+use App\Infrastructure\Persistence\DbalReferenceTargets;
 use App\Infrastructure\Persistence\DbalRevisionReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
@@ -52,13 +56,13 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
         $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited], \JSON_THROW_ON_ERROR));
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
         $this->defined[] = $definition->name;
-        new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new MockClock())($definition);
+        new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new ReferencedTypes($types), new MockClock())($definition);
 
         return $types->find($definition->name) ?? self::fail('The type is not there.');
     }
 
     /** @param (callable(): void)|null $meanwhile what happens after the write found what is stored */
-    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, ?int $expected = null): bool
+    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, ?int $expected = null, ?ReferenceTargets $targets = null): bool
     {
         $clock = new class ('2026-12-29 ' . $time . ' +01:00', $meanwhile) implements ClockInterface {
             /** @param (callable(): void)|null $meanwhile */
@@ -78,6 +82,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new GetType(new DbalTypeRepository($connection, new TypeDefinitionParser())),
             new DbalWriteTransaction($connection, 1),
             self::repository($connection),
+            new CheckReferences($targets ?? new DbalReferenceTargets($connection)),
             $clock,
         )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $expected === null ? null : new ExpectedRevision($expected))->created;
     }
@@ -90,6 +95,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new DbalWriteTransaction($this->connection, 1),
             self::repository($this->connection),
             new DbalRevisionReader($this->connection),
+            new CheckReferences(new DbalReferenceTargets($this->connection)),
             new MockClock('2026-12-29 ' . $time . ' +01:00'),
         )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;
     }

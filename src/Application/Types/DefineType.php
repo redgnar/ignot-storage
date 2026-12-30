@@ -7,6 +7,7 @@ namespace App\Application\Types;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Port\DefinitionLock;
 use App\Application\Types\Port\TypeTables;
+use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
@@ -19,12 +20,14 @@ final readonly class DefineType
         private DefinitionLock $lock,
         private TypeRepository $types,
         private TypeTables $tables,
+        private ReferencedTypes $referencedTypes,
         private ClockInterface $clock,
     ) {}
 
     /**
      * Repeating it with the same definition changes nothing, or finishes what was interrupted.
      *
+     * @throws DefinitionNotValid
      * @throws TypeAlreadyDefined
      * @throws DefinitionLockTaken
      */
@@ -38,6 +41,7 @@ final readonly class DefineType
                 return;
             }
 
+            $this->referencedTypes->check($definition);
             $this->types->save($type);
             // Under the lock, a type that is not active was abandoned, maybe with a part of its table.
             $this->tables->drop($definition->name, $type->version->major);

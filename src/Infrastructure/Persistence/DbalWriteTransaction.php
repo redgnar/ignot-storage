@@ -33,6 +33,9 @@ final readonly class DbalWriteTransaction implements WriteTransaction
                 if ($attempt === self::ATTEMPTS) {
                     throw new WriteInterrupted($exception);
                 }
+
+                // Two writes that met would meet again.
+                usleep(random_int(0, 20_000 * $attempt));
             } catch (DriverException $exception) {
                 throw $exception instanceof LockWaitTimeoutException || $exception->getSQLState() === self::POSTGRESQL_LOCK_NOT_AVAILABLE
                     ? new WriteInterrupted($exception)

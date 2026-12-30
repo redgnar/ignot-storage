@@ -17,6 +17,7 @@ use Ingot\Attribute\Name as Key;
     'boolean' => FieldWithoutRangeDocument::class,
     'choice' => FieldWithoutRangeDocument::class,
     'external_address' => FieldWithoutRangeDocument::class,
+    'reference' => FieldWithoutRangeDocument::class,
     'structure' => FieldWithoutRangeDocument::class,
     'list' => FieldWithoutRangeDocument::class,
 ])]
@@ -32,7 +33,7 @@ abstract class FieldDocument
         public readonly string $classification,
         public readonly string $description,
         public readonly ?bool $required = null,
-        public readonly bool $filterable = false,
+        public readonly ?bool $filterable = null,
         #[Key('max_length')]
         public readonly int $maxLength = TextMaxLength::MAX,
         #[Key('min_length')]
@@ -42,5 +43,6 @@ abstract class FieldDocument
         public readonly ?FieldDocument $of = null,
         #[Key('max_items')]
         public readonly ?int $maxItems = null,
+        public readonly ?string $to = null,
     ) {}
 }

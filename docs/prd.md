@@ -142,7 +142,6 @@ data\_order\_revisions · object\_id, rev · document (JSON), type version\
 data\_order\_v3\_items · parent\_id, position · one row per list entry\
 Written in the same transaction as every object change\
 data\_order\_changes · seq, increasing in the type · object\_id, rev, operation · who and fields, when audited\
-data\_order\_refs · what an order points at: source\_id, source\_rev, field · target\_id, target\_rev\
 
 An arrow points from a table to the one it references. The example type is an order with a list of items and a reference to a customer; the dashed arrow is a pinned reference, which also names a revision.
 
@@ -164,7 +163,6 @@ One set per type, kept when the version of the type changes:
 | `data_<type>_objects` | object id, current revision number, archived marker, deletion marker, who created it and who changed it last, and when | `id` (UUIDv7) |
 | `data_<type>_changes` | the change number, increasing within the type, with the operation, the object and the revision it got; for an `audited` type also who made it and which fields it changed | `seq` |
 | `data_<type>_revisions` | the full object document as JSON, type version, who and when | `(object_id, rev)` |
-| `data_<type>_refs` | links from the objects of this type: source, field, target, optionally the target revision | `(source_id, source_rev, field, position)` |
 | `data_<type>_rejected` | objects rejected by the transformation of a migration | `object_id` |
 
 ### Tables of a version
@@ -174,7 +172,7 @@ Each major version of a type has its own table, for example `data_customer_v3`:
 - an `id` column with a foreign key to `data_<type>_objects`,
 - simple fields as native columns,
 - lists and nested structures as child tables described below,
-- reference fields as `<field>_id` and optionally `<field>_rev`,
+- reference fields as `<field>`, each with an index, and optionally `<field>_rev`,
 - indexes only on fields marked as filterable in the definition.
 
 ### Sub-object tables
@@ -401,7 +399,7 @@ The order’s items are part of its document. The order points at a customer in 
 | Kind | Own id and history | Stored as | Versioned | On delete of the parent or target |
 | --- | --- | --- | --- | --- |
 | Sub-object | no | child table keyed by `(parent_id, position)` | with the parent, as part of its document | removed with the parent |
-| Reference | yes | `<field>_id`, optionally `<field>_rev` | independently | refuse or clear, declared on the field |
+| Reference | yes | `<field>`, optionally `<field>_rev` | independently | refuse or clear, declared on the field |
 | Dependent object | yes | `owner_id` on the dependent object | independently | cascade |
 
 ### Choosing between a sub-object and a separate object
@@ -431,13 +429,13 @@ A third variant, a copy of selected target fields, is available for objects that
 ### Storage
 
 ```sql
-customer_id   UUID    NOT NULL REFERENCES data_customer_objects(id),
+customer      UUID    NOT NULL,
 customer_rev  INTEGER NULL,
-FOREIGN KEY (customer_id, customer_rev)
+FOREIGN KEY (customer, customer_rev)
   REFERENCES data_customer_revisions(object_id, rev)
 ```
 
-Both foreign keys are needed. The composite key is not checked when `customer_rev` is null, so the first key guards the existence of the object itself. A revision is identified by the object id and an integer, not by a second UUID.
+The existence of the object itself is guarded by the write, not by a key: the registry row of a deleted object stays, and a key would accept it. The write locks what it points at until it ends. A revision is identified by the object id and an integer, not by a second UUID.
 
 ### Rules
 
@@ -446,12 +444,12 @@ Both foreign keys are needed. The composite key is not checked when `customer_re
 - A dependent object’s reference to its owner is always floating.
 - Pinning requires the target type to have revisions on, and the pinned number to be one of the object’s revisions.
 - The foreign key to the revisions of the target type guarantees that a pinned revision exists. An object that others pin cannot be archived or deleted while the pin stands.
-- `data_<type>_refs` records links from the objects of one type, from current revisions and all pins. Who points at an object is one indexed query for each type that declares a reference to its type, and the definitions say which those are.
+- A reference field always has an index, and no table repeats who points at what. Who points at an object is one indexed query for each field that refers to its type, and the definitions say which those are.
 - Reading an old revision with a floating reference returns the target’s current state by default. A point-in-time read goes by the time the store recorded.
 
 ### Wire format
 
-In the API a reference can be written as an address, compatible with JSON-LD: `/customer/{uuid}` for the current state and `/customer/{uuid}/revisions/4` for a pinned revision. The database stores the id and revision number, never the address, so moving the installation does not break references. On write the store accepts a full address, a relative address or a bare UUID and normalises it. On read an unexpanded reference is the bare id, with the revision number when it is pinned; the address form is returned on request. A separate field kind, external address, holds links outside the store with no integrity checks.
+In the API a reference can be written as an address, compatible with JSON-LD: `/objects/customer/{uuid}` for the current state and `/objects/customer/{uuid}/revisions/4` for a pinned revision. The database stores the id and revision number, never the address, so moving the installation does not break references. On write the store accepts the address without a host or a bare UUID and normalises it. On read an unexpanded reference is the bare id, with the revision number when it is pinned; the address form is returned on request. A separate field kind, external address, holds links outside the store with no integrity checks.
 
 ## Reads, profiles and masks
 

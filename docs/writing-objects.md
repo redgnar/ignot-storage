@@ -60,6 +60,15 @@ How they are read: [`reading-objects.md`](reading-objects.md#revisions).
 - **It can always be undone**: the state it replaces is a revision too.
 - Restoring what the object already holds changes nothing.
 
+## References
+
+- **What an object points at has to be there.** Each reference to an object that is not is a finding `object.no_such_target` at its place, such as
+  `/items/3/product`. They are looked up once everything else in the document is right.
+- An object may point at itself.
+- **A change of the target is not a change of what points at it**: neither gets a new revision for the other.
+- Restoring a revision checks its references again. When a target is no longer there, the answer is `409`, and each finding points into the content of
+  the revision.
+
 ## Values
 
 What the table says, within the limits the definition sets for the field.
@@ -74,6 +83,7 @@ What the table says, within the limits the definition sets for the field.
 | `boolean` | boolean | |
 | `choice` | string | one of its `options` |
 | `external_address` | string | `http` or `https`, up to 2048 characters. Nothing checks where it leads |
+| `reference` | string | the id of an object of the type in `to`, or its address: `/objects/customer/{id}`. Kept and read as the id |
 | `structure` | object | its fields by their names. `{}`, or one with nothing but `null`, is the same as `null` |
 | `list` | array | its entries, none of them `null` or without a value. `[]` is the same as `null` |
 
@@ -83,7 +93,7 @@ What the table says, within the limits the definition sets for the field.
 |---|---|
 | `400` | the body is not JSON; the id or a header is missing or malformed |
 | `404` | there is no such type; for a restore, no such object or revision |
-| `409` | a revision is to be restored, and the type is not versioned |
+| `409` | a revision is to be restored, and the type is not versioned, or it points at an object that is not there |
 | `412` | the object is not at the expected revision |
 | `413` | the document is too large |
 | `415` | the document is not sent as `application/json` |
