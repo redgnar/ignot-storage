@@ -26,7 +26,17 @@ final readonly class GetObject
     {
         $type = ($this->getType)($typeName);
 
-        return $this->objects->read(ObjectQuery::one($type, $id))->last()
-            ?? throw ($this->registry->presence($type, $id) === ObjectPresence::Deleted ? ObjectIsDeleted::of($id) : ObjectNotFound::of($typeName, $id));
+        $object = $this->objects->read(ObjectQuery::one($type, $id))->last();
+
+        if ($object !== null) {
+            return $object;
+        }
+
+        return match ($this->registry->presence($type, $id)) {
+            ObjectPresence::Never => throw ObjectNotFound::of($typeName, $id),
+            ObjectPresence::Deleted => throw ObjectIsDeleted::of($id),
+            // It was brought back in between.
+            ObjectPresence::There => $this->objects->read(ObjectQuery::one($type, $id))->last() ?? throw ObjectIsDeleted::of($id),
+        };
     }
 }

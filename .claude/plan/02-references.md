@@ -195,7 +195,9 @@ Declared on the reference field as `on_delete`:
 - **The two halves need different SQL.** "Some entry" is `IN`, and "no entry" is a subquery with `LIMIT 1`. MariaDB answers `NOT EXISTS` and a common
   value by collecting every entry first, which took more than five seconds among a million objects. The second half and a switch of its optimizer
   brought that to 10 ms. `EXISTS` in place of `IN` made SQLite look through all objects for a rare value, 3.3 s in place of 0.01 s.
-- What stays slow: on MariaDB a common value in the order of another field, 1.1 s, and `or` between two conditions on a list, 2.1 s.
+- What stays slow: on MariaDB a common value in the order of another field, 1.1 s, and `or` between two conditions on a list, 2.1 s, more with each further one.
+  Two ways out were measured and left: without the switch of the optimizer, `or` with a common value takes over 8 s in place of 1 ms, and one subquery for the
+  conditions on one list does the same to two common values in the order of another field.
 
 ### Block 4, references
 
@@ -204,7 +206,8 @@ Declared on the reference field as `on_delete`:
 - **A reference that is not there is looked for after everything else in the document is right**, so its findings do not come together with the others. The
   search needs ids that were already read.
 - **`filterable` can be left out or `true`**, and is not written back. `false` is refused.
-- **Two objects that point at each other can block each other on MariaDB** when both are written at once. One of the writes is repeated by the store.
+- **Two objects that point at each other can block each other on MariaDB** when both are written at once. The store repeats one of the writes up to three
+  times. Eight clients that keep writing the same two such objects still get `503` for one write in ten or more. PostgreSQL and SQLite have none of it.
 - `FOR NO KEY UPDATE` of a write means that an ordinary `UPDATE` of the mark of deletion would not stop anybody from pointing at the object: a deletion has to
   begin with `FOR UPDATE`.
 

@@ -56,7 +56,13 @@ final readonly class RestoreRevision
         return $this->transaction->run(function () use ($type, $id, $number, $caller, $expected): RevisionNumber {
             $object = $this->objects->find($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
             $revision = $this->revisions->find($type, $id, $number) ?? throw RevisionNotFound::of($id, $number);
+            $before = $object->revision;
             $object->restore($revision, new Authorship($caller, $this->clock->now()), $expected);
+
+            if ($object->revision === $before) {
+                return $before;
+            }
+
             $findings = $object->content === null ? ErrorReport::of() : ($this->checkReferences)($type, $id, $object->content);
 
             if (!$findings->isEmpty()) {

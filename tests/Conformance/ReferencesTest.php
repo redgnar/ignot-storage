@@ -96,6 +96,30 @@ final class ReferencesTest extends ObjectsConformanceTestCase
         self::assertTrue($this->write($this->connection, 'order', 11, self::json(products: range(1099, 100))));
     }
 
+    public function testManyTargetsAreLookedForInParts(): void
+    {
+        // GIVEN
+        $wanted = array_map(static fn(int $number): ObjectId => new ObjectId(self::id($number)), [...range(1, 3), ...range(1001, 11_000)]);
+        $this->write($this->connection, 'product', 11_000, '{"name": "x"}');
+
+        // WHEN
+        $there = new DbalReferenceTargets($this->connection)->hold(new TypeName('product'), new ObjectIds(...$wanted));
+
+        // THEN
+        self::assertSame([1, 2, 3, 11_000], array_map(static fn(ObjectId $id): int => (int) substr($id->value, -12), iterator_to_array($there)));
+    }
+
+    public function testAWriteThatChangesNothingDoesNotNeedItsTargets(): void
+    {
+        // GIVEN
+        $this->write($this->connection, 'order', 11, self::json(customer: 1));
+        $this->delete('customer', 1);
+
+        // THEN
+        self::assertFalse($this->write($this->connection, 'order', 11, self::json(customer: 1)));
+        self::assertSame(1, $this->restore('order', 11, 1, 'anna', '13:00:00'));
+    }
+
     public function testARevisionThatPointsAtNothingIsNotRestored(): void
     {
         // GIVEN

@@ -96,6 +96,8 @@ final class DeleteObjectTest extends ApiTestCase
         yield 'an unknown type' => ['/objects/book/' . self::ID, 'jan', [], 404, []];
         yield 'nobody who deletes' => ['/objects/page/x', null, [], 400, [['parameter' => 'id', 'code' => 'path.not_valid'], ['header' => 'Caller-Identity', 'code' => 'header.not_valid']]];
         yield 'an unknown parameter' => [self::PAGE . '?ersae=true', 'jan', [], 400, [['parameter' => 'ersae', 'code' => 'query.unknown_parameter']]];
+        yield 'erase without a value' => [self::PAGE . '?erase', 'jan', [], 400, [['parameter' => 'erase', 'code' => 'query.not_valid']]];
+        yield 'erase that is empty' => [self::PAGE . '?erase=', 'jan', [], 400, [['parameter' => 'erase', 'code' => 'query.not_valid']]];
         yield 'erase that is neither' => [self::PAGE . '?erase=maybe', 'jan', [], 400, [['parameter' => 'erase', 'code' => 'query.not_valid']]];
     }
 

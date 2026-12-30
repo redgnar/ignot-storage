@@ -71,6 +71,8 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 - A list that takes over five seconds is given up on PostgreSQL and MariaDB. SQLite has no such limit.
 - **On MariaDB, a value that very many entries of a list have is slow to find in the order of another field.** Among a million objects, a page of
   a tag that a hundred thousand have took 1.1 s, and 0.06 s on PostgreSQL. In the order of the ids it took 0.01 s on both.
+- **On MariaDB, `or` between conditions on lists takes longer with each of them**, when few entries meet them: two took up to 3 s, ten over
+  five. `in` asks for several values of one field at once.
 - SQLite has one writer at a time for the whole file. Reading does not hold it up, because a migration sets the journal to `WAL`;
   the files `-wal` and `-shm` next to the database belong to it.
 - **SQLite needs `ANALYZE` from time to time**, which the servers do on their own. Among a million objects, one filtered

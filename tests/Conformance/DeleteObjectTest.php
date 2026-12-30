@@ -12,11 +12,14 @@ use App\Application\Objects\RevisionSummary;
 use App\Application\PageSize;
 use App\Application\Types\GetType;
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Exception\ObjectIsDeleted;
 use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
+use App\Domain\Types\TypeId;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalObjectRegistry;
 use App\Infrastructure\Persistence\DbalReferrerReader;
@@ -24,6 +27,8 @@ use App\Infrastructure\Persistence\DbalRevisionReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 
 final class DeleteObjectTest extends ObjectsConformanceTestCase
 {
@@ -147,6 +152,55 @@ final class DeleteObjectTest extends ObjectsConformanceTestCase
         self::assertSame(2, $this->delete($this->connection, 'customer', 1));
     }
 
+    public function testAReferenceWrittenBeforeTheObjectWasLockedCounts(): void
+    {
+        // GIVEN
+        $this->define('customer', self::FIELDS);
+        $this->define('order', [['name' => 'customer', 'kind' => 'reference', 'to' => 'customer']]);
+        $this->write($this->connection, 'customer', 1, '{}');
+        $objects = self::createStub(ObjectRepository::class);
+        $objects->method('findToDelete')->willReturnCallback(function (Type $type, ObjectId $id): ?DataObject {
+            // SQLite would let nobody else write.
+            $other = $this->connection->getDatabasePlatform() instanceof SQLitePlatform ? $this->connection : $this->otherConnection();
+            $other->executeStatement('INSERT INTO data_order_objects (id, rev, created_at, created_by, updated_at, updated_by) VALUES (?, 1, ?, ?, ?, ?)', [self::id(11), '2026-12-30 12:00:00', 'x', '2026-12-30 12:00:00', 'x']);
+            $other->executeStatement('INSERT INTO data_order_v1 (id, customer) VALUES (?, ?)', [self::id(11), $id->value]);
+
+            return self::repository($this->connection)->findToDelete($type, $id);
+        });
+
+        // THEN
+        $this->expectException(ObjectReferenced::class);
+
+        // WHEN
+        $this->delete($this->connection, 'customer', 1, objects: $objects);
+    }
+
+    public function testATypeCanPointAtOneThatIsBeingWritten(): void
+    {
+        // GIVEN
+        $this->define('customer', self::FIELDS);
+        $interrupted = DriverManager::getConnection(['wrapperClass' => InterruptedConnection::class] + $this->connection->getParams());
+        $type = Type::define(new TypeId(self::id(1)), new TypeDefinitionParser()->parse(json_encode(['name' => 'order', 'description' => 'An order.', 'fields' => [
+            ['name' => 'customer', 'kind' => 'reference', 'to' => 'customer', 'classification' => 'public', 'description' => 'A field.'],
+        ]], \JSON_THROW_ON_ERROR)), new \DateTimeImmutable());
+
+        if (!$this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            $interrupted->afterTheFirst = function (): void {
+                $this->write($this->connection, 'customer', 1, self::CONTENT);
+            };
+        }
+
+        // WHEN
+        new DbalTypeRepository($interrupted, new TypeDefinitionParser())->save($type);
+
+        // THEN
+        self::assertEquals(1, $this->connection->fetchOne('SELECT COUNT(*) FROM type_references'));
+        $interrupted->close();
+        $this->connection->executeStatement('DELETE FROM type_references');
+        $this->connection->executeStatement('DELETE FROM type_versions WHERE type_id = ?', [self::id(1)]);
+        $this->connection->executeStatement('DELETE FROM types WHERE id = ?', [self::id(1)]);
+    }
+
     public function testNobodyStartsToPointAtAnObjectThatIsBeingDeleted(): void
     {
         // GIVEN
@@ -178,14 +232,14 @@ final class DeleteObjectTest extends ObjectsConformanceTestCase
     }
 
     /** @param (callable(): void)|null $meanwhile what happens after the object was found */
-    private function delete(Connection $connection, string $type, int $number, bool $erase = false, ?callable $meanwhile = null): int
+    private function delete(Connection $connection, string $type, int $number, bool $erase = false, ?callable $meanwhile = null, ?ObjectRepository $objects = null): int
     {
         $types = new DbalTypeRepository($connection, new TypeDefinitionParser());
 
         return new DeleteObject(
             new GetType($types),
             new DbalWriteTransaction($connection, 1),
-            self::repository($connection),
+            $objects ?? self::repository($connection),
             new DbalReferrerReader($connection, $types),
             self::clock('14:00:00', $meanwhile),
         )(new TypeName($type), new ObjectId(self::id($number)), $erase, new CallerIdentity('jan'))->value;
