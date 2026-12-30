@@ -11,6 +11,7 @@ final readonly class TypeDefinition
     /**
      * @param bool $versioned whether revisions of its objects are kept
      * @param bool $audited whether it is kept who changed which fields of its objects
+     * @param bool $erasable whether an object can be deleted with the content of its revisions
      */
     public function __construct(
         public TypeName $name,
@@ -18,6 +19,7 @@ final readonly class TypeDefinition
         public Fields $fields,
         public bool $versioned = false,
         public bool $audited = false,
+        public bool $erasable = false,
     ) {}
 
     public function equals(self $other): bool

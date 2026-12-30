@@ -43,6 +43,22 @@ final readonly class LocatedField
         return $inner instanceof SimpleField && !$field instanceof SimpleField ? new self($inner, $field) : null;
     }
 
+    /** @return \Generator<self> every simple field, wherever it is */
+    public static function all(Fields $fields): \Generator
+    {
+        foreach ($fields as $field) {
+            if ($field instanceof SimpleField) {
+                yield new self($field);
+            } elseif ($field instanceof StructureField || $field instanceof ListField) {
+                foreach ($field instanceof ListField ? $field->fields() : $field->fields as $inner) {
+                    if ($inner instanceof SimpleField) {
+                        yield new self($inner, $field);
+                    }
+                }
+            }
+        }
+    }
+
     public function path(): string
     {
         if ($this->part instanceof ListField && $this->part->of === $this->field) {

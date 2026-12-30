@@ -1,0 +1,13 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Objects\Event;
+
+use App\Domain\Objects\Authorship;
+use App\Domain\Types\Field\FieldNames;
+
+final readonly class ObjectDeleted implements ObjectEvent
+{
+    public function __construct(public Authorship $authorship, public FieldNames $fields) {}
+}

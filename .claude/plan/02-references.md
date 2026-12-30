@@ -208,6 +208,15 @@ Declared on the reference field as `on_delete`:
 - `FOR NO KEY UPDATE` of a write means that an ordinary `UPDATE` of the mark of deletion would not stop anybody from pointing at the object: a deletion has to
   begin with `FOR UPDATE`.
 
+### Block 5, deletion
+
+- **The default `refuse` came with the deletion**, because without it a deletion would leave references that point at nothing.
+- **The registry has a second mark, `erased`.** Without it, erasing again would be another change every time. A type defined before it has to be defined again in
+  a fresh database.
+- **Erasing is a change of its own**, `erase`, also when the object was deleted before: whoever keeps copies of the revisions has to learn of it.
+- **A revision without content cannot be restored**, `409`, and the list of revisions says which have content.
+- An unknown parameter of a deletion is refused: a misspelled `erase` would leave the content and look like a success.
+
 ## Left out
 
 - **Pinned references**, to one revision of the target. The PRD has them in stage 6, and allows switching them on in place, so waiting costs nothing.

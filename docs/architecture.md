@@ -17,11 +17,11 @@ names the implementation of a port.
 
 ## How data is stored
 
-`types` and `type_versions` hold the definitions. Everything that grows with objects is generated for each type:
+`types` and `type_versions` hold the definitions, and `type_references` says which field of which type points at which type. Everything that grows with objects is generated for each type:
 
 | Table of a type `book` | One row for |
 |---|---|
-| `data_book_objects` | each object: its revision, who wrote it and when |
+| `data_book_objects` | each object, also a deleted one: its revision, who wrote it and when |
 | `data_book_v1` | the content of each object, a column for each field |
 | `data_book_v1_cover` | each object: its structure `cover`, a column for each field. All of them are empty when the object has none |
 | `data_book_v1_authors` | each entry of the list `authors`: a column for each field, or `value`. `_position` is its place, counted from 0 |
@@ -29,7 +29,7 @@ names the implementation of a port.
 | `data_book_revisions` | the content after every change, as JSON; only when the type is `versioned` |
 
 - **A write locks the registry rows of what it points at**, in the order of type and id, after its own object. Whoever deletes an object takes
-  `FOR UPDATE` on its row. A write of an object takes `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at it meanwhile.
+  `FOR UPDATE` on its row, and looks for what points at it afterwards, through the index of each reference field. A write of an object takes `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at it meanwhile.
 - **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one.
 - **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name.
 - **An object and its lists are read in one transaction of the level `REPEATABLE READ`**, one query for each list and page.

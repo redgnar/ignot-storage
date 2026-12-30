@@ -30,7 +30,7 @@ final readonly class RegistryRow
         );
     }
 
-    /** @return array<string, string|int> */
+    /** @return array<string, string|int|bool> */
     public static function write(DataObject $object): array
     {
         return [
@@ -39,6 +39,8 @@ final readonly class RegistryRow
             'created_by' => $object->created->by->value,
             'updated_at' => self::moment($object->changed),
             'updated_by' => $object->changed->by->value,
+            'deleted' => $object->content === null,
+            'erased' => $object->erased,
         ];
     }
 

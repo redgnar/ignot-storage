@@ -68,7 +68,7 @@ abstract class ApiTestCase extends WebTestCase
         return (array) json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
     }
 
-    /** @param list<array<string, string>> $errors without their messages */
+    /** @param list<array<string, string|list<string>>> $errors without their messages */
     protected static function assertProblem(int $status, array $errors, Response $response): void
     {
         self::assertSame($status, $response->getStatusCode(), (string) $response->getContent());

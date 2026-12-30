@@ -37,7 +37,7 @@ final class StructuresTest extends ObjectsConformanceTestCase
 
             // THEN
             self::assertSame($revision + 1, $object?->revision->value);
-            self::assertTrue($object->content->equals(ObjectContentParser::parse($type->definition->fields, $json)));
+            self::assertTrue($object->content?->equals(ObjectContentParser::parse($type->definition->fields, $json)));
             self::assertEquals(1, $this->connection->fetchOne('SELECT COUNT(*) FROM data_customer_v1_address'));
         }
 
@@ -98,7 +98,7 @@ final class StructuresTest extends ObjectsConformanceTestCase
         $this->write($this->connection, 'customer', 1, '{"address": {"city": "Lublin"}}');
 
         // THEN
-        self::assertSame('{"address":{"city":"Lublin"}}', self::repository($this->connection)->find($type, new ObjectId(self::id(1)))?->content->toJson());
+        self::assertSame('{"address":{"city":"Lublin"}}', self::repository($this->connection)->find($type, new ObjectId(self::id(1)))?->content?->toJson());
     }
 
     public function testObjectsAreFoundByAFieldOfAStructure(): void

@@ -9,8 +9,12 @@ use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectChanged;
 use App\Domain\Objects\Event\ObjectCreated;
+use App\Domain\Objects\Event\ObjectDeleted;
+use App\Domain\Objects\Event\ObjectErased;
 use App\Domain\Objects\Event\ObjectEvent;
 use App\Domain\Objects\Event\ObjectRestored;
+use App\Domain\Objects\Exception\ObjectIsDeleted;
+use App\Domain\Objects\Exception\RevisionWithoutContent;
 use App\Domain\Objects\Exception\UnexpectedRevision;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectContent;
@@ -140,6 +144,121 @@ final class DataObjectTest extends ObjectsTestCase
             // THEN
             self::assertSame([], self::events($object));
         }
+    }
+
+    public function testADeletionIsAChangeThatLeavesNoContent(): void
+    {
+        // GIVEN
+        $object = self::found(self::content('{"integer": 1, "text": "a"}'), $created = self::by('anna'));
+
+        // WHEN
+        $object->delete($jan = self::by('jan'), new ExpectedRevision(1));
+
+        // THEN
+        self::assertSame([2, null, $created, $jan, false], [$object->revision->value, $object->content, $object->created, $object->changed, $object->erased]);
+        self::assertEquals([new ObjectDeleted($jan, self::names('text', 'integer'))], self::events($object));
+    }
+
+    public function testADeletedObjectIsNotDeletedAgain(): void
+    {
+        // GIVEN
+        $object = self::deleted();
+
+        // WHEN
+        $object->delete(self::by('ewa'), new ExpectedRevision(7));
+
+        // THEN
+        self::assertSame([2, 'jan', []], [$object->revision->value, $object->changed->by->value, self::events($object)]);
+    }
+
+    public function testADeletedObjectIsNotWritten(): void
+    {
+        // GIVEN
+        $object = self::deleted();
+
+        // THEN
+        $this->expectException(ObjectIsDeleted::class);
+
+        // WHEN
+        $object->change(self::content('{"integer": 1}'), self::by('ewa'));
+    }
+
+    public function testARestoreBringsADeletedObjectBack(): void
+    {
+        // GIVEN
+        $object = self::deleted();
+
+        // WHEN
+        $object->restore(self::revision(1, '{"integer": 1}'), $ewa = self::by('ewa'), new ExpectedRevision(2));
+
+        // THEN
+        self::assertSame([3, '{"integer":1}'], [$object->revision->value, $object->content?->toJson()]);
+        self::assertEquals([new ObjectRestored($ewa, self::names('integer'), new RevisionNumber(1), true)], self::events($object));
+    }
+
+    public function testARevisionWithoutContentIsNotRestored(): void
+    {
+        // GIVEN
+        $object = self::deleted();
+
+        // THEN
+        $this->expectException(RevisionWithoutContent::class);
+
+        // WHEN
+        $object->restore(new ObjectRevision(new RevisionNumber(2), null, self::by('jan')), self::by('ewa'));
+    }
+
+    public function testAnErasureDeletesForGood(): void
+    {
+        // GIVEN
+        $object = self::found(self::content('{"integer": 1}'), self::by('anna'));
+
+        // WHEN
+        $object->erase($jan = self::by('jan'), new ExpectedRevision(1));
+
+        // THEN
+        self::assertSame([2, null, true], [$object->revision->value, $object->content, $object->erased]);
+        self::assertEquals([new ObjectErased($jan, self::names('integer'))], self::events($object));
+        $object->erase(self::by('ewa'), new ExpectedRevision(7));
+        $object->delete(self::by('ewa'));
+        self::assertSame([2, []], [$object->revision->value, self::events($object)]);
+    }
+
+    public function testAnObjectDeletedBeforeCanStillBeErased(): void
+    {
+        // GIVEN
+        $object = self::deleted();
+
+        // WHEN
+        $object->erase($ewa = self::by('ewa'));
+
+        // THEN
+        self::assertSame([3, $ewa, true], [$object->revision->value, $object->changed, $object->erased]);
+        self::assertEquals([new ObjectErased($ewa, self::names())], self::events($object));
+    }
+
+    public function testNeitherIsDoneToAnotherRevisionThanExpected(): void
+    {
+        // GIVEN
+        $object = self::found($content = self::content('{"integer": 1}'), self::by('anna'));
+        $refused = 0;
+
+        // WHEN
+        foreach ([$object->delete(...), $object->erase(...)] as $remove) {
+            try {
+                $remove(self::by('jan'), new ExpectedRevision(2));
+            } catch (UnexpectedRevision) {
+                ++$refused;
+            }
+        }
+
+        // THEN
+        self::assertSame([2, 1, $content, false, []], [$refused, $object->revision->value, $object->content, $object->erased, self::events($object)]);
+    }
+
+    private static function deleted(): DataObject
+    {
+        return new DataObject(new ObjectId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11'), new RevisionNumber(2), null, self::by('anna'), self::by('jan'));
     }
 
     private static function names(string ...$names): FieldNames

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Objects\LocatedField;
 use App\Domain\Types\Exception\DefinitionNotValid;
+use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\MinorVersion;
 use App\Domain\Types\Type;
@@ -64,6 +66,7 @@ final readonly class DbalTypeRepository implements TypeRepository
             if ($this->connection->fetchOne('SELECT 1 FROM types WHERE id = ?', [$type->id->value]) !== false) {
                 $this->connection->update('types', $typeRow, ['id' => $type->id->value]);
                 $this->connection->update('type_versions', $versionRow, $version);
+                $this->saveReferences($type);
 
                 return;
             }
@@ -72,7 +75,22 @@ final readonly class DbalTypeRepository implements TypeRepository
             $format = ['created_at' => Types::DATETIME_IMMUTABLE];
             $this->connection->insert('types', ['id' => $type->id->value, 'name' => $type->definition->name->value] + $typeRow + $created, $format);
             $this->connection->insert('type_versions', $version + $versionRow + $created, $format);
+            $this->saveReferences($type);
         });
+    }
+
+    private function saveReferences(Type $type): void
+    {
+        $this->connection->delete('type_references', ['type_id' => $type->id->value]);
+
+        foreach (LocatedField::all($type->definition->fields) as $located) {
+            if ($located->field instanceof ReferenceField) {
+                $this->connection->executeStatement(
+                    'INSERT INTO type_references (type_id, field, target_id) SELECT ?, ?, id FROM types WHERE name = ?',
+                    [$type->id->value, $located->path(), $located->field->to->value],
+                );
+            }
+        }
     }
 
     private function definition(TypeName $name, string $json): TypeDefinition

@@ -49,6 +49,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+        '410':
+          $ref: '#/components/responses/Problem'
     put:
       summary: 'Creates an object, or replaces its content.'
       description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards.'
@@ -124,6 +126,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+        '410':
+          $ref: '#/components/responses/Problem'
         '412':
           $ref: '#/components/responses/Problem'
         '413':
@@ -131,6 +135,67 @@ paths:
         '415':
           $ref: '#/components/responses/Problem'
         '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+    delete:
+      summary: 'Deletes an object.'
+      description: 'It can be sent again, and changes nothing then. An object of a versioned type can be brought back by restoring one of its revisions, unless it is deleted with "erase", which removes their content too and is for types that are "erasable".'
+      operationId: delete_delete_object
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: Caller-Identity
+          in: header
+          description: 'Who deletes. It is kept with the object and not checked.'
+          required: true
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
+        -
+          name: Expected-Revision
+          in: header
+          description: 'The revision the object has to be at. Without it, the object is deleted whatever was written last.'
+          schema:
+            type: integer
+            maximum: 2147483647
+            minimum: 0
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+        -
+          name: erase
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '204':
+          description: 'The object is deleted.'
+          headers:
+            Object-Revision:
+              description: 'The revision the object is at.'
+              schema:
+                type: integer
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
@@ -272,7 +337,7 @@ paths:
                   - last
                   - more
                 properties:
-                  changes: { type: array, items: { required: [operation, id, revision, at], properties: { operation: { type: string, enum: [create, update, restore] }, id: { description: 'The object that changed.', type: string, format: uuid }, revision: { description: 'The one the change made.', type: integer }, at: { type: string, format: date-time } }, type: object } }
+                  changes: { type: array, items: { required: [operation, id, revision, at], properties: { operation: { type: string, enum: [create, update, restore, delete, erase] }, id: { description: 'The object that changed.', type: string, format: uuid }, revision: { description: 'The one the change made.', type: integer }, at: { type: string, format: date-time } }, type: object } }
                   last: { description: 'Everything up to here has been answered.', type: string }
                   more: { description: 'Whether the next request has something to answer already.', type: boolean }
                 type: object
@@ -604,6 +669,8 @@ components:
         versioned:
           type: boolean
         audited:
+          type: boolean
+        erasable:
           type: boolean
       type: object
       additionalProperties: false
@@ -1249,14 +1316,17 @@ components:
             - integer
             - 'null'
         content:
-          description: 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out.'
-          type: object
+          description: 'As in an object. Null when the change deleted the object, or when it was erased.'
+          type:
+            - object
+            - 'null'
       type: object
     RevisionSummary:
       required:
         - revision
         - changed
         - restored_from
+        - has_content
       properties:
         revision:
           type: integer
@@ -1276,6 +1346,9 @@ components:
           type:
             - integer
             - 'null'
+        has_content:
+          description: 'Whether it can be restored.'
+          type: boolean
       type: object
     AuditEntry:
       required:
@@ -1294,6 +1367,8 @@ components:
             - create
             - update
             - restore
+            - delete
+            - erase
         revision:
           description: 'The revision the object was at after the change.'
           type: integer
@@ -1342,11 +1417,29 @@ components:
               header:
                 description: 'The header that is wrong.'
                 type: string
+              type:
+                description: 'The type of the objects that are in the way.'
+                type: string
+              field:
+                description: 'The field with which they point at the object.'
+                type: string
+              ids:
+                description: 'The first 10 of them.'
+                type: array
+                items:
+                  type: string
+                  format: uuid
               code:
                 type: string
               message:
                 type: string
             type: object
+      type: object
+    DeleteObjectQuery:
+      properties:
+        erase:
+          type: boolean
+          default: false
       type: object
     ListAuditQuery:
       properties:

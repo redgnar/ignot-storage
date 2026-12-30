@@ -181,6 +181,7 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
     {
         yield 'versioned' => ['versioned'];
         yield 'audited' => ['audited'];
+        yield 'erasable' => ['erasable'];
     }
 
     public function testItWritesTextAsItIsAndLeavesDefaultsOut(): void
