@@ -166,7 +166,7 @@ final class DefineTypeTest extends DefinitionTestCase
     public function testWhatDependsOnATypeIsNotNamedLikeOneOfItsFields(): void
     {
         // GIVEN
-        ($this->defineType)(new TypeDefinitionParser()->parse(self::document(['name' => 'person', 'fields' => [self::field(['name' => 'phone'])]])));
+        ($this->defineType)(new TypeDefinitionParser()->parse(self::document(['name' => 'person', 'erasable' => true, 'fields' => [self::field(['name' => 'phone'])]])));
         $define = function (string $name, string $to, string $rule): void {
             $reference = self::field(['name' => $name === 'node' ? 'node' : 'owner', 'kind' => 'reference', 'to' => $to, 'on_delete' => $rule, 'required' => $rule === 'cascade']);
             ($this->defineType)(new TypeDefinitionParser()->parse(self::document(['name' => $name, 'fields' => [$reference]])));
@@ -186,7 +186,8 @@ final class DefineTypeTest extends DefinitionTestCase
         }
 
         // THEN
-        self::assertSame(['/name definition.name_taken "phone"', '/name definition.name_taken "node"', '/name definition.name_taken "id"'], $refused);
+        $notErasable = '/fields/0/on_delete definition.not_erasable "cascade"';
+        self::assertSame([$notErasable, '/name definition.name_taken "phone"', '/name definition.name_taken "node"', $notErasable, '/name definition.name_taken "id"'], $refused);
         $define('phone', 'person', 'refuse');
     }
 

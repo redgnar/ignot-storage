@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Conformance;
 
 use App\Application\Objects\Exception\QueryNotValid;
+use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectPage;
+use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectReader;
 use App\Application\Objects\Port\ObjectSnapshot;
@@ -22,6 +24,8 @@ use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Ingot\JsonPointer;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -118,8 +122,6 @@ final class SelectionTest extends ObjectsConformanceTestCase
         // 99 entries, 99 customers with one column and a list each, and 99 000 tags. Then one more customer.
         $this->write($this->connection, 'order', 1, $customers(1, 99));
 
-        ini_set('memory_limit', '256M');
-
         // THEN
         self::assertCount(1, $this->page('order', 'items{for{tags}}', 1)->objects);
         $this->write($this->connection, 'order', 1, $customers(1, 100));
@@ -170,7 +172,7 @@ final class SelectionTest extends ObjectsConformanceTestCase
             $type = new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()))(new TypeName('customer'));
             $fields = array_filter(iterator_to_array($type->definition->fields), static fn(Field $field): bool => $field->name->value === $select);
 
-            return $snapshot->objects($type, new Fields(...array_values($fields)), new ObjectIds(...array_map(static fn(int $number): ObjectId => new ObjectId(self::id($number)), range(1, 11))));
+            return $snapshot->read(ObjectQuery::named($type, new Fields(...array_values($fields)), new ObjectIds(...array_map(static fn(int $number): ObjectId => new ObjectId(self::id($number)), range(1, 11)))));
         });
 
         try {
@@ -192,6 +194,65 @@ final class SelectionTest extends ObjectsConformanceTestCase
         yield 'in a field' => ['name', '{"name":"%s"}'];
         yield 'in a structure' => ['seat', '{"seat":{"city":"%s"}}'];
         yield 'in a list' => ['tags', '{"tags":["%s"]}'];
+    }
+
+    public function testTheTextsOfEveryLevelCountTogether(): void
+    {
+        // GIVEN
+        $text = str_repeat('x', 1_000_000);
+
+        foreach (range(1, 6) as $number) {
+            $this->write($this->connection, 'customer', $number, \sprintf('{"name":"%s"}', $text));
+            $this->write($this->connection, 'address', $number, \sprintf('{"customer":"%s","city":"%s"}', self::id($number), $text));
+        }
+
+
+        // THEN
+        $this->expectException(QueryNotValid::class);
+
+        // WHEN
+        self::reader($this->connection)->snapshot(function (ObjectSnapshot $snapshot): void {
+            $types = new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()));
+            $ids = new ObjectIds(...array_map(static fn(int $number): ObjectId => new ObjectId(self::id($number)), range(1, 6)));
+
+            foreach (['customer', 'address'] as $name) {
+                $type = $types(new TypeName($name));
+                $snapshot->read(ObjectQuery::named($type, $type->definition->fields, $ids));
+            }
+        });
+    }
+
+    public function testEveryLevelIsReadWithinTheSameTime(): void
+    {
+        // GIVEN
+        if ($this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            return; // It cannot be told how long a query may take.
+        }
+
+        $this->write($this->connection, 'customer', 1, '{"name":"x"}');
+        $this->write($this->connection, 'order', 1, \sprintf('{"customer":"%s"}', self::id(1)));
+        $connection = DriverManager::getConnection(['wrapperClass' => InterruptedConnection::class] + $this->connection->getParams());
+        $other = $this->otherConnection();
+        // The first query leaves a tenth of a second, and the table of the second is locked.
+        $connection->afterTheFirst = static function () use ($other): void {
+            usleep(900_000);
+            $other->getDatabasePlatform() instanceof PostgreSQLPlatform
+                ? $other->executeStatement('BEGIN; LOCK TABLE data_customer_v1')
+                : $other->executeStatement('LOCK TABLES data_customer_v1 WRITE');
+        };
+        $start = microtime(true);
+
+        // WHEN
+        try {
+            $this->page('order', 'customer{name}', 1, self::reader($connection, 1));
+            self::fail('The object was read.');
+        } catch (ReadInterrupted) {
+            // THEN
+            self::assertLessThan(1.6, microtime(true) - $start);
+        } finally {
+            $other->close();
+            $connection->close();
+        }
     }
 
     public function testAnObjectWithAllTheTextsItCanHaveIsOpened(): void

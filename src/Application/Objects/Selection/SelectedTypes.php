@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Objects\Selection;
 
-use App\Application\Objects\Port\ReferrerReader;
+use App\Application\Objects\Port\PointingFieldReader;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
 use App\Domain\Types\Field\OnDelete;
@@ -20,7 +20,7 @@ final class SelectedTypes
     /** @var array<string, array<string, Type>> */
     private array $dependents = [];
 
-    public function __construct(private readonly GetType $getType, private readonly ReferrerReader $referrers) {}
+    public function __construct(private readonly GetType $getType, private readonly PointingFieldReader $pointing) {}
 
     /** @throws TypeNotFound */
     public function named(TypeName $name): Type
@@ -34,9 +34,9 @@ final class SelectedTypes
         if (!isset($this->dependents[$on->value])) {
             $this->dependents[$on->value] = [];
 
-            foreach ($this->referrers->fields($on) as $pointing) {
-                if ($pointing->onDelete === OnDelete::Cascade) {
-                    $this->dependents[$on->value][$pointing->type->definition->name->value] = $pointing->type;
+            foreach ($this->pointing->fields($on) as $field) {
+                if ($field->onDelete === OnDelete::Cascade) {
+                    $this->dependents[$on->value][$field->type->definition->name->value] = $field->type;
                 }
             }
         }

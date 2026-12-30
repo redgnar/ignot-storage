@@ -119,6 +119,18 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
         self::assertSame(['address' => [11], 'customer' => [2], 'note' => [], 'order' => []], $this->there());
     }
 
+    public function testATypeWhoseDefinitionWasInterruptedPointsAtNothing(): void
+    {
+        // GIVEN
+        $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
+        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => 'visit', 'description' => 'A type.', 'fields' => [self::reference('customer', 'customer', 'refuse')]], \JSON_THROW_ON_ERROR));
+        // It has no tables yet.
+        $types->save(Type::define($types->nextId(), $definition, new \DateTimeImmutable()));
+
+        // THEN
+        self::assertSame(2, $this->delete($this->connection, 'customer', 1));
+    }
+
     public function testWhatWasDeletedWithAnotherOwnerMeanwhileIsNotErased(): void
     {
         // GIVEN

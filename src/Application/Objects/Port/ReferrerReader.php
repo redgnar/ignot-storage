@@ -5,15 +5,10 @@ declare(strict_types=1);
 namespace App\Application\Objects\Port;
 
 use App\Application\Objects\PointingField;
-use App\Application\Objects\PointingFields;
 use App\Domain\Objects\ObjectIds;
-use App\Domain\Types\TypeName;
 
-interface ReferrerReader
+interface ReferrerReader extends PointingFieldReader
 {
-    /** Every field that points at a type. */
-    public function fields(TypeName $target): PointingFields;
-
     /** The first of the objects that point at some of the targets with the field. */
     public function pointing(PointingField $field, ObjectIds $targets, int $limit): ObjectIds;
 

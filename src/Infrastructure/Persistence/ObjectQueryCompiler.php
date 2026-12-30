@@ -82,14 +82,6 @@ final readonly class ObjectQueryCompiler
         return $select->where($select->expr()->in('parent_id', array_map(static fn(ObjectId $id): string => $select->createNamedParameter($id->value), $objects)));
     }
 
-    /** The objects with these ids, in no order. */
-    public function objects(Type $type, Fields $fields, ObjectId ...$ids): QueryBuilder
-    {
-        $select = $this->from($type, $fields, []);
-
-        return $select->where('d.id IN (' . $select->createNamedParameter(array_map(static fn(ObjectId $id): string => $id->value, array_values($ids)), ArrayParameterType::STRING) . ')');
-    }
-
     /** The ids of the first objects that depend on each of the owners, with that of the owner. */
     public function dependents(Type $type, ReferenceField $owner, int $each, ObjectId ...$owners): QueryBuilder
     {
@@ -117,8 +109,9 @@ final readonly class ObjectQueryCompiler
             $select->addOrderBy($this->column($query->sort->field), $direction);
         }
 
-        if ($query->id !== null) {
-            $select->andWhere('d.id = ' . $select->createNamedParameter($query->id->value));
+        if ($query->ids !== null) {
+            $ids = array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($query->ids, false));
+            $select->andWhere('d.id IN (' . $select->createNamedParameter($ids, ArrayParameterType::STRING) . ')');
         }
 
         if ($query->filter !== null) {

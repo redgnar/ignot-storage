@@ -1414,7 +1414,7 @@ components:
             - integer
             - 'null'
         has_content:
-          description: 'Whether it can be restored.'
+          description: 'Whether it still has its content.'
           type: boolean
       type: object
     AuditEntry:

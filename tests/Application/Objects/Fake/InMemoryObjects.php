@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects\Fake;
 
+use App\Application\Objects\DependentIds;
 use App\Application\Objects\Filter\AnyFilter;
 use App\Application\Objects\Filter\ComparisonOperator;
 use App\Application\Objects\Filter\EntryFilter;
@@ -170,7 +171,7 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
             $value = $sorted === null ? null : $sorted->valueIn($object->content);
 
             return ($query->filter === null || self::meets($query->filter, $object->content))
-                && ($query->id === null || $object->id->value === $query->id->value)
+                && ($query->ids === null || $query->ids->has($object->id))
                 && ($query->after === null || self::compare($query, [$value, $object->id], [$query->after->value, $query->after->id]) > 0);
         });
         usort($found, static fn(ObjectView $one, ObjectView $other): int => self::compare(
@@ -179,9 +180,9 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
             [$sorted === null ? null : $sorted->valueIn($other->content), $other->id],
         ));
 
-        return new ObjectViews(\count($found) > $query->size->value, ...array_map(
+        return new ObjectViews($query->size !== null && \count($found) > $query->size->value, ...array_map(
             static fn(ObjectView $object): ObjectView => new ObjectView($object->id, $object->revision, $object->created, $object->changed, $query->fields, self::only($query->fields, $object->content)),
-            \array_slice($found, 0, $query->size->value),
+            \array_slice($found, 0, $query->size?->value),
         ));
     }
 
@@ -190,23 +191,10 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         return $work($this);
     }
 
-    public function objects(Type $type, Fields $fields, ObjectIds $ids): ObjectViews
+    public function firstDependents(Type $type, ObjectIds $owners, int $each): DependentIds
     {
-        $found = [];
+        $dependents = new DependentIds();
 
-        foreach ($ids as $id) {
-            $object = $this->objects[self::key($type, $id)] ?? null;
-
-            if ($object?->content !== null) {
-                $found[] = new ObjectView($id, $object->revision, $object->created, $object->changed, $fields, self::only($fields, $object->content));
-            }
-        }
-
-        return new ObjectViews(false, ...array_reverse($found));
-    }
-
-    public function firstDependents(Type $type, ObjectIds $owners, int $each): iterable
-    {
         foreach ($owners as $owner) {
             $ids = [];
 
@@ -216,10 +204,12 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
                 }
             }
 
-            if ($ids !== []) {
-                yield $owner => new ObjectIds(...$ids)->first($each);
+            foreach (new ObjectIds(...$ids)->first($each) as $id) {
+                $dependents->add($owner, $id);
             }
         }
+
+        return $dependents;
     }
 
     /** @param FieldValue|null $entry of the list a condition is about */

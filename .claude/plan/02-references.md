@@ -222,7 +222,8 @@ Declared on the reference field as `on_delete`:
 
 ### Block 6, rules of deletion
 
-- **`type_references` says nothing about `on_delete`.** The definitions are read anyway to learn where a field is, and they hold it. No migration came with this block.
+- **`type_references` says nothing about `on_delete`.** The definitions are read anyway to learn where a field is, and they hold it. The field in the table is not read any more
+  either, and stays for whoever reads the database. No migration came with this block.
 - **The registry of a type that cascades has the column `owner_id`**, with an index. The content of a deleted object is gone, and erasing its owner still has to
   find it to erase its revisions. A type defined before is not affected: none could cascade.
 - **`clear` has more limits than a required field.** A required list or structure that could be left without any value cannot have it inside either.
@@ -254,6 +255,12 @@ Declared on the reference field as `on_delete`:
 - **Dependent objects need braces.** Without them there is nothing to say what to show, and a list of ids would look like a field.
 - **An unknown parameter of a read of one object is refused**, as in a list. Before, `?fields=` was ignored there.
 
+### The review of the whole stage
+
+- **The column of a pinned reference will be `_<field>_rev`.** `<field>_rev` can already be the name of a field.
+- **Every read of objects goes through `ObjectQuery`**, also of opened ones, which had two queries of their own. Only the ids of dependent objects are found apart from it.
+- **A moment was read twenty times slower than any other value**, because of how PHP reads a `Z`. A page of nothing but moments ran out of time.
+
 ## Left out
 
 - **Pinned references**, to one revision of the target. The PRD has them in stage 6, and allows switching them on in place, so waiting costs nothing.
@@ -266,6 +273,7 @@ Declared on the reference field as `on_delete`:
 
 ## What the later stages have to mind
 
-- **Stage 4**: a refused deletion and `referrers` name objects the caller may not see. An opened reference needs the rules of its own type. Erasing
+- **Stage 4**: a row filter belongs to `ObjectQuery`, which every read of objects goes through, and to `ObjectSnapshot::firstDependents()`, which finds the ids of the dependent ones. A refused deletion and `referrers` name objects the caller may not see. An opened reference needs the rules of its own type. Erasing
   needs a right of its own; until then whoever reaches the service can erase what an `erasable` type holds.
-- **Stage 5**: a new major version gets its own tables of structures and lists, and the references of the old one must not count any more when something is deleted.
+- **Stage 5**: a new major version gets its own tables of structures and lists, and the references of the old one must not count any more when something is deleted. What is checked when a dependent type is
+  defined, its name and whether it is `erasable`, has to be checked from the other side too when its owner gets a field or becomes `erasable`.

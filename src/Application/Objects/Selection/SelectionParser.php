@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Objects\Selection;
 
 use App\Application\Objects\Exception\QueryNotValid;
-use App\Application\Objects\Port\ReferrerReader;
+use App\Application\Objects\Port\PointingFieldReader;
 use App\Application\Objects\QueryFinding;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
@@ -26,7 +26,7 @@ final readonly class SelectionParser
 
     private const string EVERY_FIELD = '*';
 
-    public function __construct(private GetType $getType, private ReferrerReader $referrers) {}
+    public function __construct(private GetType $getType, private PointingFieldReader $pointing) {}
 
     /**
      * @param string $select an empty one asks for every field
@@ -44,7 +44,7 @@ final readonly class SelectionParser
         }
 
         $findings = [];
-        $selection = $this->selection(new SelectedTypes($this->getType, $this->referrers), $type, self::names($select), 1, $findings);
+        $selection = $this->selection(new SelectedTypes($this->getType, $this->pointing), $type, self::names($select), 1, $findings);
 
         return $findings === [] ? $selection : throw new QueryNotValid(...$findings);
     }

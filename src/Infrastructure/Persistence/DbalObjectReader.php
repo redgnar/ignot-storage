@@ -25,7 +25,7 @@ final readonly class DbalObjectReader implements ObjectReader
 
     public function read(ObjectQuery $query): ObjectViews
     {
-        if ($query->id === null) {
+        if ($query->ids === null) {
             return $this->snapshot(static fn(ObjectSnapshot $snapshot): ObjectViews => $snapshot->read($query));
         }
 

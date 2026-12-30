@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Objects\DependentIds;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectView;
@@ -51,6 +52,10 @@ final class DbalObjectSnapshot implements ObjectSnapshot
 
     public function read(ObjectQuery $query): ObjectViews
     {
+        if ($query->size === null) {
+            return $this->named($query, $query->ids ?? throw new \LogicException('Nothing says how many objects to read.'));
+        }
+
         $size = $query->size->value;
         $rows = [];
 
@@ -69,31 +74,31 @@ final class DbalObjectSnapshot implements ObjectSnapshot
         return $this->views($query->type, $query->fields, $rows, $more, \count($rows) === 1 ? null : 'limit');
     }
 
-    public function objects(Type $type, Fields $fields, ObjectIds $ids): ObjectViews
-    {
-        $this->take(\count($ids) * self::columns($fields), 'select');
-
-        $select = $this->compiler->objects($type, $fields, ...$ids);
-        $this->takeTexts($select, $fields);
-
-        return $this->views($type, $fields, $this->fetch($select), false, 'select');
-    }
-
-    public function firstDependents(Type $type, ObjectIds $owners, int $each): iterable
+    public function firstDependents(Type $type, ObjectIds $owners, int $each): DependentIds
     {
         $field = $type->definition->fields->owner() ?? throw new \LogicException('Its objects depend on nothing.');
+        $dependents = new DependentIds();
 
         foreach (array_chunk(iterator_to_array($owners, false), self::OWNERS_AT_ONCE) as $some) {
-            $ids = [];
-
             foreach ($this->fetch($this->compiler->dependents($type, $field, $each, ...$some)) as $row) {
-                $ids[(string) $row['owner_id']][] = new ObjectId((string) $row['id']);
-            }
-
-            foreach ($ids as $owner => $found) {
-                yield new ObjectId($owner) => new ObjectIds(...$found);
+                $dependents->add(new ObjectId((string) $row['owner_id']), new ObjectId((string) $row['id']));
             }
         }
+
+        return $dependents;
+    }
+
+    private function named(ObjectQuery $query, ObjectIds $ids): ObjectViews
+    {
+        $this->take(\count($ids) * self::columns($query->fields), 'select');
+        $rows = [];
+
+        foreach ($this->compiler->compile($query) as $select) {
+            $this->takeTexts($select, $query->fields);
+            array_push($rows, ...$this->fetch($select));
+        }
+
+        return $this->views($query->type, $query->fields, $rows, false, 'select');
     }
 
     /**
