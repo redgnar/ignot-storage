@@ -127,7 +127,7 @@ final class ObjectContentParser
     private static function hasTooManyObjects(string $json): bool
     {
         // Texts may hold any number of brackets. Without the escaped quotes, each text ends at the next quote.
-        $structure = preg_replace('/"[^"]*+"/', '', strtr($json, ['\\\\' => '', '\\"' => ''])) ?? $json;
+        $structure = preg_replace('/"[^"]*+"?/', '', strtr($json, ['\\\\' => '', '\\"' => ''])) ?? $json;
 
         return substr_count($structure, '{') + substr_count($structure, '[') > self::MAX_OBJECTS_AND_LISTS;
     }
