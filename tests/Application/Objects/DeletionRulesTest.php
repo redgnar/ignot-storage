@@ -95,6 +95,25 @@ final class DeletionRulesTest extends DefinitionTestCase
         self::assertCount($before, $this->objects->changes);
     }
 
+    public function testWhatGoesTooDoesNotHideWhatHasToStay(): void
+    {
+        // GIVEN
+        $this->write('address', 11, ['customer' => 1]);
+        $this->write('address', 12, ['customer' => 2]);
+
+        foreach (range(21, 32) as $number) {
+            $this->write('note', $number, ['address' => 11, 'author' => 1]);
+        }
+
+        $this->write('note', 33, ['address' => 12, 'author' => 1]);
+
+        // THEN
+        $this->expectException(ObjectReferenced::class);
+
+        // WHEN
+        $this->delete('customer', 1);
+    }
+
     public function testReferrersAreNamedFieldByField(): void
     {
         // GIVEN

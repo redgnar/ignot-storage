@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Conformance;
 
 use App\Application\Objects\Exception\ObjectReferenced;
+use App\Application\Objects\Exception\WriteInterrupted;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
@@ -144,28 +146,74 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
         self::assertSame(self::json('{"seller":"2"}'), $this->content('order', 31));
     }
 
-    /** @param \Closure(Connection): bool $happens just before the first object of the type is locked */
-    private function interrupted(string $type, \Closure $happens): ObjectRepository
+    public function testNothingStartsToPointAtADependentOnceItIsLocked(): void
+    {
+        // GIVEN
+        $this->write($this->connection, 'address', 11, self::json('{"owner":"1"}'));
+        $refused = false;
+        $objects = $this->interrupted('address', function () use (&$refused): bool {
+            try {
+                return $this->write($this->otherConnection(), 'order', 31, self::json('{"delivery":{"to":"11"}}'));
+            } catch (WriteInterrupted) {
+                return $refused = true;
+            }
+        }, locked: true);
+
+        // WHEN
+        $this->delete($this->connection, 'customer', 1, objects: $objects);
+
+        // THEN
+        self::assertTrue($refused);
+        self::assertSame(['address' => [], 'customer' => [2], 'note' => [], 'order' => []], $this->there());
+    }
+
+    public function testADependentGoesWithTheOwnerItHasNow(): void
+    {
+        // GIVEN
+        $this->write($this->connection, 'address', 11, self::json('{"owner":"1"}'));
+        $this->write($this->connection, 'address', 11, self::json('{"owner":"2"}'));
+
+        // WHEN
+        $this->delete($this->connection, 'customer', 2);
+
+        // THEN
+        self::assertSame(['address' => [], 'customer' => [1], 'note' => [], 'order' => []], $this->there());
+    }
+
+    /**
+     * @param \Closure(Connection): bool $happens
+     * @param bool $locked whether it happens just after the objects of the type are locked, or just before
+     */
+    private function interrupted(string $type, \Closure $happens, bool $locked = false): ObjectRepository
     {
         // SQLite would let nobody else write.
         $other = $this->connection->getDatabasePlatform() instanceof SQLitePlatform ? $this->connection : $this->otherConnection();
 
-        return new class (self::repository($this->connection), $type, static fn(): bool => $happens($other)) implements ObjectRepository {
+        return new class (self::repository($this->connection), $type, static fn(): bool => $happens($other), $locked) implements ObjectRepository {
             /** @param (\Closure(): bool)|null $happens */
-            public function __construct(private readonly ObjectRepository $objects, private readonly string $type, private ?\Closure $happens) {}
+            public function __construct(private readonly ObjectRepository $objects, private readonly string $type, private ?\Closure $happens, private readonly bool $locked) {}
 
             public function find(Type $type, ObjectId $id): ?DataObject
             {
-                $this->interrupt($type);
+                if ($this->locked) {
+                    $this->interrupt($type);
+                }
 
                 return $this->objects->find($type, $id);
             }
 
             public function findToDelete(Type $type, ObjectId $id): ?DataObject
             {
-                $this->interrupt($type);
-
                 return $this->objects->findToDelete($type, $id);
+            }
+
+            public function lock(Type $type, ObjectIds $ids, bool $toDelete): void
+            {
+                if (!$this->locked) {
+                    $this->interrupt($type);
+                }
+
+                $this->objects->lock($type, $ids, $toDelete);
             }
 
             public function save(Type $type, DataObject $object): void

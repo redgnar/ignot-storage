@@ -105,7 +105,7 @@ final class ProblemListener
                 'field' => $path,
                 'ids' => array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($referrers->ids, false)),
                 'code' => 'object.referenced',
-                'message' => \sprintf('Objects of the type "%s" point at it with "%s".', $type, $path),
+                'message' => \sprintf('Objects of the type "%s" point at it, or at what would be deleted with it, with "%s".', $type, $path),
             ];
         }
 
