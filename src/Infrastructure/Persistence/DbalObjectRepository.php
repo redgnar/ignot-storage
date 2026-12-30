@@ -18,10 +18,13 @@ use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\FieldNames;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Type;
 use App\Domain\Types\Value\FieldValues;
+use App\Domain\Types\Value\ListValue;
+use App\Domain\Types\Value\NamedValue;
 use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
 use Doctrine\DBAL\Connection;
@@ -30,6 +33,9 @@ use Doctrine\DBAL\Platforms\SQLitePlatform;
 
 final readonly class DbalObjectRepository implements ObjectRepository
 {
+    /** SQLite takes the fewest in one statement. */
+    private const int MAX_PARAMETERS = 32_000;
+
     public function __construct(private Connection $connection, private ObjectReader $objects) {}
 
     public function find(Type $type, ObjectId $id): ?DataObject
@@ -69,11 +75,13 @@ final readonly class DbalObjectRepository implements ObjectRepository
     {
         $id = $object->id->value;
         $this->connection->insert(TypeTableNames::objects($type->definition->name), ['id' => $id] + RegistryRow::write($object));
-        $this->insertRow(self::dataTable($type), ['id' => $id] + self::row($type->definition->fields, $object->content->values));
+        $this->insertRows(self::dataTable($type), ['id' => $id] + self::row($type->definition->fields, $object->content->values));
 
         foreach ($type->definition->fields as $field) {
             if ($field instanceof StructureField) {
-                $this->insertRow(self::structureTable($type, $field), ['parent_id' => $id] + self::structureRow($field, $object));
+                $this->insertRows(self::partTable($type, $field), ['parent_id' => $id] + self::structureRow($field, $object));
+            } elseif ($field instanceof ListField) {
+                $this->insertRows(self::partTable($type, $field), ...self::entryRows($field, $object));
             }
         }
     }
@@ -93,17 +101,37 @@ final readonly class DbalObjectRepository implements ObjectRepository
         }
 
         foreach ($type->definition->fields as $field) {
-            if ($field instanceof StructureField && $changed->has($field->name)) {
-                $this->updateRow(self::structureTable($type, $field), self::structureRow($field, $object), ['parent_id' => $id]);
+            if (!$changed->has($field->name)) {
+                continue;
+            }
+
+            if ($field instanceof StructureField) {
+                $this->updateRow(self::partTable($type, $field), self::structureRow($field, $object), ['parent_id' => $id]);
+            } elseif ($field instanceof ListField) {
+                $this->connection->delete(self::partTable($type, $field), ['parent_id' => $id]);
+                $this->insertRows(self::partTable($type, $field), ...self::entryRows($field, $object));
             }
         }
     }
 
-    /** @param array<string, string|int|bool|null> $row */
-    private function insertRow(string $table, array $row): void
+    /** @param array<string, string|int|bool|null> ...$rows with the same columns */
+    private function insertRows(string $table, array ...$rows): void
     {
-        $row = $this->quoted($row);
-        $this->connection->insert($table, $row, self::types($row));
+        if ($rows === []) {
+            return;
+        }
+
+        $columns = array_map($this->connection->quoteSingleIdentifier(...), array_keys($rows[0]));
+        $places = '(' . implode(', ', array_fill(0, \count($columns), '?')) . ')';
+
+        foreach (array_chunk($rows, max(1, intdiv(self::MAX_PARAMETERS, \count($columns)))) as $some) {
+            $values = array_merge(...array_map(array_values(...), $some));
+            $this->connection->executeStatement(
+                \sprintf('INSERT INTO %s (%s) VALUES %s', $table, implode(', ', $columns), implode(', ', array_fill(0, \count($some), $places))),
+                $values,
+                array_map(StoredValue::type(...), $values),
+            );
+        }
     }
 
     /**
@@ -158,9 +186,23 @@ final readonly class DbalObjectRepository implements ObjectRepository
         return TypeTableNames::data($type->definition->name, $type->version->major);
     }
 
-    private static function structureTable(Type $type, StructureField $field): string
+    private static function partTable(Type $type, StructureField|ListField $field): string
     {
-        return TypeTableNames::structure($type->definition->name, $type->version->major, $field->name);
+        return TypeTableNames::part($type->definition->name, $type->version->major, $field->name);
+    }
+
+    /** @return list<array<string, string|int|bool|null>> */
+    private static function entryRows(ListField $field, DataObject $object): array
+    {
+        $list = $object->content->valueOf($field->name);
+        $rows = [];
+
+        foreach ($list instanceof ListValue ? $list->entries : [] as $position => $entry) {
+            $values = $entry instanceof StructureValue ? $entry->values : new FieldValues($field->fields(), new NamedValue($field->of->name, $entry));
+            $rows[] = ['parent_id' => $object->id->value, TypeTableNames::POSITION => $position] + self::row($field->fields(), $values);
+        }
+
+        return $rows;
     }
 
     /** @return array<string, string|int|bool|null> without any value when the object has no such structure */

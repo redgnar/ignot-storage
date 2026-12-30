@@ -173,7 +173,7 @@ Each major version of a type has its own table, for example `data_customer_v3`:
 
 - an `id` column with a foreign key to `data_<type>_objects`,
 - simple fields as native columns,
-- lists and nested structures as child tables keyed by `(parent_id, position)`, described below,
+- lists and nested structures as child tables described below,
 - reference fields as `<field>_id` and optionally `<field>_rev`,
 - indexes only on fields marked as filterable in the definition.
 
@@ -183,17 +183,17 @@ Every nested structure and every list is a sub-object: a table of its own whose 
 
 | Field in the type | Table | Rows per object |
 | --- | --- | --- |
-| single structure, such as an address | `data_customer_v2_address` with one column per field of the structure | one |
+| single structure, such as an address | `data_customer_v2_address` with one column per field of the structure, all of them empty when the object has none | one |
 | list of structures, such as order items | `data_order_v3_items` with one column per field of the structure | one per entry |
 | list of simple values, such as tags | `data_order_v3_tags` with a single `value` column | one per entry |
 
-- The key is `(parent_id, position)`. `parent_id` is always the id of the main object and has a foreign key to its row.
+- The key of a list is `(parent_id, _position)`, and no field can have the second name. The key of a single structure is `parent_id`. `parent_id` is always the id of the main object and has a foreign key to its row.
 - A sub-object has no id of its own, no revisions of its own, no address of its own and no entry in the registry of objects.
 - A sub-object cannot be queried directly by default. A reporting feature that reads sub-object tables on their own is a possible later extension. Until then it is read and written only as part of its main object, and its fields can be used in filters on the main type. Otherwise its fields behave like fields of the main object: they can be filterable, classified and masked, they can be references or files, and they follow the same casts in a migration.
 - A list is written by replacing all of its rows in the transaction of the object write.
-- Sub-objects are read in batches, one query per sub-object table for a whole page of results.
-- Nesting goes two levels deep at most. A second-level table is keyed by `(parent_id, position, position2)`, where `parent_id` is still the main object. Anything deeper is a separate object.
-- A type has a limit on entries per list and on the number of sub-object tables. A list that outgrows the limit is modelled as dependent objects.
+- Sub-objects are read in batches, one query per list for a whole page of results. Single structures come with the main table. An object and its sub-objects are always of one state.
+- Nesting goes one level deep: neither a structure nor a list holds another one. Anything deeper is a separate object.
+- A list has at most 1000 entries, and a type at most 10 structures and lists. A list that outgrows the limit is modelled as dependent objects.
 
 ### Rules
 

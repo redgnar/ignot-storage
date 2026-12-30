@@ -11,6 +11,9 @@ use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectReader;
 use App\Application\PageSize;
 use App\Application\Types\GetType;
+use App\Domain\Objects\ObjectId;
+use App\Domain\Types\Field\Field;
+use App\Domain\Types\Field\ListField;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalObjectReader;
@@ -47,7 +50,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
     public function testAPageIsReadThroughAnIndex(): void
     {
         // GIVEN
-        $this->define('sale', [
+        $type = $this->define('sale', [
             ['name' => 'status', 'kind' => 'choice', 'options' => ['open', 'closed', 'lost'], 'required' => true, 'filterable' => true],
             ['name' => 'total', 'kind' => 'decimal', 'precision' => 10, 'scale' => 2, 'filterable' => true],
             ['name' => 'placed_on', 'kind' => 'date', 'required' => true, 'filterable' => true],
@@ -56,6 +59,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
                 ['name' => 'city', 'kind' => 'text', 'max_length' => 50, 'filterable' => true, 'classification' => 'public', 'description' => 'A field.'],
                 ['name' => 'street', 'kind' => 'text', 'max_length' => 100, 'classification' => 'public', 'description' => 'A field.'],
             ]],
+            ['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 20]],
         ]);
         $this->fill();
         $reader = new class (self::reader($this->connection)) implements ObjectReader {
@@ -93,8 +97,15 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
             }
         }
 
+        $list = array_find(iterator_to_array($type->definition->fields), static fn(Field $field): bool => $field instanceof ListField);
+        self::assertInstanceOf(ListField::class, $list);
+        $entries = new ObjectQueryCompiler($this->connection)->entries($type, $list, ...array_map(static fn(int $number): ObjectId => new ObjectId('0195c1a2-7b3e-7f10-9c44-' . (100_000_000_000 + $number * 9973)), range(1, 100)));
+        $plan = $this->plan($entries->getSQL(), $entries->getParameters());
+        fwrite(\STDERR, "\nthe lists of a page\n    " . str_replace("\n", "\n    ", $plan) . "\n");
+
         // THEN
         self::assertSame([], $unread);
+        self::assertTrue($this->usesAnIndex($plan), $plan);
     }
 
     private function fill(): void
@@ -120,13 +131,14 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
                 . "CASE WHEN n % 50 = 9 THEN NULL ELSE (n * 1009 % 1000003) / 100.0 END, $day, 'A sale like any other, with a few words about it.'",
             // One in ten has no address.
             'data_sale_v1_address (parent_id, city, street)' => "$id, CASE WHEN n % 10 = 0 THEN NULL ELSE $city END, CASE WHEN n % 10 = 0 THEN NULL ELSE 'A street 1' END",
+            'data_sale_v1_tags (parent_id, _position, value)' => "$id, 0, 'a word'",
         ] as $table => $values) {
             $numbers = \sprintf('WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < %d)', self::OBJECTS);
             $this->connection->executeStatement(\sprintf('INSERT INTO %s %s SELECT %s FROM numbers', $table, $numbers, $values));
         }
 
         // The servers do this on their own, some time later. Nothing does it for SQLite.
-        foreach ($platform instanceof SQLitePlatform ? [] : ['data_sale_objects', 'data_sale_v1', 'data_sale_v1_address'] as $table) {
+        foreach ($platform instanceof SQLitePlatform ? [] : ['data_sale_objects', 'data_sale_v1', 'data_sale_v1_address', 'data_sale_v1_tags'] as $table) {
             $this->connection->executeQuery(\sprintf('ANALYZE %s %s', $platform instanceof AbstractMySQLPlatform ? 'TABLE' : '', $table))->free();
         }
     }

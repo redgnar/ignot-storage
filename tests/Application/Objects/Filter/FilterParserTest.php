@@ -107,6 +107,8 @@ final class FilterParserTest extends DefinitionTestCase
         yield 'a field that is not in the structure' => ['address.total == 1', ['query.unknown_field'], '"address.total"'];
         yield 'a field of a structure without an index' => ['address.note == null', ['query.not_filterable'], '"address.note"'];
         yield 'a structure' => ['address == null', ['query.not_filterable'], 'such as "address.city"'];
+        yield 'a list' => ['items == null', ['query.not_filterable'], '"items" is a list'];
+        yield 'a field of a list' => ["items.city == 'a'", ['query.not_filterable'], '"items" is a list'];
         yield 'a structure on its own' => ['address', ['query.not_filterable'], '"address" is a structure'];
         yield 'a field of a structure that is no boolean' => ['address.city', ['query.not_allowed'], '"address.city" is not a boolean'];
         yield 'too deep a field' => ['address.city.a == 1', ['query.not_allowed'], 'name of a field on its left'];
@@ -190,6 +192,7 @@ final class FilterParserTest extends DefinitionTestCase
             self::field(['name' => 'paid', 'kind' => 'boolean', 'filterable' => true]),
             self::field(['name' => 'note', 'kind' => 'text']),
             self::field(['name' => 'address', 'kind' => 'structure', 'fields' => $inner]),
+            self::field(['name' => 'items', 'kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => $inner]]),
             self::field(['name' => 'office', 'kind' => 'structure', 'required' => true, 'fields' => $inner]),
         ])->fields;
     }

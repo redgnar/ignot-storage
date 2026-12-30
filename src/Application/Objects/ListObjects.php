@@ -24,14 +24,13 @@ final readonly class ListObjects
     {
         $type = ($this->getType)($typeName);
         $request = $parameters->against($type->definition->fields);
-        $found = $this->objects->read(ObjectQuery::page($type, $request->read(), $request->filter, $request->sort, $parameters->size, $request->after));
-        $page = $found->first($parameters->size);
+        $page = $this->objects->read(ObjectQuery::page($type, $request->read(), $request->filter, $request->sort, $parameters->size, $request->after));
         $last = $page->last();
 
         return new ObjectPage(
             $page,
             $request->shown,
-            $last !== null && \count($found) > \count($page) ? PageCursor::write($request->sort, $last) : null,
+            $last !== null && $page->more ? PageCursor::write($request->sort, $last) : null,
         );
     }
 }

@@ -10,5 +10,5 @@ abstract readonly class FieldValue
     abstract public function equals(self $other): bool;
 
     /** As the field reads it. */
-    abstract public function toJson(): string|int|float|bool|\stdClass;
+    abstract public function toJson(): mixed;
 }

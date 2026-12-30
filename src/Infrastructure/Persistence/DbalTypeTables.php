@@ -15,6 +15,7 @@ use App\Domain\Types\Field\DecimalField;
 use App\Domain\Types\Field\ExternalAddressField;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\IntegerField;
+use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Field\TextField;
@@ -53,12 +54,12 @@ final readonly class DbalTypeTables implements TypeTables
     {
         $data = TypeTableNames::data($type, $major);
         // A creation that was interrupted may have been one of another definition.
-        $structures = array_filter(
+        $parts = array_filter(
             array_map(static fn(OptionallyQualifiedName $name): string => $name->getUnqualifiedName()->getValue(), $this->connection->createSchemaManager()->introspectTableNames()),
             static fn(string $table): bool => str_starts_with($table, $data . '_'),
         );
 
-        foreach ([...$structures, $data, TypeTableNames::changes($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)] as $table) {
+        foreach ([...$parts, $data, TypeTableNames::changes($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)] as $table) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS ' . $this->connection->quoteSingleIdentifier($table));
         }
     }
@@ -109,20 +110,32 @@ final readonly class DbalTypeTables implements TypeTables
 
         foreach ($definition->fields as $field) {
             if ($field instanceof StructureField) {
-                $this->addFields($schema, TypeTableNames::structure($definition->name, $major, $field->name), 'parent_id', $name, $field->fields, $field->required);
+                $this->addFields($schema, TypeTableNames::part($definition->name, $major, $field->name), 'parent_id', $name, $field->fields, $field->required);
+            } elseif ($field instanceof ListField) {
+                $this->addFields($schema, TypeTableNames::part($definition->name, $major, $field->name), 'parent_id', $name, $field->fields(), list: $field);
             }
         }
 
         return $schema;
     }
 
-    /** @param bool $required false when a row may be without any value */
-    private function addFields(Schema $schema, string $name, string $key, string $parent, Fields $fields, bool $required = true): void
+    /**
+     * @param bool $required false when a row may be without any value
+     * @param ListField|null $list whose entries the rows are
+     */
+    private function addFields(Schema $schema, string $name, string $key, string $parent, Fields $fields, bool $required = true, ?ListField $list = null): void
     {
         $table = $schema->createTable($name);
         $table->addColumn(self::quoted($key), 'guid');
-        $table->setPrimaryKey([self::quoted($key)]);
-        $table->addForeignKeyConstraint($parent, [self::quoted($key)], [self::quoted('id')], [], TypeTableNames::foreignKey($name));
+
+        if ($list === null) {
+            $table->setPrimaryKey([self::quoted($key)]);
+        } else {
+            $table->addColumn(TypeTableNames::POSITION, 'integer');
+            $table->setPrimaryKey([self::quoted($key), TypeTableNames::POSITION]);
+        }
+
+        self::addReference($table, $parent, $key);
         $indexes = 0;
 
         foreach ($fields as $field) {
@@ -131,7 +144,7 @@ final readonly class DbalTypeTables implements TypeTables
             }
 
             [$type, $options] = $this->column($field);
-            $table->addColumn(self::quoted($field->name->value), $type, ['notnull' => $required && $field->required] + $options);
+            $table->addColumn(self::quoted($field->name->value), $type, ['notnull' => $required && ($field->required || $field === $list?->of)] + $options);
 
             if ($field->filterable) {
                 // The id makes the order of a page complete.
@@ -155,13 +168,13 @@ final readonly class DbalTypeTables implements TypeTables
         self::addReference($table, $objects);
     }
 
-    private static function addReference(Table $table, string $objects): void
+    private static function addReference(Table $table, string $parent, string $key = 'object_id'): void
     {
-        $table->addForeignKeyConstraint($objects, ['object_id'], ['id'], [], TypeTableNames::foreignKey($table->getObjectName()->getUnqualifiedName()->getValue()));
+        $table->addForeignKeyConstraint($parent, [self::quoted($key)], [self::quoted('id')], [], TypeTableNames::foreignKey($table->getObjectName()->getUnqualifiedName()->getValue()));
 
         // DBAL adds an index of its own, although a longer one already begins with this column.
         foreach ($table->getIndexes() as $index) {
-            if ($index->getColumns() === ['object_id']) {
+            if ($index->getUnquotedColumns() === [$key] && !$index->isPrimary()) {
                 $table->dropIndex($index->getName());
             }
         }

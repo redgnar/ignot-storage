@@ -10,6 +10,7 @@ use App\Application\Objects\LocatedField;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\BooleanField;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Value\BooleanValue;
 use App\Domain\Types\Value\SimpleValue;
@@ -216,7 +217,7 @@ final class FilterParser
 
         return match (true) {
             $field === null => $this->refuse('query.unknown_field', \sprintf('The type has no field "%s".', $path)),
-            $field instanceof StructureField => $this->refuse('query.not_filterable', LocatedField::refusalOf($field)),
+            $field instanceof StructureField, $field instanceof ListField => $this->refuse('query.not_filterable', LocatedField::refusalOf($field)),
             !$field->field->filterable => $this->refuse('query.not_filterable', \sprintf('The field "%s" is not filterable.', $path)),
             default => $field,
         };

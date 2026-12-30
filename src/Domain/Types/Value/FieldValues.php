@@ -72,6 +72,6 @@ final readonly class FieldValues
     /** Fields without a value are left out. */
     public function toJson(): \stdClass
     {
-        return (object) array_map(static fn(FieldValue $value): string|int|float|bool|\stdClass => $value->toJson(), $this->values);
+        return (object) array_map(static fn(FieldValue $value): mixed => $value->toJson(), $this->values);
     }
 }

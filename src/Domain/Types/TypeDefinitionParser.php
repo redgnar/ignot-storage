@@ -6,6 +6,7 @@ namespace App\Domain\Types;
 
 use App\Domain\Types\Document\DefinitionDocument;
 use App\Domain\Types\Document\DefinitionShape;
+use App\Domain\Types\Document\ListEntryNotation;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use Ingot\Error\ErrorReport;
 use Ingot\MapperBuilder;
@@ -29,6 +30,13 @@ final class TypeDefinitionParser
     {
         $source = Source::json($json);
         self::refuse($this->shape->check($source));
+        $definition = $source->data();
+
+        if ($definition instanceof \stdClass) {
+            ListEntryNotation::complete($definition);
+            $source = Source::array($definition);
+        }
+
         self::refuse(DefinitionRules::check($this->read(DefinitionDocument::class, $source)));
 
         return $this->read(TypeDefinition::class, $source);
@@ -37,7 +45,12 @@ final class TypeDefinitionParser
     /** The shortest document that parse() reads back as the same definition. */
     public function write(TypeDefinition $definition): string
     {
-        return json_encode($this->mapper->normalize($definition), \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES);
+        $flags = \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES;
+        $document = json_decode(json_encode($this->mapper->normalize($definition), $flags), flags: $flags);
+        \assert($document instanceof \stdClass);
+        ListEntryNotation::shorten($document);
+
+        return json_encode($document, $flags);
     }
 
     /**

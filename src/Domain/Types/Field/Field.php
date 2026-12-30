@@ -22,8 +22,11 @@ abstract class Field
         'external_address' => ExternalAddressField::class,
     ];
 
+    /** @var array<string, class-string<self>> each with a table of its own */
+    public const array PARTS = ['structure' => StructureField::class, 'list' => ListField::class];
+
     /** @var array<string, class-string<self>> */
-    public const array KINDS = self::SIMPLE_KINDS + ['structure' => StructureField::class];
+    public const array KINDS = self::SIMPLE_KINDS + self::PARTS;
 
     public function __construct(
         public readonly FieldName $name,

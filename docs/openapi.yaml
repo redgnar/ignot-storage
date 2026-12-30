@@ -641,6 +641,8 @@ components:
           $ref: '#/components/schemas/ExternalAddressField'
         -
           $ref: '#/components/schemas/StructureField'
+        -
+          $ref: '#/components/schemas/ListField'
     TextField:
       required:
         - kind
@@ -932,6 +934,34 @@ components:
           type: boolean
       type: object
       additionalProperties: false
+    ListField:
+      required:
+        - kind
+        - name
+        - classification
+        - description
+        - of
+      properties:
+        kind:
+          const: list
+        name:
+          $ref: '#/components/schemas/FieldName'
+        classification:
+          $ref: '#/components/schemas/Classification'
+        description:
+          $ref: '#/components/schemas/Description'
+        of:
+          $ref: '#/components/schemas/ListEntry'
+        required:
+          type: boolean
+        max_items:
+          $ref: '#/components/schemas/MaxItems'
+      type: object
+      additionalProperties: false
+    MaxItems:
+      type: integer
+      maximum: 1000
+      minimum: 1
     SimpleFields:
       type: array
       items:
@@ -954,6 +984,160 @@ components:
             $ref: '#/components/schemas/ExternalAddressField'
       maxItems: 100
       minItems: 1
+    ListEntry:
+      anyOf:
+        -
+          required:
+            - kind
+          properties:
+            kind:
+              const: text
+            filterable:
+              type: boolean
+            max_length:
+              $ref: '#/components/schemas/TextMaxLength'
+            min_length:
+              $ref: '#/components/schemas/TextMinLength'
+          type: object
+          additionalProperties: false
+        -
+          required:
+            - kind
+          properties:
+            kind:
+              const: integer
+            filterable:
+              type: boolean
+            min:
+              anyOf:
+                -
+                  $ref: '#/components/schemas/IntegerValue'
+                -
+                  type: 'null'
+            max:
+              anyOf:
+                -
+                  $ref: '#/components/schemas/IntegerValue'
+                -
+                  type: 'null'
+          type: object
+          additionalProperties: false
+        -
+          required:
+            - kind
+            - precision
+            - scale
+          properties:
+            kind:
+              const: decimal
+            filterable:
+              type: boolean
+            precision:
+              $ref: '#/components/schemas/DecimalPrecision'
+            scale:
+              $ref: '#/components/schemas/DecimalScale'
+            min:
+              anyOf:
+                -
+                  $ref: '#/components/schemas/DecimalLimit'
+                -
+                  type: 'null'
+            max:
+              anyOf:
+                -
+                  $ref: '#/components/schemas/DecimalLimit'
+                -
+                  type: 'null'
+          type: object
+          additionalProperties: false
+        -
+          required:
+            - kind
+          properties:
+            kind:
+              const: date
+            filterable:
+              type: boolean
+            min:
+              anyOf:
+                -
+                  $ref: '#/components/schemas/DateValue'
+                -
+                  type: 'null'
+            max:
+              anyOf:
+                -
+                  $ref: '#/components/schemas/DateValue'
+                -
+                  type: 'null'
+          type: object
+          additionalProperties: false
+        -
+          required:
+            - kind
+          properties:
+            kind:
+              const: datetime
+            filterable:
+              type: boolean
+            min:
+              anyOf:
+                -
+                  $ref: '#/components/schemas/DateTimeValue'
+                -
+                  type: 'null'
+            max:
+              anyOf:
+                -
+                  $ref: '#/components/schemas/DateTimeValue'
+                -
+                  type: 'null'
+          type: object
+          additionalProperties: false
+        -
+          required:
+            - kind
+          properties:
+            kind:
+              const: boolean
+            filterable:
+              type: boolean
+          type: object
+          additionalProperties: false
+        -
+          required:
+            - kind
+            - options
+          properties:
+            kind:
+              const: choice
+            filterable:
+              type: boolean
+            options:
+              $ref: '#/components/schemas/ChoiceOptions'
+          type: object
+          additionalProperties: false
+        -
+          required:
+            - kind
+          properties:
+            kind:
+              const: external_address
+            filterable:
+              type: boolean
+          type: object
+          additionalProperties: false
+        -
+          required:
+            - kind
+            - fields
+          properties:
+            kind:
+              const: structure
+            fields:
+              $ref: '#/components/schemas/SimpleFields'
+          type: object
+          additionalProperties: false
     Object:
       required:
         - id

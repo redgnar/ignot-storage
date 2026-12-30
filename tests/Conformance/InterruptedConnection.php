@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Conformance;
+
+use Doctrine\DBAL\Connection;
+
+/** Lets something happen between two queries of one read. */
+final class InterruptedConnection extends Connection
+{
+    /** @var (\Closure(): void)|null */
+    public ?\Closure $afterTheFirst = null;
+
+    public function fetchAllAssociative(string $query, array $params = [], array $types = []): array
+    {
+        $rows = parent::fetchAllAssociative($query, $params, $types);
+        $happens = $this->afterTheFirst;
+        $this->afterTheFirst = null;
+
+        if ($happens !== null) {
+            $happens();
+        }
+
+        return $rows;
+    }
+}
