@@ -151,10 +151,25 @@ final class FilterSqlTest extends DefinitionTestCase
         }
     }
 
+    #[DataProvider('onLists')]
+    public function testAConditionOnAListAsksForAnEntry(string $filter, string $sql): void
+    {
+        self::assertSame($sql, self::sql($filter, [['name' => 'l', 'kind' => 'list', 'of' => ['kind' => 'integer', 'filterable' => true]]]));
+    }
+
+    /** @return iterable<array{string, string}> */
+    public static function onLists(): iterable
+    {
+        yield ['l < 1', 'd.id IN (SELECT e.parent_id FROM data_customer_v1_l e WHERE e."value" < 1)'];
+        yield ['l != 1', '(SELECT 1 FROM data_customer_v1_l e WHERE e.parent_id = d.id AND e."value" = 1 LIMIT 1) IS NULL'];
+        yield ['l in [1, 2]', 'd.id IN (SELECT e.parent_id FROM data_customer_v1_l e WHERE (e."value" = 1 OR e."value" = 2))'];
+        yield ['l == null', '(SELECT 1 FROM data_customer_v1_l e WHERE e.parent_id = d.id AND e."value" IS NOT NULL LIMIT 1) IS NULL'];
+    }
+
     /** @param list<array<string, mixed>> $fields */
     private static function sql(string $filter, array $fields): string
     {
-        $definition = self::parse(array_map(static fn(array $field): \stdClass => self::field($field + ['filterable' => true]), $fields));
+        $definition = self::parse(array_map(static fn(array $field): \stdClass => self::field($field + ($field['kind'] === 'list' ? [] : ['filterable' => true])), $fields));
         $type = new Type(new TypeId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11'), $definition, new TypeVersion(new MajorVersion(1), new MinorVersion(0)), TypeState::Active, new \DateTimeImmutable());
         $query = ObjectQuery::page($type, $definition->fields, FilterParser::parse($filter, $definition->fields), new ObjectSort(), new PageSize(1), null);
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);

@@ -21,7 +21,7 @@ final readonly class ListRequest
             $read[$field->name->value] = $field;
         }
 
-        $sorted = $this->sort->field->structure ?? $this->sort->field->field ?? null;
+        $sorted = $this->sort->field->part ?? $this->sort->field->field ?? null;
 
         if ($sorted !== null) {
             $read[$sorted->name->value] = $sorted;

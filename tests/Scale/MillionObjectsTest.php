@@ -45,6 +45,17 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         ["address.city > 'city 10000' and status == 'open'", 'address.city'],
         ['address.city == null', 'id'],
         ["status == 'open'", 'address.city'],
+        ["tags == 'word 00103'", 'id'],
+        ["tags == 'word 00103'", '-total'],
+        ["tags == 'common'", 'id'],
+        ["tags == 'common'", '-total'],
+        ["tags == 'other'", 'id'],
+        ["tags != 'common'", 'id'],
+        ["tags != 'common'", '-total'],
+        ["tags == 'word 00103' or tags == 'word 00104'", 'id'],
+        ["tags == 'word 00103' or status == 'lost'", 'id'],
+        ["tags == 'common' and tags == 'word 00103' and status == 'open'", 'placed_on'],
+        ['tags == null', 'id'],
     ];
 
     public function testAPageIsReadThroughAnIndex(): void
@@ -59,7 +70,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
                 ['name' => 'city', 'kind' => 'text', 'max_length' => 50, 'filterable' => true, 'classification' => 'public', 'description' => 'A field.'],
                 ['name' => 'street', 'kind' => 'text', 'max_length' => 100, 'classification' => 'public', 'description' => 'A field.'],
             ]],
-            ['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 20]],
+            ['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 20, 'filterable' => true]],
         ]);
         $this->fill();
         $reader = new class (self::reader($this->connection)) implements ObjectReader {
@@ -124,6 +135,9 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
 
         $city = $platform->getConcatExpression("'city '", 'SUBSTR(CAST(100000 + n % 20000 * 7919 % 20000 AS CHAR(6)), 2, 5)');
 
+        $word = $platform->getConcatExpression("'word '", 'SUBSTR(CAST(100000 + n % 20000 * 7919 % 20000 AS CHAR(6)), 2, 5)');
+        $tags = "INSERT INTO data_sale_v1_tags (parent_id, _position, value) %s SELECT $id, %s FROM numbers WHERE n %% 10 <> 0";
+
         foreach ([
             'data_sale_objects (id, rev, created_at, created_by, updated_at, updated_by)' => "$id, 1, '2026-12-29 11:00:00', 'somebody', '2026-12-29 11:00:00', 'somebody'",
             // One in ten is open, one in a thousand is lost, one in fifty has no total.
@@ -131,10 +145,14 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
                 . "CASE WHEN n % 50 = 9 THEN NULL ELSE (n * 1009 % 1000003) / 100.0 END, $day, 'A sale like any other, with a few words about it.'",
             // One in ten has no address.
             'data_sale_v1_address (parent_id, city, street)' => "$id, CASE WHEN n % 10 = 0 THEN NULL ELSE $city END, CASE WHEN n % 10 = 0 THEN NULL ELSE 'A street 1' END",
-            'data_sale_v1_tags (parent_id, _position, value)' => "$id, 0, 'a word'",
         ] as $table => $values) {
             $numbers = \sprintf('WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < %d)', self::OBJECTS);
             $this->connection->executeStatement(\sprintf('INSERT INTO %s %s SELECT %s FROM numbers', $table, $numbers, $values));
+        }
+
+        // A word that 50 objects have, one that a hundred thousand have, and one object in ten without any.
+        foreach (["0, $word", "1, CASE WHEN n % 10 = 1 THEN 'common' ELSE 'other' END"] as $entry) {
+            $this->connection->executeStatement(\sprintf($tags, \sprintf('WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < %d)', self::OBJECTS), $entry));
         }
 
         // The servers do this on their own, some time later. Nothing does it for SQLite.
@@ -150,7 +168,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         $explain = match (true) {
             $platform instanceof PostgreSQLPlatform => 'EXPLAIN (COSTS OFF) ',
             $platform instanceof SQLitePlatform => 'EXPLAIN QUERY PLAN ',
-            default => 'EXPLAIN ',
+            default => "SET STATEMENT optimizer_switch = 'materialization=off' FOR EXPLAIN ",
         };
 
         return implode("\n", array_map(
@@ -166,7 +184,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         $whole = match (true) {
             $platform instanceof PostgreSQLPlatform => '/Seq Scan/',
             $platform instanceof SQLitePlatform => '/SCAN \w+(?! USING)/',
-            default => '/^\S+ SIMPLE \w+ ALL /m',
+            default => '/^\d+ [A-Z ]+ \w+ ALL /m',
         };
 
         return $plan !== '' && preg_match($whole, $plan) === 0;

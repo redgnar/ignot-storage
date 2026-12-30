@@ -99,7 +99,7 @@ final readonly class ListParameters
         }
 
         if ($field instanceof StructureField || $field instanceof ListField) {
-            $findings[] = new ListFinding('sort', 'query.not_sortable', LocatedField::refusalOf($field));
+            $findings[] = new ListFinding('sort', 'query.not_sortable', $field instanceof ListField ? \sprintf('"%s" is a list, and objects cannot be sorted by one.', $name) : LocatedField::refusalOf($field));
 
             return null;
         }

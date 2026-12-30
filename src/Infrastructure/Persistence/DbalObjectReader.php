@@ -180,7 +180,8 @@ final readonly class DbalObjectReader implements ObjectReader
             $this->connection->executeStatement(\sprintf('SET LOCAL statement_timeout = %d', $milliseconds));
         }
 
-        return $platform instanceof MariaDBPlatform ? \sprintf('SET STATEMENT max_statement_time = %.3F FOR ', $milliseconds / 1000) : '';
+        // Without the switch MariaDB collects every entry that meets a condition before it looks for the first object.
+        return $platform instanceof MariaDBPlatform ? \sprintf("SET STATEMENT max_statement_time = %.3F, optimizer_switch = 'materialization=off' FOR ", $milliseconds / 1000) : '';
     }
 
     /**

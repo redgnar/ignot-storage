@@ -6,10 +6,12 @@ namespace App\Tests\Application\Objects\Fake;
 
 use App\Application\Objects\Filter\AnyFilter;
 use App\Application\Objects\Filter\ComparisonOperator;
+use App\Application\Objects\Filter\EntryFilter;
 use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
 use App\Application\Objects\Filter\ObjectFilter;
+use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectView;
 use App\Application\Objects\ObjectViews;
@@ -21,8 +23,11 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Type;
+use App\Domain\Types\Value\FieldValue;
+use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\NamedValue;
 use App\Domain\Types\Value\SimpleValue;
+use App\Domain\Types\Value\StructureValue;
 
 final class InMemoryObjects implements ObjectReader, ObjectRepository
 {
@@ -71,25 +76,32 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
         ));
     }
 
-    private static function meets(ObjectFilter $filter, ObjectContent $content): bool
+    /** @param FieldValue|null $entry of the list a condition is about */
+    private static function meets(ObjectFilter $filter, ObjectContent $content, ?FieldValue $entry = null): bool
     {
         if ($filter instanceof EveryFilter) {
-            return array_all($filter->filters, static fn(ObjectFilter $each): bool => self::meets($each, $content));
+            return array_all($filter->filters, static fn(ObjectFilter $each): bool => self::meets($each, $content, $entry));
         }
 
         if ($filter instanceof AnyFilter) {
-            return array_any($filter->filters, static fn(ObjectFilter $each): bool => self::meets($each, $content));
+            return array_any($filter->filters, static fn(ObjectFilter $each): bool => self::meets($each, $content, $entry));
+        }
+
+        if ($filter instanceof EntryFilter) {
+            $list = $content->valueOf($filter->list->name);
+
+            return array_any($list instanceof ListValue ? $list->entries : [], static fn(FieldValue $each): bool => self::meets($filter->condition, $content, $each)) === $filter->some;
         }
 
         if ($filter instanceof FieldPresence) {
-            return ($filter->field->valueIn($content) !== null) === $filter->present;
+            return (self::value($filter->field, $content, $entry) !== null) === $filter->present;
         }
 
         if (!$filter instanceof FieldComparison) {
             throw new \LogicException('A filter of another kind.');
         }
 
-        $value = $filter->field->valueIn($content);
+        $value = self::value($filter->field, $content, $entry);
         $order = $value === null ? null : self::order($value->toJson(), $filter->value->toJson());
 
         return $order !== null && match ($filter->operator) {
@@ -100,6 +112,13 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
             ComparisonOperator::Above => $order > 0,
             ComparisonOperator::AtLeast => $order >= 0,
         };
+    }
+
+    private static function value(LocatedField $field, ObjectContent $content, ?FieldValue $entry): ?SimpleValue
+    {
+        $value = $entry instanceof StructureValue ? $entry->values->of($field->field->name) : ($entry ?? $field->valueIn($content));
+
+        return $value instanceof SimpleValue ? $value : null;
     }
 
     private static function order(string|int|float|bool|null $one, string|int|float|bool|null $other): int
