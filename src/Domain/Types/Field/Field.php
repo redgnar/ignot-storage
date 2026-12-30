@@ -29,6 +29,6 @@ abstract class Field
         public readonly FieldName $name,
         public readonly Classification $classification,
         public readonly Description $description,
-        public readonly bool $required = false,
+        public readonly bool $required,
     ) {}
 }

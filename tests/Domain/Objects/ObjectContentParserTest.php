@@ -207,7 +207,7 @@ final class ObjectContentParserTest extends ObjectsTestCase
     public function testAFieldOfAnUnknownClassIsAMistakeInTheStore(): void
     {
         // GIVEN
-        $field = new class (new FieldName('a'), new Classification('public'), new Description('A field.')) extends Field {};
+        $field = new class (new FieldName('a'), new Classification('public'), new Description('A field.'), false) extends Field {};
 
         // THEN
         $this->expectException(\LogicException::class);
