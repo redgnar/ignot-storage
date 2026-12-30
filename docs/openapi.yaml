@@ -1175,7 +1175,7 @@ components:
               type: string
           type: object
         content:
-          description: 'The values, by the name of the field. Null for a field without one.'
+          description: 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out.'
           type: object
       type: object
     Revision:
@@ -1208,7 +1208,7 @@ components:
             - integer
             - 'null'
         content:
-          description: 'The values, by the name of the field. Null for a field without one.'
+          description: 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out.'
           type: object
       type: object
     RevisionSummary:

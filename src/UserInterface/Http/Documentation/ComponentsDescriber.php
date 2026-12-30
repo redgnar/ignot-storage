@@ -95,7 +95,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     /** @return array<string, mixed> */
     private static function content(): array
     {
-        return ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one.'];
+        return ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out.'];
     }
 
     /** @return array<string, mixed> */
