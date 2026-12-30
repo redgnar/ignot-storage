@@ -9,6 +9,7 @@ use App\Application\Objects\RevisionView;
 use App\Domain\Objects\Authorship;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Value\FieldValues;
 use App\Domain\Types\Value\StructureValue;
@@ -60,9 +61,12 @@ final class ObjectJson
 
         foreach ($shown as $field) {
             $value = $content->of($field->name);
-            $values[$field->name->value] = $field instanceof StructureField && $value instanceof StructureValue
-                ? self::content($value->values, $field->fields)
-                : $value?->toJson();
+            $values[$field->name->value] = match (true) {
+                // The empty fields of a thousand entries would make it too large to be sent back.
+                $field instanceof ListField => $value?->toJson() ?? [],
+                $field instanceof StructureField && $value instanceof StructureValue => self::content($value->values, $field->fields),
+                default => $value?->toJson(),
+            };
         }
 
         return $values;

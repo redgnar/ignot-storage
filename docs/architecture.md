@@ -24,11 +24,13 @@ names the implementation of a port.
 | `data_book_objects` | each object: its revision, who wrote it and when |
 | `data_book_v1` | the content of each object, a column for each field |
 | `data_book_v1_cover` | each object: its structure `cover`, a column for each field. All of them are empty when the object has none |
+| `data_book_v1_authors` | each entry of the list `authors`: a column for each field, or `value`. `_position` is its place, counted from 0 |
 | `data_book_changes` | each change, numbered in the order of the commits: the revision it made and, when the type is `audited`, who made it and which fields it touched |
 | `data_book_revisions` | the content after every change, as JSON; only when the type is `versioned` |
 
 - **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one.
 - **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name.
+- **An object and its lists are read in one transaction of the level `REPEATABLE READ`**, one query for each list and page.
 - Moments are kept in UTC, to the second.
 - `TypeDefinition` is read from the database on every request, so a type is known to every worker at once.
 
@@ -65,7 +67,8 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
 PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance suite. They differ in this:
 
 - A list that takes over five seconds is given up on PostgreSQL and MariaDB. SQLite has no such limit.
-- SQLite has one writer at a time for the whole file.
+- SQLite has one writer at a time for the whole file. Reading does not hold it up, because a migration sets the journal to `WAL`;
+  the files `-wal` and `-shm` next to the database belong to it.
 - **SQLite needs `ANALYZE` from time to time**, which the servers do on their own. Among a million objects, one filtered
   and sorted page took 7.3 s without it and 0.24 s with it.
 - **After a database is brought back from a copy, tell every reader of the [changes](reading-objects.md#what-changed-since) to start

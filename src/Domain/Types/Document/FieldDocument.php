@@ -18,6 +18,7 @@ use Ingot\Attribute\Name as Key;
     'choice' => FieldWithoutRangeDocument::class,
     'external_address' => FieldWithoutRangeDocument::class,
     'structure' => FieldWithoutRangeDocument::class,
+    'list' => FieldWithoutRangeDocument::class,
 ])]
 abstract class FieldDocument
 {
@@ -38,5 +39,8 @@ abstract class FieldDocument
         public readonly ?int $minLength = null,
         public readonly array $options = [],
         public readonly array $fields = [],
+        public readonly ?FieldDocument $of = null,
+        #[Key('max_items')]
+        public readonly ?int $maxItems = null,
     ) {}
 }

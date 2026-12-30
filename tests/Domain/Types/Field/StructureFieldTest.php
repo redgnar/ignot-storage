@@ -84,7 +84,7 @@ final class StructureFieldTest extends DefinitionTestCase
 
         // THEN
         self::assertCount(10, self::parse($structures(10))->fields);
-        self::assertRefused(['/fields/10/kind definition.too_many_structures'], self::document(['fields' => $structures(12)]));
+        self::assertRefused(['/fields/10/kind definition.too_many_parts'], self::document(['fields' => $structures(12)]));
     }
 
     public function testMoreThanTenAreNoFields(): void

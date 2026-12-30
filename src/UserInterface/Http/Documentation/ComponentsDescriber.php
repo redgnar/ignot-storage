@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Documentation;
 
 use App\Application\Objects\ChangeOperation;
+use App\Domain\Types\Document\ListEntryNotation;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\TypeDefinition;
 use Ingot\SchemaGen\SchemaGenerator;
 use Nelmio\ApiDocBundle\Describer\DescriberInterface;
@@ -43,13 +45,41 @@ final readonly class ComponentsDescriber implements DescriberInterface
         ]);
 
         $schemas = self::decode($schemas);
-        // The generated schema would allow a structure in a structure.
-        $kinds = array_map(static fn(string $class): array => ['$ref' => '#/components/schemas/' . new \ReflectionClass($class)->getShortName()], array_values(Field::SIMPLE_KINDS));
+        $kinds = array_map(static fn(string $class): array => ['$ref' => '#/components/schemas/' . self::nameOf($class)], array_values(Field::SIMPLE_KINDS));
 
+        // The generated schema would allow any field inside another.
         return array_replace_recursive($schemas, [
             'StructureField' => ['properties' => ['fields' => ['$ref' => '#/components/schemas/SimpleFields']]],
             'SimpleFields' => ['type' => 'array', 'items' => ['anyOf' => $kinds], 'maxItems' => Fields::MAX, 'minItems' => 1],
+            'ListField' => ['properties' => ['of' => ['$ref' => '#/components/schemas/ListEntry']]],
+            'ListEntry' => ['anyOf' => self::entries($schemas)],
         ]);
+    }
+
+    /**
+     * @param array<mixed> $schemas
+     *
+     * @return list<array<mixed>>
+     */
+    private static function entries(array $schemas): array
+    {
+        $entries = [];
+
+        foreach ([...array_values(Field::SIMPLE_KINDS), StructureField::class] as $class) {
+            /** @var array{properties: array<string, mixed>, required: list<string>} $schema */
+            $schema = $schemas[self::nameOf($class)];
+            $schema['properties'] = array_diff_key($schema['properties'], array_flip(ListEntryNotation::LEFT_OUT));
+            $schema['required'] = array_values(array_diff($schema['required'], ListEntryNotation::LEFT_OUT));
+            $entries[] = $class === StructureField::class ? array_replace_recursive($schema, ['properties' => ['fields' => ['$ref' => '#/components/schemas/SimpleFields']]]) : $schema;
+        }
+
+        return $entries;
+    }
+
+    /** @param class-string $class */
+    private static function nameOf(string $class): string
+    {
+        return new \ReflectionClass($class)->getShortName();
     }
 
     /** @return array<string, mixed> */
@@ -65,7 +95,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     /** @return array<string, mixed> */
     private static function content(): array
     {
-        return ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one.'];
+        return ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out.'];
     }
 
     /** @return array<string, mixed> */

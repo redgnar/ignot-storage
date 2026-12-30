@@ -10,6 +10,9 @@ use App\Domain\Types\TypeName;
 
 final class TypeTableNames
 {
+    /** The column with the place of an entry in its list, counted from 0. No field can have such a name. */
+    public const string POSITION = '_position';
+
     /** One row for each object, whatever version its type is in. */
     public static function objects(TypeName $type): string
     {
@@ -31,10 +34,10 @@ final class TypeTableNames
         return \sprintf('data_%s_v%d', $type->value, $major->value);
     }
 
-    /** One row for each object, also for one without the structure. */
-    public static function structure(TypeName $type, MajorVersion $major, FieldName $structure): string
+    /** Of a structure, with one row for each object, also for one without it, or of a list, with one for each entry. */
+    public static function part(TypeName $type, MajorVersion $major, FieldName $part): string
     {
-        return self::data($type, $major) . '_' . $structure->value;
+        return self::data($type, $major) . '_' . $part->value;
     }
 
     /** No table can have such a name. PostgreSQL keeps the names of both in one place, and cuts them at 63 bytes. */

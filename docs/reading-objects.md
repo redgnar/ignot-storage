@@ -19,14 +19,20 @@ How they are written: [`writing-objects.md`](writing-objects.md).
     "address": {
       "city": "Lublin",
       "street": "Lipowa 1"
-    }
+    },
+    "phones": [
+      {"number": "+48 81 000 00 00", "note": "Until 4 pm."},
+      {"number": "+48 600 000 000"}
+    ],
+    "tags": ["wholesale"]
   }
 }
 ```
 
-- A field without a value is `null`.
+- A field without a value is `null`, and a list without entries is `[]`. An entry of a list shows only the fields that have a value.
+- **An object is shown as it was at one moment**, with its structures and lists, whatever is written meanwhile.
 - Every moment is in UTC, whatever offset it was written with.
-- `content` can be sent back with `PUT` as it is.
+- `content` can be sent back with `PUT` as it is, unless its `null`s take a very large one over the limits of a document.
 
 ## A list
 
@@ -47,6 +53,8 @@ above.
 - **Objects without a value come last**, in both directions.
 - Texts are compared by their characters' codes, so `Z` comes before `a`, and `ą` after `z`.
 - An object whose sorted value changes while the list is read may appear twice, or not at all.
+- **A page whose lists are too long together is refused** with `400`: the entries of each list times the fields of an entry, 100 000 in
+  all. Ask for fewer objects, or leave a list out with `fields`. One object is always shown whole.
 - **Leave large texts out with `fields`**, or ask for fewer objects. A page is held in memory as a whole, and one of
   more than about 50 MB fails with `500`.
 
@@ -62,6 +70,7 @@ The expression is a value in a URL, so it has to be percent-encoded.
   `not in [1, 2]`. A `boolean` field also stands on its own: `paid and total > 100`.
 - **Join** with `and`, `or` and `not`. `and` binds stronger than `or`, and what follows `not` needs parentheses.
 - **A field of a structure** is written `address.city`. It has no value when the object has no such structure.
+- **A list cannot be filtered or sorted by.**
 - **`== null` and `!= null`** ask whether there is a value.
 - **Without a value, only `==` with something, `<`, `<=`, `>`, `>=` and `in` fail; `!=` and `not in` hold.** So
   `status != 'open'` also finds objects without a status, and `not (…)` always finds exactly the others.

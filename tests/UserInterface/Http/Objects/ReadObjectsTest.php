@@ -129,6 +129,33 @@ final class ReadObjectsTest extends ApiTestCase
         self::assertSame(['address' => null], self::json($this->send('GET', $uri))['content']);
     }
 
+    public function testAListOfAnObjectIsWrittenAndRead(): void
+    {
+        // GIVEN
+        $this->send('POST', '/types', <<<'JSON'
+            {"name": "customer", "description": "A customer.", "versioned": true, "fields": [
+                {"name": "phones", "kind": "list", "max_items": 2, "classification": "pii", "description": "Phones.", "of": {"kind": "structure", "fields": [
+                    {"name": "number", "kind": "text", "required": true, "classification": "pii", "description": "A number."},
+                    {"name": "note", "kind": "text", "classification": "pii", "description": "When to call."}
+                ]}},
+                {"name": "tags", "kind": "list", "classification": "public", "description": "Tags.", "of": {"kind": "text"}}
+            ]}
+            JSON);
+        $uri = '/objects/customer/0195c1a2-7b3e-7f10-9c44-000000000001';
+        $content = ['phones' => [['number' => '2'], ['number' => '1', 'note' => 'late']], 'tags' => []];
+
+        // WHEN
+        $this->send('PUT', $uri, '{"phones": [{"number": "2"}, {"number": "1", "note": "late"}]}', caller: 'anna');
+        $this->send('PUT', $uri, json_encode(self::json($this->send('GET', $uri))['content'], \JSON_THROW_ON_ERROR), caller: 'anna');
+
+        // THEN
+        self::assertSame([1, $content], array_values(array_intersect_key(self::json($this->send('GET', $uri)), ['revision' => 1, 'content' => 1])));
+        self::assertSame($content, self::json($this->send('GET', $uri . '/revisions/1'))['content']);
+        self::assertSame([['tags' => []]], self::contents(self::json($this->send('GET', '/objects/customer?fields=tags'))));
+        self::assertProblem(422, [['pointer' => '/phones/1/number', 'code' => 'object.required'], ['pointer' => '/tags/0', 'code' => 'object.empty_entry']], $this->send('PUT', $uri, '{"phones": [{"number": "1"}, {"note": "a"}], "tags": [null]}', caller: 'anna'));
+        self::assertStringContainsString('"of":{"kind":"text"}', (string) $this->send('GET', '/types/customer')->getContent());
+    }
+
     public function testAListIsFiltered(): void
     {
         // WHEN

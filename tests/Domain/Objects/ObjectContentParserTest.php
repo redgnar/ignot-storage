@@ -94,17 +94,18 @@ final class ObjectContentParserTest extends ObjectsTestCase
         ];
         $members = array_map(static fn(int $number): string => 'm' . $number, range(1, 1000));
         $unknown = json_encode(array_fill_keys($members, 1), \JSON_THROW_ON_ERROR);
-        yield 'as many members as are looked at' => [
-            ['/integer object.required', ...array_map(static fn(string $member): string => \sprintf('/%s object.unknown_field', $member), $members)],
-            $unknown,
-        ];
-        yield 'one member more' => [[' object.too_many_members'], substr($unknown, 0, -1) . ',"integer":1}'];
-        $nested = static fn(int $lists): string => '{"integer": 1, "text": [' . substr(str_repeat('[],', $lists), 0, -1) . ']}';
-        yield 'as many objects and lists as allowed' => [['/text mapping.type'], $nested(19_998)];
-        yield 'one more' => [[' object.too_many_nested'], $nested(19_999)];
-        yield 'more objects' => [[' object.too_many_nested'], str_replace('[]', '{}', $nested(19_999))];
-        yield 'too many after a text that ends with a backslash' => [[' object.too_many_nested'], str_replace('{"integer": 1', '{"choice": "\\\\"', $nested(19_999))];
-        yield 'a text full of brackets that does not end' => [[' source.malformed_json'], '{"text": "' . str_repeat('[', 20_001)];
+        $refused = static fn(int $count): array => array_map(static fn(string $member): string => \sprintf('/%s object.unknown_field', $member), \array_slice($members, 0, $count));
+        yield 'as many findings as are reported' => [['/integer object.required', ...$refused(999)], $unknown];
+        yield 'one more' => [$refused(1000), substr($unknown, 0, -1) . ',"integer":1, "more": 1}'];
+        // The document, two members and the entries, of which all but one follow a comma.
+        $nested = static fn(int $values, string $of = '1'): string => '{"integer": 1, "text": [' . substr(str_repeat($of . ',', $values), 0, -1) . ']}';
+        yield 'as many values as allowed' => [['/text mapping.type'], $nested(49_998)];
+        yield 'one value more' => [[' object.too_many_values'], $nested(49_999)];
+        yield 'as many lists as allowed' => [['/text mapping.type'], $nested(24_999, '[]')];
+        yield 'one list more' => [[' object.too_many_values'], $nested(25_000, '[]')];
+        yield 'too many objects' => [[' object.too_many_values'], $nested(25_000, '{}')];
+        yield 'too many after a text that ends with a backslash' => [[' object.too_many_values'], str_replace('{"integer": 1', '{"choice": "\\\\"', $nested(49_999))];
+        yield 'a text full of brackets that does not end' => [[' source.malformed_json'], '{"text": "' . str_repeat('[', 50_001)];
         yield 'a text full of brackets' => [['/text object.value_not_valid'], json_encode(['integer' => 1, 'text' => str_repeat('{["\\', 500_000)], \JSON_THROW_ON_ERROR)];
         yield 'a large document that is not JSON' => [[' source.malformed_json'], str_repeat('a', 512 * 1024 + 1)];
         yield 'an integer beyond 64 bits' => [['/integer mapping.type'], '{"integer": 9223372036854775808}'];
@@ -186,22 +187,65 @@ final class ObjectContentParserTest extends ObjectsTestCase
         }
     }
 
-    public function testAStructureHasNoMoreMembersThanAnObject(): void
+    /** @param list<string> $expected each a pointer and a code */
+    #[DataProvider('refusedLists')]
+    public function testWhatIsWrongInAListIsAtItsPlace(array $expected, string $json): void
+    {
+        try {
+            // WHEN
+            ObjectContentParser::parse(self::withLists(), $json);
+            self::fail('The object was accepted.');
+        } catch (ObjectNotValid $refusal) {
+            // THEN
+            self::assertSame($expected, array_map(static fn(MappingError $finding): string => $finding->pointer . ' ' . $finding->code, $refusal->findings->errors));
+        }
+    }
+
+    /** @return iterable<string, array{list<string>, string}> */
+    public static function refusedLists(): iterable
+    {
+        yield 'a missing one' => [['/items object.required'], '{}'];
+        yield 'an empty one' => [['/items object.required'], '{"items": []}'];
+        yield 'no list' => [['/items mapping.type', '/tags mapping.type'], '{"items": {"quantity": 1}, "tags": "a"}'];
+        yield 'too long' => [['/items object.value_not_valid', '/tags object.value_not_valid'], '{"items": [1, 1, 1, 1], "tags": ["a", "b", "c"]}'];
+        yield 'entries without a value' => [
+            ['/items/0 object.empty_entry', '/items/1 object.empty_entry', '/items/2 object.empty_entry', '/tags/1 object.empty_entry'],
+            '{"items": [null, {}, {"name": null}], "tags": ["a", null]}',
+        ];
+        yield 'everything at once' => [
+            ['/items/0/quantity object.required', '/items/1 mapping.type', '/items/2/quantity mapping.type', '/items/2/nope object.unknown_field', '/tags/0 mapping.type', '/tags/1 object.value_not_valid'],
+            '{"items": [{"name": "a"}, 1, {"quantity": "1", "nope": 1}], "tags": [1, "far too long"]}',
+        ];
+    }
+
+    public function testAListKeepsItsOrder(): void
     {
         // GIVEN
-        $members = static fn(int $count): string => json_encode(['address' => array_fill_keys(array_map(static fn(int $number): string => 'n' . $number, range(1, $count)), 1)], \JSON_THROW_ON_ERROR);
-        $findings = static function (string $json): array {
-            try {
-                ObjectContentParser::parse(self::withStructures(), $json);
-                self::fail('The object was accepted.');
-            } catch (ObjectNotValid $refusal) {
-                return $refusal->findings->errors;
-            }
-        };
+        $read = static fn(string $json): ObjectContent => ObjectContentParser::parse(self::withLists(), $json);
+        $before = $read('{"tags": ["b", "a"], "items": [{"quantity": 2, "name": null}, {"name": "x", "quantity": 1}]}');
+
+        foreach ([
+            '{"items": [{"quantity": 2}, {"quantity": 1, "name": "x"}], "tags": ["b", "a"]}' => [],
+            '{"items": [{"quantity": 1, "name": "x"}, {"quantity": 2}], "tags": ["b", "a"]}' => ['items'],
+            '{"items": [{"quantity": 2}, {"quantity": 1, "name": "y"}], "tags": ["b"]}' => ['items', 'tags'],
+            '{"items": [{"quantity": 2}, {"quantity": 1, "name": "x"}], "tags": []}' => ['tags'],
+        ] as $json => $changed) {
+            // THEN
+            self::assertSame($changed, array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($read($json)->fieldsChangedSince($before), false)), $json);
+        }
+
+        self::assertSame('{"items":[{"quantity":2},{"quantity":1,"name":"x"}],"tags":["b","a"]}', $before->toJson());
+        self::assertTrue($read($before->toJson())->equals($before));
+    }
+
+    public function testAnEmptyListIsNone(): void
+    {
+        // GIVEN
+        $read = static fn(string $tags): ObjectContent => ObjectContentParser::parse(self::withLists(), \sprintf('{"items": [{"quantity": 1}], "tags": %s}', $tags));
 
         // THEN
-        self::assertCount(1001, $findings($members(1000)));
-        self::assertSame(['/address object.too_many_members'], array_map(static fn(MappingError $finding): string => $finding->pointer . ' ' . $finding->code, $findings($members(1001))));
+        self::assertTrue($read('[]')->equals($read('null')));
+        self::assertNull($read('[]')->valueOf(new FieldName('tags')));
     }
 
     public function testAFieldOfAnUnknownClassIsAMistakeInTheStore(): void
@@ -224,5 +268,18 @@ final class ObjectContentParserTest extends ObjectsTestCase
             $field('address', 'structure', ['required' => true, 'fields' => [$field('city', 'text', ['required' => true, 'max_length' => 5]), $field('floor', 'integer')]]),
             $field('contact', 'structure', ['fields' => [$field('phone', 'text', ['required' => true]), $field('mail', 'text')]]),
         ]], \JSON_THROW_ON_ERROR))->fields;
+    }
+
+    private static function withLists(): Fields
+    {
+        return new TypeDefinitionParser()->parse(<<<'JSON'
+            {"name": "order", "description": "An order.", "fields": [
+                {"name": "items", "kind": "list", "max_items": 3, "required": true, "classification": "public", "description": "Its items.", "of": {"kind": "structure", "fields": [
+                    {"name": "quantity", "kind": "integer", "required": true, "classification": "public", "description": "How many."},
+                    {"name": "name", "kind": "text", "classification": "public", "description": "Of what."}
+                ]}},
+                {"name": "tags", "kind": "list", "max_items": 2, "classification": "public", "description": "Its tags.", "of": {"kind": "text", "max_length": 5}}
+            ]}
+            JSON)->fields;
     }
 }

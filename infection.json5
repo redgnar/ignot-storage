@@ -3,7 +3,7 @@
     "source": {
         "directories": ["src/Domain"]
     },
-    "timeout": 10,
+    "timeout": 60,
     "tmpDir": ".cache/infection",
     "logs": {
         "text": ".cache/infection/infection.log"

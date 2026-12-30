@@ -59,6 +59,40 @@ whose name or description contains every word.
           "description": "The street with the number of the house."
         }
       ]
+    },
+    {
+      "name": "phones",
+      "kind": "list",
+      "max_items": 5,
+      "classification": "pii",
+      "description": "Where to call, the best one first.",
+      "of": {
+        "kind": "structure",
+        "fields": [
+          {
+            "name": "number",
+            "kind": "text",
+            "max_length": 20,
+            "classification": "pii",
+            "description": "With the code of the country.",
+            "required": true
+          },
+          {
+            "name": "note",
+            "kind": "text",
+            "max_length": 100,
+            "classification": "internal",
+            "description": "When to call there, or whom to ask for."
+          }
+        ]
+      }
+    },
+    {
+      "name": "tags",
+      "kind": "list",
+      "classification": "internal",
+      "description": "Our own words for the customer.",
+      "of": {"kind": "text", "max_length": 30}
     }
   ]
 }
@@ -85,7 +119,7 @@ whose name or description contains every word.
 | `classification` | mandatory | a word of your own, written like a name; access rules refer to it |
 | `description` | mandatory | what somebody searching for a type needs to know |
 | `required` | default `false` | every object has to carry a value |
-| `filterable` | default `false` | the field is indexed, and lists can be filtered and sorted by it; a `structure` has its filterable fields inside |
+| `filterable` | default `false` | the field is indexed, and lists can be filtered and sorted by it; a `structure` and a `list` have theirs inside |
 
 A definition has at most 512 KiB; a larger one is refused with `413`. At most 100 fields, 32 of them filterable. Filterable texts, counted by `max_length`, and filterable
 choices, counted as 64, can have 1500 characters together.
@@ -107,6 +141,7 @@ The name of the type cannot contain a version, such as `_v1`, because the names 
 | `choice` | `options`, up to 200 different texts of up to 64 characters | yes |
 | `external_address` | | no |
 | `structure` | `fields`, written like those of the type | the fields inside it |
+| `list` | `of`, what an entry is; `max_items`, up to 1000, which is also the default | what an entry holds, but no filter can name it yet |
 
 `min` and `max` are optional, written like a value of the field, and belong to the range: positive integers
 have `"min": 1`. A required text can still be empty, unless it has `"min_length": 1`.
@@ -116,11 +151,20 @@ have `"min": 1`. A required text can still be empty, unless it has `"min_length"
 A structure is for **the one thing an object has**, such as the address of an invoice. It has a table of its own, one row for
 each object.
 
-- It holds every kind of field but another structure. A type has at most 10 structures.
+- It holds every kind of field but a structure or a list. A type has at most 10 structures and lists together.
 - The limits on fields and on filterable ones hold for each structure by itself, and so do the names.
 - **A required structure needs a value in at least one of its fields.** A required field inside an optional structure is
   needed only when the structure has some value.
-- What an object has many of, each with a life of its own, is a type of its own.
+
+## Lists
+
+A list is for **what an object has several of and what is written together with it**, such as the items of an order. It has a table of its
+own, one row for each entry.
+
+- `of` is a structure or one of the simple kinds, written without `name`, `classification`, `description` and `required`. It shares the first
+  three with the list, and every entry has a value.
+- **The order is kept.** An empty list is the same as none, so a required list has an entry.
+- **What has a life of its own is a type of its own**, such as the orders of a customer. So is what there are more than 1000 of.
 
 ## Refusals
 

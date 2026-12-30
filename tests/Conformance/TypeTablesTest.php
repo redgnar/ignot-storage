@@ -12,6 +12,7 @@ use App\Infrastructure\Persistence\DbalTypeTables;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\NotNullConstraintViolationException;
 use Doctrine\DBAL\Exception\TableExistsException;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class TypeTablesTest extends ConformanceTestCase
@@ -83,6 +84,10 @@ final class TypeTablesTest extends ConformanceTestCase
         foreach (['ąbc', 'abc ', 'abc', 'Abc', '😀', "\u{FFFD}"] as $number => $word) {
             $this->insert('data_order_v1', ['id' => $this->plantObject($number), 'word' => $word]);
         }
+
+        // The locale of the PostgreSQL image orders like bytes too, so the order alone would not show a missing collation.
+        $collation = $this->connection->createSchemaManager()->introspectTable('data_order_v1')->getColumn('word')->getPlatformOptions()['collation'] ?? null;
+        self::assertSame($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform ? 'C' : $collation, $collation);
 
         // WHEN
         $equal = $this->connection->fetchFirstColumn("SELECT word FROM data_order_v1 WHERE word = 'abc'");
@@ -271,6 +276,32 @@ final class TypeTablesTest extends ConformanceTestCase
         }
     }
 
+    public function testAListHasATableOfItsOwn(): void
+    {
+        // GIVEN
+        $inner = self::fields([['name' => 'must', 'kind' => 'integer', 'required' => true, 'filterable' => true], ['name' => 'position', 'kind' => 'text']]);
+
+        // WHEN
+        $this->create(self::definition('order', [
+            ['name' => 'items', 'kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => $inner]],
+            ['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'integer', 'filterable' => true]],
+        ]));
+
+        // THEN
+        $manager = $this->connection->createSchemaManager();
+        self::assertCount(1, $manager->introspectTable('data_order_v1')->getColumns());
+
+        foreach (['data_order_v1_items' => ['must' => true, 'position' => false], 'data_order_v1_tags' => ['value' => true]] as $name => $columns) {
+            $table = $manager->introspectTable($name);
+            $columns = ['parent_id' => true, '_position' => true] + $columns;
+            self::assertSame($columns, array_map(static fn(string $column): bool => $table->getColumn($column)->getNotnull(), array_combine(array_keys($columns), array_keys($columns))));
+            self::assertSame([array_keys($columns)[2], 'parent_id'], $table->getIndex('ix1_' . $name)->getColumns());
+            self::assertSame(['parent_id', '_position'], $table->getPrimaryKey()?->getColumns());
+            self::assertCount(1, $manager->introspectTableIndexesByUnquotedName($name));
+            self::assertCount(1, $table->getForeignKeys());
+        }
+    }
+
     public function testARowOfAStructureNeedsItsObject(): void
     {
         // GIVEN
@@ -289,7 +320,7 @@ final class TypeTablesTest extends ConformanceTestCase
         // GIVEN
         $structure = static fn(string $name): array => ['name' => $name, 'kind' => 'structure', 'fields' => self::fields([['name' => 'a', 'kind' => 'integer']])];
         $this->create(self::definition('order', [$structure('before')]));
-        $this->create(self::definition('orders', [$structure('before')]));
+        $this->create(self::definition('orders', [$structure('before'), ['name' => 'after', 'kind' => 'list', 'of' => ['kind' => 'text']]]));
 
         // WHEN
         $this->tables->drop(new TypeName('order'), new MajorVersion(1));

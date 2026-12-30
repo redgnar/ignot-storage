@@ -10,6 +10,7 @@ use App\Domain\Types\Document\FieldDocument;
 use App\Domain\Types\Document\FieldWithRangeDocument;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\ChoiceOption;
+use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\TextMaxLength;
@@ -52,7 +53,7 @@ final class DefinitionRules
         $seen = [];
         $filterable = 0;
         $characters = 0;
-        $structures = 0;
+        $parts = 0;
 
         foreach ($fields as $index => $field) {
             $at = $within . '/' . $index;
@@ -67,33 +68,14 @@ final class DefinitionRules
                 $this->add($at . '/name', 'definition.reserved_name', \sprintf('"%s" is reserved by the store.', $field->name), $field->name);
             }
 
-            if ($field->filterable) {
-                $characters += $this->filterable($field, $at);
-
-                if (++$filterable === Fields::MAX_FILTERABLE + 1) {
-                    $this->add($at . '/filterable', 'definition.too_many_filterable', \sprintf('At most %d fields can be filterable.', Fields::MAX_FILTERABLE), true);
-                }
+            if ($field->filterable && ++$filterable === Fields::MAX_FILTERABLE + 1) {
+                $this->add($at . '/filterable', 'definition.too_many_filterable', \sprintf('At most %d fields can be filterable.', Fields::MAX_FILTERABLE), true);
             }
 
-            if ($field->minLength !== null && $field->maxLength < $field->minLength) {
-                $this->add($at . '/max_length', 'definition.max_below_min', \sprintf('It cannot be below min_length, which is %d.', $field->minLength), $field->maxLength);
-            }
+            $characters += $this->field($field, $at);
 
-            // Without a right scale no limit can be judged.
-            if ($field instanceof DecimalFieldDocument && $field->scale > $field->precision) {
-                $this->add($at . '/scale', 'definition.scale_over_precision', \sprintf('The scale cannot be greater than the precision, which is %d.', $field->precision), $field->scale);
-            } elseif ($field instanceof FieldWithRangeDocument) {
-                $this->range($field, $at);
-            }
-
-            $this->options($field->options, $at);
-
-            if ($field->kind === 'structure') {
-                $this->fields($field->fields, $at . '/fields');
-
-                if (++$structures === Fields::MAX_STRUCTURES + 1) {
-                    $this->add($at . '/kind', 'definition.too_many_structures', \sprintf('A type has at most %d structures.', Fields::MAX_STRUCTURES), $field->kind);
-                }
+            if (isset(Field::PARTS[$field->kind]) && ++$parts === Fields::MAX_PARTS + 1) {
+                $this->add($at . '/kind', 'definition.too_many_parts', \sprintf('A type has at most %d structures and lists together.', Fields::MAX_PARTS), $field->kind);
             }
         }
 
@@ -105,6 +87,30 @@ final class DefinitionRules
                 $characters,
             ), null);
         }
+    }
+
+    /** @return int how many characters it adds to the limit of the filterable ones */
+    private function field(FieldDocument $field, string $at): int
+    {
+        if ($field->minLength !== null && $field->maxLength < $field->minLength) {
+            $this->add($at . '/max_length', 'definition.max_below_min', \sprintf('It cannot be below min_length, which is %d.', $field->minLength), $field->maxLength);
+        }
+
+        // Without a right scale no limit can be judged.
+        if ($field instanceof DecimalFieldDocument && $field->scale > $field->precision) {
+            $this->add($at . '/scale', 'definition.scale_over_precision', \sprintf('The scale cannot be greater than the precision, which is %d.', $field->precision), $field->scale);
+        } elseif ($field instanceof FieldWithRangeDocument) {
+            $this->range($field, $at);
+        }
+
+        $this->options($field->options, $at);
+        $this->fields($field->fields, $at . '/fields');
+
+        if ($field->of !== null) {
+            $this->field($field->of, $at . '/of');
+        }
+
+        return $field->filterable ? $this->filterable($field, $at) : 0;
     }
 
     /** @return int how many characters it adds to the limit of them all */

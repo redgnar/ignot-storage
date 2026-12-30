@@ -12,8 +12,11 @@ use App\Application\Objects\Filter\FieldPresence;
 use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectQuery;
+use App\Domain\Objects\ObjectId;
+use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
+use App\Domain\Types\Type;
 use App\Domain\Types\Value\SimpleValue;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
@@ -57,6 +60,24 @@ final readonly class ObjectQueryCompiler
         }
     }
 
+    /** The entries of a list, as f0, f1 and so on, in the order of each object. */
+    public function entries(Type $type, ListField $list, ObjectId ...$objects): QueryBuilder
+    {
+        $columns = ['parent_id'];
+
+        foreach ($list->fields() as $index => $field) {
+            $columns[] = \sprintf('%s AS f%d', $this->connection->quoteSingleIdentifier($field->name->value), $index);
+        }
+
+        $select = $this->connection->createQueryBuilder()
+            ->select(...$columns)
+            ->from(TypeTableNames::part($type->definition->name, $type->version->major, $list->name))
+            ->orderBy('parent_id')
+            ->addOrderBy(TypeTableNames::POSITION);
+
+        return $select->where($select->expr()->in('parent_id', array_map(static fn(ObjectId $id): string => $select->createNamedParameter($id->value), $objects)));
+    }
+
     private function select(ObjectQuery $query): QueryBuilder
     {
         $type = $query->type;
@@ -88,7 +109,7 @@ final readonly class ObjectQueryCompiler
 
         foreach ($structures as $structure) {
             $alias = self::alias($structure);
-            $select->join('d', TypeTableNames::structure($type->definition->name, $type->version->major, $structure->name), $alias, $alias . '.parent_id = d.id');
+            $select->join('d', TypeTableNames::part($type->definition->name, $type->version->major, $structure->name), $alias, $alias . '.parent_id = d.id');
         }
 
         $direction = $query->sort->descending ? 'DESC' : 'ASC';
@@ -105,7 +126,10 @@ final readonly class ObjectQueryCompiler
             $select->andWhere($this->condition($select, $query->filter));
         }
 
-        return $select->addOrderBy('d.id', $direction);
+        // MariaDB sorts the whole table unless the id is of the table that the index is on.
+        $sorted = $query->sort->field?->structure;
+
+        return $select->addOrderBy($sorted === null ? 'd.id' : self::alias($sorted) . '.parent_id', $direction);
     }
 
     private function condition(QueryBuilder $part, ObjectFilter $filter): string

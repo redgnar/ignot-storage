@@ -7,6 +7,7 @@ namespace App\Application\Objects;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Value\SimpleValue;
@@ -21,14 +22,14 @@ final readonly class LocatedField
     /**
      * @param string $path such as "total" or "address.city"
      *
-     * @return self|StructureField|null a structure when the path names a whole one, null when it names nothing
+     * @return self|StructureField|ListField|null a structure when the path names a whole one, a list for whatever is in it, null when it names nothing
      */
-    public static function find(Fields $fields, string $path): self|StructureField|null
+    public static function find(Fields $fields, string $path): self|StructureField|ListField|null
     {
         $names = explode('.', $path, 2);
         $field = self::named($fields, $names[0]);
 
-        if (!isset($names[1])) {
+        if (!isset($names[1]) || $field instanceof ListField) {
             return $field instanceof SimpleField ? new self($field) : $field;
         }
 
@@ -58,18 +59,22 @@ final readonly class LocatedField
         return $value instanceof SimpleValue ? $value : null;
     }
 
-    /** Why a whole structure cannot be compared or sorted by. */
-    public static function refusalOf(StructureField $field): string
+    /** Why it cannot be compared or sorted by as a whole. */
+    public static function refusalOf(StructureField|ListField $field): string
     {
+        if ($field instanceof ListField) {
+            return \sprintf('"%s" is a list, and objects cannot be filtered or sorted by one.', $field->name->value);
+        }
+
         $names = array_map(static fn(Field $inner): string => $field->name->value . '.' . $inner->name->value, iterator_to_array($field->fields));
 
         return \sprintf('"%s" is a structure. Name one of its fields, such as "%s".', $field->name->value, $names[0]);
     }
 
-    private static function named(Fields $fields, string $name): SimpleField|StructureField|null
+    private static function named(Fields $fields, string $name): SimpleField|StructureField|ListField|null
     {
         $field = array_find(iterator_to_array($fields), static fn(Field $field): bool => $field->name->value === $name);
 
-        return $field instanceof SimpleField || $field instanceof StructureField ? $field : null;
+        return $field instanceof SimpleField || $field instanceof StructureField || $field instanceof ListField ? $field : null;
     }
 }

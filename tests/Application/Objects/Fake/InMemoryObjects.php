@@ -65,9 +65,9 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
             [$sorted === null ? null : $sorted->valueIn($other->content), $other->id],
         ));
 
-        return new ObjectViews(...array_map(
+        return new ObjectViews(\count($found) > $query->size->value, ...array_map(
             static fn(DataObject $object): ObjectView => new ObjectView($object->id, $object->revision, $object->created, $object->changed, $query->fields, self::only($query->fields, $object->content)),
-            \array_slice($found, 0, $query->size->value + 1),
+            \array_slice($found, 0, $query->size->value),
         ));
     }
 

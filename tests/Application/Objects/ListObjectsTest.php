@@ -42,6 +42,8 @@ final class ListObjectsTest extends DefinitionTestCase
             self::field(['name' => 'total', 'kind' => 'integer', 'filterable' => true, 'min' => 0]),
             self::field(['name' => 'note', 'kind' => 'text']),
             self::field(['name' => 'code', 'kind' => 'text', 'max_length' => 5, 'filterable' => true]),
+            self::field(['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 5, 'filterable' => true]]),
+            self::field(['name' => 'address', 'kind' => 'structure', 'fields' => [self::field(['name' => 'city', 'max_length' => 5, 'filterable' => true])]]),
         ]), $clock->now());
         $type->activate();
         $this->types->save($type);
@@ -79,7 +81,7 @@ final class ListObjectsTest extends DefinitionTestCase
         // THEN
         self::assertSame(['note'], self::names($page));
         self::assertSame([4], self::numbers($this->list(fields: 'note', sort: '-total', cursor: $page->next ?? '', size: 1)));
-        self::assertSame(['total', 'note', 'code'], self::names($this->list()));
+        self::assertSame(['total', 'note', 'code', 'tags', 'address'], self::names($this->list()));
     }
 
     /** @param list<string> $expected the parameter and the code of each finding */
@@ -105,6 +107,9 @@ final class ListObjectsTest extends DefinitionTestCase
         yield 'an order by a field that is not there' => ['', '-nothing', '', ['sort query.unknown_field']];
         yield 'an order by nothing' => ['', '-', '', ['sort query.unknown_field']];
         yield 'an order by a field without an index' => ['', 'note', '', ['sort query.not_sortable']];
+        yield 'an order by a list' => ['', 'tags', '', ['sort query.not_sortable']];
+        yield 'an order by something in a list' => ['', '-tags.value', '', ['sort query.not_sortable']];
+        yield 'an order by a structure' => ['', 'address', '', ['sort query.not_sortable']];
         yield 'a wrong field and a wrong cursor' => ['nothing', 'total', 'x', ['fields query.unknown_field', 'cursor query.not_valid']];
 
         foreach ([

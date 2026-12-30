@@ -17,8 +17,8 @@ final readonly class Fields implements \Countable, \IteratorAggregate
     /** MariaDB allows 64 indexes on a table. */
     public const int MAX_FILTERABLE = 32;
 
-    /** Each of them has a table of its own, and reading an object joins them all. */
-    public const int MAX_STRUCTURES = 10;
+    /** Structures and lists: each has a table of its own, and reading an object reads them all. */
+    public const int MAX_PARTS = 10;
 
     /**
      * MariaDB logs an update on one page of 16 KB: the part of the old row kept in place, up to
@@ -43,8 +43,8 @@ final readonly class Fields implements \Countable, \IteratorAggregate
             throw new ValueNotValid('Two fields have the same name.');
         }
 
-        if (\count(array_filter($fields, static fn(Field $field): bool => $field instanceof StructureField)) > self::MAX_STRUCTURES) {
-            throw new ValueNotValid(\sprintf('A type has at most %d structures.', self::MAX_STRUCTURES));
+        if (\count(array_filter($fields, static fn(Field $field): bool => !$field instanceof SimpleField)) > self::MAX_PARTS) {
+            throw new ValueNotValid(\sprintf('A type has at most %d structures and lists together.', self::MAX_PARTS));
         }
 
         $filterable = array_filter($fields, static fn(Field $field): bool => $field instanceof SimpleField && $field->filterable);

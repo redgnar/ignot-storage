@@ -173,6 +173,22 @@ Declared on the reference field as `on_delete`:
 - Measured with a million objects: pages filtered or sorted by the city take 10 to 80 ms. A filter on the object in the order of the city takes
   1.6 s on MariaDB, 0.5 s on SQLite and 0.2 s on PostgreSQL; objects without a city take 0.35 s to find on SQLite.
 
+### Block 2, lists
+
+- **An entry is described without a name, a classification and a description**, which it shares with its list. Inside the store it is a field like
+  any other, called `value`, so every kind works in a list without code of its own.
+- **The column of the position is `_position`**, because an item of an order may well have a field `position`.
+- **An entry without a value is refused**, `null` as well as `{}`: leaving it out would move the others.
+- **One limit on a document, 50 000 values**, in place of the 20 000 objects and lists above and of the 1000 members of an object. Measured: the change of an
+  object of 50 000 values takes 23 MB and 0.3 s, of 200 000 values 92 MB and 1.1 s, and a worker may use 256 MB.
+- **A refusal has at most 1000 findings.** A list repeats what an object can have wrong a thousand times.
+- **The limit of a page counts values, not entries**: 100 000, an empty column of an entry too. One object is always read whole.
+- **An entry in an answer leaves out its empty fields.** With them, an object of a thousand entries came back larger than a document may be, and could
+  not be sent back.
+- **SQLite needed another journal, `WAL`.** Without it a write could not be committed while somebody read, and the worker that tried was left inside a
+  transaction. Pages could cause that before, and lists make reading longer.
+- `data_<type>_v<n>_<list>` cannot be filtered by yet, and the refusal says so. That is block 3.
+
 ## Left out
 
 - **Pinned references**, to one revision of the target. The PRD has them in stage 6, and allows switching them on in place, so waiting costs nothing.

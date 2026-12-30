@@ -8,10 +8,12 @@ use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Value\FieldValue;
 use App\Domain\Types\Value\FieldValues;
+use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\NamedValue;
 use App\Domain\Types\Value\StructureValue;
 use Ingot\Error\ErrorReport;
@@ -23,11 +25,8 @@ use Ingot\Tree\JsonNode;
 
 final class ObjectContentParser
 {
-    /** A finding for each of a few hundred thousand unknown members does not fit in memory. */
-    private const int MAX_MEMBERS = 1000;
-
-    /** Decoded, a list of small lists takes a hundred times its length. */
-    private const int MAX_OBJECTS_AND_LISTS = 20_000;
+    /** One for each of a few hundred thousand unknown members would not fit in memory. */
+    private const int MAX_FINDINGS = 1000;
 
     /** @var list<MappingError> */
     private array $findings = [];
@@ -39,10 +38,10 @@ final class ObjectContentParser
     {
         $parser = new self();
 
-        if (self::hasTooManyObjects($json)) {
-            $parser->refuse(JsonPointer::root(), 'object.too_many_nested', \sprintf('A document has at most %d objects and lists.', self::MAX_OBJECTS_AND_LISTS));
-
-            throw new ObjectNotValid(ErrorReport::of(...$parser->findings));
+        if (self::countValues($json) > ObjectContent::MAX_VALUES) {
+            throw new ObjectNotValid(ErrorReport::of(
+                new MappingError(JsonPointer::root(), 'object.too_many_values', \sprintf('A document has at most %d values.', ObjectContent::MAX_VALUES)),
+            ));
         }
 
         try {
@@ -64,15 +63,10 @@ final class ObjectContentParser
      * @return list<NamedValue>
      *
      * @throws MappingFailed when it is not an object
+     * @throws ObjectNotValid when there are too many findings to go on
      */
     private function values(Fields $fields, JsonNode $document, bool $complete = true): array
     {
-        if (\count((array) $document->raw()) > self::MAX_MEMBERS) {
-            $this->refuse($document->path(), 'object.too_many_members', \sprintf('An object has at most %d members.', self::MAX_MEMBERS));
-
-            return [];
-        }
-
         $members = $document->map();
         $values = [];
 
@@ -103,10 +97,11 @@ final class ObjectContentParser
             return match (true) {
                 $field instanceof SimpleField => $field->read($member),
                 $field instanceof StructureField => $this->structure($field, $member),
+                $field instanceof ListField => $this->list($field, $member),
                 default => throw new \LogicException(\sprintf('No value for a field of class %s.', $field::class)),
             };
         } catch (MappingFailed $refusal) {
-            array_push($this->findings, ...$refusal->report()->errors);
+            $this->add(...$refusal->report()->errors);
         } catch (ValueNotValid $refusal) {
             $this->refuse($member->path(), 'object.value_not_valid', $refusal->getMessage());
         }
@@ -124,16 +119,53 @@ final class ObjectContentParser
         return $values === [] || \count($this->findings) > $refused ? null : new StructureValue(new FieldValues($field->fields, ...$values));
     }
 
-    private static function hasTooManyObjects(string $json): bool
+    /**
+     * @throws MappingFailed when it is not a list
+     * @throws ValueNotValid when it has too many entries
+     */
+    private function list(ListField $field, JsonNode $member): ?ListValue
     {
-        // Texts may hold any number of brackets. Without the escaped quotes, each text ends at the next quote.
+        $given = $member->list();
+        $field->maxItems->check(\count($given));
+        $before = \count($this->findings);
+        $entries = [];
+
+        foreach ($given as $entry) {
+            $refused = \count($this->findings);
+            $value = $entry->isNull() ? null : $this->value($field->of, $entry);
+
+            if ($value !== null) {
+                $entries[] = $value;
+            } elseif (\count($this->findings) === $refused) {
+                $this->refuse($entry->path(), 'object.empty_entry', 'An entry has to have a value.');
+            }
+        }
+
+        return $entries === [] || \count($this->findings) > $before ? null : new ListValue($field->maxItems, ...$entries);
+    }
+
+    /** Before they are decoded, because small ones take a hundred times their length. */
+    private static function countValues(string $json): int
+    {
+        // Texts may hold any of these characters. Without the escaped quotes, each text ends at the next quote.
         $structure = preg_replace('/"[^"]*+"?/', '', strtr($json, ['\\\\' => '', '\\"' => ''])) ?? $json;
 
-        return substr_count($structure, '{') + substr_count($structure, '[') > self::MAX_OBJECTS_AND_LISTS;
+        return substr_count($structure, '{') + substr_count($structure, '[') + substr_count($structure, ',');
     }
 
     private function refuse(JsonPointer $at, string $code, string $message): void
     {
-        $this->findings[] = new MappingError($at, $code, $message);
+        $this->add(new MappingError($at, $code, $message));
+    }
+
+    private function add(MappingError ...$findings): void
+    {
+        foreach ($findings as $finding) {
+            $this->findings[] = $finding;
+        }
+
+        if (\count($this->findings) >= self::MAX_FINDINGS) {
+            throw new ObjectNotValid(ErrorReport::of(...$this->findings));
+        }
     }
 }

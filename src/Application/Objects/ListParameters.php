@@ -11,6 +11,7 @@ use App\Application\PageSize;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\StructureField;
 
 /** What was asked of a list, as it was written. An empty text asks for nothing. */
@@ -97,7 +98,7 @@ final readonly class ListParameters
             return null;
         }
 
-        if ($field instanceof StructureField) {
+        if ($field instanceof StructureField || $field instanceof ListField) {
             $findings[] = new ListFinding('sort', 'query.not_sortable', LocatedField::refusalOf($field));
 
             return null;

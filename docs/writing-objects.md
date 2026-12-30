@@ -17,7 +17,12 @@ Caller-Identity: billing/anna
   "address": {
     "city": "Lublin",
     "street": "Lipowa 1"
-  }
+  },
+  "phones": [
+    {"number": "+48 81 000 00 00", "note": "Until 4 pm."},
+    {"number": "+48 600 000 000"}
+  ],
+  "tags": ["wholesale"]
 }
 ```
 
@@ -29,7 +34,8 @@ Caller-Identity: billing/anna
   repeated. Neither does the same content written differently: another order of members, `1.50` for
   `1.5`, or another offset of the same moment.
 - **The document is the whole content.** A field that is left out, or `null`, has no value afterwards.
-- A document has at most 4 MiB, and at most 20 000 objects and lists. Only a `structure` holds an object, and no field holds a list.
+- A document has at most 4 MiB and 50 000 values. A structure, a list and each of its entries count as values too.
+- A refusal names everything that is wrong, up to 1000 findings.
 
 ## Not writing over somebody else's change
 
@@ -69,6 +75,7 @@ What the table says, within the limits the definition sets for the field.
 | `choice` | string | one of its `options` |
 | `external_address` | string | `http` or `https`, up to 2048 characters. Nothing checks where it leads |
 | `structure` | object | its fields by their names. `{}`, or one with nothing but `null`, is the same as `null` |
+| `list` | array | its entries, none of them `null` or without a value. `[]` is the same as `null` |
 
 ## Refusals
 

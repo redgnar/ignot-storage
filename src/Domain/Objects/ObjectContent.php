@@ -13,6 +13,9 @@ use App\Domain\Types\Value\NamedValue;
 
 final readonly class ObjectContent
 {
+    /** Structures, lists and their entries count too. */
+    public const int MAX_VALUES = 50_000;
+
     public FieldValues $values;
 
     public function __construct(Fields $fields, NamedValue ...$values)

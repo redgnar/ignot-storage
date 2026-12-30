@@ -52,7 +52,7 @@ final class TypesTest extends ApiTestCase
     public function testEveryFindingIsAtItsPointer(): void
     {
         // WHEN
-        $response = $this->send('POST', '/types', '{"name":"Order","description":"An order.","fields":[{"name":"a","kind":"list"}]}');
+        $response = $this->send('POST', '/types', '{"name":"Order","description":"An order.","fields":[{"name":"a","kind":"map"}]}');
 
         // THEN
         self::assertProblem(422, [
