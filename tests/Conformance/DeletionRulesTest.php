@@ -119,6 +119,24 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
         self::assertSame(['address' => [11], 'customer' => [2], 'note' => [], 'order' => []], $this->there());
     }
 
+    public function testWhatWasDeletedWithAnotherOwnerMeanwhileIsNotErased(): void
+    {
+        // GIVEN
+        $this->write($this->connection, 'address', 11, self::json('{"owner":"1"}'));
+        $objects = $this->interrupted('address', function (Connection $other): bool {
+            $this->write($other, 'address', 11, self::json('{"owner":"2"}'));
+
+            return $this->delete($other, 'address', 11) > 0;
+        });
+
+        // WHEN
+        $this->delete($this->connection, 'customer', 1, erase: true, objects: $objects);
+
+        // THEN
+        self::assertSame(4, $this->restore('address', 11, 2, 'anna', '15:00:00'));
+        self::assertSame(self::json('{"owner":"2"}'), $this->content('address', 11));
+    }
+
     public function testWhatPointsSomewhereElseMeanwhileIsNotChanged(): void
     {
         // GIVEN
@@ -200,11 +218,6 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
                 }
 
                 return $this->objects->find($type, $id);
-            }
-
-            public function findToDelete(Type $type, ObjectId $id): ?DataObject
-            {
-                return $this->objects->findToDelete($type, $id);
             }
 
             public function lock(Type $type, ObjectIds $ids, bool $toDelete): void

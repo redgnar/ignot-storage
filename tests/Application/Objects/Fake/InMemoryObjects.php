@@ -63,11 +63,6 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectRepos
         return $object === null ? null : clone $object;
     }
 
-    public function findToDelete(Type $type, ObjectId $id): ?DataObject
-    {
-        return $this->find($type, $id);
-    }
-
     public function lock(Type $type, ObjectIds $ids, bool $toDelete): void {}
 
     public function save(Type $type, DataObject $object): void

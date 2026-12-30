@@ -1494,6 +1494,8 @@ components:
             - 'true'
             - 'false'
       type: object
+    EmptyQuery:
+      type: object
     ListAuditQuery:
       properties:
         limit:

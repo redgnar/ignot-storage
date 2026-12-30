@@ -30,6 +30,11 @@ final readonly class ListValue extends FieldValue
             && array_all($this->entries, static fn(FieldValue $entry, int $index): bool => $entry->equals($other->entries[$index]));
     }
 
+    public function size(): int
+    {
+        return 1 + array_sum(array_map(static fn(FieldValue $entry): int => $entry->size(), $this->entries));
+    }
+
     /** @return list<mixed> */
     public function toJson(): array
     {

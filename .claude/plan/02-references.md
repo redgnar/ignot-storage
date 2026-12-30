@@ -236,6 +236,8 @@ Declared on the reference field as `on_delete`:
 - **What a deletion changes is locked in one statement for each field.** Found in the review: one by one, a deletion of an object whose 500 referrers were written by
   four writers lost to a deadlock every time on PostgreSQL. It still does when 900 are written without any pause: it ends in `503` and changes nothing. Locking them before the
   object itself would close that too, and is left out until somebody needs it.
+- **A deletion also has a limit of 100 000 values** in the objects it changes besides the one that is deleted. The writes to their types wait for it, and a thousand objects with long lists took
+  half a minute.
 - **For the owner:** erasing an owner with more than 1000 dependents deleted earlier is refused until enough of them are erased one by one. And a dependent that moved to another owner keeps
   its old revisions when the first owner is erased.
 

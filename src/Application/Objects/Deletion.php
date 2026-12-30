@@ -6,6 +6,7 @@ namespace App\Application\Objects;
 
 use App\Application\Objects\Exception\DeletionTooLarge;
 use App\Domain\Objects\DataObject;
+use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectKey;
@@ -17,6 +18,11 @@ use App\Domain\Types\TypeName;
 final class Deletion
 {
     public const int MAX_OBJECTS = 1000;
+
+    /** Those of the object itself do not count. Writing them is what the writes to the same types wait for. */
+    public const int MAX_VALUES = 100_000;
+
+    private int $values = 0;
 
     /** @var array<string, Type> */
     private array $types = [];
@@ -45,6 +51,14 @@ final class Deletion
         $this->types[$name] = $type;
         $this->cleared[$name][$id->value] = $id;
         $this->checkSize();
+    }
+
+    /** @throws DeletionTooLarge */
+    public function weigh(ObjectContent $content): void
+    {
+        if (($this->values += $content->values->size()) > self::MAX_VALUES) {
+            throw DeletionTooLarge::of($this->of, self::MAX_OBJECTS, self::MAX_VALUES);
+        }
     }
 
     public function deletes(TypeName $type, ObjectId $id): bool
@@ -95,7 +109,7 @@ final class Deletion
     private function checkSize(): void
     {
         if (array_sum(array_map(\count(...), [...array_values($this->deleted), ...array_values($this->cleared)])) > self::MAX_OBJECTS) {
-            throw DeletionTooLarge::of($this->of, self::MAX_OBJECTS);
+            throw DeletionTooLarge::of($this->of, self::MAX_OBJECTS, self::MAX_VALUES);
         }
     }
 }

@@ -11,7 +11,9 @@ use App\Domain\Types\Field\OnDelete;
 use App\Domain\Types\TypeName;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[AsController]
@@ -41,8 +43,12 @@ final readonly class GetReferrersAction
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 410, ref: '#/components/responses/Problem')]
-    public function __invoke(TypeName $type, ObjectId $id): JsonResponse
-    {
+    public function __invoke(
+        TypeName $type,
+        ObjectId $id,
+        #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
+        EmptyQuery $query = new EmptyQuery(),
+    ): JsonResponse {
         $referrers = [];
 
         foreach (($this->getReferrers)($type, $id) as $found) {

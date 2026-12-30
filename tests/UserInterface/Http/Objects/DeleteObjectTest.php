@@ -88,6 +88,7 @@ final class DeleteObjectTest extends ApiTestCase
 
         // THEN
         self::assertSame(200, $referrers->getStatusCode());
+        self::assertProblem(400, [['parameter' => 'limit', 'code' => 'query.unknown_parameter']], $this->send('GET', self::PAGE . '/referrers?limit=100'));
         self::assertSame(['referrers' => [
             ['type' => 'line', 'field' => 'page', 'on_delete' => 'cascade', 'ids' => [self::ID]],
             ['type' => 'note', 'field' => 'page', 'on_delete' => 'refuse', 'ids' => []],

@@ -25,7 +25,6 @@ use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\OnDelete;
 use App\Domain\Types\TypeName;
-use App\Domain\Types\Value\ReferenceValue;
 use Psr\Clock\ClockInterface;
 
 final readonly class DeleteObject
@@ -62,7 +61,8 @@ final readonly class DeleteObject
         }
 
         return $this->transaction->run(function () use ($type, $id, $erase, $caller, $expected): RevisionNumber {
-            $object = $this->objects->findToDelete($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
+            $this->objects->lock($type, new ObjectIds($id), true);
+            $object = $this->objects->find($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
             $authorship = new Authorship($caller, $this->clock->now());
 
             if (!self::remove($object, $erase, $authorship, $expected)) {
@@ -92,16 +92,21 @@ final readonly class DeleteObject
             $dependents = $this->referrers->dependents($field, $owners, $erase, Deletion::MAX_OBJECTS + 1);
             // One by one they would take long enough for a deadlock with those that write them.
             $this->objects->lock($field->type, $dependents, true);
+            // Until it was locked, one could still get another owner.
+            $locked = $this->referrers->dependents($field, $owners, $erase, Deletion::MAX_OBJECTS + 1);
 
             foreach ($dependents as $id) {
-                if ($deletion->deletes($field->type->definition->name, $id)) {
+                if (!$locked->has($id) || $deletion->deletes($field->type->definition->name, $id)) {
                     continue;
                 }
 
-                $dependent = $this->objects->find($field->type, $id);
+                $dependent = $this->objects->find($field->type, $id) ?? throw new \LogicException('A locked object is there.');
 
-                // Until it was locked, it could still get another owner.
-                if ($dependent !== null && self::dependsOn($dependent, $field, $owners) && self::remove($dependent, $erase, $authorship)) {
+                if ($dependent->content !== null) {
+                    $deletion->weigh($dependent->content);
+                }
+
+                if (self::remove($dependent, $erase, $authorship)) {
                     $deletion->delete($field->type, $dependent);
                     $added[] = $id;
                 }
@@ -162,6 +167,7 @@ final readonly class DeleteObject
 
                 // Until it was locked, it could be deleted, or stop to point here.
                 if ($object?->content !== null) {
+                    $deletion->weigh($object->content);
                     $object->change(ClearedReferences::in($type->definition->fields, $object->content, $gone), $authorship);
                     $this->objects->save($type, $object);
                 }
@@ -179,13 +185,6 @@ final readonly class DeleteObject
                 }
             }
         }
-    }
-
-    private static function dependsOn(DataObject $object, PointingField $field, ObjectIds $owners): bool
-    {
-        $owner = $object->content === null ? null : $field->field->valueIn($object->content);
-
-        return $object->content === null || ($owner instanceof ReferenceValue && $owners->has($owner->id));
     }
 
     /** @return bool whether there was anything to remove */
