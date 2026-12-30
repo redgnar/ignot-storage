@@ -195,7 +195,9 @@ Declared on the reference field as `on_delete`:
 - **The two halves need different SQL.** "Some entry" is `IN`, and "no entry" is a subquery with `LIMIT 1`. MariaDB answers `NOT EXISTS` and a common
   value by collecting every entry first, which took more than five seconds among a million objects. The second half and a switch of its optimizer
   brought that to 10 ms. `EXISTS` in place of `IN` made SQLite look through all objects for a rare value, 3.3 s in place of 0.01 s.
-- What stays slow: on MariaDB a common value in the order of another field, 1.1 s, and `or` between two conditions on a list, 2.1 s.
+- What stays slow: on MariaDB a common value in the order of another field, 1.1 s, and `or` between two conditions on a list, 2.1 s, more with each further one.
+  Two ways out were measured and left: without the switch of the optimizer, `or` with a common value takes over 8 s in place of 1 ms, and one subquery for the
+  conditions on one list does the same to two common values in the order of another field.
 
 ### Block 4, references
 
