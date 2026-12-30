@@ -1,0 +1,56 @@
+{
+  "name": "customer_address",
+  "description": "One of the addresses of a customer.",
+  "erasable": true,
+  "fields": [
+    {
+      "name": "customer",
+      "kind": "reference",
+      "to": "customer",
+      "on_delete": "cascade",
+      "classification": "internal",
+      "description": "The customer.",
+      "required": true
+    },
+    {
+      "name": "kind",
+      "kind": "choice",
+      "options": [
+        "home",
+        "second_home",
+        "seat",
+        "branch",
+        "correspondence"
+      ],
+      "classification": "pii",
+      "description": "What is at the address.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "street",
+      "kind": "text",
+      "max_length": 200,
+      "classification": "pii",
+      "description": "The street with the number of the house.",
+      "required": true
+    },
+    {
+      "name": "postal_code",
+      "kind": "text",
+      "max_length": 12,
+      "classification": "pii",
+      "description": "The postal code.",
+      "filterable": true
+    },
+    {
+      "name": "city",
+      "kind": "text",
+      "max_length": 100,
+      "classification": "pii",
+      "description": "The city.",
+      "required": true,
+      "filterable": true
+    }
+  ]
+}

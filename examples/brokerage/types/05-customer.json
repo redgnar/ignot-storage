@@ -1,0 +1,164 @@
+{
+  "name": "customer",
+  "description": "A person or a company that a broker looks after.",
+  "versioned": true,
+  "audited": true,
+  "erasable": true,
+  "fields": [
+    {
+      "name": "kind",
+      "kind": "choice",
+      "options": [
+        "person",
+        "company"
+      ],
+      "classification": "internal",
+      "description": "A person or a company.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "name",
+      "kind": "text",
+      "max_length": 200,
+      "min_length": 1,
+      "classification": "pii",
+      "description": "The last name of a person, or the name of a company.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "first_name",
+      "kind": "text",
+      "max_length": 100,
+      "classification": "pii",
+      "description": "The first name of a person."
+    },
+    {
+      "name": "born_on",
+      "kind": "date",
+      "min": "1900-01-01",
+      "classification": "pii",
+      "description": "The birth date of a person.",
+      "filterable": true
+    },
+    {
+      "name": "tax_number",
+      "kind": "text",
+      "max_length": 20,
+      "classification": "pii",
+      "description": "The tax number of a company.",
+      "filterable": true
+    },
+    {
+      "name": "email",
+      "kind": "text",
+      "max_length": 200,
+      "classification": "pii",
+      "description": "Where to write.",
+      "filterable": true
+    },
+    {
+      "name": "phones",
+      "kind": "list",
+      "max_items": 5,
+      "of": {
+        "kind": "structure",
+        "fields": [
+          {
+            "name": "number",
+            "kind": "text",
+            "max_length": 20,
+            "classification": "pii",
+            "description": "With the code of the country.",
+            "required": true
+          },
+          {
+            "name": "note",
+            "kind": "text",
+            "max_length": 100,
+            "classification": "internal",
+            "description": "When to call there, or whom to ask for."
+          }
+        ]
+      },
+      "classification": "pii",
+      "description": "Where to call, the best one first."
+    },
+    {
+      "name": "broker",
+      "kind": "reference",
+      "to": "broker",
+      "classification": "internal",
+      "description": "The broker who looks after the customer.",
+      "required": true
+    },
+    {
+      "name": "advisor",
+      "kind": "reference",
+      "to": "employee",
+      "on_delete": "clear",
+      "classification": "internal",
+      "description": "The employee the customer talks to."
+    },
+    {
+      "name": "customer_since",
+      "kind": "date",
+      "classification": "internal",
+      "description": "The first day as a customer.",
+      "filterable": true
+    },
+    {
+      "name": "tags",
+      "kind": "list",
+      "max_items": 20,
+      "of": {
+        "kind": "text",
+        "max_length": 30,
+        "filterable": true
+      },
+      "classification": "internal",
+      "description": "The office's own words for the customer."
+    },
+    {
+      "name": "relations",
+      "kind": "list",
+      "max_items": 30,
+      "of": {
+        "kind": "structure",
+        "fields": [
+          {
+            "name": "other",
+            "kind": "reference",
+            "to": "customer",
+            "on_delete": "clear",
+            "classification": "pii",
+            "description": "The other customer."
+          },
+          {
+            "name": "kind",
+            "kind": "choice",
+            "options": [
+              "spouse",
+              "child",
+              "parent",
+              "employer",
+              "business"
+            ],
+            "classification": "pii",
+            "description": "What the other one is to this customer.",
+            "required": true
+          },
+          {
+            "name": "same_household",
+            "kind": "boolean",
+            "classification": "pii",
+            "description": "Whether they live together."
+          }
+        ]
+      },
+      "classification": "pii",
+      "description": "Other customers this one has to do with."
+    }
+  ]
+}

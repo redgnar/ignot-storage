@@ -1,0 +1,39 @@
+{
+  "name": "insurance_line",
+  "description": "What an insurance is about, such as a car or a home, in a tree of lines.",
+  "fields": [
+    {
+      "name": "name",
+      "kind": "text",
+      "max_length": 100,
+      "min_length": 1,
+      "classification": "public",
+      "description": "The name of the line.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "parent",
+      "kind": "reference",
+      "to": "insurance_line",
+      "classification": "public",
+      "description": "The wider line this one belongs to."
+    },
+    {
+      "name": "notice_months",
+      "kind": "integer",
+      "min": 0,
+      "max": 24,
+      "classification": "public",
+      "description": "How many months before its end a contract has to be terminated."
+    },
+    {
+      "name": "renews",
+      "kind": "boolean",
+      "classification": "public",
+      "description": "Whether a contract goes on for another year by itself.",
+      "required": true,
+      "filterable": true
+    }
+  ]
+}

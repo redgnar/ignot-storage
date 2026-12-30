@@ -1,0 +1,74 @@
+{
+  "name": "home_risk",
+  "description": "What a contract for a building or its contents insures.",
+  "versioned": true,
+  "fields": [
+    {
+      "name": "contract",
+      "kind": "reference",
+      "to": "contract",
+      "on_delete": "cascade",
+      "classification": "internal",
+      "description": "The contract.",
+      "required": true
+    },
+    {
+      "name": "building",
+      "kind": "choice",
+      "options": [
+        "house",
+        "flat",
+        "farm"
+      ],
+      "classification": "internal",
+      "description": "The kind of building.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "built_in",
+      "kind": "integer",
+      "min": 1200,
+      "max": 2200,
+      "classification": "internal",
+      "description": "The year it was built.",
+      "filterable": true
+    },
+    {
+      "name": "living_area",
+      "kind": "decimal",
+      "precision": 8,
+      "scale": 2,
+      "min": 0,
+      "classification": "internal",
+      "description": "The area to live in, in square metres.",
+      "filterable": true
+    },
+    {
+      "name": "insured_sum",
+      "kind": "decimal",
+      "precision": 12,
+      "scale": 2,
+      "min": 0,
+      "classification": "internal",
+      "description": "The most the insurer pays, in euro."
+    },
+    {
+      "name": "extras",
+      "kind": "list",
+      "of": {
+        "kind": "choice",
+        "options": [
+          "glass",
+          "flood",
+          "bicycle",
+          "solar_panels"
+        ],
+        "filterable": true
+      },
+      "max_items": 4,
+      "classification": "internal",
+      "description": "What is insured besides."
+    }
+  ]
+}

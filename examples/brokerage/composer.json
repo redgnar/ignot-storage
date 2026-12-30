@@ -1,0 +1,41 @@
+{
+    "name": "redgnar/ignot-storage-brokerage-example",
+    "description": "The office of an insurance broker, a client of ignot-storage",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.5",
+        "symfony/console": "^8.2",
+        "symfony/framework-bundle": "^8.2",
+        "symfony/http-client": "^8.2",
+        "symfony/runtime": "^8.2",
+        "symfony/uid": "^8.2",
+        "symfony/yaml": "^8.2"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.4",
+        "phpstan/phpstan-phpunit": "^2.0",
+        "phpstan/phpstan-strict-rules": "^2.0",
+        "phpunit/phpunit": "^13.5",
+        "symfony/process": "^8.2"
+    },
+    "autoload": {
+        "psr-4": {
+            "Brokerage\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Brokerage\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "symfony/runtime": true
+        },
+        "platform": {
+            "php": "8.5.0"
+        },
+        "sort-packages": true
+    }
+}

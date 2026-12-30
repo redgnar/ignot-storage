@@ -1,0 +1,14 @@
+parameters:
+    env(STORE_URL): http://example-store:8000
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        bind:
+            string $typesDirectory: '%kernel.project_dir%/types'
+
+    Brokerage\Command\:
+        resource: ../src/Command/
+
+    Brokerage\Store\StoreClient: ~

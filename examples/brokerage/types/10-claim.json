@@ -1,0 +1,129 @@
+{
+  "name": "claim",
+  "description": "A damage reported on a contract.",
+  "versioned": true,
+  "audited": true,
+  "fields": [
+    {
+      "name": "number",
+      "kind": "text",
+      "max_length": 30,
+      "min_length": 1,
+      "classification": "internal",
+      "description": "The number the office gave.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "contract",
+      "kind": "reference",
+      "to": "contract",
+      "classification": "internal",
+      "description": "The contract that covers the damage.",
+      "required": true
+    },
+    {
+      "name": "handler",
+      "kind": "reference",
+      "to": "employee",
+      "on_delete": "clear",
+      "classification": "internal",
+      "description": "The employee who takes care of it."
+    },
+    {
+      "name": "status",
+      "kind": "choice",
+      "options": [
+        "open",
+        "paid",
+        "rejected"
+      ],
+      "classification": "internal",
+      "description": "Where the claim is.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "happened_on",
+      "kind": "date",
+      "classification": "internal",
+      "description": "The day of the damage.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "reported_at",
+      "kind": "datetime",
+      "classification": "internal",
+      "description": "When the office was told.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "description",
+      "kind": "text",
+      "max_length": 5000,
+      "classification": "pii",
+      "description": "What happened."
+    },
+    {
+      "name": "reserve",
+      "kind": "decimal",
+      "precision": 12,
+      "scale": 2,
+      "min": 0,
+      "classification": "internal",
+      "description": "What the insurer expects to pay, in euro."
+    },
+    {
+      "name": "paid",
+      "kind": "decimal",
+      "precision": 12,
+      "scale": 2,
+      "min": 0,
+      "classification": "internal",
+      "description": "What the insurer has paid, in euro.",
+      "filterable": true
+    },
+    {
+      "name": "events",
+      "kind": "list",
+      "max_items": 200,
+      "of": {
+        "kind": "structure",
+        "fields": [
+          {
+            "name": "at",
+            "kind": "datetime",
+            "classification": "internal",
+            "description": "When.",
+            "required": true
+          },
+          {
+            "name": "kind",
+            "kind": "choice",
+            "options": [
+              "reported",
+              "inspected",
+              "letter",
+              "payment",
+              "closed"
+            ],
+            "classification": "internal",
+            "description": "What.",
+            "required": true
+          },
+          {
+            "name": "note",
+            "kind": "text",
+            "max_length": 500,
+            "classification": "pii",
+            "description": "A few words about it."
+          }
+        ]
+      },
+      "classification": "internal",
+      "description": "What was done, in order."
+    }
+  ]
+}

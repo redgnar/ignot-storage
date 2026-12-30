@@ -11,12 +11,16 @@ URL_sqlite        := sqlite:////app/var/conformance.db
 
 SUITE             := conformance
 
+EXAMPLE           := docker compose run --rm --no-deps -T -w /app/examples/brokerage php
+EXAMPLE_STORE     := docker compose run --rm --no-deps -T example-store
+CUSTOMERS         ?= 2000
+
 INFECTION_THREADS ?= 4
 
 .DEFAULT_GOAL := help
 .PHONY: help image install update require up down shell console migrate databases \
 	test test-unit test-integration test-conformance test-conformance-all test-scale test-filter test-file \
-	mutation docs openapi stan cs cs-fix deptrac validate audit check ci
+	example example-check mutation docs openapi stan cs cs-fix deptrac validate audit check ci
 
 help: ## List the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-22s %s\n", $$1, $$2}'
@@ -26,9 +30,11 @@ image: ## Build the image
 
 install: image ## Install the locked dependencies
 	$(RUN) composer install --no-interaction --no-progress
+	$(EXAMPLE) composer install --no-interaction --no-progress
 
 update: image ## Move composer.lock on purpose
 	$(RUN) composer update --no-interaction --no-progress
+	$(EXAMPLE) composer update --no-interaction --no-progress
 
 require: ## Add a dependency: make require PACKAGES="vendor/name" [DEV=1]
 	@[ -n "$(PACKAGES)" ] || { echo 'Set PACKAGES'; exit 1; }
@@ -86,6 +92,21 @@ test-file: ## make test-file FILE=tests/Domain (unit and integration)
 	@[ -n "$(FILE)" ] || { echo 'Set FILE'; exit 1; }
 	$(RUN) $(PHPUNIT) '$(FILE)'
 
+example: databases ## Fill a store of its own with a made-up office: make example [CUSTOMERS=2000]
+	@docker compose exec -T postgresql sh -c \
+		"psql -U app -d storage -tAc \"SELECT 1 FROM pg_database WHERE datname = 'brokerage'\" | grep -q 1 || createdb -U app brokerage"
+	$(EXAMPLE_STORE) bin/console cache:clear
+	$(EXAMPLE_STORE) bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+	docker compose up -d --wait --force-recreate --no-deps example-store
+	$(EXAMPLE) bin/console office:types
+	$(EXAMPLE) bin/console office:generate --customers=$(CUSTOMERS)
+
+example-check: ## Every check of the example, against a store it starts itself
+	$(EXAMPLE) composer validate --strict
+	$(EXAMPLE) vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+	$(EXAMPLE) vendor/bin/phpunit
+	$(EXAMPLE) composer audit --abandoned=report
+
 mutation: ## Mutation testing over src/Domain
 	$(RUN) vendor/bin/infection --threads=$(INFECTION_THREADS) --no-progress --test-framework-options="--testsuite=unit"
 
@@ -115,6 +136,6 @@ validate: ## composer.json and the lock agree
 audit: ## Known vulnerabilities in the dependencies
 	$(RUN) composer audit --abandoned=report
 
-check: validate stan deptrac openapi test audit ## What is worth repeating on another PHP version
+check: validate stan deptrac openapi test audit example-check ## What is worth repeating on another PHP version
 
 ci: check cs mutation ## Everything the pipeline checks

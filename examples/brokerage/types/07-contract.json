@@ -1,0 +1,159 @@
+{
+  "name": "contract",
+  "description": "An insurance contract of a customer.",
+  "versioned": true,
+  "audited": true,
+  "fields": [
+    {
+      "name": "policy_number",
+      "kind": "text",
+      "max_length": 40,
+      "classification": "internal",
+      "description": "The number the insurer gave. An application has none yet.",
+      "filterable": true
+    },
+    {
+      "name": "customer",
+      "kind": "reference",
+      "to": "customer",
+      "classification": "internal",
+      "description": "The customer who pays.",
+      "required": true
+    },
+    {
+      "name": "broker",
+      "kind": "reference",
+      "to": "broker",
+      "classification": "internal",
+      "description": "The broker who looks after the contract.",
+      "required": true
+    },
+    {
+      "name": "insurer",
+      "kind": "reference",
+      "to": "insurer",
+      "classification": "internal",
+      "description": "The company that insures.",
+      "required": true
+    },
+    {
+      "name": "line",
+      "kind": "reference",
+      "to": "insurance_line",
+      "classification": "internal",
+      "description": "What the insurance is about.",
+      "required": true
+    },
+    {
+      "name": "status",
+      "kind": "choice",
+      "options": [
+        "applied",
+        "active",
+        "terminated",
+        "ended",
+        "rejected"
+      ],
+      "classification": "internal",
+      "description": "Where the contract is in its life.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "starts_on",
+      "kind": "date",
+      "classification": "internal",
+      "description": "The first day of the insurance.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "ends_on",
+      "kind": "date",
+      "classification": "internal",
+      "description": "The last day, unless the contract is renewed.",
+      "filterable": true
+    },
+    {
+      "name": "covers",
+      "kind": "text",
+      "max_length": 500,
+      "classification": "pii",
+      "description": "What is insured, in a few words."
+    },
+    {
+      "name": "premium",
+      "kind": "decimal",
+      "precision": 10,
+      "scale": 2,
+      "min": 0,
+      "classification": "internal",
+      "description": "What the customer pays in a year, in euro, with tax.",
+      "filterable": true
+    },
+    {
+      "name": "payment",
+      "kind": "structure",
+      "fields": [
+        {
+          "name": "frequency",
+          "kind": "choice",
+          "options": [
+            "yearly",
+            "half_yearly",
+            "quarterly",
+            "monthly"
+          ],
+          "classification": "internal",
+          "description": "How often.",
+          "required": true,
+          "filterable": true
+        },
+        {
+          "name": "method",
+          "kind": "choice",
+          "options": [
+            "direct_debit",
+            "transfer"
+          ],
+          "classification": "internal",
+          "description": "In what way.",
+          "required": true,
+          "filterable": true
+        }
+      ],
+      "classification": "internal",
+      "description": "How the premium is paid."
+    },
+    {
+      "name": "termination",
+      "kind": "structure",
+      "fields": [
+        {
+          "name": "reason",
+          "kind": "choice",
+          "options": [
+            "customer",
+            "insurer",
+            "risk_gone",
+            "not_paid",
+            "replaced"
+          ],
+          "classification": "internal",
+          "description": "The reason.",
+          "required": true,
+          "filterable": true
+        },
+        {
+          "name": "on",
+          "kind": "date",
+          "classification": "internal",
+          "description": "The day the termination was received.",
+          "required": true
+        }
+      ],
+      "classification": "internal",
+      "description": "Why and when the contract was terminated."
+    }
+  ]
+}

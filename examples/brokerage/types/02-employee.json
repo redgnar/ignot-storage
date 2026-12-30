@@ -1,0 +1,92 @@
+{
+  "name": "employee",
+  "description": "A person who works for a broker and uses the office.",
+  "audited": true,
+  "fields": [
+    {
+      "name": "last_name",
+      "kind": "text",
+      "max_length": 100,
+      "min_length": 1,
+      "classification": "pii",
+      "description": "The last name.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "first_name",
+      "kind": "text",
+      "max_length": 100,
+      "min_length": 1,
+      "classification": "pii",
+      "description": "The first name.",
+      "required": true
+    },
+    {
+      "name": "email",
+      "kind": "text",
+      "max_length": 200,
+      "classification": "pii",
+      "description": "The address at work.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "role",
+      "kind": "choice",
+      "options": [
+        "owner",
+        "advisor",
+        "assistant",
+        "claims"
+      ],
+      "classification": "internal",
+      "description": "What the person does.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "active",
+      "kind": "boolean",
+      "classification": "internal",
+      "description": "Whether the person still works here.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "broker",
+      "kind": "reference",
+      "to": "broker",
+      "classification": "internal",
+      "description": "The broker the person works for.",
+      "required": true
+    },
+    {
+      "name": "phones",
+      "kind": "list",
+      "max_items": 5,
+      "of": {
+        "kind": "structure",
+        "fields": [
+          {
+            "name": "number",
+            "kind": "text",
+            "max_length": 20,
+            "classification": "pii",
+            "description": "With the code of the country.",
+            "required": true
+          },
+          {
+            "name": "note",
+            "kind": "text",
+            "max_length": 100,
+            "classification": "internal",
+            "description": "When to call there, or whom to ask for."
+          }
+        ]
+      },
+      "classification": "pii",
+      "description": "Where to call, the best one first."
+    }
+  ]
+}

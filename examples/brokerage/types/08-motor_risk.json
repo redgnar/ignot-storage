@@ -1,0 +1,77 @@
+{
+  "name": "motor_risk",
+  "description": "What a contract for a vehicle insures.",
+  "versioned": true,
+  "fields": [
+    {
+      "name": "contract",
+      "kind": "reference",
+      "to": "contract",
+      "on_delete": "cascade",
+      "classification": "internal",
+      "description": "The contract.",
+      "required": true
+    },
+    {
+      "name": "plate",
+      "kind": "text",
+      "max_length": 15,
+      "classification": "pii",
+      "description": "The number on the plates.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "make",
+      "kind": "text",
+      "max_length": 60,
+      "classification": "internal",
+      "description": "Who made the vehicle.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "model",
+      "kind": "text",
+      "max_length": 60,
+      "classification": "internal",
+      "description": "The model."
+    },
+    {
+      "name": "first_registered_on",
+      "kind": "date",
+      "classification": "internal",
+      "description": "The first registration.",
+      "filterable": true
+    },
+    {
+      "name": "annual_mileage",
+      "kind": "integer",
+      "min": 0,
+      "max": 1000000,
+      "classification": "internal",
+      "description": "Kilometres in a year."
+    },
+    {
+      "name": "no_claims_years",
+      "kind": "integer",
+      "min": 0,
+      "max": 60,
+      "classification": "internal",
+      "description": "Years without a claim."
+    },
+    {
+      "name": "cover",
+      "kind": "choice",
+      "options": [
+        "liability",
+        "partial",
+        "full"
+      ],
+      "classification": "internal",
+      "description": "What is insured.",
+      "required": true,
+      "filterable": true
+    }
+  ]
+}

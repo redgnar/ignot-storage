@@ -1,0 +1,87 @@
+{
+  "name": "insurer",
+  "description": "A company that insures.",
+  "fields": [
+    {
+      "name": "name",
+      "kind": "text",
+      "max_length": 200,
+      "min_length": 1,
+      "classification": "public",
+      "description": "The name of the company.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "website",
+      "kind": "external_address",
+      "classification": "public",
+      "description": "The site for customers."
+    },
+    {
+      "name": "address",
+      "kind": "structure",
+      "fields": [
+        {
+          "name": "street",
+          "kind": "text",
+          "max_length": 200,
+          "classification": "public",
+          "description": "The street with the number of the house."
+        },
+        {
+          "name": "postal_code",
+          "kind": "text",
+          "max_length": 12,
+          "classification": "public",
+          "description": "The postal code.",
+          "filterable": true
+        },
+        {
+          "name": "city",
+          "kind": "text",
+          "max_length": 100,
+          "classification": "public",
+          "description": "The city.",
+          "required": true,
+          "filterable": true
+        }
+      ],
+      "classification": "public",
+      "description": "Where the company has its seat."
+    },
+    {
+      "name": "contacts",
+      "kind": "list",
+      "max_items": 20,
+      "of": {
+        "kind": "structure",
+        "fields": [
+          {
+            "name": "about",
+            "kind": "choice",
+            "options": [
+              "applications",
+              "changes",
+              "claims",
+              "commissions"
+            ],
+            "classification": "internal",
+            "description": "The matter.",
+            "required": true
+          },
+          {
+            "name": "email",
+            "kind": "text",
+            "max_length": 200,
+            "classification": "internal",
+            "description": "The address.",
+            "required": true
+          }
+        ]
+      },
+      "classification": "internal",
+      "description": "Whom to write to, and about what."
+    }
+  ]
+}
