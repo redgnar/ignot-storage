@@ -85,7 +85,9 @@ final readonly class GeneratedRegister
 
         for ($number = $first; $number < $first + $count; ++$number) {
             $dice = $this->dice(ObjectType::Counterparty, $number);
-            $counterparties[] = $counterparty = $this->counterparty($number, $first, $dice);
+            // Contracts begin at least 400 days ago, and go on for 12 years.
+            $knownSince = $dice->daysAgo(400, 4000);
+            $counterparties[] = $counterparty = $this->counterparty($number, $first, $knownSince, $dice);
 
             for ($part = 0, $parts = $dice->between(1, 3); $part < $parts; ++$part) {
                 $addresses[] = $this->address($number * self::PARTS + $part, $counterparty, $part === 0);
@@ -94,7 +96,7 @@ final readonly class GeneratedRegister
             for ($part = 0, $parts = $dice->between(0, 5); $part < $parts; ++$part) {
                 $contract = $number * self::PARTS + $part;
                 $category = $dice->between(self::FIRST_NARROW_CATEGORY, \count(self::CATEGORIES) - 1);
-                $contracts[] = $written = $this->contract($contract, $counterparty, $category);
+                $contracts[] = $written = $this->contract($contract, $counterparty, $knownSince, $category);
 
                 if (\in_array($category, self::SUPPLIES, true)) {
                     $terms[] = $this->supplyTerms($contract);
@@ -132,7 +134,7 @@ final readonly class GeneratedRegister
             },
             'status' => $number > self::DEPARTMENTS && $dice->chance(15) ? 'paused' : 'active',
             'parent' => $parent === null ? null : $this->id(ObjectType::Unit, $parent),
-            'founded_on' => $dice->daysAgo(1000, 5000)->format('Y-m-d'),
+            'founded_on' => $dice->daysAgo(4000, 9000)->format('Y-m-d'),
             'address' => self::addressOf($dice),
         ]);
     }
@@ -164,10 +166,10 @@ final readonly class GeneratedRegister
         ]);
     }
 
-    private function counterparty(int $number, int $firstOfTheBatch, Dice $dice): NewObject
+    private function counterparty(int $number, int $firstOfTheBatch, \DateTimeImmutable $knownSince, Dice $dice): NewObject
     {
         $unit = $dice->between(1, self::UNITS - 1);
-        $company = $dice->chance(70);
+        $company = $this->isCompany($number);
         $content = [
             'kind' => $company ? 'company' : 'person',
             'name' => $company
@@ -177,23 +179,33 @@ final readonly class GeneratedRegister
             'phones' => self::phonesOf($dice),
             'unit' => $this->id(ObjectType::Unit, $unit),
             'contact' => $this->id(ObjectType::Employee, $unit * self::EMPLOYEES_OF_A_UNIT + $dice->between(0, self::EMPLOYEES_OF_A_UNIT - 1)),
-            'known_since' => $dice->daysAgo(30, 4000)->format('Y-m-d'),
+            'known_since' => $knownSince->format('Y-m-d'),
             'tags' => $dice->some(['key partner', 'newsletter', 'by phone only', 'local']),
         ];
         $content += $company
-            ? ['tax_number' => $dice->digits(10)]
-            : ['first_name' => $dice->pick(self::FIRST_NAMES), 'born_on' => $dice->daysAgo(7000, 30_000)->format('Y-m-d')];
+            ? ['tax_number' => '000' . $dice->digits(7)]
+            : ['first_name' => $dice->pick(self::FIRST_NAMES), 'born_on' => $dice->daysAgo(11_000, 30_000)->format('Y-m-d')];
 
         // Another counterparty of the same batch may not have been written yet.
         if ($firstOfTheBatch > 0 && $dice->chance(25)) {
+            $other = $dice->between(0, $firstOfTheBatch - 1);
             $content['relations'] = [[
-                'other' => $this->id(ObjectType::Counterparty, $dice->between(0, $firstOfTheBatch - 1)),
-                'kind' => $company ? $dice->pick(['owner', 'subsidiary', 'subcontractor']) : 'guarantor',
+                'other' => $this->id(ObjectType::Counterparty, $other),
+                'kind' => match (true) {
+                    !$company => 'guarantor',
+                    $this->isCompany($other) => $dice->pick(['owner', 'subsidiary', 'subcontractor']),
+                    default => 'owner',
+                },
                 'since' => $dice->daysAgo(30, 2000)->format('Y-m-d'),
             ]];
         }
 
         return $this->object(ObjectType::Counterparty, $number, $content);
+    }
+
+    private function isCompany(int $counterparty): bool
+    {
+        return new Dice($this->name(ObjectType::Counterparty, $counterparty) . '/kind')->chance(70);
     }
 
     private function address(int $number, NewObject $counterparty, bool $main): NewObject
@@ -211,11 +223,11 @@ final readonly class GeneratedRegister
         ]);
     }
 
-    private function contract(int $number, NewObject $counterparty, int $category): NewObject
+    private function contract(int $number, NewObject $counterparty, \DateTimeImmutable $knownSince, int $category): NewObject
     {
         $dice = $this->dice(ObjectType::Contract, $number);
         $status = $dice->pick(['draft', 'active', 'active', 'active', 'active', 'terminated', 'ended']);
-        $start = $status === 'draft' ? $dice->daysAgo(-60, 0) : $dice->daysAgo(400, 3000);
+        $start = $status === 'draft' ? $dice->daysAgo(-60, 0) : $dice->dayFrom($knownSince, 400);
 
         return $this->object(ObjectType::Contract, $number, [
             'number' => $status === 'draft' ? null : \sprintf('%s/%d', $start->format('Y'), $number),
@@ -224,7 +236,7 @@ final readonly class GeneratedRegister
             'category' => $this->id(ObjectType::ContractCategory, $category),
             'status' => $status,
             'starts_on' => $start->format('Y-m-d'),
-            'ends_on' => ($status === 'ended' ? $dice->daysAgo(1, 300) : $start->modify('+10 years'))->format('Y-m-d'),
+            'ends_on' => ($status === 'ended' ? $dice->daysAgo(1, 300) : $start->modify('+12 years'))->format('Y-m-d'),
             'subject' => self::CATEGORIES[$category][0] . ' for the unit',
             'yearly_value' => $dice->between(40_000, 25_000_000) / 100,
             'payment' => [
@@ -281,6 +293,8 @@ final readonly class GeneratedRegister
             ];
         }
 
+        $claimed = $dice->between(100, 20_000);
+
         return $this->object(ObjectType::Issue, $contract, [
             'number' => \sprintf('I-%d-%d', $counterparty, $contract),
             'contract' => $this->id(ObjectType::Contract, $contract),
@@ -289,8 +303,8 @@ final readonly class GeneratedRegister
             'happened_on' => $happened->format('Y-m-d'),
             'reported_at' => $reported->format(\DATE_RFC3339),
             'description' => 'A generated issue.',
-            'amount_claimed' => $dice->between(100, 20_000),
-            'amount_settled' => $status === 'settled' ? $dice->between(10_000, 1_500_000) / 100 : null,
+            'amount_claimed' => $claimed,
+            'amount_settled' => $status === 'settled' ? $dice->between(5000, $claimed * 100) / 100 : null,
             'events' => $events,
         ]);
     }

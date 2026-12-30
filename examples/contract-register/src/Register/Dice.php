@@ -56,6 +56,12 @@ final readonly class Dice
         return $this->randomizer->getBytesFromString('0123456789', max(1, $count));
     }
 
+    /** A day at least so many days ago, and not before the first one. */
+    public function dayFrom(\DateTimeImmutable $first, int $fewest): \DateTimeImmutable
+    {
+        return $this->daysAgo($fewest, $first->diff(new \DateTimeImmutable(self::TODAY, new \DateTimeZone('UTC')))->days);
+    }
+
     public function daysAgo(int $fewest, int $most): \DateTimeImmutable
     {
         return new \DateTimeImmutable(self::TODAY, new \DateTimeZone('UTC'))->modify(\sprintf('-%d days', $this->between($fewest, $most)));

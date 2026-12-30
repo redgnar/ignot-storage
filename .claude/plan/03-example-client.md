@@ -78,8 +78,10 @@ fixed at once in a merge request of its own.
   develops with.
 - **Filling never changes what is there**: every object is sent with `Expected-Revision: 0`. Repeating it finishes an interrupted run, and
   leaves alone what somebody has changed or deleted since.
-- **15 391 objects of 2000 counterparties took about a minute**, six at a time against four workers on PostgreSQL. There is no way to send many
-  objects in one request.
+- **Made-up data has to agree with itself.** The first version drew every value alone, so contracts began before their unit existed and people signed at 16. A test now walks the
+  whole register.
+- **15 243 objects of 2000 counterparties took a minute**, six at a time against four workers on PostgreSQL. There is no way to send many
+  objects in one request. 134 280 more, for 20 000 counterparties, took 10 minutes, with other tests running on the same machine.
 - **An entry of `relations` cannot require its `other`**, because a field that is cleared by a deletion cannot be required. After the other counterparty
   is deleted, "a guarantor" without a name stays.
 - **An object that points at something deleted since is written without that reference**, unless the reference is required. Otherwise a register that is
