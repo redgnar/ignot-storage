@@ -122,6 +122,20 @@ final class StructuresTest extends ObjectsConformanceTestCase
         }
     }
 
+    public function testAStructureThatIsNotShownIsStillFoundByWhetherItHasAValue(): void
+    {
+        // GIVEN
+        $this->customers();
+
+        foreach (['address.city == null' => 2, 'address.city != null' => 5] as $filter => $count) {
+            // WHEN
+            $page = $this->listOf()(new TypeName('customer'), new ListParameters('name', $filter, '', '', new PageSize(10)));
+
+            // THEN
+            self::assertCount($count, $page->objects, $filter);
+        }
+    }
+
     public function testObjectsAreSortedByAFieldOfAStructure(): void
     {
         // GIVEN
