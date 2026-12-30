@@ -98,6 +98,37 @@ final class ReadObjectsTest extends ApiTestCase
         self::assertCount(2, self::contents(self::json($this->send('GET', '/objects/order'))));
     }
 
+    public function testAStructureIsWrittenReadAndFiltered(): void
+    {
+        // GIVEN
+        $this->send('POST', '/types', <<<'JSON'
+            {"name": "customer", "description": "A customer.", "versioned": true, "fields": [
+                {"name": "address", "kind": "structure", "classification": "pii", "description": "An address.", "fields": [
+                    {"name": "city", "kind": "text", "max_length": 50, "classification": "pii", "description": "A city.", "filterable": true},
+                    {"name": "street", "kind": "text", "classification": "pii", "description": "A street."}
+                ]}
+            ]}
+            JSON);
+        $uri = '/objects/customer/0195c1a2-7b3e-7f10-9c44-000000000001';
+        $address = ['address' => ['city' => 'Lublin', 'street' => null]];
+
+        // WHEN
+        $this->send('PUT', $uri, '{"address": {"city": "Lublin"}}', caller: 'anna');
+        $this->send('PUT', $uri, json_encode(self::json($this->send('GET', $uri))['content'], \JSON_THROW_ON_ERROR), caller: 'anna');
+
+        // THEN
+        self::assertSame([1, $address], array_values(array_intersect_key(self::json($this->send('GET', $uri)), ['revision' => 1, 'content' => 1])));
+        self::assertSame($address, self::json($this->send('GET', $uri . '/revisions/1'))['content']);
+        self::assertSame([$address], self::contents(self::json($this->send('GET', '/objects/customer?sort=address.city&filter=' . rawurlencode("address.city == 'Lublin'")))));
+        self::assertProblem(422, [['pointer' => '/address/city', 'code' => 'mapping.type']], $this->send('PUT', $uri, '{"address": {"city": 1}}', caller: 'anna'));
+
+        // WHEN
+        $this->send('PUT', $uri, '{}', caller: 'anna');
+
+        // THEN
+        self::assertSame(['address' => null], self::json($this->send('GET', $uri))['content']);
+    }
+
     public function testAListIsFiltered(): void
     {
         // WHEN

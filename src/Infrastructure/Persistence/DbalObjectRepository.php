@@ -16,7 +16,14 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\FieldName;
+use App\Domain\Types\Field\FieldNames;
+use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\SimpleField;
+use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Type;
+use App\Domain\Types\Value\FieldValues;
+use App\Domain\Types\Value\SimpleValue;
+use App\Domain\Types\Value\StructureValue;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
@@ -46,7 +53,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
         foreach ($object->releaseEvents() as $event) {
             match (true) {
                 $event instanceof ObjectCreated => $this->insert($type, $object),
-                $event instanceof ObjectChanged, $event instanceof ObjectRestored => $this->update($type, $object),
+                $event instanceof ObjectChanged, $event instanceof ObjectRestored => $this->update($type, $object, $event->fields),
                 default => throw new \LogicException(\sprintf('Nothing is written for %s.', $event::class)),
             };
 
@@ -60,18 +67,53 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
     private function insert(Type $type, DataObject $object): void
     {
-        $id = ['id' => $object->id->value];
-        $this->connection->insert(TypeTableNames::objects($type->definition->name), $id + RegistryRow::write($object));
-        $row = $this->quoted($id + self::dataRow($type, $object));
-        $this->connection->insert(self::dataTable($type), $row, self::types($row));
+        $id = $object->id->value;
+        $this->connection->insert(TypeTableNames::objects($type->definition->name), ['id' => $id] + RegistryRow::write($object));
+        $this->insertRow(self::dataTable($type), ['id' => $id] + self::row($type->definition->fields, $object->content->values));
+
+        foreach ($type->definition->fields as $field) {
+            if ($field instanceof StructureField) {
+                $this->insertRow(self::structureTable($type, $field), ['parent_id' => $id] + self::structureRow($field, $object));
+            }
+        }
     }
 
-    private function update(Type $type, DataObject $object): void
+    private function update(Type $type, DataObject $object, FieldNames $changed): void
     {
-        $id = ['id' => $object->id->value];
-        $this->connection->update(TypeTableNames::objects($type->definition->name), RegistryRow::write($object), $id);
-        $row = $this->quoted(self::dataRow($type, $object));
-        $this->connection->update(self::dataTable($type), $row, $id, self::types($row));
+        $id = $object->id->value;
+        $this->connection->update(TypeTableNames::objects($type->definition->name), RegistryRow::write($object), ['id' => $id]);
+        $row = array_filter(
+            self::row($type->definition->fields, $object->content->values),
+            static fn(string $name): bool => $changed->has(new FieldName($name)),
+            \ARRAY_FILTER_USE_KEY,
+        );
+
+        if ($row !== []) {
+            $this->updateRow(self::dataTable($type), $row, ['id' => $id]);
+        }
+
+        foreach ($type->definition->fields as $field) {
+            if ($field instanceof StructureField && $changed->has($field->name)) {
+                $this->updateRow(self::structureTable($type, $field), self::structureRow($field, $object), ['parent_id' => $id]);
+            }
+        }
+    }
+
+    /** @param array<string, string|int|bool|null> $row */
+    private function insertRow(string $table, array $row): void
+    {
+        $row = $this->quoted($row);
+        $this->connection->insert($table, $row, self::types($row));
+    }
+
+    /**
+     * @param array<string, string|int|bool|null> $row
+     * @param array<string, string> $key
+     */
+    private function updateRow(string $table, array $row, array $key): void
+    {
+        $row = $this->quoted($row);
+        $this->connection->update($table, $row, $key, self::types($row));
     }
 
     private function keepRevision(Type $type, DataObject $object, ?RevisionNumber $restoredFrom): void
@@ -116,13 +158,29 @@ final readonly class DbalObjectRepository implements ObjectRepository
         return TypeTableNames::data($type->definition->name, $type->version->major);
     }
 
+    private static function structureTable(Type $type, StructureField $field): string
+    {
+        return TypeTableNames::structure($type->definition->name, $type->version->major, $field->name);
+    }
+
+    /** @return array<string, string|int|bool|null> without any value when the object has no such structure */
+    private static function structureRow(StructureField $field, DataObject $object): array
+    {
+        $structure = $object->content->valueOf($field->name);
+
+        return self::row($field->fields, $structure instanceof StructureValue ? $structure->values : null);
+    }
+
     /** @return array<string, string|int|bool|null> */
-    private static function dataRow(Type $type, DataObject $object): array
+    private static function row(Fields $fields, ?FieldValues $values): array
     {
         $row = [];
 
-        foreach ($type->definition->fields as $field) {
-            $row[$field->name->value] = StoredValue::of($object->content->valueOf($field->name));
+        foreach ($fields as $field) {
+            if ($field instanceof SimpleField) {
+                $value = $values?->of($field->name);
+                $row[$field->name->value] = StoredValue::of($value instanceof SimpleValue ? $value : null);
+            }
         }
 
         return $row;

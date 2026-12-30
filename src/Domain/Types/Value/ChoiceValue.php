@@ -8,7 +8,7 @@ use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\ChoiceOption;
 use App\Domain\Types\Field\ChoiceOptions;
 
-final readonly class ChoiceValue extends FieldValue
+final readonly class ChoiceValue extends SimpleValue
 {
     public function __construct(ChoiceOption $chosen, ChoiceOptions $options)
     {

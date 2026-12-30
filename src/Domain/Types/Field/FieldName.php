@@ -11,7 +11,7 @@ use Ingot\Attribute\Transparent;
 final readonly class FieldName extends Name
 {
     /** Columns of a generated table that are not fields. */
-    private const array STORE_COLUMNS = ['id', 'owner_id', 'archived_at', 'archive_rule'];
+    private const array STORE_COLUMNS = ['id', 'parent_id', 'owner_id', 'archived_at', 'archive_rule'];
 
     /** Names a database keeps for itself, even quoted: PostgreSQL first, then MariaDB. */
     private const array DATABASE_COLUMNS = [
@@ -24,6 +24,8 @@ final readonly class FieldName extends Name
 
     public static function isReserved(string $value): bool
     {
-        return \in_array($value, [...self::STORE_COLUMNS, ...self::DATABASE_COLUMNS, ...self::EXPRESSION_WORDS], true);
+        // PostgreSQL keeps the name of a primary key, <table>_pkey, among those of the tables.
+        return $value === 'pkey' || str_ends_with($value, '_pkey')
+            || \in_array($value, [...self::STORE_COLUMNS, ...self::DATABASE_COLUMNS, ...self::EXPRESSION_WORDS], true);
     }
 }

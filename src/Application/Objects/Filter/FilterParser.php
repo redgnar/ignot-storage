@@ -6,12 +6,13 @@ namespace App\Application\Objects\Filter;
 
 use App\Application\Objects\Exception\ListNotValid;
 use App\Application\Objects\ListFinding;
+use App\Application\Objects\LocatedField;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\BooleanField;
-use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Value\BooleanValue;
-use App\Domain\Types\Value\FieldValue;
+use App\Domain\Types\Value\SimpleValue;
 use Ingot\Error\MappingFailed;
 use Ingot\Source;
 use Ingot\Tree\JsonNode;
@@ -19,6 +20,7 @@ use Symfony\Component\ExpressionLanguage\Lexer;
 use Symfony\Component\ExpressionLanguage\Node\ArrayNode;
 use Symfony\Component\ExpressionLanguage\Node\BinaryNode;
 use Symfony\Component\ExpressionLanguage\Node\ConstantNode;
+use Symfony\Component\ExpressionLanguage\Node\GetAttrNode;
 use Symfony\Component\ExpressionLanguage\Node\NameNode;
 use Symfony\Component\ExpressionLanguage\Node\Node;
 use Symfony\Component\ExpressionLanguage\Node\UnaryNode;
@@ -82,7 +84,7 @@ final class FilterParser
             return $this->condition(self::child($node, 'node'), !$opposite);
         }
 
-        if ($node instanceof NameNode) {
+        if (self::path($node) !== null) {
             return $this->answer($node, $opposite);
         }
 
@@ -115,7 +117,7 @@ final class FilterParser
     }
 
     /** The name of a field on its own. */
-    private function answer(NameNode $node, bool $opposite): ?ObjectFilter
+    private function answer(Node $node, bool $opposite): ?ObjectFilter
     {
         $field = $this->field($node);
 
@@ -123,9 +125,9 @@ final class FilterParser
             return null;
         }
 
-        return $field instanceof BooleanField
+        return $field->field instanceof BooleanField
             ? $this->compare($field, ComparisonOperator::Equal, new BooleanValue(true), $opposite)
-            : $this->refuse('query.not_allowed', \sprintf('The field "%s" is not a boolean, so it has to be compared with a value.', $field->name->value));
+            : $this->refuse('query.not_allowed', \sprintf('The field "%s" is not a boolean, so it has to be compared with a value.', $field->path()));
     }
 
     private function comparison(Node $left, ?ComparisonOperator $operator, Node $right, bool $opposite): ?ObjectFilter
@@ -155,7 +157,7 @@ final class FilterParser
         return $value === null ? null : $this->compare($field, $operator, $value, $opposite);
     }
 
-    private function compare(Field $field, ComparisonOperator $operator, FieldValue $value, bool $opposite): ObjectFilter
+    private function compare(LocatedField $field, ComparisonOperator $operator, SimpleValue $value, bool $opposite): ObjectFilter
     {
         ++$this->comparisons;
         $comparison = new FieldComparison($field, $opposite ? $operator->opposite() : $operator, $value);
@@ -197,29 +199,52 @@ final class FilterParser
         return $opposite ? self::orWithoutValue($field, new EveryFilter(...$comparisons)) : new AnyFilter(...$comparisons);
     }
 
-    private static function orWithoutValue(Field $field, ObjectFilter $filter): ObjectFilter
+    private static function orWithoutValue(LocatedField $field, ObjectFilter $filter): ObjectFilter
     {
-        return $field->required ? $filter : new AnyFilter($filter, new FieldPresence($field, false));
+        return $field->isRequired() ? $filter : new AnyFilter($filter, new FieldPresence($field, false));
     }
 
-    private function field(Node $node): ?Field
+    private function field(Node $node): ?LocatedField
     {
-        $name = $node->attributes['name'] ?? null;
+        $path = self::path($node);
 
-        if (!$node instanceof NameNode || !\is_string($name)) {
+        if ($path === null) {
             return $this->refuse('query.not_allowed', 'A comparison has the name of a field on its left. After "not" it needs parentheses.');
         }
 
-        foreach ($this->fields as $field) {
-            if ($field->name->value === $name) {
-                return $field->filterable ? $field : $this->refuse('query.not_filterable', \sprintf('The field "%s" is not filterable.', $name));
-            }
-        }
+        $field = LocatedField::find($this->fields, $path);
 
-        return $this->refuse('query.unknown_field', \sprintf('The type has no field "%s".', $name));
+        return match (true) {
+            $field === null => $this->refuse('query.unknown_field', \sprintf('The type has no field "%s".', $path)),
+            $field instanceof StructureField => $this->refuse('query.not_filterable', LocatedField::refusalOf($field)),
+            !$field->field->filterable => $this->refuse('query.not_filterable', \sprintf('The field "%s" is not filterable.', $path)),
+            default => $field,
+        };
     }
 
-    private function value(Field $field, Node $node): ?FieldValue
+    /** @return string|null null when it is not the name of a field */
+    private static function path(Node $node): ?string
+    {
+        $name = $node->attributes['name'] ?? null;
+
+        if ($node instanceof NameNode) {
+            return \is_string($name) ? $name : null;
+        }
+
+        if (!$node instanceof GetAttrNode || $node->attributes['type'] !== GetAttrNode::PROPERTY_CALL) {
+            return null;
+        }
+
+        $structure = self::child($node, 'node');
+        $field = self::child($node, 'attribute');
+        $name = $field->attributes['value'] ?? null;
+
+        return $structure instanceof NameNode && $field instanceof ConstantNode && !$field->isNullSafe && \is_string($name)
+            ? self::path($structure) . '.' . $name
+            : null;
+    }
+
+    private function value(LocatedField $field, Node $node): ?SimpleValue
     {
         $sign = 1;
 
@@ -232,22 +257,22 @@ final class FilterParser
         $value = $node->attributes['value'] ?? null;
 
         if (!$node instanceof ConstantNode || $value === null || (isset($signed) && !\is_int($value) && !\is_float($value))) {
-            return $this->refuse('query.not_allowed', \sprintf('The field "%s" is compared with something that is not a value.', $field->name->value));
+            return $this->refuse('query.not_allowed', \sprintf('The field "%s" is compared with something that is not a value.', $field->path()));
         }
 
         if (\is_string($value) && !mb_check_encoding($value, 'UTF-8')) {
-            return $this->refuse('query.not_valid', \sprintf('The value for the field "%s" is not UTF-8.', $field->name->value));
+            return $this->refuse('query.not_valid', \sprintf('The value for the field "%s" is not UTF-8.', $field->path()));
         }
 
         try {
-            return $field->read(JsonNode::of(Source::array([\is_int($value) || \is_float($value) ? $sign * $value : $value]))->get('/0'));
+            return $field->field->read(JsonNode::of(Source::array([\is_int($value) || \is_float($value) ? $sign * $value : $value]))->get('/0'));
         } catch (ValueNotValid $refusal) {
             $why = $refusal->getMessage();
         } catch (MappingFailed $refusal) {
             $why = $refusal->report()->errors[0]->message;
         }
 
-        return $this->refuse('query.not_valid', \sprintf('The field "%s" cannot have this value. %s', $field->name->value, $why));
+        return $this->refuse('query.not_valid', \sprintf('The field "%s" cannot have this value. %s', $field->path(), $why));
     }
 
     private function notAllowed(): null

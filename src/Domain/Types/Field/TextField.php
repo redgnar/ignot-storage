@@ -9,7 +9,7 @@ use App\Domain\Types\Value\TextValue;
 use Ingot\Attribute\Name as Key;
 use Ingot\Tree\JsonNode;
 
-final class TextField extends Field
+final class TextField extends SimpleField
 {
     public function __construct(
         FieldName $name,

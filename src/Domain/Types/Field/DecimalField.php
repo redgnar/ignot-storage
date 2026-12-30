@@ -8,7 +8,7 @@ use App\Domain\Types\Value\DecimalValue;
 use App\Domain\Types\Value\ValueRange;
 use Ingot\Tree\JsonNode;
 
-final class DecimalField extends Field
+final class DecimalField extends SimpleField
 {
     public private(set) DecimalPrecision $precision;
 

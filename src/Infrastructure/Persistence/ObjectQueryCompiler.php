@@ -10,8 +10,11 @@ use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
 use App\Application\Objects\Filter\ObjectFilter;
+use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectQuery;
-use App\Domain\Types\Value\FieldValue;
+use App\Domain\Types\Field\SimpleField;
+use App\Domain\Types\Field\StructureField;
+use App\Domain\Types\Value\SimpleValue;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
 
@@ -23,7 +26,7 @@ final readonly class ObjectQueryCompiler
 {
     public function __construct(private Connection $connection) {}
 
-    /** @return \Generator<int, QueryBuilder> with the registry columns, and those of the fields as f0, f1 and so on */
+    /** @return \Generator<int, QueryBuilder> with the registry columns, and those of the fields as f0, f1 and so on, or f1_0, f1_1 in a structure */
     public function compile(ObjectQuery $query): \Generator
     {
         $sorted = $query->sort->field;
@@ -37,7 +40,7 @@ final readonly class ObjectQueryCompiler
             return;
         }
 
-        $column = $this->column($sorted->name->value);
+        $column = $this->column($sorted);
 
         if ($after === null) {
             yield $this->select($query)->andWhere($column . ' IS NOT NULL');
@@ -48,7 +51,7 @@ final readonly class ObjectQueryCompiler
             yield $part->andWhere(\sprintf('%s %s %s', $column, $beyond, self::parameter($part, $value)));
         }
 
-        if (!$sorted->required) {
+        if (!$sorted->isRequired()) {
             $part = $this->select($query)->andWhere($column . ' IS NULL');
             yield $value === null ? $this->after($part, $query) : $part;
         }
@@ -59,18 +62,39 @@ final readonly class ObjectQueryCompiler
         $type = $query->type;
         $columns = ['o.id', ...array_map(static fn(string $column): string => 'o.' . $column, RegistryRow::COLUMNS)];
 
+        $structures = self::usedIn($query->filter);
+
+        if ($query->sort->field?->structure !== null) {
+            $structures[$query->sort->field->structure->name->value] = $query->sort->field->structure;
+        }
+
         foreach ($query->fields as $index => $field) {
-            $columns[] = \sprintf('%s AS f%d', $this->column($field->name->value), $index);
+            if ($field instanceof SimpleField) {
+                $columns[] = \sprintf('%s AS f%d', $this->column(new LocatedField($field)), $index);
+            } elseif ($field instanceof StructureField) {
+                $structures[$field->name->value] = $field;
+
+                foreach ($field->fields as $number => $inner) {
+                    \assert($inner instanceof SimpleField);
+                    $columns[] = \sprintf('%s AS f%d_%d', $this->column(new LocatedField($inner, $field)), $index, $number);
+                }
+            }
         }
 
         $select = $this->connection->createQueryBuilder()
             ->select(...$columns)
             ->from(TypeTableNames::data($type->definition->name, $type->version->major), 'd')
             ->join('d', TypeTableNames::objects($type->definition->name), 'o', 'o.id = d.id');
+
+        foreach ($structures as $structure) {
+            $alias = self::alias($structure);
+            $select->join('d', TypeTableNames::structure($type->definition->name, $type->version->major, $structure->name), $alias, $alias . '.parent_id = d.id');
+        }
+
         $direction = $query->sort->descending ? 'DESC' : 'ASC';
 
         if ($query->sort->field !== null) {
-            $select->addOrderBy($this->column($query->sort->field->name->value), $direction);
+            $select->addOrderBy($this->column($query->sort->field), $direction);
         }
 
         if ($query->id !== null) {
@@ -89,8 +113,8 @@ final readonly class ObjectQueryCompiler
         return match (true) {
             $filter instanceof EveryFilter => $this->joined($part, ' AND ', $filter->filters),
             $filter instanceof AnyFilter => $this->joined($part, ' OR ', $filter->filters),
-            $filter instanceof FieldPresence => $this->column($filter->field->name->value) . ($filter->present ? ' IS NOT NULL' : ' IS NULL'),
-            $filter instanceof FieldComparison => \sprintf('%s %s %s', $this->column($filter->field->name->value), match ($filter->operator) {
+            $filter instanceof FieldPresence => $this->column($filter->field) . ($filter->present ? ' IS NOT NULL' : ' IS NULL'),
+            $filter instanceof FieldComparison => \sprintf('%s %s %s', $this->column($filter->field), match ($filter->operator) {
                 ComparisonOperator::Equal => '=',
                 ComparisonOperator::NotEqual => '<>',
                 default => $filter->operator->value,
@@ -118,12 +142,29 @@ final readonly class ObjectQueryCompiler
         return $part->andWhere(\sprintf('d.id %s %s', $beyond, $id), \sprintf('o.id %s %s', $beyond, $id));
     }
 
-    private function column(string $name): string
+    private function column(LocatedField $field): string
     {
-        return 'd.' . $this->connection->quoteSingleIdentifier($name);
+        return ($field->structure === null ? 'd' : self::alias($field->structure)) . '.' . $this->connection->quoteSingleIdentifier($field->field->name->value);
     }
 
-    private static function parameter(QueryBuilder $part, FieldValue $value): string
+    private static function alias(StructureField $structure): string
+    {
+        return 's_' . $structure->name->value;
+    }
+
+    /** @return array<string, StructureField> by their names */
+    private static function usedIn(?ObjectFilter $filter): array
+    {
+        if ($filter instanceof EveryFilter || $filter instanceof AnyFilter) {
+            return array_merge(...array_map(self::usedIn(...), $filter->filters));
+        }
+
+        $structure = $filter instanceof FieldComparison || $filter instanceof FieldPresence ? $filter->field->structure : null;
+
+        return $structure === null ? [] : [$structure->name->value => $structure];
+    }
+
+    private static function parameter(QueryBuilder $part, SimpleValue $value): string
     {
         $stored = StoredValue::of($value);
 

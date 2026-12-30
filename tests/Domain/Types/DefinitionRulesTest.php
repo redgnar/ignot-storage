@@ -37,7 +37,7 @@ final class DefinitionRulesTest extends DefinitionTestCase
     /** @return iterable<string, array{string}> */
     public static function reserved(): iterable
     {
-        foreach (['id', 'owner_id', 'archived_at', 'archive_rule', 'xmin', 'xmax', 'cmin', 'cmax', 'ctid', 'tableoid', 'db_row_id', 'db_trx_id', 'db_roll_ptr', 'fts_doc_id', 'and', 'or', 'xor', 'not', 'in', 'contains', 'matches', 'starts', 'ends', 'true', 'false', 'null'] as $name) {
+        foreach (['id', 'parent_id', 'pkey', 'a_pkey', 'owner_id', 'archived_at', 'archive_rule', 'xmin', 'xmax', 'cmin', 'cmax', 'ctid', 'tableoid', 'db_row_id', 'db_trx_id', 'db_roll_ptr', 'fts_doc_id', 'and', 'or', 'xor', 'not', 'in', 'contains', 'matches', 'starts', 'ends', 'true', 'false', 'null'] as $name) {
             yield $name => [$name];
         }
     }

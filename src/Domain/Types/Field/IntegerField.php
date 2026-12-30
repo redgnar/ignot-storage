@@ -8,7 +8,7 @@ use App\Domain\Types\Value\IntegerValue;
 use App\Domain\Types\Value\ValueRange;
 use Ingot\Tree\JsonNode;
 
-final class IntegerField extends Field
+final class IntegerField extends SimpleField
 {
     public private(set) ?IntegerValue $min = null;
 

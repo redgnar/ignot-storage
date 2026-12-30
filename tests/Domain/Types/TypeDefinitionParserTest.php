@@ -72,7 +72,7 @@ final class TypeDefinitionParserTest extends DefinitionTestCase
         $refusal = self::assertRefused(['/fields/0/kind definition.unknown_kind'], self::document(['fields' => [self::field(['kind' => 'list'])]]));
 
         // THEN
-        self::assertSame('The kind of a field is one of: text, integer, decimal, date, datetime, boolean, choice, external_address.', $refusal->findings->errors[0]->message);
+        self::assertSame('The kind of a field here is one of: text, integer, decimal, date, datetime, boolean, choice, external_address, structure.', $refusal->findings->errors[0]->message);
         self::assertSame('list', $refusal->findings->errors[0]->input);
     }
 

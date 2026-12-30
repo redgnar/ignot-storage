@@ -35,6 +35,30 @@ whose name or description contains every word.
       "options": ["active", "blocked"],
       "classification": "public",
       "description": "Whether new orders are accepted."
+    },
+    {
+      "name": "address",
+      "kind": "structure",
+      "classification": "pii",
+      "description": "Where the customer has their seat.",
+      "fields": [
+        {
+          "name": "city",
+          "kind": "text",
+          "max_length": 100,
+          "classification": "pii",
+          "description": "The city.",
+          "required": true,
+          "filterable": true
+        },
+        {
+          "name": "street",
+          "kind": "text",
+          "max_length": 200,
+          "classification": "pii",
+          "description": "The street with the number of the house."
+        }
+      ]
     }
   ]
 }
@@ -61,7 +85,7 @@ whose name or description contains every word.
 | `classification` | mandatory | a word of your own, written like a name; access rules refer to it |
 | `description` | mandatory | what somebody searching for a type needs to know |
 | `required` | default `false` | every object has to carry a value |
-| `filterable` | default `false` | the field is indexed, and lists can be filtered and sorted by it |
+| `filterable` | default `false` | the field is indexed, and lists can be filtered and sorted by it; a `structure` has its filterable fields inside |
 
 A definition has at most 512 KiB; a larger one is refused with `413`. At most 100 fields, 32 of them filterable. Filterable texts, counted by `max_length`, and filterable
 choices, counted as 64, can have 1500 characters together.
@@ -82,9 +106,21 @@ The name of the type cannot contain a version, such as `_v1`, because the names 
 | `boolean` | | yes |
 | `choice` | `options`, up to 200 different texts of up to 64 characters | yes |
 | `external_address` | | no |
+| `structure` | `fields`, written like those of the type | the fields inside it |
 
 `min` and `max` are optional, written like a value of the field, and belong to the range: positive integers
 have `"min": 1`. A required text can still be empty, unless it has `"min_length": 1`.
+
+## Structures
+
+A structure is for **the one thing an object has**, such as the address of an invoice. It has a table of its own, one row for
+each object.
+
+- It holds every kind of field but another structure. A type has at most 10 structures.
+- The limits on fields and on filterable ones hold for each structure by itself, and so do the names.
+- **A required structure needs a value in at least one of its fields.** A required field inside an optional structure is
+  needed only when the structure has some value.
+- What an object has many of, each with a life of its own, is a type of its own.
 
 ## Refusals
 

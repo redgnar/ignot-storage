@@ -296,7 +296,7 @@ Outlines, not commitments. Each gets a plan of its own when it starts.
 | Stage | Content | To settle in its plan |
 |---|---|---|
 | 2. History ([plan](01-history.md)) | revisions, **restoring them**, audit, expected revision, changes since N | restoring a revision of an older type version; the header for the expected revision; the shape of an audit diff |
-| 3. References | references, sub-objects, dependent objects, deletion, who points at an object, `select`, files | probably three plans: sub-objects; references with deletion and expansion; files. A list named `b_idx` would share a name with the index of a field `b` |
+| 3. References ([plan](02-references.md)) | references, sub-objects, dependent objects, deletion, who points at an object, `select`, files | files get a plan of their own |
 | 4. Profiles | row filters, hidden and masked fields, rules by classification | how the caller passes a profile |
 | 5. Type evolution | changes in place, migrations, dry run, cutover, drift check | what stays readable and writable at each step |
 | 6. Extensions | chosen by real use | — |

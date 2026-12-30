@@ -7,10 +7,10 @@ namespace App\Infrastructure\Persistence;
 use App\Domain\Types\Field\BooleanField;
 use App\Domain\Types\Field\DateTimeField;
 use App\Domain\Types\Field\DecimalField;
-use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\IntegerField;
+use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Value\DateTimeValue;
-use App\Domain\Types\Value\FieldValue;
+use App\Domain\Types\Value\SimpleValue;
 use Doctrine\DBAL\ParameterType;
 use Ingot\Source;
 use Ingot\Tree\JsonNode;
@@ -18,7 +18,7 @@ use Ingot\Tree\JsonNode;
 /** What a column of a data table holds. */
 final class StoredValue
 {
-    public static function of(?FieldValue $value): string|int|bool|null
+    public static function of(?SimpleValue $value): string|int|bool|null
     {
         return $value instanceof DateTimeValue ? strtr((string) $value->value, ['T' => ' ', 'Z' => '']) : $value?->value;
     }
@@ -33,7 +33,7 @@ final class StoredValue
     }
 
     /** The field reads it like a value from a document. */
-    public static function read(Field $field, string|int|float|bool $stored): FieldValue
+    public static function read(SimpleField $field, string|int|float|bool $stored): SimpleValue
     {
         $json = match (true) {
             $field instanceof IntegerField => (int) $stored,

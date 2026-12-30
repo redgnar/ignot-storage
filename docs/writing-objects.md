@@ -13,7 +13,11 @@ Caller-Identity: billing/anna
 {
   "email": "anna@example.com",
   "credit_limit": 1500.50,
-  "status": "active"
+  "status": "active",
+  "address": {
+    "city": "Lublin",
+    "street": "Lipowa 1"
+  }
 }
 ```
 
@@ -25,7 +29,7 @@ Caller-Identity: billing/anna
   repeated. Neither does the same content written differently: another order of members, `1.50` for
   `1.5`, or another offset of the same moment.
 - **The document is the whole content.** A field that is left out, or `null`, has no value afterwards.
-- A document has at most 4 MiB. No field holds an object or a list.
+- A document has at most 4 MiB, and at most 20 000 objects and lists. Only a `structure` holds an object, and no field holds a list.
 
 ## Not writing over somebody else's change
 
@@ -64,6 +68,7 @@ What the table says, within the limits the definition sets for the field.
 | `boolean` | boolean | |
 | `choice` | string | one of its `options` |
 | `external_address` | string | `http` or `https`, up to 2048 characters. Nothing checks where it leads |
+| `structure` | object | its fields by their names. `{}`, or one with nothing but `null`, is the same as `null` |
 
 ## Refusals
 

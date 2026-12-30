@@ -8,7 +8,7 @@ use App\Domain\Types\Value\DateTimeValue;
 use App\Domain\Types\Value\ValueRange;
 use Ingot\Tree\JsonNode;
 
-final class DateTimeField extends Field
+final class DateTimeField extends SimpleField
 {
     public private(set) ?DateTimeValue $min = null;
 

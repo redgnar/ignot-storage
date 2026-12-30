@@ -148,9 +148,9 @@ final class TypeTablesTest extends ConformanceTestCase
         $changes = $manager->introspectTable('data_order_changes')->getIndexes();
 
         // THEN
-        self::assertSame(['a', 'id'], $data['data_order_v1_a_idx']->getColumns());
+        self::assertSame(['a', 'id'], $data['ix1_data_order_v1']->getColumns());
         self::assertCount(2, $data);
-        self::assertSame(['object_id', 'seq'], $changes['data_order_changes_object_idx']->getColumns());
+        self::assertSame(['object_id', 'seq'], $changes['ix1_data_order_changes']->getColumns());
         // introspectTable() answers with the index DBAL would add, whether or not it is there. This leaves out the primary key.
         self::assertCount(1, $manager->introspectTableIndexesByUnquotedName('data_order_changes'));
         self::assertCount(0, $manager->introspectTableIndexesByUnquotedName('data_order_revisions'));
@@ -164,14 +164,19 @@ final class TypeTablesTest extends ConformanceTestCase
             static fn(string $name): array => ['name' => $name, 'kind' => 'integer', 'filterable' => true],
             ['select', 'group', 'order', 'user', 'rowid', $long . 'x', $long . 'y'],
         );
+        $structures = array_map(static fn(string $name): array => ['name' => $name, 'kind' => 'structure', 'fields' => self::fields($fields)], ['table', $long . 'a', $long . 'b']);
 
         // WHEN
-        $this->create(self::definition(str_repeat('t', 24), $fields), 999);
+        $this->create(self::definition(str_repeat('t', 24), [...$fields, ...$structures]), 99);
 
         // THEN
-        $table = $this->connection->createSchemaManager()->introspectTable('data_' . str_repeat('t', 24) . '_v999');
+        $table = $this->connection->createSchemaManager()->introspectTable('data_' . str_repeat('t', 24) . '_v99');
         self::assertCount(8, $table->getColumns());
         self::assertCount(8, $table->getIndexes());
+
+        foreach (['table', $long . 'a', $long . 'b'] as $name) {
+            self::assertCount(8, $this->connection->createSchemaManager()->introspectTable('data_' . str_repeat('t', 24) . '_v99_' . $name)->getIndexes());
+        }
     }
 
     /** @param list<array{string, int}> $filterable a kind and a length for each */
@@ -220,7 +225,7 @@ final class TypeTablesTest extends ConformanceTestCase
         // GIVEN
         $fields = [['name' => 'a', 'kind' => 'integer', 'filterable' => true]];
         // Named after what the databases and the store add to the names of the first one.
-        $names = ['order', 'order_objects', 'order_changes', 'order_revisions', 'order_objects_pkey', 'order_changes_object_idx'];
+        $names = ['order', 'order_objects', 'order_changes', 'order_revisions', 'order_objects_pkey', 'ix1_data_order'];
 
         foreach ($names as $name) {
             $this->create(self::definition($name, $fields, versioned: true));
@@ -240,6 +245,59 @@ final class TypeTablesTest extends ConformanceTestCase
         foreach (\array_slice($names, 1) as $name) {
             self::assertTrue($manager->tablesExist(['data_' . $name . '_v1', 'data_' . $name . '_changes', 'data_' . $name . '_objects']));
         }
+    }
+
+    public function testAStructureHasATableOfItsOwn(): void
+    {
+        // GIVEN
+        $inner = self::fields([['name' => 'must', 'kind' => 'integer', 'required' => true, 'filterable' => true], ['name' => 'may', 'kind' => 'text']]);
+
+        // WHEN
+        $this->create(self::definition('order', [
+            ['name' => 'b', 'kind' => 'integer', 'filterable' => true],
+            ['name' => 'b_idx', 'kind' => 'structure', 'fields' => $inner],
+            ['name' => 'other', 'kind' => 'structure', 'required' => true, 'fields' => $inner],
+        ]));
+
+        // THEN
+        $manager = $this->connection->createSchemaManager();
+        self::assertCount(2, $manager->introspectTable('data_order_v1')->getColumns());
+
+        foreach (['data_order_v1_b_idx' => false, 'data_order_v1_other' => true] as $name => $required) {
+            $table = $manager->introspectTable($name);
+            self::assertSame([true, $required, false], array_map(static fn(string $column): bool => $table->getColumn($column)->getNotnull(), ['parent_id', 'must', 'may']));
+            self::assertSame(['must', 'parent_id'], $table->getIndex('ix1_' . $name)->getColumns());
+            self::assertCount(2, $table->getIndexes());
+        }
+    }
+
+    public function testARowOfAStructureNeedsItsObject(): void
+    {
+        // GIVEN
+        $this->create(self::definition('order', [['name' => 'a', 'kind' => 'structure', 'fields' => self::fields([['name' => 'b', 'kind' => 'integer']])]]));
+        $id = $this->plantObject(1);
+
+        // THEN
+        $this->expectException(ForeignKeyConstraintViolationException::class);
+
+        // WHEN
+        $this->insert('data_order_v1_a', ['parent_id' => $id]);
+    }
+
+    public function testDroppingATypeRemovesItsStructuresWhateverTheirNames(): void
+    {
+        // GIVEN
+        $structure = static fn(string $name): array => ['name' => $name, 'kind' => 'structure', 'fields' => self::fields([['name' => 'a', 'kind' => 'integer']])];
+        $this->create(self::definition('order', [$structure('before')]));
+        $this->create(self::definition('orders', [$structure('before')]));
+
+        // WHEN
+        $this->tables->drop(new TypeName('order'), new MajorVersion(1));
+        $manager = $this->connection->createSchemaManager();
+
+        // THEN
+        self::assertFalse($manager->tablesExist(['data_order_v1_before']));
+        self::assertTrue($manager->tablesExist(['data_orders_v1_before']));
     }
 
     public function testOnlyAVersionedTypeHasATableOfRevisions(): void
@@ -315,8 +373,16 @@ final class TypeTablesTest extends ConformanceTestCase
     /** @param list<array<string, mixed>> $fields */
     private static function definition(string $name, array $fields, bool $versioned = false): TypeDefinition
     {
-        $fields = array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'], $fields);
+        return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => self::fields($fields), 'versioned' => $versioned], \JSON_THROW_ON_ERROR));
+    }
 
-        return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned], \JSON_THROW_ON_ERROR));
+    /**
+     * @param list<array<string, mixed>> $fields
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function fields(array $fields): array
+    {
+        return array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'], $fields);
     }
 }

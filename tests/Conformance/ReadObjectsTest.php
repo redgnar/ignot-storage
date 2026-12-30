@@ -105,7 +105,7 @@ final class ReadObjectsTest extends ObjectsConformanceTestCase
         // THEN
         self::assertNotNull($object);
         self::assertSame([null, 'a', 'b'], array_map(
-            static fn(string $name): mixed => $object->content->valueOf(new FieldName($name))?->value,
+            static fn(string $name): mixed => $object->content->valueOf(new FieldName($name))?->toJson(),
             ['number', 'order', 'status'],
         ));
     }
@@ -122,7 +122,7 @@ final class ReadObjectsTest extends ObjectsConformanceTestCase
         $object = new GetObject($this->getType(), self::reader($this->connection))(new TypeName('order'), new ObjectId(self::id(1)));
 
         // THEN
-        self::assertSame([self::id(1), 2, 2], [$object->id->value, $object->revision->value, $object->content->valueOf(new FieldName('number'))?->value]);
+        self::assertSame([self::id(1), 2, 2], [$object->id->value, $object->revision->value, $object->content->valueOf(new FieldName('number'))?->toJson()]);
         // The clock of the test is an hour ahead of UTC.
         self::assertSame(['anna', '2026-12-29T09:00:00+00:00'], [$object->created->by->value, $object->created->at->format(\DATE_ATOM)]);
         self::assertSame(['jan', '2026-12-29T10:00:00+00:00'], [$object->changed->by->value, $object->changed->at->format(\DATE_ATOM)]);

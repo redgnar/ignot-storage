@@ -15,7 +15,11 @@ How they are written: [`writing-objects.md`](writing-objects.md).
   "content": {
     "email": "anna@example.com",
     "credit_limit": 1500.5,
-    "status": "active"
+    "status": "active",
+    "address": {
+      "city": "Lublin",
+      "street": "Lipowa 1"
+    }
   }
 }
 ```
@@ -33,7 +37,7 @@ above.
 |---|---|
 | `fields` | the fields to show, separated by commas, at most 100; without it, all of them |
 | `filter` | a condition the objects meet, see below; without it, every object |
-| `sort` | `id` or the name of a `filterable` field, ascending; `-` in front reverses it. By default `id` |
+| `sort` | `id` or the name of a `filterable` field, such as `total` or `address.city`, ascending; `-` in front reverses it. By default `id` |
 | `limit` | how many objects a page has, from 1 to 100; by default 50 |
 | `cursor` | the `next` of the page before |
 
@@ -57,6 +61,7 @@ The expression is a value in a URL, so it has to be percent-encoded.
 - **Compare** a `filterable` field, on the left, with a value: `==`, `!=`, `<`, `<=`, `>`, `>=`, `in [1, 2]`,
   `not in [1, 2]`. A `boolean` field also stands on its own: `paid and total > 100`.
 - **Join** with `and`, `or` and `not`. `and` binds stronger than `or`, and what follows `not` needs parentheses.
+- **A field of a structure** is written `address.city`. It has no value when the object has no such structure.
 - **`== null` and `!= null`** ask whether there is a value.
 - **Without a value, only `==` with something, `<`, `<=`, `>`, `>=` and `in` fail; `!=` and `not in` hold.** So
   `status != 'open'` also finds objects without a status, and `not (…)` always finds exactly the others.
@@ -65,7 +70,8 @@ The expression is a value in a URL, so it has to be percent-encoded.
   as it is, so `\u017c` is refused.
 - **A value the field cannot have is refused**, such as one that is not among its `options` or beyond its `max`.
 - A filter has at most 4000 characters and 100 comparisons. Every value of a list is one.
-- **A filter that few objects meet can take long** when nothing but reading them all finds them. A list that takes
+- **A filter that few objects meet can take long** when nothing but reading them all finds them. So can `or` between fields of
+  different structures, or of a structure and the object, and a filter on one of them in the order of another. A list that takes
   over five seconds is refused with `503`.
 
 ## Revisions

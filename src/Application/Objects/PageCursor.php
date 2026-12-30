@@ -15,7 +15,7 @@ final class PageCursor
 {
     public static function write(ObjectSort $sort, ObjectView $last): string
     {
-        $value = $sort->field === null ? null : $last->content->valueOf($sort->field->name);
+        $value = $sort->field === null ? null : $sort->field->valueIn($last->content);
 
         return rtrim(strtr(base64_encode(json_encode([$sort->toString(), $value?->toJson(), $last->id->value], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES)), '+/', '-_'), '=');
     }
@@ -29,7 +29,7 @@ final class PageCursor
 
             if ($parts->get('/0')->string() === $sort->toString()) {
                 return new PagePosition(
-                    $sort->field === null || $value->isNull() ? null : $sort->field->read($value),
+                    $sort->field === null || $value->isNull() ? null : $sort->field->field->read($value),
                     new ObjectId($parts->get('/2')->string()),
                 );
             }
