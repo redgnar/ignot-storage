@@ -28,29 +28,39 @@ final readonly class StoreClient
     /** Never changes an object that is already there. */
     public function create(Batch $batch, Caller $caller): Created
     {
-        $answers = $this->putAll($batch, $caller);
         $new = 0;
         $withoutTarget = [];
 
-        foreach ($batch as $number => $object) {
-            [$status, $answer] = $answers[$number];
+        foreach ($this->putAll($batch, $caller) as $number => [$status, $answer]) {
+            $object = $batch->at($number);
+            $places = self::places('object.no_such_target', $status, $answer);
 
-            if ($status === 201) {
-                ++$new;
-            } elseif ($status === 422 && ($places = self::missingTargets($answer)) !== []) {
+            if ($places !== []) {
                 $withoutTarget[] = $object->without(...$places);
-            } elseif (!\in_array($status, [204, 410, 412], true)) {
-                throw new StoreRefused('PUT ' . self::path($object), $status, $answer);
+            } else {
+                $new += self::isNew($object, $status, $answer) ? 1 : 0;
             }
         }
 
-        if ($withoutTarget !== []) {
-            // Refused again where the reference is required: what the object belongs to was deleted.
-            $statuses = array_column($this->putAll(new Batch(...$withoutTarget), $caller), 0);
-            $new += \count(array_keys($statuses, 201, true));
+        $again = new Batch(...$withoutTarget);
+
+        foreach ($this->putAll($again, $caller) as $number => [$status, $answer]) {
+            // The reference is required: what the object belongs to was deleted.
+            if (self::places('object.required', $status, $answer) === []) {
+                $new += self::isNew($again->at($number), $status, $answer) ? 1 : 0;
+            }
         }
 
         return new Created($new, \count($batch) - $new);
+    }
+
+    private static function isNew(NewObject $object, int $status, string $answer): bool
+    {
+        return match ($status) {
+            201 => true,
+            204, 410, 412 => false,
+            default => throw new StoreRefused('PUT ' . self::path($object), $status, $answer),
+        };
     }
 
     /** @return array<int, array{int, string}> the status and the body of every answer */
@@ -74,15 +84,15 @@ final readonly class StoreClient
         return \sprintf('/objects/%s/%s', $object->type->value, $object->id->value);
     }
 
-    /** @return list<string> the pointers, and none when anything else is wrong too */
-    private static function missingTargets(string $answer): array
+    /** @return list<string> the pointers of a refusal with nothing but this code, otherwise none */
+    private static function places(string $code, int $status, string $answer): array
     {
-        $problem = json_decode($answer, true);
+        $problem = $status === 422 ? json_decode($answer, true) : null;
         $errors = \is_array($problem) ? $problem['errors'] ?? null : null;
         $pointers = [];
 
         foreach (\is_array($errors) ? $errors : [] as $error) {
-            if (!\is_array($error) || ($error['code'] ?? null) !== 'object.no_such_target' || !\is_string($error['pointer'] ?? null)) {
+            if (!\is_array($error) || ($error['code'] ?? null) !== $code || !\is_string($error['pointer'] ?? null)) {
                 return [];
             }
 

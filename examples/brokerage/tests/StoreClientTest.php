@@ -68,6 +68,23 @@ final class StoreClientTest extends TestCase
         $store->create(new Batch(...self::batch(), ...self::batch()), new Caller('test'));
     }
 
+    #[TestWith([422, '{"errors": [{"pointer": "/b", "code": "object.unknown_field"}]}'])]
+    #[TestWith([500, ''])]
+    public function testARefusalOfTheSecondTryStopsTheWritingToo(int $status, string $answer): void
+    {
+        // GIVEN
+        $store = self::store(
+            new MockResponse('{"errors": [{"pointer": "/advisor", "code": "object.no_such_target"}]}', ['http_code' => 422]),
+            new MockResponse($answer, ['http_code' => $status]),
+        );
+
+        // THEN
+        $this->expectExceptionObject(new StoreRefused('PUT /objects/broker/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11', $status, $answer));
+
+        // WHEN
+        $store->create(self::batch(), new Caller('test'));
+    }
+
     private static function store(MockResponse ...$answers): StoreClient
     {
         return new StoreClient(new MockHttpClient($answers, 'http://store'));

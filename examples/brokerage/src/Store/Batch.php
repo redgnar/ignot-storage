@@ -19,6 +19,11 @@ final readonly class Batch implements \Countable, \IteratorAggregate
         $this->objects = array_values($objects);
     }
 
+    public function at(int $number): NewObject
+    {
+        return $this->objects[$number] ?? throw new \OutOfRangeException(\sprintf('No object %d in the batch.', $number));
+    }
+
     public function count(): int
     {
         return \count($this->objects);
