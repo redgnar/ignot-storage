@@ -103,6 +103,7 @@ final class ObjectContentParserTest extends ObjectsTestCase
         yield 'as many objects and lists as allowed' => [['/text mapping.type'], $nested(19_998)];
         yield 'one more' => [[' object.too_many_nested'], $nested(19_999)];
         yield 'more objects' => [[' object.too_many_nested'], str_replace('[]', '{}', $nested(19_999))];
+        yield 'too many after a text that ends with a backslash' => [[' object.too_many_nested'], str_replace('{"integer": 1', '{"choice": "\\\\"', $nested(19_999))];
         yield 'a text full of brackets that does not end' => [[' source.malformed_json'], '{"text": "' . str_repeat('[', 20_001)];
         yield 'a text full of brackets' => [['/text object.value_not_valid'], json_encode(['integer' => 1, 'text' => str_repeat('{["\\', 500_000)], \JSON_THROW_ON_ERROR)];
         yield 'a large document that is not JSON' => [[' source.malformed_json'], str_repeat('a', 512 * 1024 + 1)];
