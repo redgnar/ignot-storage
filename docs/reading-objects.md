@@ -70,7 +70,8 @@ The expression is a value in a URL, so it has to be percent-encoded.
   `not in [1, 2]`. A `boolean` field also stands on its own: `paid and total > 100`.
 - **Join** with `and`, `or` and `not`. `and` binds stronger than `or`, and what follows `not` needs parentheses.
 - **A field of a structure** is written `address.city`. It has no value when the object has no such structure.
-- **A list cannot be filtered or sorted by.**
+- **A condition on a list holds when some entry meets it**: `items.quantity > 5`, or `tags == 'urgent'` for a list of simple values.
+  See [below](#conditions-on-lists). Objects cannot be sorted by a list.
 - **`== null` and `!= null`** ask whether there is a value.
 - **Without a value, only `==` with something, `<`, `<=`, `>`, `>=` and `in` fail; `!=` and `not in` hold.** So
   `status != 'open'` also finds objects without a status, and `not (…)` always finds exactly the others.
@@ -80,8 +81,25 @@ The expression is a value in a URL, so it has to be percent-encoded.
 - **A value the field cannot have is refused**, such as one that is not among its `options` or beyond its `max`.
 - A filter has at most 4000 characters and 100 comparisons. Every value of a list is one.
 - **A filter that few objects meet can take long** when nothing but reading them all finds them. So can `or` between fields of
-  different structures, or of a structure and the object, and a filter on one of them in the order of another. A list that takes
+  different structures or lists, or of one of them and the object, and a filter on one of them in the order of another. A list that takes
   over five seconds is refused with `503`.
+
+### Conditions on lists
+
+| Condition | Finds the objects |
+|---|---|
+| `tags == 'urgent'` | with that tag |
+| `tags != 'urgent'` | without that tag, also those without any tag |
+| `items.quantity < 5` | with some item of fewer than 5 |
+| `not (items.quantity < 5)` | without any such item, also those without items |
+| `items.quantity >= 5` | with some item of 5 or more, whatever the others are |
+| `items.quantity == null` | where no item has a quantity, also those without items |
+
+- **`not (…)` still finds exactly the others.** That is why `not (items.quantity < 5)` and `items.quantity >= 5` differ here, and are the
+  same for a field that is not in a list and has a value.
+- **Two conditions joined with `and` can be met by two different entries**: `items.product == 'chair' and items.quantity > 5` also finds
+  an order of one chair and ten tables.
+- **Ask for several values with `in`**, not with `or`: `tags in ['urgent', 'late']` finds the objects from the index.
 
 ## Revisions
 

@@ -14,6 +14,7 @@ use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Type;
 use App\Infrastructure\Persistence\DbalObjectReader;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
+use App\Tests\Application\Objects\Filter\FilterConditions;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
@@ -109,12 +110,29 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
             // Object 4 has no value. A boolean has no third one, so object 3 has the value of object 2.
             $places = [1 => 1, 2 => 2, 3 => $middle === $high ? 2 : 3, 4 => null];
 
-            foreach (self::conditions('a_' . $kind, $low, $middle, $high) as $condition => $holds) {
+            foreach (FilterConditions::of('a_' . $kind, $low, $middle, $high) as $condition => $holds) {
                 // THEN
                 self::assertSame(array_keys(array_filter($places, $holds)), $this->found($type, $condition), $condition);
                 self::assertSame(array_keys(array_filter($places, static fn(?int $place): bool => !$holds($place))), $this->found($type, "not ($condition)"), "not ($condition)");
             }
         }
+    }
+
+    public function testEveryConditionOnAListIsAboutAnyOfItsEntries(): void
+    {
+        // GIVEN
+        $type = $this->define('order', FilterConditions::LISTS);
+
+        foreach (FilterConditions::entries() as $number => $places) {
+            $this->write($this->connection, 'order', $number, FilterConditions::document($places));
+        }
+
+        foreach (FilterConditions::onLists() as $condition => $numbers) {
+            // THEN
+            self::assertSame($numbers, $this->found($type, $condition), $condition);
+        }
+
+        self::assertSame([7, 5], $this->found($type, 'items.quantity == 1 and items.quantity == 3 and n < 8', '-n'));
     }
 
     public function testEveryTwoConditionsAreJoinedAsTheySay(): void
@@ -130,8 +148,8 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
             }
         }
 
-        foreach (self::conditions('a', '1', '2', '3') as $left => $leftHolds) {
-            foreach (self::conditions('b', '1', '2', '3') as $right => $rightHolds) {
+        foreach (FilterConditions::of('a', '1', '2', '3') as $left => $leftHolds) {
+            foreach (FilterConditions::of('b', '1', '2', '3') as $right => $rightHolds) {
                 foreach ([
                     "$left and $right" => static fn(bool $first, bool $second): bool => $first && $second,
                     "$left or $right" => static fn(bool $first, bool $second): bool => $first || $second,
@@ -151,12 +169,14 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
     public function testTheLargestFilterIsAnswered(): void
     {
         // GIVEN
-        $type = $this->define('order', [['name' => 'n', 'kind' => 'integer', 'filterable' => true]]);
-        $this->write($this->connection, 'order', 1, '{"n": 50}');
+        $type = $this->define('order', [['name' => 'n', 'kind' => 'integer', 'filterable' => true], ['name' => 'l', 'kind' => 'list', 'of' => ['kind' => 'integer', 'filterable' => true]]]);
+        $this->write($this->connection, 'order', 1, '{"n": 50, "l": [1]}');
         $nested = str_repeat('n < 9 or (n > 9 and (', 32);
 
         // THEN
         self::assertSame([1], $this->found($type, 'n in [' . implode(',', range(1, 100)) . ']'));
+        self::assertSame([], $this->found($type, implode(' and ', array_map(static fn(int $number): string => 'l == ' . $number, range(1, 100)))));
+        self::assertSame([1], $this->found($type, implode(' or ', array_map(static fn(int $number): string => 'l != ' . $number, range(1, 100)))));
         self::assertSame([1], $this->found($type, substr($nested, 0, -\strlen(' and (')) . str_repeat(')', 63)));
     }
 
@@ -229,32 +249,9 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
         }
 
         self::assertCount(2, $limits);
+        // Without it a page of a value that many entries have takes too long, which only a large table shows.
+        self::assertSame($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform ? 0 : 2, substr_count(implode("\n", $statements), "optimizer_switch = 'materialization=off'"));
         self::assertLessThanOrEqual(0.7 * $limits[0] * 1.05, $limits[1]);
-    }
-
-    /**
-     * Every condition there is, with what it says about the place of a value: 1, 2, 3, or null for none.
-     *
-     * @return array<string, \Closure(?int): bool>
-     */
-    private static function conditions(string $field, string $low, string $middle, string $high): array
-    {
-        $third = $middle === $high ? 2 : 3;
-
-        return [
-            "$field == $middle" => static fn(?int $place): bool => $place === 2,
-            "$field != $middle" => static fn(?int $place): bool => $place !== 2,
-            "$field < $middle" => static fn(?int $place): bool => $place !== null && $place < 2,
-            "$field <= $middle" => static fn(?int $place): bool => $place !== null && $place <= 2,
-            "$field > $middle" => static fn(?int $place): bool => $place !== null && $place > 2,
-            "$field >= $middle" => static fn(?int $place): bool => $place !== null && $place >= 2,
-            "$field in [$middle]" => static fn(?int $place): bool => $place === 2,
-            "$field in [$low, $high]" => static fn(?int $place): bool => $place === 1 || $place === $third,
-            "$field not in [$middle]" => static fn(?int $place): bool => $place !== 2,
-            "$field not in [$low, $high]" => static fn(?int $place): bool => $place !== 1 && $place !== $third,
-            "$field == null" => static fn(?int $place): bool => $place === null,
-            "$field != null" => static fn(?int $place): bool => $place !== null,
-        ];
     }
 
     /** @return list<int> */

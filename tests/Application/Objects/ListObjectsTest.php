@@ -19,9 +19,11 @@ use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
+use App\Tests\Application\Objects\Filter\FilterConditions;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
 use App\Tests\Domain\Types\DefinitionTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -43,6 +45,7 @@ final class ListObjectsTest extends DefinitionTestCase
             self::field(['name' => 'note', 'kind' => 'text']),
             self::field(['name' => 'code', 'kind' => 'text', 'max_length' => 5, 'filterable' => true]),
             self::field(['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 5, 'filterable' => true]]),
+            self::field(['name' => 'items', 'kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => [self::field(['name' => 'name', 'max_length' => 5, 'filterable' => true])]]]),
             self::field(['name' => 'address', 'kind' => 'structure', 'fields' => [self::field(['name' => 'city', 'max_length' => 5, 'filterable' => true])]]),
         ]), $clock->now());
         $type->activate();
@@ -81,7 +84,7 @@ final class ListObjectsTest extends DefinitionTestCase
         // THEN
         self::assertSame(['note'], self::names($page));
         self::assertSame([4], self::numbers($this->list(fields: 'note', sort: '-total', cursor: $page->next ?? '', size: 1)));
-        self::assertSame(['total', 'note', 'code', 'tags', 'address'], self::names($this->list()));
+        self::assertSame(['total', 'note', 'code', 'tags', 'items', 'address'], self::names($this->list()));
     }
 
     /** @param list<string> $expected the parameter and the code of each finding */
@@ -108,7 +111,9 @@ final class ListObjectsTest extends DefinitionTestCase
         yield 'an order by nothing' => ['', '-', '', ['sort query.unknown_field']];
         yield 'an order by a field without an index' => ['', 'note', '', ['sort query.not_sortable']];
         yield 'an order by a list' => ['', 'tags', '', ['sort query.not_sortable']];
-        yield 'an order by something in a list' => ['', '-tags.value', '', ['sort query.not_sortable']];
+        yield 'an order by something in a list' => ['', '-items.name', '', ['sort query.not_sortable']];
+        yield 'an order by a list of structures' => ['', 'items', '', ['sort query.not_sortable']];
+        yield 'an order by what the store calls an entry' => ['', 'tags.value', '', ['sort query.unknown_field']];
         yield 'an order by a structure' => ['', 'address', '', ['sort query.not_sortable']];
         yield 'a wrong field and a wrong cursor' => ['nothing', 'total', 'x', ['fields query.unknown_field', 'cursor query.not_valid']];
 
@@ -150,9 +155,9 @@ final class ListObjectsTest extends DefinitionTestCase
         $get(new TypeName('customer'), new ObjectId(self::id(5)));
     }
 
-    private function list(string $fields = '', string $sort = '', string $cursor = '', int $size = 50, string $filter = ''): ObjectPage
+    private function list(string $fields = '', string $sort = '', string $cursor = '', int $size = 50, string $filter = '', string $type = 'customer'): ObjectPage
     {
-        return new ListObjects(new GetType($this->types), $this->objects)(new TypeName('customer'), new ListParameters($fields, $filter, $sort, $cursor, new PageSize($size)));
+        return new ListObjects(new GetType($this->types), $this->objects)(new TypeName($type), new ListParameters($fields, $filter, $sort, $cursor, new PageSize($size)));
     }
 
     public function testAFilterIsPagedLikeAnythingElse(): void
@@ -164,6 +169,25 @@ final class ListObjectsTest extends DefinitionTestCase
         // THEN
         self::assertSame([1], self::numbers($first));
         self::assertSame([4, 2, 3], self::numbers($second));
+    }
+
+    public function testEveryConditionOnAListIsAboutAnyOfItsEntries(): void
+    {
+        // GIVEN
+        $clock = new MockClock('2026-12-29 10:00:00');
+        $type = Type::define($this->types->nextId(), new TypeDefinitionParser()->parse(self::document(['name' => 'order', 'fields' => array_map(self::field(...), FilterConditions::LISTS)])), $clock->now());
+        $type->activate();
+        $this->types->save($type);
+        $write = new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $clock);
+
+        foreach (FilterConditions::entries() as $number => $places) {
+            $write(new TypeName('order'), new ObjectId(self::id($number)), new ObjectDocument(FilterConditions::document($places)), new CallerIdentity('anna'));
+        }
+
+        foreach (FilterConditions::onLists() as $condition => $numbers) {
+            // THEN
+            self::assertSame($numbers, self::numbers($this->list(filter: $condition, type: 'order')), $condition);
+        }
     }
 
     public function testAWrongFilterIsReportedWithTheRest(): void

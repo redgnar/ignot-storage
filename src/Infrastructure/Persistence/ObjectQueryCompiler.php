@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence;
 
 use App\Application\Objects\Filter\AnyFilter;
 use App\Application\Objects\Filter\ComparisonOperator;
+use App\Application\Objects\Filter\EntryFilter;
 use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
@@ -85,8 +86,8 @@ final readonly class ObjectQueryCompiler
 
         $structures = self::usedIn($query->filter);
 
-        if ($query->sort->field?->structure !== null) {
-            $structures[$query->sort->field->structure->name->value] = $query->sort->field->structure;
+        if ($query->sort->field?->part instanceof StructureField) {
+            $structures[$query->sort->field->part->name->value] = $query->sort->field->part;
         }
 
         foreach ($query->fields as $index => $field) {
@@ -123,20 +124,21 @@ final readonly class ObjectQueryCompiler
         }
 
         if ($query->filter !== null) {
-            $select->andWhere($this->condition($select, $query->filter));
+            $select->andWhere($this->condition($select, $type, $query->filter));
         }
 
         // MariaDB sorts the whole table unless the id is of the table that the index is on.
-        $sorted = $query->sort->field?->structure;
+        $sorted = $query->sort->field?->part;
 
-        return $select->addOrderBy($sorted === null ? 'd.id' : self::alias($sorted) . '.parent_id', $direction);
+        return $select->addOrderBy($sorted instanceof StructureField ? self::alias($sorted) . '.parent_id' : 'd.id', $direction);
     }
 
-    private function condition(QueryBuilder $part, ObjectFilter $filter): string
+    private function condition(QueryBuilder $part, Type $type, ObjectFilter $filter): string
     {
         return match (true) {
-            $filter instanceof EveryFilter => $this->joined($part, ' AND ', $filter->filters),
-            $filter instanceof AnyFilter => $this->joined($part, ' OR ', $filter->filters),
+            $filter instanceof EveryFilter => $this->joined($part, $type, ' AND ', $filter->filters),
+            $filter instanceof AnyFilter => $this->joined($part, $type, ' OR ', $filter->filters),
+            $filter instanceof EntryFilter => $this->entry($part, $type, $filter),
             $filter instanceof FieldPresence => $this->column($filter->field) . ($filter->present ? ' IS NOT NULL' : ' IS NULL'),
             $filter instanceof FieldComparison => \sprintf('%s %s %s', $this->column($filter->field), match ($filter->operator) {
                 ComparisonOperator::Equal => '=',
@@ -147,10 +149,21 @@ final readonly class ObjectQueryCompiler
         };
     }
 
-    /** @param list<ObjectFilter> $filters */
-    private function joined(QueryBuilder $part, string $with, array $filters): string
+    private function entry(QueryBuilder $part, Type $type, EntryFilter $filter): string
     {
-        return '(' . implode($with, array_map(fn(ObjectFilter $filter): string => $this->condition($part, $filter), $filters)) . ')';
+        $entries = TypeTableNames::part($type->definition->name, $type->version->major, $filter->list->name) . ' e';
+        $condition = $this->condition($part, $type, $filter->condition);
+
+        // Each database starts from the index of the entries for the first, and MariaDB collects every entry for NOT EXISTS.
+        return $filter->some
+            ? \sprintf('d.id IN (SELECT e.parent_id FROM %s WHERE %s)', $entries, $condition)
+            : \sprintf('(SELECT 1 FROM %s WHERE e.parent_id = d.id AND %s LIMIT 1) IS NULL', $entries, $condition);
+    }
+
+    /** @param list<ObjectFilter> $filters */
+    private function joined(QueryBuilder $part, Type $type, string $with, array $filters): string
+    {
+        return '(' . implode($with, array_map(fn(ObjectFilter $filter): string => $this->condition($part, $type, $filter), $filters)) . ')';
     }
 
     private function after(QueryBuilder $part, ObjectQuery $query): QueryBuilder
@@ -168,7 +181,13 @@ final readonly class ObjectQueryCompiler
 
     private function column(LocatedField $field): string
     {
-        return ($field->structure === null ? 'd' : self::alias($field->structure)) . '.' . $this->connection->quoteSingleIdentifier($field->field->name->value);
+        $table = match (true) {
+            $field->part === null => 'd',
+            $field->part instanceof StructureField => self::alias($field->part),
+            $field->part instanceof ListField => 'e',
+        };
+
+        return $table . '.' . $this->connection->quoteSingleIdentifier($field->field->name->value);
     }
 
     private static function alias(StructureField $structure): string
@@ -183,9 +202,9 @@ final readonly class ObjectQueryCompiler
             return array_merge(...array_map(self::usedIn(...), $filter->filters));
         }
 
-        $structure = $filter instanceof FieldComparison || $filter instanceof FieldPresence ? $filter->field->structure : null;
+        $structure = $filter instanceof FieldComparison || $filter instanceof FieldPresence ? $filter->field->part : null;
 
-        return $structure === null ? [] : [$structure->name->value => $structure];
+        return $structure instanceof StructureField ? [$structure->name->value => $structure] : [];
     }
 
     private static function parameter(QueryBuilder $part, SimpleValue $value): string

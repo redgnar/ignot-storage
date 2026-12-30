@@ -8,6 +8,6 @@ use App\Application\Objects\LocatedField;
 
 final readonly class FieldPresence implements ObjectFilter
 {
-    /** @param bool $present false for objects without a value */
+    /** @param bool $present false for those without a value */
     public function __construct(public LocatedField $field, public bool $present) {}
 }

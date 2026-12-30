@@ -119,7 +119,7 @@ whose name or description contains every word.
 | `classification` | mandatory | a word of your own, written like a name; access rules refer to it |
 | `description` | mandatory | what somebody searching for a type needs to know |
 | `required` | default `false` | every object has to carry a value |
-| `filterable` | default `false` | the field is indexed, and lists can be filtered and sorted by it; a `structure` and a `list` have theirs inside |
+| `filterable` | default `false` | the field is indexed, and objects can be filtered and sorted by it, in a `list` only filtered; a `structure` and a `list` have theirs inside |
 
 A definition has at most 512 KiB; a larger one is refused with `413`. At most 100 fields, 32 of them filterable. Filterable texts, counted by `max_length`, and filterable
 choices, counted as 64, can have 1500 characters together.
@@ -141,7 +141,7 @@ The name of the type cannot contain a version, such as `_v1`, because the names 
 | `choice` | `options`, up to 200 different texts of up to 64 characters | yes |
 | `external_address` | | no |
 | `structure` | `fields`, written like those of the type | the fields inside it |
-| `list` | `of`, what an entry is; `max_items`, up to 1000, which is also the default | what an entry holds, but no filter can name it yet |
+| `list` | `of`, what an entry is; `max_items`, up to 1000, which is also the default | what an entry holds |
 
 `min` and `max` are optional, written like a value of the field, and belong to the range: positive integers
 have `"min": 1`. A required text can still be empty, unless it has `"min_length": 1`.
