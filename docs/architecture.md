@@ -23,7 +23,7 @@ names the implementation of a port.
 |---|---|
 | `data_book_objects` | each object: its revision, who wrote it and when |
 | `data_book_v1` | the content of each object, a column for each field |
-| `data_book_changes` | each change, numbered in the order of the commits, and the revision it made |
+| `data_book_changes` | each change, numbered in the order of the commits: the revision it made and, when the type is `audited`, who made it and which fields it touched |
 | `data_book_revisions` | the content after every change, as JSON; only when the type is `versioned` |
 
 - **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one.
@@ -66,11 +66,13 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 - SQLite has one writer at a time for the whole file.
 - **SQLite needs `ANALYZE` from time to time**, which the servers do on their own. Among a million objects, one filtered
   and sorted page took 7.3 s without it and 0.24 s with it.
+- **After a database is brought back from a copy, tell every reader of the [changes](reading-objects.md#what-changed-since) to start
+  again.** New changes get numbers that were already given out, and nothing notices it for them.
 
 ## Checks
 
 `make ci` is every gate, and the pipeline runs nothing else. While working, run the narrowest target that covers the change;
 `make` lists them.
 
-`make test-scale DB=postgresql` fills a type with a million objects, prints the plan and the time of several filtered
-and sorted pages, and fails when one of them does not use an index. It takes minutes, so it is run by hand.
+`make test-scale DB=postgresql` fills a type with a million objects and another one with a million changes, prints the plan and
+the time of several pages, and fails when one of them does not use an index. It takes minutes, so it is run by hand.

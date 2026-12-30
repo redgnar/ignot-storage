@@ -47,7 +47,7 @@ final readonly class RegistryRow
         return $authorship->at->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     }
 
-    private static function authorship(string $by, string $at): Authorship
+    public static function authorship(string $by, string $at): Authorship
     {
         return new Authorship(new CallerIdentity($by), new \DateTimeImmutable($at, new \DateTimeZone('UTC')));
     }

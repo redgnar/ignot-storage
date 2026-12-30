@@ -68,10 +68,58 @@ The expression is a value in a URL, so it has to be percent-encoded.
 - **A filter that few objects meet can take long** when nothing but reading them all finds them. A list that takes
   over five seconds is refused with `503`.
 
+## Revisions
+
+For a `versioned` type, the content after each change is a [revision](writing-objects.md#revisions).
+
+`GET /objects/{type}/{id}/revisions` lists the revisions of an object, newest first and without their contents:
+`{"revisions": [{"revision": 3, "changed": {…}, "restored_from": null}, …], "next": 3}`. It takes `limit` and `cursor` like a list of objects.
+
+`GET /objects/{type}/{id}/revisions/{revision}` answers with one of them: `id`, `revision`, `changed`,
+`restored_from` and `content`. How to restore one: [`writing-objects.md`](writing-objects.md#restoring).
+
+- The numbers have no gaps, and the newest revision is the current state.
+- `restored_from` is the revision whose content was restored, and `null` for any other change.
+
+## Audit
+
+For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an object, newest first:
+
+`{"entries": [{"change": 12, "operation": "update", "revision": 3, "changed": {…}, "fields": ["status"]}, …], "next": 12}`
+
+- `operation` is `create`, `update` or `restore`.
+- **`fields` are those that got another value, or lost it.** The values are not here, but in the
+  [revisions](#revisions), if the type is `versioned`.
+- `change` is the number of the change among those of the whole type.
+- Every change has an entry. A write that changed nothing, a refused one and a read have none.
+- It takes `limit` and `cursor` like a list of objects.
+
+## What changed since
+
+`GET /changes/{type}?after=120` answers with the next changes of a type, oldest first, for any type:
+
+`{"changes": [{"operation": "update", "id": "…", "revision": 7, "at": "…"}, …], "last": "220", "more": true}`
+
+- **The changes are numbered across the whole type**, while each object counts its own revisions. So one `last` says how far a reader
+  got with all the objects, new ones included.
+- **Send `last` as the next `after`**, and keep it between runs. Take it as it is: what it looks like can change.
+- **`more` says whether to ask again at once** or to wait a while.
+- **No change is missed**, however many write at the same time.
+- **Without `after` it starts from the first change ever.** `after=latest` answers without changes, only with `last`. To copy a whole
+  type, ask for `latest` first, then list the objects, and then follow the changes from that `last`.
+- It says that an object changed, not what it holds. An object changed three times is there three times. Whoever has read
+  its current state can skip the changes up to the `revision` of that state.
+- `operation` is `create`, `update` or `restore`. Treat one you do not know as an `update`: there will be others.
+- `limit` is from 1 to 100, by default 100.
+- **An `after` the type has not reached is refused** with `409`: it comes from another store, or from a later state of this one.
+- **After the database is brought back from a copy, every reader has to start again.** The refusal is no protection: it ends as soon
+  as new changes reach the old number.
+
 ## Refusals
 
 | Status | When |
 |---|---|
 | `400` | a parameter or the id is wrong; wrong fields, a wrong filter and a wrong order are named at once, a cursor is judged once its order is right |
-| `404` | there is no such type, or no such object |
+| `404` | there is no such type, object or revision |
+| `409` | revisions are asked of a type that is not `versioned`, or the audit of one that is not `audited`; or the changes after one that has not happened |
 | `503` | the list took too long. SQLite has no such limit |

@@ -8,10 +8,13 @@ use App\Domain\Types\Exception\ValueNotValid;
 
 final readonly class RevisionNumber
 {
+    /** What the column of a revision can hold. */
+    public const int MAX = 2_147_483_647;
+
     public function __construct(public int $value)
     {
-        if ($value < 1) {
-            throw new ValueNotValid('The number of a revision is at least 1.');
+        if ($value < 1 || $value > self::MAX) {
+            throw new ValueNotValid(\sprintf('The number of a revision is between 1 and %d.', self::MAX));
         }
     }
 

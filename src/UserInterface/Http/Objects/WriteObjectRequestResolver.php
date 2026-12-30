@@ -5,10 +5,7 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Objects;
 
 use App\Application\Objects\ObjectDocument;
-use App\Domain\Objects\CallerIdentity;
-use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Exception\ValueNotValid;
-use App\UserInterface\Http\Problem\RequestNotValid;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Controller\ValueResolverInterface;
@@ -30,22 +27,12 @@ final readonly class WriteObjectRequestResolver implements ValueResolverInterfac
         }
 
         $document = self::document($request);
-        $id = $caller = null;
-        $errors = [];
+        $read = new WriteRequestReader($request);
+        [$id, $caller, $expected] = [$read->id(), $read->caller(), $read->expectedRevision()];
 
-        try {
-            $id = new ObjectId($request->attributes->getString('id'));
-        } catch (ValueNotValid $refusal) {
-            $errors[] = ['parameter' => 'id', 'code' => 'path.not_valid', 'message' => $refusal->getMessage()];
-        }
-
-        try {
-            $caller = new CallerIdentity($request->headers->get(WriteObjectRequest::CALLER_HEADER) ?? '');
-        } catch (ValueNotValid $refusal) {
-            $errors[] = ['header' => WriteObjectRequest::CALLER_HEADER, 'code' => 'header.not_valid', 'message' => $refusal->getMessage()];
-        }
-
-        return $id === null || $caller === null ? throw new RequestNotValid($errors) : [new WriteObjectRequest($id, $caller, $document)];
+        return $id === null || $caller === null || $read->isRefused()
+            ? throw $read->refusal()
+            : [new WriteObjectRequest($id, $caller, $document, $expected)];
     }
 
     private static function document(Request $request): ObjectDocument

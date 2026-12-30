@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Objects;
 
 use App\Application\Objects\ObjectView;
+use App\Application\Objects\RevisionView;
 use App\Domain\Objects\Authorship;
+use App\Domain\Objects\ObjectContent;
+use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\Fields;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
@@ -25,24 +28,49 @@ final class ObjectJson
     /** @return array<string, mixed> */
     public static function of(ObjectView $object, Fields $shown): array
     {
-        $content = [];
-
-        foreach ($shown as $field) {
-            $content[$field->name->value] = $object->content->valueOf($field->name)?->toJson();
-        }
-
         return [
             'id' => $object->id->value,
             'revision' => $object->revision->value,
             'created' => self::authorship($object->created),
             'changed' => self::authorship($object->changed),
-            'content' => $content,
+            'content' => self::content($object->content, $shown),
         ];
     }
 
-    /** @return array{at: string, by: string} */
-    private static function authorship(Authorship $authorship): array
+    /** @return array<string, mixed> */
+    public static function ofRevision(RevisionView $view): array
     {
-        return ['at' => $authorship->at->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'), 'by' => $authorship->by->value];
+        return ['id' => $view->id->value]
+            + self::revision($view->revision->number, $view->revision->authorship, $view->revision->restoredFrom)
+            + ['content' => self::content($view->revision->content, $view->fields)];
+    }
+
+    /** @return array{revision: int, changed: array{at: string, by: string}, restored_from: int|null} */
+    public static function revision(RevisionNumber $number, Authorship $authorship, ?RevisionNumber $restoredFrom): array
+    {
+        return ['revision' => $number->value, 'changed' => self::authorship($authorship), 'restored_from' => $restoredFrom?->value];
+    }
+
+    /** @return array<string, string|int|float|bool|null> */
+    private static function content(ObjectContent $content, Fields $shown): array
+    {
+        $values = [];
+
+        foreach ($shown as $field) {
+            $values[$field->name->value] = $content->valueOf($field->name)?->toJson();
+        }
+
+        return $values;
+    }
+
+    public static function moment(\DateTimeImmutable $moment): string
+    {
+        return $moment->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+    }
+
+    /** @return array{at: string, by: string} */
+    public static function authorship(Authorship $authorship): array
+    {
+        return ['at' => self::moment($authorship->at), 'by' => $authorship->by->value];
     }
 }

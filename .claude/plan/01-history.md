@@ -63,10 +63,9 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 
 ### Changes since N
 
-- `GET /changes/{type}?after=N&limit=…`: number, object, operation and time, in the order of the commits, for every type.
+- `GET /changes/{type}?after=N&limit=…`: object, revision, operation and time, in the order of the commits, for every type.
 - It says *that* an object changed, not what it holds. An object changed three times is there three times, and the reader fetches
   its current state.
-- A restore is an `update` here: a reader has nothing different to do.
 - **A number the type has not reached yet is refused.** It means that the database was restored from a copy or the
   reader asks the wrong store, and an empty answer would hide the changes it is going to miss.
 
@@ -90,15 +89,41 @@ The owner had the plan built to its end, and corrects the blocks afterwards.
 
 **What the building corrected:**
 
-- **A revision does not carry its change number**, which the PRD asked for. Nothing reads it: the number of the revision already orders the history of an object.
+- **A revision does not carry its change number**, which the PRD asked for. Nothing reads it: the number of the revision already
+  orders the history of an object.
 - **`Keep-Revision` is gone.** Letting a write leave out its revision made the object remember whether its state was kept, a
   repeated write do something after all, and a restore keep the state before it. One rule without exceptions needs none of that.
+- **The refusal of a revision that does not fit the active version comes with stage 5.** Until then a type has one version, so
+  the case cannot be built or tested.
 - **The audit lost its own table.** It repeated the object, the operation and the time of the change with the same number, and was
   written while every other write to the type waits. In one table a write needs one insert less, and the audit of an existing type
   can be switched on without a new table. Given up: the two cannot be trimmed apart.
 - **Every change keeps the number of the revision it made**, audited or not, so that a reader of the changes can tell whether it has that state already.
 
+- **The table of revisions has its whole shape from block 1**, with the number a revision was restored from, which only block 3
+  writes. The review found that a type defined between the blocks would otherwise have failed after the third.
+- **An answer with changes has no `next`, but `last` and `more`.** Its reader keeps `last` between runs, also when there is nothing
+  new, and `null` on the last page would have taken it away. An empty page does not have to be the end once access rules leave
+  rows out, so `more` says it.
+- **`last` is a text to be sent back as it is.** The refusal of a number not reached does not protect a reader after the database
+  is brought back from a copy: new changes soon pass the old number. A mark of the copy can be put into the text later without
+  breaking anybody. Until then the readers have to be told.
+- **`after=latest`** was missing: a new reader would have had to go through every change ever made.
+- **A restore is told as a `restore`**, not as an `update`. Readers have to cope with operations they do not know anyway.
+- `make test-scale` got a type of its own for the history: a thousand objects with a thousand changes each.
+
 Every block runs its tests on all three databases, and brings its documentation and the corrections of the PRD with it.
+
+## What the later stages have to mind
+
+- **Stage 3**: whatever deletes objects of several types takes the numbers of their changes in a fixed order of types, or two such
+  deletions can block each other. A forced deletion has to say whether the changes of the object stay: they hold who made them.
+- **Stage 4**: revisions are JSON, so rules compiled to conditions on columns do not reach them. The audit names fields that the
+  caller may not see, and restoring needs a rule for them.
+- **Stage 5**: a write reads the type before its transaction, so one that began before a cutover could still go to the old table.
+  **Switching `versioned` on makes a revision of the current state of every object first**, or the next change would lose it.
+  When the audit of a type is switched on, its earlier changes have neither an author nor fields, and its reader has to leave them
+  out.
 
 ## Left out
 

@@ -69,16 +69,57 @@ final class WriteObjectTest extends ApiTestCase
         self::assertProblem(400, [['pointer' => '', 'code' => 'source.malformed_json']], $this->write(''));
     }
 
-    public function testTheIdAndTheCallerAreJudgedTogether(): void
+    public function testThePathAndTheHeadersAreJudgedTogether(): void
     {
         // WHEN
-        $response = $this->send('PUT', '/objects/order/1', '{"number": 1}');
+        $response = $this->send('PUT', '/objects/order/1', '{"number": 1}', headers: ['Expected-Revision' => 'maybe']);
 
         // THEN
         self::assertProblem(400, [
             ['parameter' => 'id', 'code' => 'path.not_valid'],
             ['header' => 'Caller-Identity', 'code' => 'header.not_valid'],
+            ['header' => 'Expected-Revision', 'code' => 'header.not_valid'],
         ], $response);
+    }
+
+    public function testAWriteCanExpectTheRevisionItSaw(): void
+    {
+        // WHEN
+        $created = $this->write('{"number": 1}', headers: ['Expected-Revision' => '0']);
+        $changed = $this->write('{"number": 2}', headers: ['Expected-Revision' => '1']);
+        $repeated = $this->write('{"number": 2}', headers: ['Expected-Revision' => '1']);
+        $late = $this->write('{"number": 3}', headers: ['Expected-Revision' => '1']);
+
+        // THEN
+        self::assertSame([201, '1'], [$created->getStatusCode(), $created->headers->get('Object-Revision')]);
+        self::assertSame([204, '2'], [$changed->getStatusCode(), $changed->headers->get('Object-Revision')]);
+        self::assertSame([204, '2'], [$repeated->getStatusCode(), $repeated->headers->get('Object-Revision')]);
+        self::assertProblem(412, [], $late);
+    }
+
+    public function testAnObjectThatIsNotThereIsAtNoRevision(): void
+    {
+        // WHEN
+        $refused = $this->write('{"number": 1}', headers: ['Expected-Revision' => '1']);
+
+        // THEN
+        self::assertProblem(412, [], $refused);
+        self::assertSame(404, $this->send('GET', self::ADDRESS)->getStatusCode());
+    }
+
+    #[DataProvider('expectations')]
+    public function testAnExpectationThatIsNoRevisionIsRefused(string $expected): void
+    {
+        self::assertProblem(400, [['header' => 'Expected-Revision', 'code' => 'header.not_valid']], $this->write('{"number": 1}', headers: ['Expected-Revision' => $expected]));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function expectations(): iterable
+    {
+        yield 'nothing' => [''];
+        yield 'a word' => ['last'];
+        yield 'below 0' => ['-1'];
+        yield 'over the limit' => ['2147483648'];
     }
 
     public function testABodyOfAnotherMediaTypeIsRefused(): void
@@ -131,8 +172,27 @@ final class WriteObjectTest extends ApiTestCase
         self::assertSame('5', $response->headers->get('Retry-After'));
     }
 
-    private function write(string $body, string $uri = self::ADDRESS): Response
+    public function testAnInterruptedRestoreAsksToTryAgain(): void
     {
-        return $this->send('PUT', $uri, $body, caller: 'anna');
+        // GIVEN
+        self::getContainer()->set(WriteTransaction::class, new class implements WriteTransaction {
+            public function run(callable $work): mixed
+            {
+                throw new WriteInterrupted(new \RuntimeException());
+            }
+        });
+        $this->send('POST', '/types', '{"name": "page", "description": "A page.", "versioned": true, "fields": [{"name": "number", "kind": "integer", "classification": "public", "description": "A number."}]}');
+
+        // WHEN
+        $response = $this->send('POST', '/objects/page/0195c1a2-7b3e-7f10-9c44-000000000001/revisions/1/restore', caller: 'anna');
+
+        // THEN
+        self::assertProblem(503, [], $response);
+    }
+
+    /** @param array<string, string> $headers */
+    private function write(string $body, string $uri = self::ADDRESS, array $headers = []): Response
+    {
+        return $this->send('PUT', $uri, $body, caller: 'anna', headers: $headers);
     }
 }

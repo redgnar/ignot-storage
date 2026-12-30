@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Documentation;
 
+use App\Application\Objects\ChangeOperation;
 use App\Domain\Types\TypeDefinition;
 use Ingot\SchemaGen\SchemaGenerator;
 use Nelmio\ApiDocBundle\Describer\DescriberInterface;
@@ -18,7 +19,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     public function describe(OpenApi $api): void
     {
         new ExternalDocDescriber(['components' => [
-            'schemas' => self::definition() + ['Object' => self::object(), 'Problem' => self::problem()],
+            'schemas' => self::definition() + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem()],
             'responses' => ['Problem' => [
                 'description' => 'The request was refused, and why.',
                 'content' => ['application/problem+json' => ['schema' => ['$ref' => '#/components/schemas/Problem']]],
@@ -43,23 +44,56 @@ final readonly class ComponentsDescriber implements DescriberInterface
     }
 
     /** @return array<string, mixed> */
-    private static function object(): array
+    private static function authorship(): array
     {
-        $authorship = [
+        return [
             'type' => 'object',
             'required' => ['at', 'by'],
             'properties' => ['at' => ['type' => 'string', 'format' => 'date-time'], 'by' => ['type' => 'string']],
         ];
+    }
 
+    /** @return array<string, mixed> */
+    private static function content(): array
+    {
+        return ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one.'];
+    }
+
+    /** @return array<string, mixed> */
+    private static function revision(bool $withContent): array
+    {
+        $number = ['revision' => ['type' => 'integer'], 'changed' => self::authorship(), 'restored_from' => ['type' => ['integer', 'null'], 'description' => 'The revision whose content was restored.']];
+        $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['content' => self::content()] : $number;
+
+        return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
+    }
+
+    /** @return array<string, mixed> */
+    private static function auditEntry(): array
+    {
+        $properties = [
+            'change' => ['type' => 'integer', 'description' => 'The number of the change, among those of the whole type.'],
+            'operation' => ['type' => 'string', 'enum' => array_column(ChangeOperation::cases(), 'value')],
+            'revision' => ['type' => 'integer', 'description' => 'The revision the object was at after the change.'],
+            'changed' => self::authorship(),
+            'fields' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'The fields that got another value, or lost it.'],
+        ];
+
+        return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
+    }
+
+    /** @return array<string, mixed> */
+    private static function object(): array
+    {
         return [
             'type' => 'object',
             'required' => ['id', 'revision', 'created', 'changed', 'content'],
             'properties' => [
                 'id' => ['type' => 'string', 'format' => 'uuid'],
                 'revision' => ['type' => 'integer', 'description' => 'Grows with every change of the object.'],
-                'created' => $authorship,
-                'changed' => $authorship,
-                'content' => ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one.'],
+                'created' => self::authorship(),
+                'changed' => self::authorship(),
+                'content' => self::content(),
             ],
         ];
     }

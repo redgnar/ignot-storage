@@ -143,7 +143,7 @@ Code explains itself: prefer a better name, a smaller method or a value object t
   conformance test drops what it creates: MariaDB commits on DDL, so rollback cannot be relied on.
   The suite starts by dropping every table, so it is only ever pointed at a database of its own.
 - **`make test-scale DB=…` is run by hand**, after a change to the queries, the indexes or the tables of a type: it
-  fills a type with a million objects and checks that every page is read through an index.
+  fills a type with a million objects, another with a million changes, and checks that every page is read through an index.
 - **A fake may never be more permissive or stricter than production** — the unit suite would agree
   with the bug.
 - **Test both sides of every boundary**: the refused side alone leaves the limit itself unpinned.

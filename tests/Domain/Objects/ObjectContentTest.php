@@ -36,6 +36,27 @@ final class ObjectContentTest extends ObjectsTestCase
         yield 'texts that are equal as numbers' => [false, '{"integer": 1, "text": "1e1"}', '{"integer": 1, "text": "10"}'];
     }
 
+    /** @param list<string> $changed */
+    #[DataProvider('changes')]
+    public function testItNamesTheFieldsThatGotAnotherValue(array $changed, string $now, ?string $before): void
+    {
+        // WHEN
+        $names = self::content($now)->fieldsChangedSince($before === null ? null : self::content($before));
+
+        // THEN
+        self::assertSame($changed, array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($names, false)));
+    }
+
+    /** @return iterable<string, array{list<string>, string, string|null}> */
+    public static function changes(): iterable
+    {
+        yield 'the first content' => [['text', 'integer'], '{"integer": 1, "text": "a", "date": null}', null];
+        yield 'another value' => [['integer'], '{"integer": 2, "text": "a"}', '{"integer": 1, "text": "a"}'];
+        yield 'a value where there was none, and the other way round' => [['text', 'choice'], '{"integer": 1, "text": ""}', '{"integer": 1, "choice": "a"}'];
+        yield 'the same value written differently' => [[], '{"integer": 1, "decimal": 1.50}', '{"decimal": 1.5, "integer": 1}'];
+        yield 'texts that are equal as numbers' => [['text'], '{"integer": 1, "text": "1e1"}', '{"integer": 1, "text": "10"}'];
+    }
+
     #[DataProvider('documents')]
     public function testItIsWrittenAsADocumentThatReadsBackTheSame(string $written, string $document): void
     {

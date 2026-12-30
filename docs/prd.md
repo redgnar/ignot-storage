@@ -312,7 +312,7 @@ An object has one identifier for its whole life: a version 7 UUID supplied by th
 3. Lock the registry row and allocate the revision number. It grows with every change.
 4. In one transaction: the data row, the registry, the change number, and, as the type says, a revision and an audit entry.
 
-A client may send the revision number it expects. A mismatch means someone wrote earlier, and the write is rejected.
+A client may send the revision number it expects. A mismatch means someone wrote earlier, and the write is rejected, unless the object already has the content that was sent.
 
 ### Revisions
 
@@ -331,7 +331,7 @@ Every write gets a number allocated by the store, increasing within the type. It
 ### Audit
 
 - Switched on with the type option `audited`.
-- An entry holds the identity passed in the call (the user and the calling system), the store’s time, the operation and the object.
+- An entry holds the identity passed in the call (the user and the calling system), the store’s time, the operation, the object and which of its fields changed. The values are kept by revisions only.
 - The store authenticates no one. How far the audit can be trusted depends on the gateway or service that passes the identity.
 
 ### Deletion and retention
@@ -619,7 +619,7 @@ No open questions remain at this stage.
 
 - Objects are identified by UUIDv7 supplied by the caller.
 - One type version is active at a time.
-- Audit, revisions and archiving are optional per type. Each adds its structures only when it is switched on.
+- Audit, revisions and archiving are optional per type. Revisions and archiving add their tables only when they are switched on.
 - A versioned type never loses a revision. Nothing trims history, and archiving takes the whole object, never its history alone.
 - Archived objects live in mirror tables in the same database, read-only, for retention, reporting and restore. They are maintained exactly like the live tables, including type migrations.
 - A field has one kind, a reference field has one target type, and a kind changes only through a supported cast in a migration. Nested structures and lists are sub-object tables that refer to the main object; nothing structured is stored as JSON.
