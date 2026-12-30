@@ -238,6 +238,7 @@ Declared on the reference field as `on_delete`:
   object itself would close that too, and is left out until somebody needs it.
 - **A deletion also has a limit of 100 000 values** in the objects it changes besides the one that is deleted. The writes to their types wait for it, and a thousand objects with long lists took
   half a minute.
+- **The limit does not count characters.** Clearing a reference in 990 objects with a text of a million characters each took 14 s, and writes to their type were answered with `503` meanwhile.
 - **For the owner:** erasing an owner with more than 1000 dependents deleted earlier is refused until enough of them are erased one by one. And a dependent that moved to another owner keeps
   its old revisions when the first owner is erased.
 
