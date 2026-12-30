@@ -50,7 +50,7 @@ final readonly class DeleteObjectAction
         #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         DeleteObjectQuery $query = new DeleteObjectQuery(),
     ): Response {
-        $revision = ($this->deleteObject)($type, $request->id, $query->erase, $request->caller, $request->expected);
+        $revision = ($this->deleteObject)($type, $request->id, $query->erases(), $request->caller, $request->expected);
 
         return new Response(status: Response::HTTP_NO_CONTENT, headers: ['Object-Revision' => (string) $revision->value]);
     }

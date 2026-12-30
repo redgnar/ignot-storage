@@ -179,8 +179,11 @@ paths:
           in: query
           required: false
           schema:
-            type: boolean
-            default: false
+            type: string
+            default: 'false'
+            enum:
+              - 'true'
+              - 'false'
       responses:
         '204':
           description: 'The object is deleted.'
@@ -1438,8 +1441,11 @@ components:
     DeleteObjectQuery:
       properties:
         erase:
-          type: boolean
-          default: false
+          type: string
+          default: 'false'
+          enum:
+            - 'true'
+            - 'false'
       type: object
     ListAuditQuery:
       properties:
