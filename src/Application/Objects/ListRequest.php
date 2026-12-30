@@ -14,11 +14,11 @@ final readonly class ListRequest
     public function __construct(public Selection $shown, public ?ObjectFilter $filter, public ObjectSort $sort, public ?PagePosition $after) {}
 
     /** The next cursor is made of the sorted field, so it is read even when it is not shown. */
-    public function read(): Fields
+    public function fieldsToRead(): Fields
     {
         $read = [];
 
-        foreach ($this->shown->read() as $field) {
+        foreach ($this->shown->fieldsToRead() as $field) {
             $read[$field->name->value] = $field;
         }
 

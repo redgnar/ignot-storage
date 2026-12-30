@@ -29,7 +29,7 @@ final readonly class Selection
     }
 
     /** The fields that have to be read. A structure and a list are always read whole. */
-    public function read(): Fields
+    public function fieldsToRead(): Fields
     {
         $read = [];
 

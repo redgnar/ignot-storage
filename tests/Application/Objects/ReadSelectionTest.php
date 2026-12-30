@@ -9,7 +9,7 @@ use App\Application\Objects\GetObject;
 use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectPage;
-use App\Application\Objects\OpenedObjects;
+use App\Application\Objects\OpeningBudget;
 use App\Application\Objects\ReadSelection;
 use App\Application\Objects\ShownObject;
 use App\Application\PageSize;
@@ -118,7 +118,7 @@ final class ReadSelectionTest extends SelectionTestCase
         $document = static fn(int $count): string => json_encode(['others' => array_fill(0, $count, '1')], \JSON_THROW_ON_ERROR);
 
         foreach (range(1, 10) as $number) {
-            $this->write('order', $number, $document(OpenedObjects::MAX / 10));
+            $this->write('order', $number, $document(OpeningBudget::MAX_OBJECTS / 10));
         }
 
         $list = fn(): ObjectPage => new ListObjects(new GetType($this->types), $this->parser(), new ReadSelection($this->objects))(new TypeName('order'), new ListParameters('others{name}', '', '', '', new PageSize(100)));

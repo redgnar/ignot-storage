@@ -53,7 +53,7 @@ final class ShownSize
     private function addValue(?FieldValue $value): void
     {
         if ($value instanceof StructureValue) {
-            $this->values += \count((array) $value->toJson());
+            $this->values += $value->size() - 1;
         }
 
         $this->bytes += \strlen(json_encode($value?->toJson(), \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));

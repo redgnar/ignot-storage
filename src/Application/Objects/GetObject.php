@@ -32,7 +32,7 @@ final readonly class GetObject
     {
         $type = ($this->getType)($typeName);
         $selection = $this->selections->parse($select, $type);
-        $query = ObjectQuery::one($type, $id, $selection->read());
+        $query = ObjectQuery::one($type, $id, $selection->fieldsToRead());
         $object = ($this->read)($query, $selection)->last();
 
         if ($object !== null) {

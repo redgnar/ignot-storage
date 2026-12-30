@@ -24,7 +24,7 @@ final readonly class ListObjects
     {
         $type = ($this->getType)($typeName);
         $request = $parameters->against($type, $this->selections);
-        $page = ($this->read)(ObjectQuery::page($type, $request->read(), $request->filter, $request->sort, $parameters->size, $request->after), $request->shown);
+        $page = ($this->read)(ObjectQuery::page($type, $request->fieldsToRead(), $request->filter, $request->sort, $parameters->size, $request->after), $request->shown);
         $last = $page->last();
 
         return new ObjectPage(

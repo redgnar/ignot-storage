@@ -14,26 +14,12 @@ use App\Domain\Objects\ObjectReferences;
 use App\Domain\Types\Field\Fields;
 
 /** Reads what a selection opens level by level, all objects of a type on a level at once. */
-final class OpenedObjects
+final readonly class OpenedObjects
 {
-    /** Counted as often as they are shown. */
-    public const int MAX = 10_000;
-
-    /** An object is read once and written as often as it is shown, with its empty fields. */
-    public const int MAX_VALUES = 100_000;
-
-    public const int MAX_BYTES = 10_000_000;
-
     /** How many dependent objects each owner shows. */
     public const int DEPENDENTS = 20;
 
-    private int $count = 0;
-
-    private int $values = 0;
-
-    private int $bytes = 0;
-
-    public function __construct(private readonly ObjectSnapshot $snapshot) {}
+    public function __construct(private ObjectSnapshot $snapshot, private OpeningBudget $budget = new OpeningBudget()) {}
 
     /**
      * @throws QueryNotValid
@@ -65,7 +51,7 @@ final class OpenedObjects
 
                 if ($selection !== null && !$shown->comesFrom($selection->type, $reference->id)) {
                     $wanted[$reference->to->value][] = [$shown, $reference, $selection];
-                    $this->count(1);
+                    $this->budget->count(1);
                 }
             }
         }
@@ -84,7 +70,7 @@ final class OpenedObjects
             foreach ($references as [$shown, $reference, $selection]) {
                 if (isset($views[$reference->id->value])) {
                     $opened[] = $target = new ShownObject($views[$reference->id->value], $selection, $shown);
-                    $this->weigh($sizes[spl_object_id($selection)][$reference->id->value] ??= new ShownSize($target));
+                    $this->budget->weigh($sizes[spl_object_id($selection)][$reference->id->value] ??= new ShownSize($target));
                     $shown->open($reference->at, $target);
                 }
             }
@@ -117,7 +103,7 @@ final class OpenedObjects
 
             foreach ($owners as [$shown]) {
                 $found = $dependents->of($shown->view->id)->first(self::DEPENDENTS);
-                $this->count(\count($found));
+                $this->budget->count(\count($found));
                 array_push($ids, ...$found);
             }
 
@@ -135,7 +121,7 @@ final class OpenedObjects
                         $objects[] = $id;
                     } else {
                         $added[] = $objects[] = $object = new ShownObject($last, $selection, $shown);
-                        $this->weigh(new ShownSize($object));
+                        $this->budget->weigh(new ShownSize($object));
                     }
                 }
 
@@ -144,26 +130,6 @@ final class OpenedObjects
         }
 
         return $added;
-    }
-
-    /** @throws QueryNotValid */
-    private function count(int $more): void
-    {
-        if (($this->count += $more) > self::MAX) {
-            throw new QueryNotValid(new QueryFinding('select', 'query.too_many_objects', \sprintf('More than %d objects would be opened. Ask for fewer objects, or open less of them.', self::MAX)));
-        }
-    }
-
-    /** @throws QueryNotValid */
-    private function weigh(ShownSize $size): void
-    {
-        if (($this->values += $size->values) > self::MAX_VALUES) {
-            throw new QueryNotValid(new QueryFinding('select', 'query.too_many_values', \sprintf('What is opened would show more than %d values. Ask for fewer objects, or open less of them.', self::MAX_VALUES)));
-        }
-
-        if (($this->bytes += $size->bytes) > self::MAX_BYTES) {
-            throw new QueryNotValid(new QueryFinding('select', 'query.too_large', \sprintf('What is opened would take more than %d MB. Ask for fewer objects, or open less of them.', intdiv(self::MAX_BYTES, 1_000_000))));
-        }
     }
 
     /** What all of the selections need of the same type. */
@@ -177,7 +143,7 @@ final class OpenedObjects
         }
 
         foreach ($different as $selection) {
-            foreach ($selection->read() as $field) {
+            foreach ($selection->fieldsToRead() as $field) {
                 $fields[$field->name->value] = $field;
             }
         }

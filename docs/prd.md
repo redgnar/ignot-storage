@@ -591,7 +591,7 @@ Each stage ends with something usable on its own. After stage 1 the store is con
 | --- | --- | --- |
 | 1. Types and objects | type registry, generated tables, idempotent write, get and list with filters and cursor pagination, one protocol, PostgreSQL, MariaDB and SQLite adapters, change number per type | a type defined through the API can be written to and listed on all three databases |
 | 2. History | object revisions, audit log, expected-revision check, changes-since feed | every revision of an object, and who wrote it, can be read and restored |
-| 3. References | reference fields, sub-objects as child tables, dependent objects, delete rules, the record of who points at an object, expansion on read, file fields backed by S3-compatible storage | an object graph can be written, read with its dependencies, and protected from dangling references |
+| 3. References | reference fields, sub-objects as child tables, dependent objects, delete rules, finding who points at an object, expansion on read, file fields backed by S3-compatible storage | an object graph can be written, read with its dependencies, and protected from dangling references |
 | 4. Profiles | row filters, hidden and masked fields on the query tree, classification-based rules | two profiles get different rows and fields from the same query, and a masked field cannot be filtered on |
 | 5. Type evolution | compatible changes in place, migration notation, dry run, migration job, cutover, drift check | a breaking change on a populated type completes with no data loss |
 | 6. Extensions | archiving and restore, reporting over sub-objects, pinned references and point-in-time reads, second protocol, agent tools, saved views, further databases | chosen by what real use has asked for |
