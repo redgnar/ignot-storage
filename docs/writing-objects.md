@@ -69,7 +69,7 @@ How they are read: [`reading-objects.md`](reading-objects.md#revisions).
 - **A refused deletion is `409`**, and each of its `errors` names a `type`, a `field` and up to 10 `ids` of the objects that point with it, at this object or at one that would be deleted with it. An object
   that points only at itself can be deleted.
 - **Everything happens, or nothing.** Each object that is deleted or loses a reference has a change of its own, made by whoever deletes. A deletion that would change more
-  than 1000 objects is refused with `409`. An erasure counts what was deleted with the object before, so an owner of more than that has to wait until
+  than 1000 objects, or others that have more than 100 000 values together, is refused with `409`. An erasure counts what was deleted with the object before, so an owner of more than that has to wait until
   enough of them are erased one by one. The [changes](reading-objects.md#what-changed-since) of their type name them.
 - **A structure or an entry of a list that is left without any value goes with the reference**, so the entries after it move up.
 - `GET /objects/{type}/{id}/referrers` names what points at an object, field by field, with the `on_delete` of each and the first 10 `ids`.

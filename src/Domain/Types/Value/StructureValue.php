@@ -21,6 +21,11 @@ final readonly class StructureValue extends FieldValue
         return $other instanceof self && $this->values->changedSince($other->values)->areNone();
     }
 
+    public function size(): int
+    {
+        return 1 + $this->values->size();
+    }
+
     public function toJson(): \stdClass
     {
         return $this->values->toJson();

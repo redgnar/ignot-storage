@@ -12,18 +12,27 @@ use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectSort;
 use App\Application\Objects\Port\ReferenceTargets;
 use App\Application\PageSize;
+use App\Application\Types\DefineType;
+use App\Application\Types\Exception\DefinitionLockTaken;
+use App\Application\Types\ReferencedTypes;
 use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalReferenceTargets;
+use App\Infrastructure\Persistence\DbalTypeRepository;
+use App\Infrastructure\Persistence\DbalTypeTables;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
+use Symfony\Component\Clock\MockClock;
 
 final class ReferencesTest extends ObjectsConformanceTestCase
 {
@@ -188,6 +197,33 @@ final class ReferencesTest extends ObjectsConformanceTestCase
         } finally {
             $other->close();
         }
+    }
+
+    public function testATypeIsNotDefinedWhileATargetIsHeldForLong(): void
+    {
+        // GIVEN
+        $other = $this->otherConnection();
+        $other->beginTransaction();
+        $other->executeStatement("UPDATE types SET active_minor = active_minor WHERE name = 'customer'");
+        $definition = new TypeDefinitionParser()->parse('{"name": "visit", "description": "A type.", "fields": [{"name": "customer", "kind": "reference", "to": "customer", "classification": "public", "description": "A field."}]}');
+        $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
+        $tables = new DbalTypeTables($this->connection);
+        $define = new DefineType(new DbalDefinitionLock($this->connection, 1), $types, $tables, new ReferencedTypes($types), new MockClock());
+
+        // WHEN
+        try {
+            $define($definition);
+            $defined = true;
+        } catch (DefinitionLockTaken) {
+            $defined = false;
+        }
+
+        $other->rollBack();
+        $define($definition);
+        $tables->drop($definition->name, new MajorVersion(1));
+
+        // THEN
+        self::assertSame($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform, $defined);
     }
 
     public function testOnlyPostgresqlPointsAtAnObjectThatIsBeingWritten(): void

@@ -23,6 +23,7 @@ use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
 use App\Tests\Domain\Types\DefinitionTestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Clock\MockClock;
 
 final class DeletionRulesTest extends DefinitionTestCase
@@ -40,6 +41,9 @@ final class DeletionRulesTest extends DefinitionTestCase
         $this->defineType('address', [$reference('customer', 'customer', 'cascade')]);
         $this->defineType('note', [$reference('address', 'address', 'cascade'), $reference('author', 'customer')]);
         $this->defineType('order', [$reference('customer', 'customer'), $reference('address', 'address', 'clear'), $reference('payer', 'customer', 'clear')]);
+        $tags = self::field(['name' => 'tags', 'kind' => 'list', 'max_items' => 1000, 'of' => ['kind' => 'text']]);
+        $this->defineType('folder', [$reference('customer', 'customer', 'cascade'), $tags]);
+        $this->defineType('shelf', [$reference('customer', 'customer', 'clear'), $tags]);
         $this->write('customer', 1);
         $this->write('customer', 2);
     }
@@ -182,6 +186,34 @@ final class DeletionRulesTest extends DefinitionTestCase
         self::assertSame(2, $this->delete('customer', 1));
     }
 
+    #[TestWith(['folder'])]
+    #[TestWith(['shelf'])]
+    public function testADeletionChangesObjectsOfAHundredThousandValuesAtMost(string $pointing): void
+    {
+        // GIVEN
+        // With the reference and the list, each has 1000 values.
+        $tags = array_fill(0, 998, 'x');
+
+        foreach (range(1, 100) as $number) {
+            $this->write($pointing, $number, ['customer' => 1], ['tags' => $tags]);
+        }
+
+        $this->write($pointing, 101, ['customer' => 1]);
+
+        // WHEN
+        try {
+            $this->delete('customer', 1);
+            self::fail('The object was deleted.');
+        } catch (DeletionTooLarge $refusal) {
+            self::assertStringContainsString('more than 100000 values', $refusal->getMessage());
+        }
+
+        $this->delete($pointing, 101);
+
+        // THEN
+        self::assertGreaterThan(1, $this->delete('customer', 1));
+    }
+
     /** @param list<\stdClass> $fields */
     private function defineType(string $name, array $fields): void
     {
@@ -190,10 +222,13 @@ final class DeletionRulesTest extends DefinitionTestCase
         $this->types->save($type);
     }
 
-    /** @param array<string, int> $references */
-    private function write(string $type, int $number, array $references = []): void
+    /**
+     * @param array<string, int> $references
+     * @param array<string, mixed> $values
+     */
+    private function write(string $type, int $number, array $references = [], array $values = []): void
     {
-        $json = json_encode((object) array_map(self::id(...), $references), \JSON_THROW_ON_ERROR);
+        $json = json_encode((object) (array_map(self::id(...), $references) + $values), \JSON_THROW_ON_ERROR);
         new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, new CheckReferences($this->objects), new MockClock())(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity('anna'));
     }
 

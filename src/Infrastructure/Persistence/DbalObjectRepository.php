@@ -46,12 +46,20 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
     public function find(Type $type, ObjectId $id): ?DataObject
     {
-        return $this->findLocked($type, $id, false);
-    }
+        /** @var array{deleted: bool|int, erased: bool|int, rev: int|numeric-string, created_at: string, created_by: string, updated_at: string, updated_by: string}|false $row */
+        $row = $this->connection->fetchAssociative(
+            \sprintf('SELECT deleted, erased, %s FROM %s WHERE id = ?', implode(', ', RegistryRow::COLUMNS), TypeTableNames::objects($type->definition->name)) . $this->lockClause(false),
+            [$id->value],
+        );
 
-    public function findToDelete(Type $type, ObjectId $id): ?DataObject
-    {
-        return $this->findLocked($type, $id, true);
+        if ($row === false) {
+            return null;
+        }
+
+        $registry = RegistryRow::read($row);
+        $content = (bool) $row['deleted'] ? null : $this->objects->read(ObjectQuery::one($type, $id))->last()?->content;
+
+        return new DataObject($id, $registry->revision, $content, $registry->created, $registry->changed, (bool) $row['erased']);
     }
 
     public function lock(Type $type, ObjectIds $ids, bool $toDelete): void
@@ -81,24 +89,6 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
             $this->recordChange($type, $object, $event);
         }
-    }
-
-    private function findLocked(Type $type, ObjectId $id, bool $toDelete): ?DataObject
-    {
-        /** @var array{deleted: bool|int, erased: bool|int, rev: int|numeric-string, created_at: string, created_by: string, updated_at: string, updated_by: string}|false $row */
-        $row = $this->connection->fetchAssociative(
-            \sprintf('SELECT deleted, erased, %s FROM %s WHERE id = ?', implode(', ', RegistryRow::COLUMNS), TypeTableNames::objects($type->definition->name)) . $this->lockClause($toDelete),
-            [$id->value],
-        );
-
-        if ($row === false) {
-            return null;
-        }
-
-        $registry = RegistryRow::read($row);
-        $content = (bool) $row['deleted'] ? null : $this->objects->read(ObjectQuery::one($type, $id))->last()?->content;
-
-        return new DataObject($id, $registry->revision, $content, $registry->created, $registry->changed, (bool) $row['erased']);
     }
 
     private function lockClause(bool $toDelete): string

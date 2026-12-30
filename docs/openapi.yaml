@@ -1517,6 +1517,8 @@ components:
           type: string
           default: ''
       type: object
+    EmptyQuery:
+      type: object
     ListAuditQuery:
       properties:
         limit:

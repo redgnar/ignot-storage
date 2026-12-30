@@ -13,6 +13,7 @@ use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Exception\ObjectIsDeleted;
 use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
@@ -152,13 +153,13 @@ final class DeleteObjectTest extends ObjectsConformanceTestCase
         $this->define('order', [['name' => 'customer', 'kind' => 'reference', 'to' => 'customer']]);
         $this->write($this->connection, 'customer', 1, '{}');
         $objects = self::createStub(ObjectRepository::class);
-        $objects->method('findToDelete')->willReturnCallback(function (Type $type, ObjectId $id): ?DataObject {
+        $objects->method('find')->willReturnCallback(fn(Type $type, ObjectId $id): ?DataObject => self::repository($this->connection)->find($type, $id));
+        $objects->method('lock')->willReturnCallback(function (Type $type, ObjectIds $ids): void {
             // SQLite would let nobody else write.
             $other = $this->connection->getDatabasePlatform() instanceof SQLitePlatform ? $this->connection : $this->otherConnection();
             $other->executeStatement('INSERT INTO data_order_objects (id, rev, created_at, created_by, updated_at, updated_by) VALUES (?, 1, ?, ?, ?, ?)', [self::id(11), '2026-12-30 12:00:00', 'x', '2026-12-30 12:00:00', 'x']);
-            $other->executeStatement('INSERT INTO data_order_v1 (id, customer) VALUES (?, ?)', [self::id(11), $id->value]);
-
-            return self::repository($this->connection)->findToDelete($type, $id);
+            $other->executeStatement('INSERT INTO data_order_v1 (id, customer) VALUES (?, ?)', [self::id(11), self::id(1)]);
+            self::repository($this->connection)->lock($type, $ids, true);
         });
 
         // THEN

@@ -7,6 +7,7 @@ namespace App\Infrastructure\Persistence;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Port\DefinitionLock;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
@@ -48,7 +49,11 @@ final readonly class DbalDefinitionLock implements DefinitionLock
         }
 
         try {
+            // A write to the objects of a type that is pointed at holds its row.
+            $this->connection->executeStatement(\sprintf('SET innodb_lock_wait_timeout = %d', $this->seconds));
             $work();
+        } catch (DeadlockException|LockWaitTimeoutException $exception) {
+            throw new DefinitionLockTaken($exception);
         } finally {
             $this->connection->fetchOne(\sprintf('SELECT RELEASE_LOCK(%s)', self::MARIADB_NAME));
         }
