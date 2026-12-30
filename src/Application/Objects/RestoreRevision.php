@@ -14,12 +14,14 @@ use App\Application\Objects\Port\WriteTransaction;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\Exception\RevisionWithoutContent;
 use App\Domain\Objects\Exception\UnexpectedRevision;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\TypeName;
+use Ingot\Error\ErrorReport;
 use Psr\Clock\ClockInterface;
 
 final readonly class RestoreRevision
@@ -43,6 +45,7 @@ final readonly class RestoreRevision
      * @throws ObjectNotFound
      * @throws RevisionNotFound
      * @throws RevisionNotRestorable
+     * @throws RevisionWithoutContent
      * @throws UnexpectedRevision
      * @throws WriteInterrupted
      */
@@ -55,11 +58,12 @@ final readonly class RestoreRevision
             $revision = $this->revisions->find($type, $id, $number) ?? throw RevisionNotFound::of($id, $number);
             $before = $object->revision;
             $object->restore($revision, new Authorship($caller, $this->clock->now()), $expected);
+
             if ($object->revision === $before) {
                 return $before;
             }
 
-            $findings = ($this->checkReferences)($type, $object);
+            $findings = $object->content === null ? ErrorReport::of() : ($this->checkReferences)($type, $id, $object->content);
 
             if (!$findings->isEmpty()) {
                 throw RevisionNotRestorable::for($number, $findings);

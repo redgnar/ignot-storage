@@ -106,13 +106,15 @@ The expression is a value in a URL, so it has to be percent-encoded.
 For a `versioned` type, the content after each change is a [revision](writing-objects.md#revisions).
 
 `GET /objects/{type}/{id}/revisions` lists the revisions of an object, newest first and without their contents:
-`{"revisions": [{"revision": 3, "changed": {…}, "restored_from": null}, …], "next": 3}`. It takes `limit` and `cursor` like a list of objects.
+`{"revisions": [{"revision": 3, "changed": {…}, "restored_from": null, "has_content": true}, …], "next": 3}`. It takes `limit` and `cursor` like a list of objects.
 
 `GET /objects/{type}/{id}/revisions/{revision}` answers with one of them: `id`, `revision`, `changed`,
 `restored_from` and `content`. How to restore one: [`writing-objects.md`](writing-objects.md#restoring).
 
 - The numbers have no gaps, and the newest revision is the current state.
 - `restored_from` is the revision whose content was restored, and `null` for any other change.
+- **A revision can be without content**, `"content": null`: it is a deletion, or the object was erased. In the list `has_content` says so.
+- The revisions of a deleted object can still be read.
 
 ## Audit
 
@@ -120,7 +122,7 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 
 `{"entries": [{"change": 12, "operation": "update", "revision": 3, "changed": {…}, "fields": ["status"]}, …], "next": 12}`
 
-- `operation` is `create`, `update` or `restore`.
+- `operation` is `create`, `update`, `restore`, `delete` or `erase`.
 - **`fields` are those that got another value, or lost it.** The values are not here, but in the
   [revisions](#revisions), if the type is `versioned`.
 - `change` is the number of the change among those of the whole type.
@@ -142,7 +144,8 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
   type, ask for `latest` first, then list the objects, and then follow the changes from that `last`.
 - It says that an object changed, not what it holds. An object changed three times is there three times. Whoever has read
   its current state can skip the changes up to the `revision` of that state.
-- `operation` is `create`, `update` or `restore`. Treat one you do not know as an `update`: there will be others.
+- `operation` is `create`, `update`, `restore`, `delete` or `erase`. Treat one you do not know as an `update`: there may be others.
+- **After `delete` and `erase` the object is gone**, and after `restore` it may be back. Whoever keeps copies of the revisions has to remove them after `erase`.
 - `limit` is from 1 to 100, by default 100.
 - **An `after` the type has not reached is refused** with `409`: it comes from another store, or from a later state of this one.
 - **After the database is brought back from a copy, every reader has to start again.** The refusal is no protection: it ends as soon
@@ -154,5 +157,6 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 |---|---|
 | `400` | a parameter or the id is wrong; wrong fields, a wrong filter and a wrong order are named at once, a cursor is judged once its order is right |
 | `404` | there is no such type, object or revision |
+| `410` | the object was deleted |
 | `409` | revisions are asked of a type that is not `versioned`, or the audit of one that is not `audited`; or the changes after one that has not happened |
 | `503` | the list took too long. SQLite has no such limit |

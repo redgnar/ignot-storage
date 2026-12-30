@@ -6,7 +6,7 @@ namespace App\Application\Objects;
 
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\TypeNotVersioned;
-use App\Application\Objects\Port\ObjectReader;
+use App\Application\Objects\Port\ObjectRegistry;
 use App\Application\Objects\Port\RevisionReader;
 use App\Application\PageSize;
 use App\Application\Types\Exception\TypeNotFound;
@@ -16,7 +16,7 @@ use App\Domain\Types\TypeName;
 
 final readonly class ListRevisions
 {
-    public function __construct(private GetVersionedType $getType, private RevisionReader $revisions, private ObjectReader $objects) {}
+    public function __construct(private GetVersionedType $getType, private RevisionReader $revisions, private ObjectRegistry $registry) {}
 
     /**
      * @throws TypeNotFound
@@ -29,7 +29,7 @@ final readonly class ListRevisions
         $found = $this->revisions->list($type, $id, $size, $cursor);
 
         // A cursor can point past the oldest revision.
-        if (\count($found) === 0 && \count($this->objects->read(ObjectQuery::one($type, $id))) === 0) {
+        if (\count($found) === 0 && $this->registry->presence($type, $id) === ObjectPresence::Never) {
             throw ObjectNotFound::of($typeName, $id);
         }
 

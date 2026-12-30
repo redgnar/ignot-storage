@@ -52,7 +52,7 @@ final readonly class ListRevisionsAction
 
         return new JsonResponse([
             'revisions' => array_map(
-                static fn(RevisionSummary $summary): array => ObjectJson::revision($summary->number, $summary->authorship, $summary->restoredFrom),
+                static fn(RevisionSummary $summary): array => ObjectJson::revision($summary->number, $summary->authorship, $summary->restoredFrom) + ['has_content' => $summary->hasContent],
                 iterator_to_array($page->revisions),
             ),
             'next' => $page->next?->value,

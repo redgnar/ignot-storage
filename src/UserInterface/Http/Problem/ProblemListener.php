@@ -7,17 +7,22 @@ namespace App\UserInterface\Http\Problem;
 use App\Application\Objects\Exception\ChangeNotReached;
 use App\Application\Objects\Exception\ListNotValid;
 use App\Application\Objects\Exception\ObjectNotFound;
+use App\Application\Objects\Exception\ObjectReferenced;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\Exception\RevisionNotFound;
 use App\Application\Objects\Exception\RevisionNotRestorable;
 use App\Application\Objects\Exception\TypeNotAudited;
+use App\Application\Objects\Exception\TypeNotErasable;
 use App\Application\Objects\Exception\TypeNotVersioned;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\ListFinding;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
+use App\Domain\Objects\Exception\ObjectIsDeleted;
 use App\Domain\Objects\Exception\ObjectNotValid;
+use App\Domain\Objects\Exception\RevisionWithoutContent;
 use App\Domain\Objects\Exception\UnexpectedRevision;
+use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
 use Ingot\Error\ErrorReport;
@@ -40,10 +45,12 @@ final class ProblemListener
         $response = match (true) {
             $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid => self::bodyNotValid($exception)->toResponse(),
             $exception instanceof RevisionNotRestorable => new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), self::errors($exception->findings))->toResponse(),
+            $exception instanceof ObjectReferenced => self::referenced($exception)->toResponse(),
             $exception instanceof ListNotValid => self::listNotValid($exception)->toResponse(),
             $exception instanceof RequestNotValid => new Problem(Response::HTTP_BAD_REQUEST, $exception->getMessage(), $exception->errors)->toResponse(),
-            $exception instanceof TypeAlreadyDefined, $exception instanceof ChangeNotReached, $exception instanceof TypeNotAudited, $exception instanceof TypeNotVersioned => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
+            $exception instanceof TypeAlreadyDefined, $exception instanceof ChangeNotReached, $exception instanceof TypeNotAudited, $exception instanceof TypeNotVersioned, $exception instanceof TypeNotErasable, $exception instanceof RevisionWithoutContent => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
             $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound, $exception instanceof RevisionNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
+            $exception instanceof ObjectIsDeleted => new Problem(Response::HTTP_GONE, $exception->getMessage())->toResponse(),
             $exception instanceof UnexpectedRevision => new Problem(Response::HTTP_PRECONDITION_FAILED, $exception->getMessage())->toResponse(),
             $exception instanceof DefinitionLockTaken, $exception instanceof WriteInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),
             $exception instanceof ReadInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(),
@@ -83,6 +90,23 @@ final class ProblemListener
             static fn(MappingError $finding): array => ['pointer' => $finding->pointer->toString(), 'code' => $finding->code, 'message' => $finding->message],
             $findings->errors,
         );
+    }
+
+    private static function referenced(ObjectReferenced $exception): Problem
+    {
+        $errors = [];
+
+        foreach ($exception->referrers as $referrers) {
+            $errors[] = [
+                'type' => $referrers->type->value,
+                'field' => $referrers->field->path(),
+                'ids' => array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($referrers->ids, false)),
+                'code' => 'object.referenced',
+                'message' => \sprintf('Objects of the type "%s" point at it with "%s".', $referrers->type->value, $referrers->field->path()),
+            ];
+        }
+
+        return new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), $errors);
     }
 
     private static function listNotValid(ListNotValid $exception): Problem

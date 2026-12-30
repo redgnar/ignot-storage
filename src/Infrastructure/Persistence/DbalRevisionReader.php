@@ -23,7 +23,7 @@ final readonly class DbalRevisionReader implements RevisionReader
 
     public function find(Type $type, ObjectId $id, RevisionNumber $number): ?ObjectRevision
     {
-        /** @var array{content: string, created_at: string, created_by: string, restored_rev: int|numeric-string|null}|false $row */
+        /** @var array{content: string|null, created_at: string, created_by: string, restored_rev: int|numeric-string|null}|false $row */
         $row = $this->connection->fetchAssociative(
             \sprintf('SELECT content, created_at, created_by, restored_rev FROM %s WHERE object_id = ? AND rev = ?', TypeTableNames::revisions($type->definition->name)),
             [$id->value, $number->value],
@@ -31,7 +31,7 @@ final readonly class DbalRevisionReader implements RevisionReader
 
         return $row === false ? null : new ObjectRevision(
             $number,
-            self::content($type, $row['content']),
+            $row['content'] === null ? null : self::content($type, $row['content']),
             RegistryRow::authorship($row['created_by'], $row['created_at']),
             self::number($row['restored_rev']),
         );
@@ -40,7 +40,7 @@ final readonly class DbalRevisionReader implements RevisionReader
     public function list(Type $type, ObjectId $id, PageSize $size, ?RevisionNumber $before): RevisionSummaries
     {
         $query = $this->connection->createQueryBuilder()
-            ->select('rev', 'created_at', 'created_by', 'restored_rev')
+            ->select('rev', 'created_at', 'created_by', 'restored_rev', 'CASE WHEN content IS NULL THEN 0 ELSE 1 END AS has_content')
             ->from(TypeTableNames::revisions($type->definition->name))
             ->where('object_id = :id')
             ->setParameter('id', $id->value)
@@ -51,7 +51,7 @@ final readonly class DbalRevisionReader implements RevisionReader
             $query->andWhere('rev < :before')->setParameter('before', $before->value);
         }
 
-        /** @var list<array{rev: int|numeric-string, created_at: string, created_by: string, restored_rev: int|numeric-string|null}> $rows */
+        /** @var list<array{rev: int|numeric-string, created_at: string, created_by: string, restored_rev: int|numeric-string|null, has_content: int|numeric-string}> $rows */
         $rows = $query->fetchAllAssociative();
 
         return new RevisionSummaries(...array_map(
@@ -59,6 +59,7 @@ final readonly class DbalRevisionReader implements RevisionReader
                 new RevisionNumber((int) $row['rev']),
                 RegistryRow::authorship($row['created_by'], $row['created_at']),
                 self::number($row['restored_rev']),
+                (int) $row['has_content'] === 1,
             ),
             $rows,
         ));

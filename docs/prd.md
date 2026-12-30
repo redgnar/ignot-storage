@@ -149,8 +149,9 @@ An arrow points from a table to the one it references. The example type is an or
 
 | Table | Contents | Key |
 | --- | --- | --- |
-| `types` | type name, description, options (`audited`, `versioned`, archiving with its rules), pointer to the active version, last change number | `id` |
+| `types` | type name, description, options (`audited`, `versioned`, `erasable`, archiving with its rules), pointer to the active version, last change number | `id` |
 | `type_versions` | type, version number major.minor, field definition as JSON, state | `(type_id, major, minor)` |
+| `type_references` | the reference fields of every type: the type that points, the field and the type it points at | `(type_id, field)` |
 | `profiles`, `profile_rules` | a profile and its per-type rules: row filter, hidden fields, masked fields | `id` |
 | `migration_jobs` | migration job state, cursor | `id` |
 
@@ -320,7 +321,7 @@ A client may send the revision number it expects. A mismatch means someone wrote
 - A revision is complete: the full document as JSON, with every sub-object and reference, and the number of the type version it was created in.
 - Restoring an old revision is a new write with the old content, passing the same checks. It removes no later revision.
 - The state a restore replaces is a revision like any other, so a restore can always be undone.
-- Revisions are never trimmed. A revision stays for as long as the object exists.
+- Revisions are never trimmed. They stay also when the object is deleted, and only erasing the object removes their content.
 
 ### Change number
 
@@ -335,8 +336,9 @@ Every write gets a number allocated by the store, increasing within the type. It
 ### Deletion and retention
 
 - Deleting an object that others point to follows the rule declared on the reference field.
+- A deletion removes the data and keeps the revisions, so an object of a versioned type can be brought back by restoring one. Its id is never used again.
 - Archiving applies to the whole object and has its own section below. History alone is never archived or cut.
-- A forced deletion, for example at the request of the person the data is about, removes the data and revisions and leaves a tombstone in the registry.
+- Erasing, for example at the request of the person the data is about, removes the data and the content of the revisions for good and leaves a tombstone in the registry. Only a type with the option `erasable` allows it.
 
 ## Archiving
 

@@ -50,10 +50,10 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     }
 
     /** @param list<array<string, mixed>> $fields */
-    protected function define(string $name, array $fields, bool $versioned = false, bool $audited = false): Type
+    protected function define(string $name, array $fields, bool $versioned = false, bool $audited = false, bool $erasable = false): Type
     {
         $fields = array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'], $fields);
-        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited], \JSON_THROW_ON_ERROR));
+        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited, 'erasable' => $erasable], \JSON_THROW_ON_ERROR));
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
         $this->defined[] = $definition->name;
         new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new ReferencedTypes($types), new MockClock())($definition);
@@ -64,26 +64,12 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     /** @param (callable(): void)|null $meanwhile what happens after the write found what is stored */
     protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, ?int $expected = null, ?ReferenceTargets $targets = null): bool
     {
-        $clock = new class ('2026-12-29 ' . $time . ' +01:00', $meanwhile) implements ClockInterface {
-            /** @param (callable(): void)|null $meanwhile */
-            public function __construct(private readonly string $now, private readonly mixed $meanwhile) {}
-
-            public function now(): \DateTimeImmutable
-            {
-                if ($this->meanwhile !== null) {
-                    ($this->meanwhile)();
-                }
-
-                return new \DateTimeImmutable($this->now);
-            }
-        };
-
         return new WriteObject(
             new GetType(new DbalTypeRepository($connection, new TypeDefinitionParser())),
             new DbalWriteTransaction($connection, 1),
             self::repository($connection),
             new CheckReferences($targets ?? new DbalReferenceTargets($connection)),
-            $clock,
+            self::clock($time, $meanwhile),
         )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $expected === null ? null : new ExpectedRevision($expected))->created;
     }
 
@@ -98,6 +84,24 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new CheckReferences(new DbalReferenceTargets($this->connection)),
             new MockClock('2026-12-29 ' . $time . ' +01:00'),
         )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;
+    }
+
+    /** @param (callable(): void)|null $meanwhile what happens when somebody asks for the time */
+    protected static function clock(string $time, ?callable $meanwhile): ClockInterface
+    {
+        return new class ('2026-12-29 ' . $time . ' +01:00', $meanwhile) implements ClockInterface {
+            /** @param (callable(): void)|null $meanwhile */
+            public function __construct(private readonly string $now, private readonly mixed $meanwhile) {}
+
+            public function now(): \DateTimeImmutable
+            {
+                if ($this->meanwhile !== null) {
+                    ($this->meanwhile)();
+                }
+
+                return new \DateTimeImmutable($this->now);
+            }
+        };
     }
 
     protected static function id(int $number): string

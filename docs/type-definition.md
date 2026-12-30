@@ -107,8 +107,9 @@ whose name or description contains every word.
 | `fields` | mandatory | 1 to 100 of them, see below |
 | `versioned` | default `false` | [revisions](writing-objects.md#revisions) of its objects are kept |
 | `audited` | default `false` | it is kept [who changed which fields](reading-objects.md#audit) of its objects |
+| `erasable` | default `false` | its objects can be [erased](writing-objects.md#deleting), revisions included |
 
-`versioned` and `audited` cannot be switched on later, because a type cannot be changed yet.
+`versioned`, `audited` and `erasable` cannot be switched on later, because a type cannot be changed yet.
 
 ## Every field
 

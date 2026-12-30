@@ -21,7 +21,9 @@ services:
     App\Application\Objects\Port\AuditReader: '@App\Infrastructure\Persistence\DbalAuditReader'
     App\Application\Objects\Port\ChangeReader: '@App\Infrastructure\Persistence\DbalChangeReader'
     App\Application\Objects\Port\ObjectReader: '@App\Infrastructure\Persistence\DbalObjectReader'
+    App\Application\Objects\Port\ObjectRegistry: '@App\Infrastructure\Persistence\DbalObjectRegistry'
     App\Application\Objects\Port\ReferenceTargets: '@App\Infrastructure\Persistence\DbalReferenceTargets'
+    App\Application\Objects\Port\ReferrerReader: '@App\Infrastructure\Persistence\DbalReferrerReader'
     App\Application\Objects\Port\RevisionReader: '@App\Infrastructure\Persistence\DbalRevisionReader'
     App\Application\Objects\Port\WriteTransaction: '@App\Infrastructure\Persistence\DbalWriteTransaction'
 

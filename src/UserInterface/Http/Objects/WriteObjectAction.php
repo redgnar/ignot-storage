@@ -52,6 +52,7 @@ final readonly class WriteObjectAction
     #[OA\Response(response: 204, description: 'The object existed, and has the content that was sent.', headers: [new OA\Header(header: 'Object-Revision', description: 'The revision the object is at.', schema: new OA\Schema(type: 'integer'))])]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 410, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 412, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 413, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 415, ref: '#/components/responses/Problem')]

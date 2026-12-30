@@ -81,6 +81,7 @@ final readonly class DbalTypeTables implements TypeTables
         $table->addColumn('id', 'guid');
         $table->addColumn('rev', 'integer');
         $table->addColumn('deleted', 'boolean', ['default' => false]);
+        $table->addColumn('erased', 'boolean', ['default' => false]);
 
         foreach (['created', 'updated'] as $write) {
             $table->addColumn($write . '_at', 'datetime_immutable');

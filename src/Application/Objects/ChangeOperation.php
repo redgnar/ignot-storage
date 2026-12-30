@@ -9,4 +9,6 @@ enum ChangeOperation: string
     case Create = 'create';
     case Update = 'update';
     case Restore = 'restore';
+    case Delete = 'delete';
+    case Erase = 'erase';
 }

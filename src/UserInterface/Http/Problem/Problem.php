@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 /** The one format of a refusal: RFC 9457. */
 final readonly class Problem
 {
-    /** @param list<array{pointer?: string, parameter?: string, header?: string, code: string, message: string}> $errors */
+    /** @param list<array{pointer?: string, parameter?: string, header?: string, type?: string, field?: string, ids?: list<string>, code: string, message: string}> $errors */
     public function __construct(
         private int $status,
         private string $detail,

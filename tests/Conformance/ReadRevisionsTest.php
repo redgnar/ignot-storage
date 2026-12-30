@@ -37,9 +37,9 @@ final class ReadRevisionsTest extends ObjectsConformanceTestCase
         $listed = new DbalRevisionReader($this->connection)->list($type, $id, new PageSize(2), null);
 
         // THEN
-        self::assertSame($written, $first?->content->toJson());
+        self::assertSame($written, $first?->content?->toJson());
         self::assertSame(['anna', '2026-12-29T09:00:00+00:00'], [$first->authorship->by->value, $first->authorship->at->format(\DATE_ATOM)]);
-        self::assertSame('{}', $second?->content->toJson());
+        self::assertSame('{}', $second?->content?->toJson());
         self::assertSame(['2026-12-29T10:00:00+00:00', '2026-12-29T09:00:00+00:00'], array_values(array_map(static fn(RevisionSummary $summary): string => $summary->authorship->at->format(\DATE_ATOM), iterator_to_array($listed))));
     }
 

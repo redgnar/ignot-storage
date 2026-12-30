@@ -23,6 +23,7 @@ final readonly class GetObjectAction
     #[OA\Response(response: 200, description: 'The object.', content: new OA\JsonContent(ref: '#/components/schemas/Object'))]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 410, ref: '#/components/responses/Problem')]
     public function __invoke(TypeName $type, ObjectId $id): JsonResponse
     {
         $object = ($this->getObject)($type, $id);

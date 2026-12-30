@@ -146,7 +146,7 @@ final class ListObjectsTest extends DefinitionTestCase
     public function testAnObjectThatIsNotThereIsNotFound(): void
     {
         // GIVEN
-        $get = new GetObject(new GetType($this->types), $this->objects);
+        $get = new GetObject(new GetType($this->types), $this->objects, $this->objects);
 
         // THEN
         self::assertSame(self::id(4), $get(new TypeName('customer'), new ObjectId(self::id(4)))->id->value);

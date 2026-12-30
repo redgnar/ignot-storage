@@ -14,6 +14,7 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Infrastructure\Persistence\DbalObjectRegistry;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -119,7 +120,7 @@ final class ReadObjectsTest extends ObjectsConformanceTestCase
         $this->write($this->connection, 'order', 2, '{"number": 3}');
 
         // WHEN
-        $object = new GetObject($this->getType(), self::reader($this->connection))(new TypeName('order'), new ObjectId(self::id(1)));
+        $object = new GetObject($this->getType(), self::reader($this->connection), new DbalObjectRegistry($this->connection))(new TypeName('order'), new ObjectId(self::id(1)));
 
         // THEN
         self::assertSame([self::id(1), 2, 2], [$object->id->value, $object->revision->value, $object->content->valueOf(new FieldName('number'))?->toJson()]);

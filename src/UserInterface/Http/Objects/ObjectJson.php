@@ -45,7 +45,7 @@ final class ObjectJson
     {
         return ['id' => $view->id->value]
             + self::revision($view->revision->number, $view->revision->authorship, $view->revision->restoredFrom)
-            + ['content' => self::content($view->revision->content->values, $view->fields)];
+            + ['content' => $view->revision->content === null ? null : self::content($view->revision->content->values, $view->fields)];
     }
 
     /** @return array{revision: int, changed: array{at: string, by: string}, restored_from: int|null} */
