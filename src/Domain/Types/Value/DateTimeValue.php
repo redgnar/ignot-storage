@@ -25,8 +25,7 @@ final readonly class DateTimeValue extends OrderedValue
             throw new ValueNotValid('A moment is kept to the second, and this one has a fraction of it.');
         }
 
-        // PHP reads a "Z" twenty times slower than an offset, which a page of moments would feel.
-        $utc = new \DateTimeImmutable(str_replace('Z', '+00:00', $value))->setTimezone(new \DateTimeZone('UTC'));
+        $utc = new \DateTimeImmutable($value)->setTimezone(new \DateTimeZone('UTC'));
 
         if (\in_array($utc->format('Y'), ['0000', '10000'], true)) {
             throw new ValueNotValid('In UTC, the moment is outside the years 1 to 9999.');
