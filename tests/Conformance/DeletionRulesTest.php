@@ -210,6 +210,21 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
         self::assertSame(['address' => [], 'customer' => [1], 'note' => [], 'order' => []], $this->there());
     }
 
+    public function testARestoredDependentGoesWithTheOwnerItGotBack(): void
+    {
+        // GIVEN
+        $this->write($this->connection, 'address', 11, self::json('{"owner":"1"}'));
+        $this->write($this->connection, 'address', 11, self::json('{"owner":"2"}'));
+        $this->delete($this->connection, 'address', 11);
+        $this->restore('address', 11, 1, 'anna', '15:00:00');
+
+        // WHEN
+        $this->delete($this->connection, 'customer', 1);
+
+        // THEN
+        self::assertSame(['address' => [], 'customer' => [2], 'note' => [], 'order' => []], $this->there());
+    }
+
     /**
      * @param \Closure(Connection): bool $happens
      * @param bool $locked whether it happens just after the objects of the type are locked, or just before

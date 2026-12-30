@@ -5,17 +5,25 @@ declare(strict_types=1);
 namespace App\Tests\Scale;
 
 use App\Application\Objects\ListParameters;
+use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectQuery;
+use App\Application\Objects\ObjectSort;
 use App\Application\Objects\ObjectViews;
+use App\Application\Objects\PagePosition;
 use App\Application\Objects\Port\ObjectReader;
 use App\Application\PageSize;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\SimpleField;
+use App\Domain\Types\Field\StructureField;
+use App\Domain\Types\Field\TextMaxLength;
+use App\Domain\Types\Field\TextMinLength;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Domain\Types\Value\TextValue;
 use App\Infrastructure\Persistence\DbalObjectReader;
 use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
@@ -162,6 +170,58 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
                 fwrite(\STDERR, \sprintf("buyer %d: %d pointing %.1f ms, %d dependent %.1f ms\n", $number, $pointing, ($between - $start) * 1000, $owned, (microtime(true) - $between) * 1000));
             }
         }
+    }
+
+    public function testObjectsInTheOrderOfAStructureAreNotSorted(): void
+    {
+        // GIVEN
+        $city = ['name' => 'city', 'kind' => 'text', 'max_length' => 50, 'filterable' => true, 'classification' => 'public', 'description' => 'A field.'];
+        $type = $this->define('stop', [['name' => 'place', 'kind' => 'structure', 'fields' => [$city]]]);
+        $platform = $this->connection->getDatabasePlatform();
+
+        if ($platform instanceof AbstractMySQLPlatform) {
+            $this->connection->executeStatement(\sprintf('SET max_recursive_iterations = %d', self::OBJECTS));
+        }
+
+        $id = $platform->getConcatExpression("'0195c1a2-7b3e-7f10-9c44-'", 'CAST(100000000000 + n AS CHAR(12))');
+        $id = \sprintf('CAST(%s AS %s)', $id, $platform->getGuidTypeDeclarationSQL([]));
+
+        foreach ([
+            'data_stop_objects (id, rev, created_at, created_by, updated_at, updated_by)' => "$id, 1, '2026-12-29 11:00:00', 'somebody', '2026-12-29 11:00:00', 'somebody'",
+            'data_stop_v1 (id)' => $id,
+            'data_stop_v1_place (parent_id, city)' => "$id, " . $platform->getConcatExpression("'city '", 'CAST(100000 + n % 20000 * 7919 % 20000 AS CHAR(6))'),
+        ] as $table => $values) {
+            $this->connection->executeStatement(\sprintf('INSERT INTO %s WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < %d) SELECT %s FROM numbers', $table, self::OBJECTS, $values));
+        }
+
+        foreach ($platform instanceof SQLitePlatform ? [] : ['data_stop_objects', 'data_stop_v1', 'data_stop_v1_place'] as $table) {
+            $this->connection->executeQuery(\sprintf('ANALYZE %s %s', $platform instanceof AbstractMySQLPlatform ? 'TABLE' : '', $table))->free();
+        }
+
+        $structure = array_find(iterator_to_array($type->definition->fields), static fn(Field $field): bool => $field instanceof StructureField);
+        self::assertInstanceOf(StructureField::class, $structure);
+        $city = array_find(iterator_to_array($structure->fields), static fn(Field $field): bool => $field instanceof SimpleField);
+        self::assertInstanceOf(SimpleField::class, $city);
+        $sorted = [];
+
+        foreach ([false, true] as $descending) {
+            foreach ([null, new PagePosition(new TextValue('city 103000', new TextMinLength(0), new TextMaxLength(50)), new ObjectId('0195c1a2-7b3e-7f10-9c44-100000500000'))] as $after) {
+                // WHEN
+                $query = ObjectQuery::page($type, $type->definition->fields, null, new ObjectSort(new LocatedField($city, $structure), $descending), new PageSize(50), $after);
+
+                foreach (new ObjectQueryCompiler($this->connection)->compile($query) as $part) {
+                    $plan = $this->plan($part->setMaxResults(51)->getSQL(), $part->getParameters());
+                    fwrite(\STDERR, "\n    " . str_replace("\n", "\n    ", $plan) . "\n");
+
+                    if (!$this->usesAnIndex($plan) || str_contains($plan, 'filesort')) {
+                        $sorted[] = $plan;
+                    }
+                }
+            }
+        }
+
+        // THEN
+        self::assertSame([], $sorted);
     }
 
     private function fill(): void

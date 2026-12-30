@@ -118,7 +118,10 @@ final readonly class ObjectQueryCompiler
             $select->andWhere($this->condition($select, $type, $query->filter));
         }
 
-        return $select->addOrderBy('d.id', $direction);
+        // MariaDB sorts the whole table unless the id is of the table that the index is on.
+        $sorted = $query->sort->field?->part;
+
+        return $select->addOrderBy($sorted instanceof StructureField ? self::alias($sorted) . '.parent_id' : 'd.id', $direction);
     }
 
     /** @param array<string, StructureField> $structures those that are needed besides the fields */
