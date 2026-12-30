@@ -139,7 +139,7 @@ final readonly class DefinitionShape
         $document['$defs'][strtr(Field::class, '\\', '.')] = ['type' => 'object'];
         /** @var array{properties: array<string, mixed>, required: list<string>} $shape */
         $shape = $document['$defs'][$name];
-        $shape['properties'] = (object) array_diff_key($shape['properties'], array_flip($without));
+        $shape['properties'] = array_diff_key($shape['properties'], array_flip($without));
         $shape['required'] = array_values(array_diff($shape['required'], $without));
         $document['$defs'][$name] = $shape;
 

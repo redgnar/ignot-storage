@@ -82,6 +82,13 @@ final class ListFieldTest extends DefinitionTestCase
         ]]));
     }
 
+    public function testAListHasRoomForAnEntryAtLeast(): void
+    {
+        self::assertCount(1, self::parse([self::list(['kind' => 'text'], ['max_items' => 1])])->fields);
+        self::assertCount(1, self::parse([self::list(['kind' => 'text'], ['max_items' => 1000])])->fields);
+        self::assertRefused(['/fields/0/max_items schema.minimum'], self::document(['fields' => [self::list(['kind' => 'text'], ['max_items' => 0])]]));
+    }
+
     public function testItsFieldsDoNotCountAmongThoseOfTheObject(): void
     {
         // GIVEN
