@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Objects\Port;
 
-use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectViews;
@@ -14,7 +14,7 @@ interface ObjectReader
     /**
      * Every object as it was at one moment, with its structures and lists.
      *
-     * @throws ListNotValid when the lists of a page are too long to be read at once
+     * @throws QueryNotValid when the lists of a page are too long to be read at once
      * @throws ReadInterrupted when a page takes too long
      */
     public function read(ObjectQuery $query): ObjectViews;

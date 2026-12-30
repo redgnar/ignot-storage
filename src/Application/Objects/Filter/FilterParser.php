@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Application\Objects\Filter;
 
-use App\Application\Objects\Exception\ListNotValid;
-use App\Application\Objects\ListFinding;
+use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\LocatedField;
+use App\Application\Objects\QueryFinding;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\BooleanField;
 use App\Domain\Types\Field\Fields;
@@ -35,20 +35,20 @@ final class FilterParser
 
     public const int MAX_COMPARISONS = 100;
 
-    /** @var list<ListFinding> */
+    /** @var list<QueryFinding> */
     private array $findings = [];
 
     private int $comparisons = 0;
 
     private function __construct(private readonly Fields $fields) {}
 
-    /** @throws ListNotValid with everything that is wrong */
+    /** @throws QueryNotValid with everything that is wrong */
     public static function parse(string $expression, Fields $fields): ObjectFilter
     {
         $parser = new self($fields);
         $filter = $parser->expression($expression);
 
-        return $filter !== null && $parser->findings === [] ? $filter : throw new ListNotValid(...$parser->findings);
+        return $filter !== null && $parser->findings === [] ? $filter : throw new QueryNotValid(...$parser->findings);
     }
 
     private function expression(string $expression): ?ObjectFilter
@@ -301,7 +301,7 @@ final class FilterParser
 
     private function refuse(string $code, string $message): null
     {
-        $this->findings[] = new ListFinding('filter', $code, $message);
+        $this->findings[] = new QueryFinding('filter', $code, $message);
 
         return null;
     }

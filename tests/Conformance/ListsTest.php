@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
-use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
@@ -179,7 +179,7 @@ final class ListsTest extends ObjectsConformanceTestCase
                 // WHEN
                 $this->page(new ListParameters('', '', '', '', $size));
                 self::fail('The page was read.');
-            } catch (ListNotValid $refusal) {
+            } catch (QueryNotValid $refusal) {
                 // THEN
                 self::assertSame(['limit', 'query.too_many_entries'], [$refusal->findings[0]->parameter, $refusal->findings[0]->code]);
             }

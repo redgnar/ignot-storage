@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
-use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
-use App\Application\Objects\ListFinding;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectView;
 use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectReader;
+use App\Application\Objects\QueryFinding;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\Field;
@@ -113,7 +113,7 @@ final readonly class DbalObjectReader implements ObjectReader
      *
      * @return array<string, list<NamedValue>> the lists of each object, by its id
      *
-     * @throws ListNotValid
+     * @throws QueryNotValid
      */
     private function entries(ObjectQuery $query, array $objects, ?float $until): array
     {
@@ -134,7 +134,7 @@ final readonly class DbalObjectReader implements ObjectReader
             $left -= \count($rows) * $columns;
 
             if ($left < 0 && \count($objects) > 1) {
-                throw new ListNotValid(new ListFinding('limit', 'query.too_many_entries', 'The lists of these objects are too long for one page. Ask for fewer objects or fields.'));
+                throw new QueryNotValid(new QueryFinding('limit', 'query.too_many_entries', 'The lists of these objects are too long for one page. Ask for fewer objects or fields.'));
             }
 
             foreach ($rows as $row) {

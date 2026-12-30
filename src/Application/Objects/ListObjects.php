@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
-use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\Port\ObjectReader;
 use App\Application\Types\Exception\TypeNotFound;
@@ -17,7 +17,7 @@ final readonly class ListObjects
 
     /**
      * @throws TypeNotFound
-     * @throws ListNotValid
+     * @throws QueryNotValid
      * @throws ReadInterrupted
      */
     public function __invoke(TypeName $typeName, ListParameters $parameters): ObjectPage

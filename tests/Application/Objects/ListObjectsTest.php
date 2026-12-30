@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Application\Objects;
 
 use App\Application\Objects\CheckReferences;
-use App\Application\Objects\Exception\ListNotValid;
 use App\Application\Objects\Exception\ObjectNotFound;
+use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\GetObject;
-use App\Application\Objects\ListFinding;
 use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\ObjectPage;
+use App\Application\Objects\QueryFinding;
 use App\Application\Objects\WriteObject;
 use App\Application\PageSize;
 use App\Application\Types\GetType;
@@ -96,9 +96,9 @@ final class ListObjectsTest extends DefinitionTestCase
             // WHEN
             $this->list($fields, $sort, $cursor);
             self::fail('The list was accepted.');
-        } catch (ListNotValid $refusal) {
+        } catch (QueryNotValid $refusal) {
             // THEN
-            self::assertSame($expected, array_map(static fn(ListFinding $finding): string => $finding->parameter . ' ' . $finding->code, $refusal->findings));
+            self::assertSame($expected, array_map(static fn(QueryFinding $finding): string => $finding->parameter . ' ' . $finding->code, $refusal->findings));
         }
     }
 
@@ -197,11 +197,11 @@ final class ListObjectsTest extends DefinitionTestCase
             // WHEN
             $this->list('nothing', 'note', filter: 'note == 1 or other == 1');
             self::fail('The list was accepted.');
-        } catch (ListNotValid $refusal) {
+        } catch (QueryNotValid $refusal) {
             // THEN
             self::assertSame(
                 ['fields query.unknown_field', 'filter query.not_filterable', 'filter query.unknown_field', 'sort query.not_sortable'],
-                array_map(static fn(ListFinding $finding): string => $finding->parameter . ' ' . $finding->code, $refusal->findings),
+                array_map(static fn(QueryFinding $finding): string => $finding->parameter . ' ' . $finding->code, $refusal->findings),
             );
         }
     }
