@@ -17,6 +17,7 @@ use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
+use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 use Psr\Clock\ClockInterface;
 
@@ -26,6 +27,7 @@ final readonly class WriteObject
         private GetType $getType,
         private WriteTransaction $transaction,
         private ObjectRepository $objects,
+        private CheckReferences $checkReferences,
         private ClockInterface $clock,
     ) {}
 
@@ -49,15 +51,27 @@ final readonly class WriteObject
             if ($object === null) {
                 $expected?->check(null);
                 $object = DataObject::create($id, $content, $authorship);
-                $this->objects->save($type, $object);
+                $this->save($type, $object);
 
                 return new WriteOutcome(true, $object->revision);
             }
 
             $object->change($content, $authorship, $expected);
-            $this->objects->save($type, $object);
+            $this->save($type, $object);
 
             return new WriteOutcome(false, $object->revision);
         });
+    }
+
+    /** @throws ObjectNotValid */
+    private function save(Type $type, DataObject $object): void
+    {
+        $findings = ($this->checkReferences)($type, $object);
+
+        if (!$findings->isEmpty()) {
+            throw new ObjectNotValid($findings);
+        }
+
+        $this->objects->save($type, $object);
     }
 }

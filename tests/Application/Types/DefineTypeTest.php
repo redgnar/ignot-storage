@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace App\Tests\Application\Types;
 
 use App\Application\Types\DefineType;
+use App\Application\Types\ReferencedTypes;
+use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
 use App\Domain\Types\TypeDefinition;
+use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Tests\Application\Types\Fake\FreeLock;
 use App\Tests\Application\Types\Fake\InMemoryTables;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
 use App\Tests\Domain\Types\DefinitionTestCase;
+use Ingot\Error\MappingError;
 use Symfony\Component\Clock\MockClock;
 
 final class DefineTypeTest extends DefinitionTestCase
@@ -26,7 +30,7 @@ final class DefineTypeTest extends DefinitionTestCase
     {
         $this->types = new InMemoryTypes();
         $this->tables = new InMemoryTables();
-        $this->defineType = new DefineType(new FreeLock(), $this->types, $this->tables, new MockClock('2026-12-29 10:00:00'));
+        $this->defineType = new DefineType(new FreeLock(), $this->types, $this->tables, new ReferencedTypes($this->types), new MockClock('2026-12-29 10:00:00'));
     }
 
     public function testItCreatesTheTableAndActivatesTheType(): void
@@ -99,6 +103,36 @@ final class DefineTypeTest extends DefinitionTestCase
         // THEN
         self::assertSame(['customer 1' => $definition], $this->tables->tables);
         self::assertSame($definition, $this->types->find(new TypeName('customer'))?->definition);
+    }
+
+    public function testATypePointsOnlyAtTypesThatAreThere(): void
+    {
+        // GIVEN
+        $this->interrupt(self::parse([self::field([])]));
+        ($this->defineType)(new TypeDefinitionParser()->parse(self::document(['name' => 'product'])));
+        $reference = static fn(string $name, string $to): \stdClass => self::field(['name' => $name, 'kind' => 'reference', 'to' => $to]);
+        $definition = new TypeDefinitionParser()->parse(self::document(['name' => 'order', 'fields' => [
+            self::field([]),
+            $reference('product', 'product'),
+            $reference('previous', 'order'),
+            $reference('customer', 'customer'),
+            self::field(['name' => 'delivery', 'kind' => 'structure', 'fields' => [self::field([]), $reference('depot', 'place')]]),
+            self::field(['name' => 'items', 'kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => [$reference('seller', 'seller')]]]),
+            self::field(['name' => 'related', 'kind' => 'list', 'of' => ['kind' => 'reference', 'to' => 'offer']]),
+        ]]));
+
+        try {
+            // WHEN
+            ($this->defineType)($definition);
+            self::fail('The definition was accepted.');
+        } catch (DefinitionNotValid $refusal) {
+            // THEN
+            self::assertSame(
+                ['/fields/3/to "customer"', '/fields/4/fields/1/to "place"', '/fields/5/of/fields/0/to "seller"', '/fields/6/of/to "offer"'],
+                array_map(static fn(MappingError $finding): string => $finding->pointer->toString() . ' ' . json_encode($finding->input), $refusal->findings->errors),
+            );
+            self::assertNull($this->types->find(new TypeName('order')));
+        }
     }
 
     private function interrupt(TypeDefinition $definition): void

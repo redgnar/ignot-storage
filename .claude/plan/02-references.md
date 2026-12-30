@@ -197,6 +197,17 @@ Declared on the reference field as `on_delete`:
   brought that to 10 ms. `EXISTS` in place of `IN` made SQLite look through all objects for a rare value, 3.3 s in place of 0.01 s.
 - What stays slow: on MariaDB a common value in the order of another field, 1.1 s, and `or` between two conditions on a list, 2.1 s.
 
+### Block 4, references
+
+- **The table `type_references` moves to block 5, and `on_delete` to block 6.** Nothing reads either of them before, and a definition that promised `cascade`
+  while no deletion kept it would be false.
+- **A reference that is not there is looked for after everything else in the document is right**, so its findings do not come together with the others. The
+  search needs ids that were already read.
+- **`filterable` can be left out or `true`**, and is not written back. `false` is refused.
+- **Two objects that point at each other can block each other on MariaDB** when both are written at once. One of the writes is repeated by the store.
+- `FOR NO KEY UPDATE` of a write means that an ordinary `UPDATE` of the mark of deletion would not stop anybody from pointing at the object: a deletion has to
+  begin with `FOR UPDATE`.
+
 ## Left out
 
 - **Pinned references**, to one revision of the target. The PRD has them in stage 6, and allows switching them on in place, so waiting costs nothing.

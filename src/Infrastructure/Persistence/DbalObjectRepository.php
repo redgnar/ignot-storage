@@ -29,6 +29,7 @@ use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 
 final readonly class DbalObjectRepository implements ObjectRepository
@@ -40,7 +41,13 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
     public function find(Type $type, ObjectId $id): ?DataObject
     {
-        $lock = $this->connection->getDatabasePlatform() instanceof SQLitePlatform ? '' : ' FOR UPDATE';
+        $platform = $this->connection->getDatabasePlatform();
+        // The weaker lock of PostgreSQL lets others point at the object meanwhile.
+        $lock = match (true) {
+            $platform instanceof PostgreSQLPlatform => ' FOR NO KEY UPDATE',
+            $platform instanceof SQLitePlatform => '',
+            default => ' FOR UPDATE',
+        };
         $locked = $this->connection->fetchOne(\sprintf('SELECT id FROM %s WHERE id = ?', TypeTableNames::objects($type->definition->name)) . $lock, [$id->value]);
         // One created since then would be read without its lock.
         $object = $locked === false ? null : $this->objects->read(ObjectQuery::one($type, $id))->last();

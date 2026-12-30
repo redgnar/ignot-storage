@@ -640,6 +640,8 @@ components:
         -
           $ref: '#/components/schemas/ExternalAddressField'
         -
+          $ref: '#/components/schemas/ReferenceField'
+        -
           $ref: '#/components/schemas/StructureField'
         -
           $ref: '#/components/schemas/ListField'
@@ -912,6 +914,30 @@ components:
           type: boolean
       type: object
       additionalProperties: false
+    ReferenceField:
+      required:
+        - kind
+        - name
+        - classification
+        - description
+        - to
+      properties:
+        kind:
+          const: reference
+        name:
+          $ref: '#/components/schemas/FieldName'
+        classification:
+          $ref: '#/components/schemas/Classification'
+        description:
+          $ref: '#/components/schemas/Description'
+        to:
+          $ref: '#/components/schemas/TypeName'
+        required:
+          type: boolean
+        filterable:
+          type: boolean
+      type: object
+      additionalProperties: false
     StructureField:
       required:
         - kind
@@ -982,6 +1008,8 @@ components:
             $ref: '#/components/schemas/ChoiceField'
           -
             $ref: '#/components/schemas/ExternalAddressField'
+          -
+            $ref: '#/components/schemas/ReferenceField'
       maxItems: 100
       minItems: 1
     ListEntry:
@@ -1123,6 +1151,19 @@ components:
           properties:
             kind:
               const: external_address
+            filterable:
+              type: boolean
+          type: object
+          additionalProperties: false
+        -
+          required:
+            - kind
+            - to
+          properties:
+            kind:
+              const: reference
+            to:
+              $ref: '#/components/schemas/TypeName'
             filterable:
               type: boolean
           type: object
@@ -1293,7 +1334,7 @@ components:
               - message
             properties:
               pointer:
-                description: 'A JSON Pointer to what is wrong in the body.'
+                description: 'A JSON Pointer to what is wrong in the body, or in the content of the revision to restore.'
                 type: string
               parameter:
                 description: 'The parameter of the path or of the query that is wrong.'

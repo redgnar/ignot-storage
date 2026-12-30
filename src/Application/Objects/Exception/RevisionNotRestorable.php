@@ -1,0 +1,23 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Objects\Exception;
+
+use App\Domain\Objects\RevisionNumber;
+use Ingot\Error\ErrorReport;
+
+/** Its content points at objects that are no longer there. */
+final class RevisionNotRestorable extends \RuntimeException
+{
+    private function __construct(string $message, public readonly ErrorReport $findings)
+    {
+        parent::__construct($message);
+    }
+
+    /** @param ErrorReport $findings each at its place in the content of the revision */
+    public static function for(RevisionNumber $revision, ErrorReport $findings): self
+    {
+        return new self(\sprintf('Revision %d cannot be restored: it points at objects that are not there.', $revision->value), $findings);
+    }
+}

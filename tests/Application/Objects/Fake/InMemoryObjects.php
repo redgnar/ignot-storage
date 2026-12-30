@@ -16,20 +16,23 @@ use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectView;
 use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectReader;
+use App\Application\Objects\Port\ReferenceTargets;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectCreated;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeName;
 use App\Domain\Types\Value\FieldValue;
 use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\NamedValue;
 use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
 
-final class InMemoryObjects implements ObjectReader, ObjectRepository
+final class InMemoryObjects implements ObjectReader, ObjectRepository, ReferenceTargets
 {
     /** @var list<string> the operation, the type and the revision */
     public array $changes = [];
@@ -51,6 +54,11 @@ final class InMemoryObjects implements ObjectReader, ObjectRepository
         }
 
         $this->objects[self::key($type, $object->id)] = clone $object;
+    }
+
+    public function hold(TypeName $type, ObjectIds $ids): ObjectIds
+    {
+        return new ObjectIds(...array_filter(iterator_to_array($ids), fn(ObjectId $id): bool => isset($this->objects[$type->value . ' ' . $id->value])));
     }
 
     public function read(ObjectQuery $query): ObjectViews

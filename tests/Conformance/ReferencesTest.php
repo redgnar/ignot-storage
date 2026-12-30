@@ -1,0 +1,236 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Conformance;
+
+use App\Application\Objects\Exception\RevisionNotRestorable;
+use App\Application\Objects\Exception\WriteInterrupted;
+use App\Application\Objects\Filter\FilterParser;
+use App\Application\Objects\LocatedField;
+use App\Application\Objects\ObjectQuery;
+use App\Application\Objects\ObjectSort;
+use App\Application\Objects\Port\ReferenceTargets;
+use App\Application\PageSize;
+use App\Domain\Objects\Exception\ObjectNotValid;
+use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectIds;
+use App\Domain\Types\Type;
+use App\Domain\Types\TypeName;
+use App\Infrastructure\Persistence\DbalReferenceTargets;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DriverException;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Ingot\Error\ErrorReport;
+use Ingot\Error\MappingError;
+
+final class ReferencesTest extends ObjectsConformanceTestCase
+{
+    private Type $order;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->define('customer', [['name' => 'name', 'kind' => 'text']]);
+        $this->define('product', [['name' => 'name', 'kind' => 'text']]);
+        $this->order = $this->define('order', [
+            ['name' => 'customer', 'kind' => 'reference', 'to' => 'customer'],
+            ['name' => 'items', 'kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => [
+                ['name' => 'product', 'kind' => 'reference', 'to' => 'product', 'classification' => 'public', 'description' => 'A field.'],
+                ['name' => 'quantity', 'kind' => 'integer', 'classification' => 'public', 'description' => 'A field.'],
+            ]]],
+            ['name' => 'related', 'kind' => 'list', 'of' => ['kind' => 'reference', 'to' => 'order']],
+        ], versioned: true);
+
+        foreach ([1, 2, 3] as $number) {
+            $this->write($this->connection, 'customer', $number, '{"name": "x"}');
+            $this->write($this->connection, 'product', $number, '{"name": "x"}');
+        }
+    }
+
+    public function testAReferenceIsKeptReadFilteredAndSortedBy(): void
+    {
+        // GIVEN
+        $this->write($this->connection, 'order', 11, self::json(customer: 2, products: [1, 3]));
+        $this->write($this->connection, 'order', 12, self::json(customer: 1, products: [2], related: [11, 12]));
+        $this->write($this->connection, 'order', 13, '{}');
+
+        // THEN
+        self::assertJsonStringEqualsJsonString(
+            self::json(customer: 1, products: [2], related: [11, 12]),
+            self::reader($this->connection)->read(ObjectQuery::one($this->order, new ObjectId(self::id(12))))->last()?->content->toJson() ?? '',
+        );
+        self::assertSame([11], $this->found(\sprintf("customer == '%s'", self::id(2))));
+        self::assertSame([12, 13], $this->found(\sprintf("customer != '/objects/customer/%s'", self::id(2))));
+        self::assertSame([13], $this->found('customer == null'));
+        self::assertSame([11], $this->found(\sprintf("items.product == '%s'", self::id(3))));
+        self::assertSame([12], $this->found(\sprintf("related == '%s'", self::id(11))));
+        self::assertSame([12, 11, 13], $this->found('', 'customer'));
+    }
+
+    public function testATargetThatIsNotThereIsNamedAndNothingIsWritten(): void
+    {
+        // GIVEN
+        $this->delete('customer', 3);
+
+        try {
+            // WHEN
+            $this->write($this->connection, 'order', 11, self::json(customer: 3, products: [1, 9, 2, 8], related: [11, 12]));
+            self::fail('The object was accepted.');
+        } catch (ObjectNotValid $refusal) {
+            // THEN
+            self::assertSame(['/customer', '/related/1', '/items/1/product', '/items/3/product'], self::pointers($refusal->findings));
+            self::assertCount(0, $this->found(''));
+        }
+    }
+
+    public function testAThousandTargetsAreFound(): void
+    {
+        // GIVEN
+        for ($number = 100; $number < 1100; ++$number) {
+            $this->connection->insert('data_product_objects', ['id' => self::id($number), 'rev' => 1, 'created_at' => '2026-12-30 12:00:00', 'created_by' => 'x', 'updated_at' => '2026-12-30 12:00:00', 'updated_by' => 'x']);
+        }
+
+        // THEN
+        self::assertTrue($this->write($this->connection, 'order', 11, self::json(products: range(1099, 100))));
+    }
+
+    public function testARevisionThatPointsAtNothingIsNotRestored(): void
+    {
+        // GIVEN
+        $this->write($this->connection, 'order', 11, self::json(customer: 1));
+        $this->write($this->connection, 'order', 11, self::json(customer: 2));
+        $this->write($this->connection, 'order', 11, '{}');
+        $this->delete('customer', 1);
+
+        try {
+            // WHEN
+            $this->restore('order', 11, 1, 'anna', '13:00:00');
+            self::fail('The revision was restored.');
+        } catch (RevisionNotRestorable $refusal) {
+            // THEN
+            self::assertSame(['/customer'], self::pointers($refusal->findings));
+        }
+
+        self::assertSame(4, $this->restore('order', 11, 2, 'anna', '13:00:00'));
+    }
+
+    public function testATargetCannotBeDeletedWhileItIsPointedAt(): void
+    {
+        // GIVEN
+        $other = $this->otherConnection();
+        $refused = false;
+        $targets = new class (new DbalReferenceTargets($this->connection), function () use ($other, &$refused): void {
+            try {
+                $this->lockForDeletion($other, 1);
+            } catch (DriverException) {
+                $refused = true;
+            }
+        }) implements ReferenceTargets {
+            public function __construct(private readonly ReferenceTargets $targets, private readonly \Closure $then) {}
+
+            public function hold(TypeName $type, ObjectIds $ids): ObjectIds
+            {
+                $there = $this->targets->hold($type, $ids);
+                ($this->then)();
+
+                return $there;
+            }
+        };
+
+        // WHEN
+        $this->write($this->connection, 'order', 11, self::json(customer: 1), targets: $targets);
+
+        // THEN
+        self::assertTrue($refused);
+        $this->lockForDeletion($other, 1);
+        $other->close();
+    }
+
+    public function testATargetThatIsBeingDeletedIsWaitedFor(): void
+    {
+        // GIVEN
+        $other = $this->otherConnection();
+        $other->beginTransaction();
+        $this->lockForDeletion($other, 1);
+
+        try {
+            // THEN
+            $this->expectException(WriteInterrupted::class);
+
+            // WHEN
+            $this->write($this->connection, 'order', 11, self::json(customer: 1));
+        } finally {
+            $other->close();
+        }
+    }
+
+    public function testOnlyPostgresqlPointsAtAnObjectThatIsBeingWritten(): void
+    {
+        // GIVEN
+        $other = $this->otherConnection();
+        $pointed = false;
+
+        // WHEN
+        $this->write($this->connection, 'customer', 1, '{"name": "y"}', meanwhile: function () use ($other, &$pointed): void {
+            try {
+                $pointed = $this->write($other, 'order', 11, self::json(customer: 1));
+            } catch (WriteInterrupted) {
+            }
+        });
+
+        // THEN
+        self::assertSame($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform, $pointed);
+        $other->close();
+    }
+
+    private function lockForDeletion(Connection $connection, int $customer): void
+    {
+        if ($connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            $connection->executeStatement('PRAGMA busy_timeout = 0');
+            $connection->executeStatement('UPDATE data_customer_objects SET rev = rev WHERE id = ?', [self::id($customer)]);
+        } else {
+            $connection->fetchOne('SELECT id FROM data_customer_objects WHERE id = ? FOR UPDATE NOWAIT', [self::id($customer)]);
+        }
+    }
+
+    private function delete(string $type, int $number): void
+    {
+        $this->connection->update('data_' . $type . '_objects', ['deleted' => true], ['id' => self::id($number)], ['deleted' => 'boolean']);
+    }
+
+    /** @return list<int> */
+    private function found(string $filter, string $sort = ''): array
+    {
+        $fields = $this->order->definition->fields;
+        $sorted = LocatedField::find($fields, $sort);
+        $query = ObjectQuery::page($this->order, $fields, $filter === '' ? null : FilterParser::parse($filter, $fields), new ObjectSort($sorted instanceof LocatedField ? $sorted : null), new PageSize(100), null);
+        $numbers = [];
+
+        foreach (self::reader($this->connection)->read($query) as $object) {
+            $numbers[] = (int) substr($object->id->value, -12);
+        }
+
+        return $numbers;
+    }
+
+    /**
+     * @param array<int> $products
+     * @param list<int> $related
+     */
+    private static function json(?int $customer = null, array $products = [], array $related = []): string
+    {
+        return json_encode(array_filter([
+            'customer' => $customer === null ? null : self::id($customer),
+            'items' => array_map(static fn(int $product): array => ['product' => self::id($product)], $products),
+            'related' => array_map(self::id(...), $related),
+        ], static fn(mixed $value): bool => $value !== null && $value !== []), \JSON_THROW_ON_ERROR);
+    }
+
+    /** @return list<string> */
+    private static function pointers(ErrorReport $findings): array
+    {
+        return array_map(static fn(MappingError $finding): string => $finding->pointer->toString(), $findings->errors);
+    }
+}

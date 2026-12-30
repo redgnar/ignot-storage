@@ -22,7 +22,7 @@ final class ObjectContentParserTest extends ObjectsTestCase
     {
         // WHEN
         $content = self::content(<<<'JSON'
-            {"external_address": "https://example.com/1", "choice": "a", "boolean": false, "datetime": "2026-12-31T12:00:00+02:00",
+            {"reference": "/objects/order/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11", "external_address": "https://example.com/1", "choice": "a", "boolean": false, "datetime": "2026-12-31T12:00:00+02:00",
              "date": "2026-12-31", "decimal": 1.5, "integer": 9223372036854775807, "text": "żółć"}
             JSON);
 
@@ -42,6 +42,7 @@ final class ObjectContentParserTest extends ObjectsTestCase
             'boolean' => false,
             'choice' => 'a',
             'external_address' => 'https://example.com/1',
+            'reference' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11',
         ], $read);
     }
 

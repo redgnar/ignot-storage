@@ -28,6 +28,8 @@ names the implementation of a port.
 | `data_book_changes` | each change, numbered in the order of the commits: the revision it made and, when the type is `audited`, who made it and which fields it touched |
 | `data_book_revisions` | the content after every change, as JSON; only when the type is `versioned` |
 
+- **A write locks the registry rows of what it points at**, in the order of type and id, after its own object. Whoever deletes an object takes
+  `FOR UPDATE` on its row. A write of an object takes `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at it meanwhile.
 - **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one.
 - **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name.
 - **An object and its lists are read in one transaction of the level `REPEATABLE READ`**, one query for each list and page.

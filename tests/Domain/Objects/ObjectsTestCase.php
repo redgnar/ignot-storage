@@ -24,6 +24,7 @@ abstract class ObjectsTestCase extends TestCase
             'boolean' => [],
             'choice' => ['options' => ['a', 'b']],
             'external_address' => [],
+            'reference' => ['to' => 'order'],
         ];
         $fields = [];
 

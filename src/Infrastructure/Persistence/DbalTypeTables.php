@@ -16,6 +16,7 @@ use App\Domain\Types\Field\ExternalAddressField;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\IntegerField;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Field\TextField;
@@ -187,6 +188,7 @@ final readonly class DbalTypeTables implements TypeTables
             $field instanceof TextField => $this->text($field->filterable ? $field->maxLength->value : null),
             $field instanceof ChoiceField => $this->text($field->filterable ? ChoiceOption::MAX_LENGTH : null),
             $field instanceof ExternalAddressField => $this->text(null),
+            $field instanceof ReferenceField => ['guid', []],
             $field instanceof IntegerField => ['bigint', []],
             $field instanceof DecimalField => ['decimal', ['precision' => $field->precision->value, 'scale' => $field->scale->value]],
             $field instanceof DateField => ['date_immutable', []],

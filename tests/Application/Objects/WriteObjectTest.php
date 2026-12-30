@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
+use App\Application\Objects\CheckReferences;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\Exception\TypeNotFound;
@@ -93,6 +94,28 @@ final class WriteObjectTest extends DefinitionTestCase
         $this->write('{}', 'anna');
     }
 
+    public function testWhatAnObjectPointsAtHasToBeThere(): void
+    {
+        // GIVEN
+        $other = substr(self::ID, 0, -1) . '2';
+        $type = Type::define($this->types->nextId(), self::parse([self::field(['name' => 'same', 'kind' => 'list', 'of' => ['kind' => 'reference', 'to' => 'customer']])]), $this->clock->now());
+        $type->activate();
+        $this->types->save($type);
+
+        try {
+            // WHEN
+            $this->write(json_encode(['same' => [self::ID, $other, ...array_fill(0, 998, $other)]], \JSON_THROW_ON_ERROR), 'anna');
+            self::fail('The object was accepted.');
+        } catch (ObjectNotValid $refusal) {
+            // THEN
+            self::assertCount(999, $refusal->findings);
+            self::assertSame(['/same/1', 'object.no_such_target', $other], [$refusal->findings->errors[0]->pointer->toString(), $refusal->findings->errors[0]->code, $refusal->findings->errors[0]->input]);
+            self::assertSame([], $this->objects->changes);
+        }
+
+        self::assertTrue($this->write(json_encode(['same' => [self::ID]], \JSON_THROW_ON_ERROR), 'anna'));
+    }
+
     private function defineType(): Type
     {
         return Type::define($this->types->nextId(), self::parse([self::field([])]), $this->clock->now());
@@ -100,7 +123,7 @@ final class WriteObjectTest extends DefinitionTestCase
 
     private function write(string $json, string $caller): bool
     {
-        return new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->clock)(
+        return new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, new CheckReferences($this->objects), $this->clock)(
             new TypeName('customer'),
             new ObjectId(self::ID),
             new ObjectDocument($json),
