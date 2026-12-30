@@ -2,6 +2,7 @@
   "name": "home_risk",
   "description": "What a contract for a building or its contents insures.",
   "versioned": true,
+  "erasable": true,
   "fields": [
     {
       "name": "contract",

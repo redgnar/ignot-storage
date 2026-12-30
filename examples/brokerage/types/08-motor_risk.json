@@ -2,6 +2,7 @@
   "name": "motor_risk",
   "description": "What a contract for a vehicle insures.",
   "versioned": true,
+  "erasable": true,
   "fields": [
     {
       "name": "contract",

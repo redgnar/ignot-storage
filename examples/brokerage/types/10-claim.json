@@ -3,6 +3,7 @@
   "description": "A damage reported on a contract.",
   "versioned": true,
   "audited": true,
+  "erasable": true,
   "fields": [
     {
       "name": "number",

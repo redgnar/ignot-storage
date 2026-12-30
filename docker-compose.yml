@@ -8,6 +8,8 @@ services:
     working_dir: /app
     # A new worker for each request, so that changed code is seen at once.
     command: rr serve -o http.pool.debug=true
+    # PHP as the first process of a container ignores Ctrl-C.
+    init: true
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/health"]
       start_period: 30s

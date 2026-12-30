@@ -3,6 +3,7 @@
   "description": "An insurance contract of a customer.",
   "versioned": true,
   "audited": true,
+  "erasable": true,
   "fields": [
     {
       "name": "policy_number",

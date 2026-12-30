@@ -31,7 +31,7 @@ final readonly class GeneratedOffice
         'Nowak', 'Kowalczyk', 'Mazur', 'Zając', 'Król', 'Wróbel', 'Sikora', 'Żak', 'Baran', 'Duda', 'Pawlak', 'Śliwa', 'Kubiak', 'Wilk',
     ];
     private const array BUSINESSES = ['Bakery', 'Garage', 'Carpentry', 'Bookshop', 'Transport', 'Print shop'];
-    private const array CARS = [['Škoda', 'Octavia'], ['Toyota', 'Corolla'], ['Fiat', 'Panda'], ['Volvo', 'V60']];
+    private const array CARS = [['Astra Nova', 'One'], ['Borealis', 'Lynx'], ['Corvid', 'Estate'], ['Dunlin', 'City']];
 
     /** Name, line above, months of notice, renews. */
     private const array LINES = [
@@ -96,7 +96,7 @@ final readonly class GeneratedOffice
             for ($part = 0, $parts = $dice->between(0, 5); $part < $parts; ++$part) {
                 $contract = $number * self::PARTS + $part;
                 $line = $dice->between(self::FIRST_LINE_SOLD, \count(self::LINES) - 1);
-                $contracts[] = $this->contract($contract, $customer, $line);
+                $contracts[] = $written = $this->contract($contract, $customer, $line);
 
                 if (\in_array($line, self::MOTOR_LINES, true)) {
                     $risks[] = $this->motorRisk($contract);
@@ -104,8 +104,8 @@ final readonly class GeneratedOffice
                     $risks[] = $this->homeRisk($contract);
                 }
 
-                if ($dice->chance(15)) {
-                    $claims[] = $this->claim($contract, $number);
+                if ($dice->chance(15) && $written->content['status'] !== 'applied') {
+                    $claims[] = $this->claim($contract, $number, $written->content['status'] === 'active');
                 }
             }
         }
@@ -285,11 +285,12 @@ final readonly class GeneratedOffice
         ]);
     }
 
-    private function claim(int $contract, int $customer): NewObject
+    private function claim(int $contract, int $customer, bool $contractGoesOn): NewObject
     {
         $dice = $this->dice(ObjectType::Claim, $contract);
         $status = $dice->pick(['open', 'paid', 'paid', 'rejected']);
-        $happened = $dice->daysAgo(20, 390);
+        // Contracts begin at least 400 days ago, and end or are terminated in the last 300.
+        $happened = $dice->daysAgo($contractGoesOn ? 20 : 310, 390);
         $reported = $happened->modify(\sprintf('+%d hours', $dice->between(8, 200)));
         $events = [['at' => $reported->format(\DATE_RFC3339), 'kind' => 'reported', 'note' => 'By phone.']];
 

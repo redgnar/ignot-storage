@@ -25,9 +25,9 @@ General terms of the trade, with names and fields made up for this example. All 
 | `insurance_line` | name, months of notice, renews by itself | `parent`, another line | |
 | `customer` | person or company, name, birth date, phones, tags, relations with other customers | `broker`, `advisor`, `relations.other` | versioned, audited, erasable |
 | `customer_address` | kind, street, city | `customer`, deleted with them | erasable |
-| `contract` | policy number, status, dates, premium, how it is paid, what is covered | `customer`, `broker`, `insurer`, `insurance_line` | versioned, audited |
-| `motor_risk`, `home_risk` | what only a contract of that line has: a vehicle, a building | `contract`, deleted with it | versioned |
-| `claim` | number, dates, status, amounts, list of events | `contract` | versioned, audited |
+| `contract` | policy number, status, dates, premium, how it is paid, what is covered | `customer`, `broker`, `insurer`, `insurance_line` | versioned, audited, erasable |
+| `motor_risk`, `home_risk` | what only a contract of that line has: a vehicle, a building | `contract`, deleted with it | versioned, erasable |
+| `claim` | number, dates, status, amounts, list of events | `contract` | versioned, audited, erasable |
 
 ## Why this domain
 
@@ -77,9 +77,11 @@ fixed at once in a merge request of its own.
 
 - **The example has a store of its own**, `example-store` with the database `brokerage`, so that it meets neither the types nor the data somebody
   develops with.
+- **Contracts, risks and claims are erasable too.** The approved table had only the customer and the address, but a plate or the description of a
+  damage says as much about a person, and a type cannot get the option later.
 - **Filling never changes what is there**: every object is sent with `Expected-Revision: 0`. Repeating it finishes an interrupted run, and
   leaves alone what somebody has changed or deleted since.
-- **15 030 objects of 2000 customers took about a minute**, six at a time against four workers on PostgreSQL. There is no way to send many
+- **14 917 objects of 2000 customers took about a minute**, six at a time against four workers on PostgreSQL. There is no way to send many
   objects in one request.
 - **An entry of `relations` cannot require its `other`**, because a field that is cleared by a deletion cannot be required. After the other customer
   is deleted, "a spouse" without a name stays.

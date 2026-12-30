@@ -4,9 +4,10 @@ A small client of the store. It speaks HTTP with it and has no access to its dat
 are made up.
 
 ```sh
-make install                  # once, in the directory above
+make install                  # once; all of them in the root of the repository
 make example                  # a store of its own on http://localhost:8001, filled with 2000 customers
 make example CUSTOMERS=200    # a smaller office
+make example-clean            # start over, for example after a change in types/
 ```
 
 Both `make example` and the commands it runs can be repeated: what is already in the store is left as it is.

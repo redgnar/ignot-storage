@@ -20,7 +20,7 @@ INFECTION_THREADS ?= 4
 .DEFAULT_GOAL := help
 .PHONY: help image install update require up down shell console migrate databases \
 	test test-unit test-integration test-conformance test-conformance-all test-scale test-filter test-file \
-	example example-check mutation docs openapi stan cs cs-fix deptrac validate audit check ci
+	example example-clean example-check mutation docs openapi stan cs cs-fix deptrac validate audit check ci
 
 help: ## List the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-22s %s\n", $$1, $$2}'
@@ -100,6 +100,10 @@ example: databases ## Fill a store of its own with a made-up office: make exampl
 	docker compose up -d --wait --force-recreate --no-deps example-store
 	$(EXAMPLE) bin/console office:types
 	$(EXAMPLE) bin/console office:generate --customers=$(CUSTOMERS)
+
+example-clean: databases ## Stop the store of the example and drop its database
+	docker compose rm --stop --force example-store
+	docker compose exec -T postgresql dropdb -U app --if-exists brokerage
 
 example-check: ## Every check of the example, against a store it starts itself
 	$(EXAMPLE) composer validate --strict

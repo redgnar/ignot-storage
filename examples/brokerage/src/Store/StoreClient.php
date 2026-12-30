@@ -21,49 +21,74 @@ final readonly class StoreClient
         $response = $this->http->request('POST', '/types', ['body' => $definition]);
 
         if ($response->getStatusCode() !== 201) {
-            throw self::refusal('POST /types', $response);
+            throw new StoreRefused('POST /types', $response->getStatusCode(), $response->getContent(false));
         }
     }
 
     /** Never changes an object that is already there. */
     public function create(Batch $batch, Caller $caller): Created
     {
-        $responses = [];
-
-        foreach ($batch as $object) {
-            $path = \sprintf('/objects/%s/%s', $object->type->value, $object->id->value);
-            $responses[$path] = $this->http->request('PUT', $path, [
-                'headers' => ['Caller-Identity' => $caller->identity, 'Expected-Revision' => '0'],
-                'body' => json_encode($object->content, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE),
-            ]);
-        }
-
+        $answers = $this->putAll($batch, $caller);
         $new = 0;
+        $withoutTarget = [];
 
-        foreach ($responses as $path => $response) {
-            $status = $response->getStatusCode();
+        foreach ($batch as $number => $object) {
+            [$status, $answer] = $answers[$number];
 
             if ($status === 201) {
                 ++$new;
-            } elseif (!\in_array($status, [204, 410, 412], true) && !($status === 422 && self::pointsAtNothing($response))) {
-                throw self::refusal('PUT ' . $path, $response);
+            } elseif ($status === 422 && ($places = self::missingTargets($answer)) !== []) {
+                $withoutTarget[] = $object->without(...$places);
+            } elseif (!\in_array($status, [204, 410, 412], true)) {
+                throw new StoreRefused('PUT ' . self::path($object), $status, $answer);
             }
+        }
+
+        if ($withoutTarget !== []) {
+            // Refused again where the reference is required: what the object belongs to was deleted.
+            $statuses = array_column($this->putAll(new Batch(...$withoutTarget), $caller), 0);
+            $new += \count(array_keys($statuses, 201, true));
         }
 
         return new Created($new, \count($batch) - $new);
     }
 
-    /** What the object belongs to was deleted since. */
-    private static function pointsAtNothing(ResponseInterface $response): bool
+    /** @return array<int, array{int, string}> the status and the body of every answer */
+    private function putAll(Batch $batch, Caller $caller): array
     {
-        $errors = $response->toArray(false)['errors'] ?? null;
+        $responses = [];
 
-        return \is_array($errors) && $errors !== []
-            && array_all($errors, static fn(mixed $error): bool => \is_array($error) && ($error['code'] ?? null) === 'object.no_such_target');
+        foreach ($batch as $number => $object) {
+            $responses[$number] = $this->http->request('PUT', self::path($object), [
+                'headers' => ['Caller-Identity' => $caller->identity, 'Expected-Revision' => '0'],
+                'body' => json_encode($object->content, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE),
+            ]);
+        }
+
+        // All are read before any is judged: a refusal nobody has read throws an exception of its own.
+        return array_map(static fn(ResponseInterface $response): array => [$response->getStatusCode(), $response->getContent(false)], $responses);
     }
 
-    private static function refusal(string $request, ResponseInterface $response): StoreRefused
+    private static function path(NewObject $object): string
     {
-        return new StoreRefused($request, $response->getStatusCode(), $response->getContent(false));
+        return \sprintf('/objects/%s/%s', $object->type->value, $object->id->value);
+    }
+
+    /** @return list<string> the pointers, and none when anything else is wrong too */
+    private static function missingTargets(string $answer): array
+    {
+        $problem = json_decode($answer, true);
+        $errors = \is_array($problem) ? $problem['errors'] ?? null : null;
+        $pointers = [];
+
+        foreach (\is_array($errors) ? $errors : [] as $error) {
+            if (!\is_array($error) || ($error['code'] ?? null) !== 'object.no_such_target' || !\is_string($error['pointer'] ?? null)) {
+                return [];
+            }
+
+            $pointers[] = $error['pointer'];
+        }
+
+        return $pointers;
     }
 }
