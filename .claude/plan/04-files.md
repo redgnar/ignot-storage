@@ -205,8 +205,11 @@ level. What it shows counts in the limits of a selection.
 - **Every file field allows all media types until it names some**, so the default is an empty list and not a missing one. A list that can be missing is reported as a whole when one of its
   entries is wrong, and not at that entry.
 - **"The same file" is more than the same bytes**: the name, the media type and the field count too. Otherwise a second upload with another name would get `204`, and the name would be lost without a word.
-- **Only six formats are recognised against the word of the caller**: HTML, SVG, PNG, JPEG, GIF and WebP. Other images are known under several names, and some camera formats look like TIFF, so "another image"
+- **HTML and SVG are refused only where no text is expected**, such as under `application/pdf`. A CSV or a Markdown with one tag in it looks like HTML, and the first version refused it.
+- **Of the images, four are recognised against the word of the caller**: PNG, JPEG, GIF and WebP. Others are known under several names, and some camera formats look like TIFF, so "another image"
   would have refused files that are right.
+- **In a directory a file is written under another name first, and then renamed.** Flysystem empties the target before it writes, so of two uploads of one file at once the one that broke off
+  could leave a cut file that the other had already marked as `stored`. What is left behind ends with `.part`, and `app:files:check` has to know it.
 - **The rights of an object on S3 are not left to Flysystem.** It sends `private`, which a bucket without access lists refuses.
 - **The storage is one address in the environment**, `FILE_STORAGE_URL`, like the database.
 - The port has only what a caller needs so far: `put`. Reading and removing come with the blocks that use them, and so does the state `removing`.

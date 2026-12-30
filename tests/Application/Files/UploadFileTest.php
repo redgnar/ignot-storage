@@ -154,7 +154,7 @@ final class UploadFileTest extends DefinitionTestCase
 
     /** @param class-string<\Throwable> $refusal */
     #[TestWith(['01234567890', 'scan', FileTooLarge::class])]
-    #[TestWith(['<html>', 'scan', FileNotAccepted::class])]
+    #[TestWith(['GIF89a', 'scan', FileNotAccepted::class])]
     #[TestWith(['content', 'pages', FileNotAccepted::class])]
     public function testAFileTheFieldDoesNotTakeLeavesNothing(string $content, string $path, string $refusal): void
     {

@@ -31,6 +31,16 @@ abstract class FileStorageTestCase extends TestCase
     /** The address of one nothing can be written to. */
     abstract protected function brokenUrl(): string;
 
+    public static function setUpBeforeClass(): void
+    {
+        stream_wrapper_register('broken', BrokenStream::class);
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        stream_wrapper_unregister('broken');
+    }
+
     protected function setUp(): void
     {
         $this->files = FilesystemFactory::create($this->url());
@@ -99,6 +109,28 @@ abstract class FileStorageTestCase extends TestCase
         $hash = hash_init('sha256');
         hash_update_stream($hash, $stored);
         self::assertSame(hash_file('sha256', $large->path), hash_final($hash));
+    }
+
+    public function testAnUploadThatBreaksOffLeavesWhatWasThere(): void
+    {
+        // GIVEN
+        $this->put('content');
+        $broken = fopen('broken://file', 'r');
+        self::assertIsResource($broken);
+
+        $brokenOff = false;
+
+        // WHEN
+        try {
+            $this->files->writeStream(self::PLACE, $broken);
+        } catch (\RuntimeException) {
+            $brokenOff = true;
+        }
+
+        // THEN
+        self::assertTrue($brokenOff);
+        self::assertSame('content', $this->files->read(self::PLACE));
+        self::assertCount(1, $this->files->listContents('customer')->toArray());
     }
 
     public function testAFailureIsNotSilent(): void

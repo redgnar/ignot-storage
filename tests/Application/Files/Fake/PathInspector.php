@@ -16,6 +16,6 @@ final class PathInspector implements ContentInspector
 {
     public function inspect(LocalFile $file): InspectedContent
     {
-        return new InspectedContent(new FileSize(\strlen($file->path)), new FileHash(hash('sha256', $file->path)), new MediaType(str_starts_with($file->path, '<html') ? 'text/html' : 'text/plain'));
+        return new InspectedContent(new FileSize(\strlen($file->path)), new FileHash(hash('sha256', $file->path)), new MediaType(str_starts_with($file->path, 'GIF89a') ? 'image/gif' : 'text/plain'));
     }
 }

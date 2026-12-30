@@ -100,12 +100,12 @@ curl -X PUT 'http://localhost:8000/files/contract/0195c1a2-7b3e-7f10-9c44-2a6d5e
 ```
 
 - **The id is a UUID of version 7**, chosen by the caller. `field` is the path of the field, such as `items.photo` inside a structure or a list.
-- The form has one part, `file`, with the name of the file and its media type. The name has 1 to 255 characters, without slashes and control characters.
+- The form has one part, `file`, with the name of the file and its media type. The name has 1 to 255 characters and no control characters; a path in front of it is cut off.
 - `201` answers a new file. **Sending the same file again changes nothing** and gets `204`, so an upload that broke off can simply be repeated. Anything else under
   that id is `409`: other bytes, another name or media type, or another field.
 - **Bytes never change under an id.** A new version of a document is a new file.
 - A file that is larger than the field allows is refused with `413`, and with `422` one of a media type it does not take, or one that is clearly something else than it says:
-  an HTML page, an SVG, or a PNG, JPEG, GIF or WebP under another media type.
+  a PNG, JPEG, GIF or WebP under another media type, or an HTML page or an SVG sent as a PDF, an image, a sound, a video or a font.
 - **This endpoint is for systems that are trusted**, not for browsers. Choosing and replacing files before a form is sent is up to whoever shows the form.
 - **For now a file is only taken in**: a write of an object does not check that the file is there, and there is no download yet.
 

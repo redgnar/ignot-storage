@@ -15,6 +15,7 @@ use App\Domain\Types\Field\FileField;
 use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\Field\MediaTypes;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class FileFieldTest extends FieldTestCase
 {
@@ -117,6 +118,12 @@ final class FileFieldTest extends FieldTestCase
         yield 'of the highest size' => [['max_size' => 3], 3, 'text/plain', 'text/plain'];
         yield 'of an allowed type' => [['media_types' => ['image/gif', 'image/png']], 1, 'image/png', 'image/png'];
         yield 'of a type its content does not tell' => [['media_types' => ['text/csv']], 1, 'text/csv', 'text/plain'];
+        yield 'of a text with a tag in it' => [[], 1, 'text/csv', 'text/html'];
+        yield 'of a script with a tag in it' => [[], 1, 'application/javascript', 'text/html'];
+        yield 'of an SVG called XML' => [[], 1, 'application/xml', 'image/svg+xml'];
+        yield 'of an SVG that looks like HTML' => [[], 1, 'image/svg+xml', 'text/html'];
+        yield 'of an animated PNG' => [[], 1, 'image/apng', 'image/png'];
+        yield 'of a type whose name only begins like one' => [[], 1, 'application/pdf-notes', 'text/html'];
         yield 'of a format that has several names' => [[], 1, 'image/x-adobe-dng', 'image/tiff'];
     }
 
@@ -153,6 +160,20 @@ final class FileFieldTest extends FieldTestCase
                 FileNotAccepted::class, 'file.not_as_declared', \sprintf('The file was sent as "application/pdf", and looks like "%s".', $found),
             ];
         }
+    }
+
+    #[TestWith(['image/png'])]
+    #[TestWith(['audio/mpeg'])]
+    #[TestWith(['font/woff'])]
+    #[TestWith(['video/mp4'])]
+    #[TestWith(['application/pdf'])]
+    public function testAPageIsNotTakenForWhatIsNoText(string $declared): void
+    {
+        // THEN
+        $this->expectException(FileNotAccepted::class);
+
+        // WHEN
+        self::check([], 1, $declared, 'text/html');
     }
 
     /** @param list<string> $types */

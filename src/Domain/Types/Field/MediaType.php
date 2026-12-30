@@ -15,8 +15,13 @@ final readonly class MediaType
 
     public const string PATTERN = '^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$';
 
-    /** Content that is recognised without a doubt, and has one name only. */
-    private const array UNMISTAKABLE = ['text/html', 'image/svg+xml', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+    /** Recognised without a doubt, and what else each can rightly be called. */
+    private const array IMAGES = ['image/png' => ['image/apng'], 'image/jpeg' => [], 'image/gif' => [], 'image/webp' => []];
+
+    /** Any text with a tag in it can look like these. */
+    private const array MARKUP = ['text/html', 'image/svg+xml'];
+
+    private const string NEVER_MARKUP = '~^((audio|font|video)/|application/pdf$|image/(?!svg\+xml$))~';
 
     public function __construct(
         #[Constraints(maxLength: self::MAX_LENGTH, pattern: self::PATTERN)]
@@ -30,6 +35,10 @@ final readonly class MediaType
     /** @param self $found what the content looks like */
     public function isContradictedBy(self $found): bool
     {
-        return $found->value !== $this->value && \in_array($found->value, self::UNMISTAKABLE, true);
+        if (\in_array($found->value, self::MARKUP, true)) {
+            return preg_match(self::NEVER_MARKUP, $this->value) === 1;
+        }
+
+        return isset(self::IMAGES[$found->value]) && !\in_array($this->value, [$found->value, ...self::IMAGES[$found->value]], true);
     }
 }

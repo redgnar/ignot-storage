@@ -7,7 +7,6 @@ namespace App\Infrastructure\Storage;
 use AsyncAws\S3\S3Client;
 use League\Flysystem\AsyncAwsS3\AsyncAwsS3Adapter;
 use League\Flysystem\Filesystem;
-use League\Flysystem\Local\LocalFilesystemAdapter;
 
 final class FilesystemFactory
 {
@@ -21,7 +20,7 @@ final class FilesystemFactory
         $scheme = $parts['scheme'] ?? null;
 
         if ($scheme === 'file' && ($parts['path'] ?? '') !== '' && !isset($parts['host'])) {
-            return new Filesystem(new LocalFilesystemAdapter($parts['path']));
+            return new Filesystem(new WholeFilesAdapter($parts['path']));
         }
 
         if ($scheme !== 's3' || ($parts['host'] ?? '') === '') {
