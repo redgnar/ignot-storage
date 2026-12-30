@@ -13,6 +13,7 @@ use App\Domain\Types\Field\ChoiceOption;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\OnDelete;
 use App\Domain\Types\Field\TextMaxLength;
 use App\Domain\Types\Value\OrderedValue;
 use App\Domain\Types\Value\ReferenceValue;
@@ -46,6 +47,49 @@ final class DefinitionRules
         }
 
         $this->fields($document->fields, '/fields');
+        $this->deletions($document->fields);
+    }
+
+    /** @param list<FieldDocument> $fields */
+    private function deletions(array $fields): void
+    {
+        $owners = 0;
+
+        foreach ($fields as $index => $field) {
+            $at = '/fields/' . $index;
+            $this->clearing($field, $at, true);
+
+            if ($field->onDelete === OnDelete::Cascade) {
+                if ($field->required !== true) {
+                    $this->add($at . '/on_delete', 'definition.cascade_not_possible', 'What is deleted with an object always has to have one: the field needs "required".', 'cascade');
+                }
+
+                if (++$owners === 2) {
+                    $this->add($at . '/on_delete', 'definition.cascade_not_possible', 'The objects of a type can be deleted with one other object only, and another field already says with which.', 'cascade');
+                }
+            }
+
+            $inner = $field->of === null || $field->of->kind === 'structure' ? $field->of->fields ?? $field->fields : [$field->of];
+            // With a required field inside, clearing never leaves the whole without a value.
+            $canBeCleared = $field->required !== true || array_any($inner, static fn(FieldDocument $one): bool => $one->required === true);
+            $within = $at . ($field->of === null ? '' : '/of');
+
+            foreach ($inner as $number => $one) {
+                $place = $one === $field->of ? $within : $within . '/fields/' . $number;
+                $this->clearing($one, $place, $canBeCleared);
+
+                if ($one->onDelete === OnDelete::Cascade) {
+                    $this->add($place . '/on_delete', 'definition.cascade_not_possible', 'Only a field of the object itself can say with what it is deleted.', 'cascade');
+                }
+            }
+        }
+    }
+
+    private function clearing(FieldDocument $field, string $at, bool $canBeCleared): void
+    {
+        if ($field->onDelete === OnDelete::Clear && ($field->required === true || !$canBeCleared)) {
+            $this->add($at . '/on_delete', 'definition.clear_not_possible', 'Without the reference, a value that is required would be missing.', 'clear');
+        }
     }
 
     /** @param list<FieldDocument> $fields */

@@ -27,6 +27,7 @@ use App\Domain\Types\Type;
 use App\Domain\Types\Value\FieldValues;
 use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\NamedValue;
+use App\Domain\Types\Value\ReferenceValue;
 use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
 use Doctrine\DBAL\Connection;
@@ -93,7 +94,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
     private function create(Type $type, DataObject $object): void
     {
-        $this->insertRows(TypeTableNames::objects($type->definition->name), ['id' => $object->id->value] + RegistryRow::write($object));
+        $this->insertRows(TypeTableNames::objects($type->definition->name), ['id' => $object->id->value] + self::registryRow($type, $object));
         $this->insertContent($type, $object);
     }
 
@@ -127,7 +128,17 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
     private function updateRegistry(Type $type, DataObject $object): void
     {
-        $this->updateRow(TypeTableNames::objects($type->definition->name), RegistryRow::write($object), ['id' => $object->id->value]);
+        $this->updateRow(TypeTableNames::objects($type->definition->name), self::registryRow($type, $object), ['id' => $object->id->value]);
+    }
+
+    /** @return array<string, string|int|bool> */
+    private static function registryRow(Type $type, DataObject $object): array
+    {
+        $field = $type->definition->fields->owner();
+        $owner = $field === null ? null : $object->content?->valueOf($field->name);
+
+        // The registry still knows the owner of a deleted object.
+        return RegistryRow::write($object) + ($owner instanceof ReferenceValue ? ['owner_id' => $owner->id->value] : []);
     }
 
     private function insertContent(Type $type, DataObject $object): void

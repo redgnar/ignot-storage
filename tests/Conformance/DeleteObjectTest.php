@@ -132,7 +132,7 @@ final class DeleteObjectTest extends ObjectsConformanceTestCase
             self::fail('The object was deleted.');
         } catch (ObjectReferenced $refusal) {
             foreach ($refusal->referrers as $referrers) {
-                $found[$referrers->type->value . ' ' . $referrers->field->path()] = array_map(static fn(ObjectId $id): int => (int) substr($id->value, -12), iterator_to_array($referrers->ids));
+                $found[$referrers->field->type->definition->name->value . ' ' . $referrers->field->field->path()] = array_map(static fn(ObjectId $id): int => (int) substr($id->value, -12), iterator_to_array($referrers->ids));
             }
         }
 

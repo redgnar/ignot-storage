@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Problem;
 
 use App\Application\Objects\Exception\ChangeNotReached;
+use App\Application\Objects\Exception\DeletionTooLarge;
 use App\Application\Objects\Exception\ListNotValid;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\ObjectReferenced;
@@ -48,7 +49,7 @@ final class ProblemListener
             $exception instanceof ObjectReferenced => self::referenced($exception)->toResponse(),
             $exception instanceof ListNotValid => self::listNotValid($exception)->toResponse(),
             $exception instanceof RequestNotValid => new Problem(Response::HTTP_BAD_REQUEST, $exception->getMessage(), $exception->errors)->toResponse(),
-            $exception instanceof TypeAlreadyDefined, $exception instanceof ChangeNotReached, $exception instanceof TypeNotAudited, $exception instanceof TypeNotVersioned, $exception instanceof TypeNotErasable, $exception instanceof RevisionWithoutContent => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
+            $exception instanceof TypeAlreadyDefined, $exception instanceof ChangeNotReached, $exception instanceof TypeNotAudited, $exception instanceof TypeNotVersioned, $exception instanceof TypeNotErasable, $exception instanceof DeletionTooLarge, $exception instanceof RevisionWithoutContent => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
             $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound, $exception instanceof RevisionNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
             $exception instanceof ObjectIsDeleted => new Problem(Response::HTTP_GONE, $exception->getMessage())->toResponse(),
             $exception instanceof UnexpectedRevision => new Problem(Response::HTTP_PRECONDITION_FAILED, $exception->getMessage())->toResponse(),
@@ -97,12 +98,14 @@ final class ProblemListener
         $errors = [];
 
         foreach ($exception->referrers as $referrers) {
+            $type = $referrers->field->type->definition->name->value;
+            $path = $referrers->field->field->path();
             $errors[] = [
-                'type' => $referrers->type->value,
-                'field' => $referrers->field->path(),
+                'type' => $type,
+                'field' => $path,
                 'ids' => array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($referrers->ids, false)),
                 'code' => 'object.referenced',
-                'message' => \sprintf('Objects of the type "%s" point at it with "%s".', $referrers->type->value, $referrers->field->path()),
+                'message' => \sprintf('Objects of the type "%s" point at it with "%s".', $type, $path),
             ];
         }
 

@@ -22,7 +22,7 @@ final readonly class DeleteObjectAction
     #[Route('/objects/{type}/{id}', name: 'delete_object', requirements: ['type' => TypeName::PATTERN], methods: ['DELETE'])]
     #[OA\Delete(
         summary: 'Deletes an object.',
-        description: 'It can be sent again, and changes nothing then. An object of a versioned type can be brought back by restoring one of its revisions, unless it is deleted with "erase", which removes their content too and is for types that are "erasable".',
+        description: 'It can be sent again, and changes nothing then. What points at it keeps it, loses the reference or is deleted too, as each reference field says. An object of a versioned type can be brought back by restoring one of its revisions, unless it is deleted with "erase", which removes their content too and is for types that are "erasable".',
     )]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Parameter(

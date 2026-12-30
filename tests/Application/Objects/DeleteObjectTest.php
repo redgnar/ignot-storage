@@ -70,7 +70,7 @@ final class DeleteObjectTest extends DefinitionTestCase
         } catch (ObjectReferenced $refusal) {
             // THEN
             foreach ($refusal->referrers as $referrers) {
-                self::assertSame(['order', 'customer', 1], [$referrers->type->value, $referrers->field->path(), \count($referrers->ids)]);
+                self::assertSame(['order', 'customer', 1], [$referrers->field->type->definition->name->value, $referrers->field->field->path(), \count($referrers->ids)]);
             }
         }
 

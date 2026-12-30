@@ -60,6 +60,18 @@ final readonly class Fields implements \Countable, \IteratorAggregate
         $this->fields = array_values($fields);
     }
 
+    /** What the objects depend on: they are deleted with the object it points at. */
+    public function owner(): ?ReferenceField
+    {
+        foreach ($this->fields as $field) {
+            if ($field instanceof ReferenceField && $field->onDelete === OnDelete::Cascade) {
+                return $field;
+            }
+        }
+
+        return null;
+    }
+
     public function count(): int
     {
         return \count($this->fields);
