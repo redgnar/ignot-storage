@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
-use App\Application\Objects\DeleteObject;
 use App\Application\Objects\Exception\ObjectReferenced;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\ObjectPresence;
 use App\Application\Objects\RevisionSummary;
 use App\Application\PageSize;
-use App\Application\Types\GetType;
-use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Exception\ObjectIsDeleted;
 use App\Domain\Objects\Exception\ObjectNotValid;
@@ -20,13 +17,9 @@ use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeId;
-use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalObjectRegistry;
-use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalRevisionReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
-use App\Infrastructure\Persistence\DbalWriteTransaction;
-use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 
@@ -229,20 +222,6 @@ final class DeleteObjectTest extends ObjectsConformanceTestCase
         // THEN
         self::assertSame([WriteInterrupted::class, ObjectNotValid::class], $refusals);
         $other->close();
-    }
-
-    /** @param (callable(): void)|null $meanwhile what happens after the object was found */
-    private function delete(Connection $connection, string $type, int $number, bool $erase = false, ?callable $meanwhile = null, ?ObjectRepository $objects = null): int
-    {
-        $types = new DbalTypeRepository($connection, new TypeDefinitionParser());
-
-        return new DeleteObject(
-            new GetType($types),
-            new DbalWriteTransaction($connection, 1),
-            $objects ?? self::repository($connection),
-            new DbalReferrerReader($connection, $types),
-            self::clock('14:00:00', $meanwhile),
-        )(new TypeName($type), new ObjectId(self::id($number)), $erase, new CallerIdentity('jan'))->value;
     }
 
     /** @return array<string, int> how many rows the tables with the content have */

@@ -402,7 +402,7 @@ The order’s items are part of its document. The order points at a customer in 
 | --- | --- | --- | --- | --- |
 | Sub-object | no | child table keyed by `(parent_id, position)` | with the parent, as part of its document | removed with the parent |
 | Reference | yes | `<field>`, optionally `<field>_rev` | independently | refuse or clear, declared on the field |
-| Dependent object | yes | `owner_id` on the dependent object | independently | cascade |
+| Dependent object | yes | a required reference to the owner, repeated as `owner_id` in the registry, where it outlives a deletion | independently | cascade |
 
 ### Choosing between a sub-object and a separate object
 

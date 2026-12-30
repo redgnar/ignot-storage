@@ -36,12 +36,12 @@ final readonly class ObjectIds implements \Countable, \IteratorAggregate
     /** @param TypeName $type of these objects */
     public function without(TypeName $type, ObjectKeys $keys): self
     {
-        return new self(...array_values(array_filter($this->ids, static fn(ObjectId $id): bool => !$keys->has($type, $id))));
+        return new self(...array_filter($this->ids, static fn(ObjectId $id): bool => !$keys->has($type, $id)));
     }
 
     public function first(int $count): self
     {
-        return new self(...array_values(\array_slice($this->ids, 0, $count)));
+        return new self(...\array_slice($this->ids, 0, $count));
     }
 
     public function count(): int

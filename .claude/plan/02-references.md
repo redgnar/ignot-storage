@@ -220,6 +220,20 @@ Declared on the reference field as `on_delete`:
 - **A revision without content cannot be restored**, `409`, and the list of revisions says which have content.
 - An unknown parameter of a deletion is refused: a misspelled `erase` would leave the content and look like a success.
 
+### Block 6, rules of deletion
+
+- **`type_references` says nothing about `on_delete`.** The definitions are read anyway to learn where a field is, and they hold it. No migration came with this block.
+- **The registry of a type that cascades has the column `owner_id`**, with an index. The content of a deleted object is gone, and erasing its owner still has to
+  find it to erase its revisions. A type defined before is not affected: none could cascade.
+- **`clear` has more limits than a required field.** A required list or structure that could be left without any value cannot have it inside either.
+- **An entry of a list that held only the reference is removed**, because a list has no empty entries. The later ones move up.
+- **`cascade` stands only in a field of the object itself.** An object that belongs to an owner through an entry of a list would belong to several.
+- **What loses a reference is read twice**: once to lock it, and once more to change it, one object at a time. A thousand objects with their lists together
+  would not fit in the memory of a worker, and taking the change number of a type before the locks could block a writer for ever.
+- Measured: a deletion that changes 1000 objects takes 3 to 4 s on PostgreSQL, 3 s on MariaDB and up to 1.4 s on SQLite. The writes to the types it
+  touches wait for the last part of it.
+- `referrers` also names the fields nothing points with, with what a deletion would do.
+
 ## Left out
 
 - **Pinned references**, to one revision of the target. The PRD has them in stage 6, and allows switching them on in place, so waiting costs nothing.

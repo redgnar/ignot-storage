@@ -24,7 +24,7 @@ final class Deletion
     /** @var array<string, array<string, DataObject>> by type and id */
     private array $deleted = [];
 
-    /** @var array<string, array<string, DataObject>> by type and id */
+    /** @var array<string, array<string, ObjectId>> by type and id, without the content, which could be too much together */
     private array $cleared = [];
 
     public function __construct(private readonly ObjectId $of) {}
@@ -39,23 +39,23 @@ final class Deletion
     }
 
     /** @throws DeletionTooLarge */
-    public function clear(Type $type, DataObject $object): void
+    public function clear(Type $type, ObjectId $id): void
     {
         $name = $type->definition->name->value;
         $this->types[$name] = $type;
-        $this->cleared[$name][$object->id->value] = $object;
+        $this->cleared[$name][$id->value] = $id;
         $this->checkSize();
     }
 
-    public function clears(TypeName $type, ObjectId $id): bool
+    public function deletes(TypeName $type, ObjectId $id): bool
     {
-        return isset($this->cleared[$type->value][$id->value]);
+        return isset($this->deleted[$type->value][$id->value]);
     }
 
     /** @return ObjectIds of the deleted objects of a type */
     public function idsOf(TypeName $type): ObjectIds
     {
-        return new ObjectIds(...array_values(array_map(static fn(DataObject $object): ObjectId => $object->id, $this->deleted[$type->value] ?? [])));
+        return new ObjectIds(...array_values(array_map(static fn(DataObject $object): ObjectId => $object->id, $this->deletedOf($type))));
     }
 
     /** @return ObjectKeys of the deleted objects */
@@ -72,26 +72,24 @@ final class Deletion
         return new ObjectKeys(...$keys);
     }
 
-    /** @return list<Type> of the deleted objects */
+    /** @return list<Type> in one order for every deletion, so that two of them cannot wait for each other */
     public function types(): array
-    {
-        return array_values(array_intersect_key($this->types, $this->deleted));
-    }
-
-    /**
-     * In one order for every deletion, so that two of them cannot wait for each other.
-     *
-     * @return \Generator<int, array{Type, DataObject}>
-     */
-    public function inOrder(): \Generator
     {
         ksort($this->types, \SORT_STRING);
 
-        foreach ($this->types as $name => $type) {
-            foreach (($this->deleted[$name] ?? []) + ($this->cleared[$name] ?? []) as $object) {
-                yield [$type, $object];
-            }
-        }
+        return array_values($this->types);
+    }
+
+    /** @return array<string, DataObject> */
+    public function deletedOf(TypeName $type): array
+    {
+        return $this->deleted[$type->value] ?? [];
+    }
+
+    /** @return array<string, ObjectId> */
+    public function clearedOf(TypeName $type): array
+    {
+        return $this->cleared[$type->value] ?? [];
     }
 
     private function checkSize(): void

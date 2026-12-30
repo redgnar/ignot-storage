@@ -74,11 +74,8 @@ final readonly class DeleteObject
             $this->addDependents($deletion, $type->definition->name, new ObjectIds($id), $erase, $authorship);
             // From here on nothing can start to point at what is deleted.
             $this->refuseIfKept($deletion, $id);
-            $this->clearReferences($deletion, $authorship);
-
-            foreach ($deletion->inOrder() as [$changedType, $changed]) {
-                $this->objects->save($changedType, $changed);
-            }
+            $this->lockWhatIsCleared($deletion);
+            $this->save($deletion, $authorship);
 
             return $object->revision;
         });
@@ -93,7 +90,11 @@ final readonly class DeleteObject
 
             $added = [];
 
-            foreach ($this->referrers->dependents($field, $owners, $erase, Deletion::MAX_OBJECTS + 1)->without($field->type->definition->name, $deletion->keys()) as $id) {
+            foreach ($this->referrers->dependents($field, $owners, $erase, Deletion::MAX_OBJECTS + 1) as $id) {
+                if ($deletion->deletes($field->type->definition->name, $id)) {
+                    continue;
+                }
+
                 $dependent = $this->objects->findToDelete($field->type, $id);
 
                 // Until it was locked, it could still get another owner.
@@ -129,19 +130,34 @@ final readonly class DeleteObject
         }
     }
 
-    private function clearReferences(Deletion $deletion, Authorship $authorship): void
+    private function lockWhatIsCleared(Deletion $deletion): void
     {
         $gone = $deletion->keys();
 
         foreach ($this->pointingAt($deletion, OnDelete::Clear) as $field => $targets) {
-            $source = $field->type->definition;
+            foreach ($this->referrers->pointing($field, $targets, Deletion::MAX_OBJECTS + 1)->without($field->type->definition->name, $gone) as $id) {
+                $deletion->clear($field->type, $id);
+                $this->objects->find($field->type, $id);
+            }
+        }
+    }
 
-            foreach ($this->referrers->pointing($field, $targets, Deletion::MAX_OBJECTS + 1)->without($source->name, $gone) as $id) {
-                $object = $this->objects->find($field->type, $id);
+    private function save(Deletion $deletion, Authorship $authorship): void
+    {
+        $gone = $deletion->keys();
 
-                if ($object?->content !== null && !$deletion->clears($source->name, $id)) {
-                    $object->change(ClearedReferences::in($source->fields, $object->content, $gone), $authorship);
-                    $deletion->clear($field->type, $object);
+        foreach ($deletion->types() as $type) {
+            foreach ($deletion->deletedOf($type->definition->name) as $object) {
+                $this->objects->save($type, $object);
+            }
+
+            foreach ($deletion->clearedOf($type->definition->name) as $id) {
+                $object = $this->objects->find($type, $id);
+
+                // Until it was locked, it could be deleted, or stop to point here.
+                if ($object?->content !== null) {
+                    $object->change(ClearedReferences::in($type->definition->fields, $object->content, $gone), $authorship);
+                    $this->objects->save($type, $object);
                 }
             }
         }

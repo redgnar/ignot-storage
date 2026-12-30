@@ -32,8 +32,7 @@ final readonly class ClearedReferences
         $left = [];
 
         foreach ($fields as $field) {
-            $value = $values->of($field->name);
-            $value = $value === null ? null : $this->value($field, $value);
+            $value = $this->value($field, $values->of($field->name));
 
             if ($value !== null) {
                 $left[] = new NamedValue($field->name, $value);
@@ -43,7 +42,7 @@ final readonly class ClearedReferences
         return $left;
     }
 
-    private function value(Field $field, FieldValue $value): ?FieldValue
+    private function value(Field $field, ?FieldValue $value): ?FieldValue
     {
         if ($field instanceof ReferenceField && $value instanceof ReferenceValue && $this->gone->has($field->to, $value->id)) {
             return null;

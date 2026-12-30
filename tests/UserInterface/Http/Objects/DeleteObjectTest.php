@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\UserInterface\Http\Objects;
 
 use App\Tests\UserInterface\Http\ApiTestCase;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class DeleteObjectTest extends ApiTestCase
@@ -73,6 +74,52 @@ final class DeleteObjectTest extends ApiTestCase
 
         // THEN
         self::assertProblem(409, [['type' => 'note', 'field' => 'page', 'ids' => [self::ID], 'code' => 'object.referenced']], $refusal);
+        self::assertSame(200, $this->send('GET', self::PAGE)->getStatusCode());
+    }
+
+    public function testReferrersSayWhatADeletionWouldDo(): void
+    {
+        // GIVEN
+        $this->send('POST', '/types', '{"name": "line", "description": "A line.", "erasable": true, "fields": [{"name": "page", "kind": "reference", "to": "page", "on_delete": "cascade", "required": true, "classification": "public", "description": "A page."}]}');
+        $this->send('PUT', '/objects/line/' . self::ID, '{"page": "' . self::ID . '"}', caller: 'anna');
+
+        // WHEN
+        $referrers = $this->send('GET', self::PAGE . '/referrers');
+
+        // THEN
+        self::assertSame(200, $referrers->getStatusCode());
+        self::assertSame(['referrers' => [
+            ['type' => 'line', 'field' => 'page', 'on_delete' => 'cascade', 'ids' => [self::ID]],
+            ['type' => 'note', 'field' => 'page', 'on_delete' => 'refuse', 'ids' => []],
+        ]], self::json($referrers));
+
+        // WHEN
+        $this->send('DELETE', self::PAGE, caller: 'jan');
+
+        // THEN
+        self::assertProblem(410, [], $this->send('GET', '/objects/line/' . self::ID));
+        self::assertProblem(410, [], $this->send('GET', self::PAGE . '/referrers'));
+        self::assertProblem(404, [], $this->send('GET', '/objects/page/0195c1a2-7b3e-7f10-9c44-000000000009/referrers'));
+    }
+
+    public function testADeletionThatWouldChangeTooMuchIsRefused(): void
+    {
+        // GIVEN
+        $this->send('POST', '/types', '{"name": "line", "description": "A line.", "erasable": true, "fields": [{"name": "page", "kind": "reference", "to": "page", "on_delete": "cascade", "required": true, "classification": "public", "description": "A page."}]}');
+        $connection = self::getContainer()->get(Connection::class);
+        self::assertInstanceOf(Connection::class, $connection);
+
+        foreach (range(1, 1000) as $number) {
+            $id = \sprintf('0195c1a2-7b3e-7f10-9c44-%012d', $number);
+            $connection->insert('data_line_objects', ['id' => $id, 'rev' => 1, 'owner_id' => self::ID, 'created_at' => '2026-12-30 12:00:00', 'created_by' => 'x', 'updated_at' => '2026-12-30 12:00:00', 'updated_by' => 'x']);
+            $connection->insert('data_line_v1', ['id' => $id, 'page' => self::ID]);
+        }
+
+        // WHEN
+        $refusal = $this->send('DELETE', self::PAGE, caller: 'jan');
+
+        // THEN
+        self::assertProblem(409, [], $refusal);
         self::assertSame(200, $this->send('GET', self::PAGE)->getStatusCode());
     }
 

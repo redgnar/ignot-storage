@@ -8,7 +8,7 @@ use App\Domain\Types\TypeName;
 
 final readonly class ObjectKeys
 {
-    /** @var array<string, true> */
+    /** @var array<string, array<string, ObjectKey>> by type and id */
     private array $keys;
 
     public function __construct(ObjectKey ...$keys)
@@ -16,7 +16,7 @@ final readonly class ObjectKeys
         $known = [];
 
         foreach ($keys as $key) {
-            $known[self::text($key->type, $key->id)] = true;
+            $known[$key->type->value][$key->id->value] = $key;
         }
 
         $this->keys = $known;
@@ -24,11 +24,6 @@ final readonly class ObjectKeys
 
     public function has(TypeName $type, ObjectId $id): bool
     {
-        return isset($this->keys[self::text($type, $id)]);
-    }
-
-    private static function text(TypeName $type, ObjectId $id): string
-    {
-        return $type->value . ' ' . $id->value;
+        return isset($this->keys[$type->value][$id->value]);
     }
 }

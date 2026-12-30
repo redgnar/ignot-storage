@@ -64,13 +64,19 @@ How they are read: [`reading-objects.md`](reading-objects.md#revisions).
 
 `DELETE /objects/{type}/{id}` needs a `Caller-Identity` and takes an `Expected-Revision`. It answers `204`, also when it is repeated.
 
-- **What others point at is not deleted.** The answer is `409`, and each of its `errors` names a `type`, a `field` and up to 10 `ids` of the objects
-  that point with it. An object that points only at itself can be deleted.
+- **Each field that points at the object says what happens**, with its [`on_delete`](type-definition.md#what-a-deletion-does): the deletion is refused, the reference
+  is cleared, or the object that points is deleted too, and the same goes for what points at that one.
+- **A refused deletion is `409`**, and each of its `errors` names a `type`, a `field` and up to 10 `ids` of the objects that point with it. An object
+  that points only at itself can be deleted.
+- **Everything happens, or nothing.** Each object that is deleted or loses a reference has a change of its own, made by whoever deletes. A deletion that would change more
+  than 1000 objects is refused with `409`.
+- **A structure or an entry of a list that is left without any value goes with the reference**, so the entries after it move up.
+- `GET /objects/{type}/{id}/referrers` names what points at an object, field by field, with the `on_delete` of each and the first 10 `ids`.
 - **A deletion is a change like any other**, with a revision number, and in a versioned type a revision, one without content.
 - **The id is never used again.** From then on a read and a write of the object answer `410`.
-- **Restoring a revision brings the object back.** Only a versioned type has any, so in another type a deletion is final.
+- **Restoring a revision brings the object back**, but not what was deleted with it or the references that were cleared. Only a versioned type has any, so in another type a deletion is final.
 
-**`DELETE …?erase=true` erases**: the content of every revision goes too, and nothing brings the object back. It also works on an object that was deleted
+**`DELETE …?erase=true` erases**: the content of every revision goes too, also of what is deleted with the object, and nothing brings them back. It also works on an object that was deleted
 before. The type has to be `erasable`, otherwise the answer is `409`. What stays is when the object changed and who changed it, and in
 an audited type the names of the fields.
 
@@ -107,7 +113,7 @@ What the table says, within the limits the definition sets for the field.
 |---|---|
 | `400` | the body is not JSON; the id or a header is missing or malformed |
 | `404` | there is no such type; for a restore or a deletion, no such object or revision |
-| `409` | a revision is to be restored, and the type is not versioned, or it points at an object that is not there, or has no content; an object to be deleted is pointed at, or is to be erased and its type is not `erasable` |
+| `409` | a revision is to be restored, and the type is not versioned, or it points at an object that is not there, or has no content; an object to be deleted is pointed at, would take too many others with it, or is to be erased and its type is not `erasable` |
 | `410` | the object was deleted |
 | `412` | the object is not at the expected revision |
 | `413` | the document is too large |

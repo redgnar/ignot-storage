@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Conformance;
 
 use App\Application\Objects\CheckReferences;
+use App\Application\Objects\DeleteObject;
 use App\Application\Objects\GetVersionedType;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\Port\ReferenceTargets;
@@ -16,6 +17,7 @@ use App\Application\Types\ReferencedTypes;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
@@ -25,6 +27,7 @@ use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalObjectReader;
 use App\Infrastructure\Persistence\DbalObjectRepository;
 use App\Infrastructure\Persistence\DbalReferenceTargets;
+use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalRevisionReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
@@ -71,6 +74,20 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new CheckReferences($targets ?? new DbalReferenceTargets($connection)),
             self::clock($time, $meanwhile),
         )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $expected === null ? null : new ExpectedRevision($expected))->created;
+    }
+
+    /** @param (callable(): void)|null $meanwhile what happens after the object was found */
+    protected function delete(Connection $connection, string $type, int $number, bool $erase = false, ?callable $meanwhile = null, ?ObjectRepository $objects = null): int
+    {
+        $types = new DbalTypeRepository($connection, new TypeDefinitionParser());
+
+        return new DeleteObject(
+            new GetType($types),
+            new DbalWriteTransaction($connection, 1),
+            $objects ?? self::repository($connection),
+            new DbalReferrerReader($connection, $types),
+            self::clock('14:00:00', $meanwhile),
+        )(new TypeName($type), new ObjectId(self::id($number)), $erase, new CallerIdentity('jan'))->value;
     }
 
     /** @return int the revision the object is at afterwards */
