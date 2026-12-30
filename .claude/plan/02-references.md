@@ -206,7 +206,8 @@ Declared on the reference field as `on_delete`:
 - **A reference that is not there is looked for after everything else in the document is right**, so its findings do not come together with the others. The
   search needs ids that were already read.
 - **`filterable` can be left out or `true`**, and is not written back. `false` is refused.
-- **Two objects that point at each other can block each other on MariaDB** when both are written at once. One of the writes is repeated by the store.
+- **Two objects that point at each other can block each other on MariaDB** when both are written at once. The store repeats one of the writes up to three
+  times. Eight clients that keep writing the same two such objects still get `503` for one write in ten or more. PostgreSQL and SQLite have none of it.
 - `FOR NO KEY UPDATE` of a write means that an ordinary `UPDATE` of the mark of deletion would not stop anybody from pointing at the object: a deletion has to
   begin with `FOR UPDATE`.
 

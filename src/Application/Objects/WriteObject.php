@@ -56,8 +56,12 @@ final readonly class WriteObject
                 return new WriteOutcome(true, $object->revision);
             }
 
+            $before = $object->revision;
             $object->change($content, $authorship, $expected);
-            $this->save($type, $object);
+
+            if ($object->revision !== $before) {
+                $this->save($type, $object);
+            }
 
             return new WriteOutcome(false, $object->revision);
         });
