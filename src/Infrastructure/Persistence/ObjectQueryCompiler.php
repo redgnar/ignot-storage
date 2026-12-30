@@ -126,7 +126,10 @@ final readonly class ObjectQueryCompiler
             $select->andWhere($this->condition($select, $query->filter));
         }
 
-        return $select->addOrderBy('d.id', $direction);
+        // MariaDB sorts the whole table unless the id is of the table that the index is on.
+        $sorted = $query->sort->field?->structure;
+
+        return $select->addOrderBy($sorted === null ? 'd.id' : self::alias($sorted) . '.parent_id', $direction);
     }
 
     private function condition(QueryBuilder $part, ObjectFilter $filter): string

@@ -12,6 +12,7 @@ use App\Infrastructure\Persistence\DbalTypeTables;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\NotNullConstraintViolationException;
 use Doctrine\DBAL\Exception\TableExistsException;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class TypeTablesTest extends ConformanceTestCase
@@ -83,6 +84,10 @@ final class TypeTablesTest extends ConformanceTestCase
         foreach (['ąbc', 'abc ', 'abc', 'Abc', '😀', "\u{FFFD}"] as $number => $word) {
             $this->insert('data_order_v1', ['id' => $this->plantObject($number), 'word' => $word]);
         }
+
+        // The locale of the PostgreSQL image orders like bytes too, so the order alone would not show a missing collation.
+        $collation = $this->connection->createSchemaManager()->introspectTable('data_order_v1')->getColumn('word')->getPlatformOptions()['collation'] ?? null;
+        self::assertSame($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform ? 'C' : $collation, $collation);
 
         // WHEN
         $equal = $this->connection->fetchFirstColumn("SELECT word FROM data_order_v1 WHERE word = 'abc'");
