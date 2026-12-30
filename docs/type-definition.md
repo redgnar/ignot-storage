@@ -190,7 +190,7 @@ A reference points at one object of another type, such as the customer of an ord
 | `cascade` | this one is deleted too. It always has an owner, so the field is `required`, it stands in the type itself, and a type has one such field at most |
 
 A type whose objects are deleted with those of an `erasable` type has to be `erasable` too.
-Its name must not be the name of a field of the other type, because that is where [a read](reading-objects.md#what-to-show) shows them.
+Its name must not be `id` or the name of a field of the other type, because that is where [a read](reading-objects.md#what-to-show) shows them.
 
 ## Refusals
 

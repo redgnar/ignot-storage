@@ -12,7 +12,6 @@ use App\Application\Types\GetType;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
-use App\Domain\Types\Field\OnDelete;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Type;
@@ -45,7 +44,7 @@ final readonly class SelectionParser
         }
 
         $findings = [];
-        $selection = $this->selection($type, self::names($select), 1, $findings);
+        $selection = $this->selection(new SelectedTypes($this->getType, $this->referrers), $type, self::names($select), 1, $findings);
 
         return $findings === [] ? $selection : throw new QueryNotValid(...$findings);
     }
@@ -56,30 +55,22 @@ final readonly class SelectionParser
      *
      * @throws TypeNotFound
      */
-    private function selection(Type $type, array $names, int $level, array &$findings): Selection
+    private function selection(SelectedTypes $types, Type $type, array $names, int $level, array &$findings): Selection
     {
         $others = [];
-        $fields = $this->fields($type->definition->fields, $names, $level, $others, $findings);
+        $fields = $this->fields($types, $type->definition->fields, $names, $level, $others, $findings);
         $dependents = [];
 
-        foreach ($others === [] ? [] : $this->referrers->fields($type->definition->name) as $pointing) {
-            $name = $pointing->type->definition->name->value;
-
-            if ($pointing->onDelete !== OnDelete::Cascade || !isset($others[$name])) {
-                continue;
-            }
-
-            if ($others[$name]->inside === null) {
-                $findings[] = self::finding('query.not_valid', \sprintf('Say what to show of the objects of "%s", such as "%1$s{*}".', $name));
-            } else {
-                $dependents[] = $this->opened($pointing->type, $others[$name]->inside, $level, $findings);
-            }
-
-            unset($others[$name]);
-        }
-
         foreach ($others as $other) {
-            $findings[] = self::finding('query.unknown_field', \sprintf('The type "%s" has no field "%s", and no type of this name depends on it.', $type->definition->name->value, $other->name));
+            $dependent = $types->dependent($other->name, $type->definition->name);
+
+            if ($dependent === null) {
+                $findings[] = self::finding('query.unknown_field', \sprintf('The type "%s" has no field "%s", and no type of this name depends on it.', $type->definition->name->value, $other->name));
+            } elseif ($other->inside === null) {
+                $findings[] = self::finding('query.not_valid', \sprintf('Say what to show of the objects of "%s", such as "%1$s{*}".', $other->name));
+            } else {
+                $dependents[] = $this->opened($types, $dependent, $other->inside, $level, $findings);
+            }
         }
 
         return new Selection($type, $fields, ...$dependents);
@@ -90,7 +81,7 @@ final readonly class SelectionParser
      * @param array<string, SelectedName> $others those that are no fields
      * @param list<QueryFinding> $findings
      */
-    private function fields(Fields $fields, array $names, int $level, array &$others, array &$findings): SelectedFields
+    private function fields(SelectedTypes $types, Fields $fields, array $names, int $level, array &$others, array &$findings): SelectedFields
     {
         $selected = [];
         $seen = [];
@@ -112,7 +103,7 @@ final readonly class SelectionParser
             } elseif ($field === null) {
                 $others[$name->name] = $name;
             } else {
-                $selected[$name->name] = $this->field($field, $name, $level, $findings);
+                $selected[$name->name] = $this->field($types, $field, $name, $level, $findings);
             }
         }
 
@@ -120,7 +111,7 @@ final readonly class SelectionParser
     }
 
     /** @param list<QueryFinding> $findings */
-    private function field(Field $field, SelectedName $name, int $level, array &$findings): SelectedField
+    private function field(SelectedTypes $types, Field $field, SelectedName $name, int $level, array &$findings): SelectedField
     {
         $holds = $field instanceof ListField ? $field->of : $field;
 
@@ -129,12 +120,12 @@ final readonly class SelectionParser
         }
 
         if ($holds instanceof ReferenceField) {
-            return new SelectedField($field, opened: $this->opened(($this->getType)($holds->to), $name->inside, $level, $findings));
+            return new SelectedField($field, opened: $this->opened($types, $types->named($holds->to), $name->inside, $level, $findings));
         }
 
         if ($holds instanceof StructureField) {
             $others = [];
-            $inside = $this->fields($holds->fields, $name->inside, $level, $others, $findings);
+            $inside = $this->fields($types, $holds->fields, $name->inside, $level, $others, $findings);
 
             foreach ($others as $other) {
                 $findings[] = self::finding('query.unknown_field', \sprintf('"%s" has no field "%s".', $name->name, $other->name));
@@ -152,10 +143,10 @@ final readonly class SelectionParser
      * @param list<SelectedName> $names
      * @param list<QueryFinding> $findings
      */
-    private function opened(Type $type, array $names, int $level, array &$findings): Selection
+    private function opened(SelectedTypes $types, Type $type, array $names, int $level, array &$findings): Selection
     {
         if ($level < self::MAX_LEVELS) {
-            return $this->selection($type, $names, $level + 1, $findings);
+            return $this->selection($types, $type, $names, $level + 1, $findings);
         }
 
         $findings[] = self::finding('query.too_deep', \sprintf('A selection goes through at most %d levels of objects, the first ones included. Those of "%s" are one too many.', self::MAX_LEVELS, $type->definition->name->value));

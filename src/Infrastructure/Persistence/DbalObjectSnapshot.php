@@ -18,6 +18,7 @@ use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
+use App\Domain\Types\Field\TextField;
 use App\Domain\Types\Type;
 use App\Domain\Types\Value\FieldValues;
 use App\Domain\Types\Value\ListValue;
@@ -37,7 +38,12 @@ final class DbalObjectSnapshot implements ObjectSnapshot
     /** SQLite joins the fewest queries into one. */
     private const int OWNERS_AT_ONCE = 100;
 
+    /** Texts of a few megabytes each would not fit in the memory, so their length is asked for first. */
+    private const int MAX_CHARACTERS = 10_000_000;
+
     private int $left = self::MAX_VALUES;
+
+    private int $charactersLeft = self::MAX_CHARACTERS;
 
     /** @param float|null $until when to give up */
     public function __construct(private readonly Connection $connection, private readonly ObjectQueryCompiler $compiler, private readonly ?float $until = null) {}
@@ -66,28 +72,27 @@ final class DbalObjectSnapshot implements ObjectSnapshot
     {
         $this->take(\count($ids) * self::columns($fields), 'select');
 
-        return $this->views($type, $fields, $this->fetch($this->compiler->objects($type, $fields, ...$ids)), false, 'select');
+        $select = $this->compiler->objects($type, $fields, ...$ids);
+        $this->takeTexts($select, $fields);
+
+        return $this->views($type, $fields, $this->fetch($select), false, 'select');
     }
 
-    public function firstDependents(Type $type, Fields $fields, ObjectIds $owners, int $each): ObjectViews
+    public function firstDependents(Type $type, ObjectIds $owners, int $each): iterable
     {
-        $owner = $type->definition->fields->owner() ?? throw new \LogicException('Its objects depend on nothing.');
-        $ids = [];
+        $field = $type->definition->fields->owner() ?? throw new \LogicException('Its objects depend on nothing.');
 
         foreach (array_chunk(iterator_to_array($owners, false), self::OWNERS_AT_ONCE) as $some) {
-            foreach ($this->fetch($this->compiler->dependents($type, $owner, $each, ...$some)) as $row) {
-                $ids[] = new ObjectId((string) $row['id']);
+            $ids = [];
+
+            foreach ($this->fetch($this->compiler->dependents($type, $field, $each, ...$some)) as $row) {
+                $ids[(string) $row['owner_id']][] = new ObjectId((string) $row['id']);
+            }
+
+            foreach ($ids as $owner => $found) {
+                yield new ObjectId($owner) => new ObjectIds(...$found);
             }
         }
-
-        if ($ids === []) {
-            return new ObjectViews(false);
-        }
-
-        $views = $this->objects($type, $fields, new ObjectIds(...$ids))->byId();
-        ksort($views);
-
-        return new ObjectViews(false, ...array_values($views));
     }
 
     /**
@@ -134,6 +139,10 @@ final class DbalObjectSnapshot implements ObjectSnapshot
                 $select->setMaxResults(intdiv($this->left, $columns) + 1);
             }
 
+            if ($parameter === 'select') {
+                $this->takeTexts($select, $list->fields());
+            }
+
             $entries = [];
             $rows = $this->fetch($select);
 
@@ -160,6 +169,43 @@ final class DbalObjectSnapshot implements ObjectSnapshot
         if (($this->left -= $values) < 0) {
             throw new QueryNotValid(new QueryFinding($parameter, 'query.too_many_values', \sprintf('These objects have more than %d values in their lists and in what is opened. Ask for fewer objects or fields.', self::MAX_VALUES)));
         }
+    }
+
+    /** @throws QueryNotValid */
+    private function takeTexts(QueryBuilder $select, Fields $fields): void
+    {
+        $texts = self::texts($fields, 'f');
+
+        if ($texts === []) {
+            return;
+        }
+
+        $platform = $this->connection->getDatabasePlatform();
+        $lengths = array_map(static fn(string $column): string => \sprintf('COALESCE(%s, 0)', $platform->getLengthExpression($column)), $texts);
+        $sum = $this->connection->createQueryBuilder()
+            ->select(\sprintf('SUM(%s) AS characters', implode(' + ', $lengths)))
+            ->from('(' . $select->getSQL() . ')', 'texts')
+            ->setParameters($select->getParameters(), $select->getParameterTypes());
+
+        if (($this->charactersLeft -= (int) $this->fetch($sum)[0]['characters']) < 0) {
+            throw new QueryNotValid(new QueryFinding('select', 'query.too_large', \sprintf('The objects to be opened have texts of more than %d characters. Ask for fewer objects, or leave the long texts out.', self::MAX_CHARACTERS)));
+        }
+    }
+
+    /** @return list<string> the columns that hold texts */
+    private static function texts(Fields $fields, string $prefix): array
+    {
+        $columns = [];
+
+        foreach ($fields as $index => $field) {
+            if ($field instanceof TextField) {
+                $columns[] = $prefix . $index;
+            } elseif ($field instanceof StructureField) {
+                array_push($columns, ...self::texts($field->fields, $prefix . $index . '_'));
+            }
+        }
+
+        return $columns;
     }
 
     private static function columns(Fields $fields): int

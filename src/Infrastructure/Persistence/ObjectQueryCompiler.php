@@ -90,13 +90,13 @@ final readonly class ObjectQueryCompiler
         return $select->where('d.id IN (' . $select->createNamedParameter(array_map(static fn(ObjectId $id): string => $id->value, array_values($ids)), ArrayParameterType::STRING) . ')');
     }
 
-    /** The ids of the first objects that depend on each of the owners. */
+    /** The ids of the first objects that depend on each of the owners, with that of the owner. */
     public function dependents(Type $type, ReferenceField $owner, int $each, ObjectId ...$owners): QueryBuilder
     {
-        $one = \sprintf('SELECT id FROM (SELECT id FROM %s WHERE %s = ? ORDER BY id LIMIT %d) few', TypeTableNames::data($type->definition->name, $type->version->major), $this->connection->quoteSingleIdentifier($owner->name->value), $each);
+        $one = \sprintf('SELECT id, owner_id FROM (SELECT id, %2$s AS owner_id FROM %1$s WHERE %2$s = ? ORDER BY id LIMIT %3$d) few', TypeTableNames::data($type->definition->name, $type->version->major), $this->connection->quoteSingleIdentifier($owner->name->value), $each);
 
         return $this->connection->createQueryBuilder()
-            ->select('id')
+            ->select('id', 'owner_id')
             ->from('(' . implode(' UNION ALL ', array_fill(0, \count($owners), $one)) . ')', 'every_owner')
             ->setParameters(array_map(static fn(ObjectId $id): string => $id->value, array_values($owners)));
     }

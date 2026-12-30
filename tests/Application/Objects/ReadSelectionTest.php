@@ -141,8 +141,8 @@ final class ReadSelectionTest extends SelectionTestCase
     {
         // GIVEN
         $others = static fn(int $count): string => json_encode(['others' => array_fill(0, $count, '1')], \JSON_THROW_ON_ERROR);
-        // {"name":"…"} takes 20 000 bytes.
-        $this->write('customer', 1, json_encode(['name' => str_repeat('x', 19_989)], \JSON_THROW_ON_ERROR));
+        // "name":"…", takes 20 000 bytes.
+        $this->write('customer', 1, json_encode(['name' => str_repeat('x', 19_990)], \JSON_THROW_ON_ERROR));
         $this->write('order', 1, $others(500));
 
         // THEN
@@ -171,6 +171,72 @@ final class ReadSelectionTest extends SelectionTestCase
 
         // WHEN
         $this->get('order', 1, 'others{address{city}}');
+    }
+
+    public function testDependentObjectsCountAmongTheOpenedOnes(): void
+    {
+        // GIVEN
+        $others = static fn(int $count): string => json_encode(['others' => array_fill(0, $count, '1')], \JSON_THROW_ON_ERROR);
+        $this->write('customer', 1, '{}');
+
+        // One more than an owner shows.
+        foreach (range(1, 21) as $number) {
+            $this->write('address', $number, '{"customer": "1"}');
+        }
+
+        $this->write('order', 1, $others(476));
+        $this->write('customer', 2, '{}');
+
+        // THEN
+        // 476 customers with 20 addresses each are 9996 objects.
+        self::assertSame(self::id(1), $this->get('order', 1, 'others{address{city}}')->view->id->value);
+        $this->write('order', 1, $others(477));
+
+        try {
+            // WHEN
+            $this->get('order', 1, 'others{address{city}}');
+            self::fail('The object was shown.');
+        } catch (QueryNotValid $refusal) {
+            // THEN
+            self::assertSame('query.too_many_objects', $refusal->findings[0]->code);
+        }
+    }
+
+    public function testEmptyFieldsCountInTheAnswer(): void
+    {
+        // GIVEN
+        $this->write('order', 1, json_encode(['items' => array_fill(0, 198, ['name' => 'x'])], \JSON_THROW_ON_ERROR));
+        $this->write('customer', 1, '{}');
+        $this->write('link', 1, json_encode(['orders' => array_fill(0, 250, '1')], \JSON_THROW_ON_ERROR));
+
+        // THEN
+        // Two empty fields, the list, and 198 entries with a name each are 399 values, and an empty one more is 400.
+        self::assertSame(self::id(1), $this->get('link', 1, 'orders{number,delivery,items{name,for}}')->view->id->value);
+
+        self::assertSame(self::id(1), $this->get('link', 1, 'orders{number,delivery,customer,items{name,for}}')->view->id->value);
+
+        try {
+            // WHEN
+            $this->get('link', 1, 'orders{*}');
+            self::fail('The object was shown.');
+        } catch (QueryNotValid $refusal) {
+            // THEN
+            self::assertSame('query.too_many_values', $refusal->findings[0]->code);
+        }
+    }
+
+    public function testOnlyWhatIsShownCounts(): void
+    {
+        // GIVEN
+        $this->write('customer', 2, '{}');
+        $this->write('customer', 1, json_encode(['name' => str_repeat('x', 100_000), 'parent' => '2'], \JSON_THROW_ON_ERROR));
+        $this->write('order', 1, json_encode(['customer' => '1', 'others' => array_fill(0, 1000, '1')], \JSON_THROW_ON_ERROR));
+
+        // WHEN
+        $order = $this->get('order', 1, 'customer{name},others{parent}');
+
+        // THEN
+        self::assertNotNull($order->openedAt(JsonPointer::fromString('/others/999')));
     }
 
     private function get(string $type, int $number, string $select): ShownObject

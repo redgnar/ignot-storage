@@ -10,6 +10,7 @@ services:
         exclude:
             - ../src/Application/**/Exception/
             - ../src/Application/Objects/ShownObject.php
+            - ../src/Application/Objects/ShownSize.php
 
     App\Infrastructure\:
         resource: ../src/Infrastructure/

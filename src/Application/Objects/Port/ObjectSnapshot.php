@@ -8,6 +8,7 @@ use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectViews;
+use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Type;
@@ -30,13 +31,14 @@ interface ObjectSnapshot
     public function objects(Type $type, Fields $fields, ObjectIds $ids): ObjectViews;
 
     /**
-     * The first objects that depend on each of the owners, in the order of their ids.
+     * The first objects that depend on each of the owners, by their ids.
      *
      * @param Type $type one whose objects have an owner
      * @param int $each how many of each owner
      *
-     * @throws QueryNotValid when there is too much to be read at once
+     * @return iterable<ObjectId, ObjectIds> by their owner, without those that have none
+     *
      * @throws ReadInterrupted
      */
-    public function firstDependents(Type $type, Fields $fields, ObjectIds $owners, int $each): ObjectViews;
+    public function firstDependents(Type $type, ObjectIds $owners, int $each): iterable;
 }

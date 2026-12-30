@@ -42,6 +42,7 @@ abstract class SelectionTestCase extends DefinitionTestCase
             self::field(['name' => 'items', 'kind' => 'list', 'max_items' => 1000, 'of' => ['kind' => 'structure', 'fields' => [self::field(['name' => 'name']), $reference('for', 'customer')]]]),
             self::field(['name' => 'others', 'kind' => 'list', 'max_items' => 1000, 'of' => ['kind' => 'reference', 'to' => 'customer']]),
         ]);
+        $this->defineType('link', [self::field(['name' => 'orders', 'kind' => 'list', 'max_items' => 1000, 'of' => ['kind' => 'reference', 'to' => 'order']])]);
     }
 
     protected function parser(): SelectionParser

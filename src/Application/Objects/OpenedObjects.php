@@ -7,13 +7,11 @@ namespace App\Application\Objects;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\Port\ObjectSnapshot;
-use App\Application\Objects\Selection\SelectedField;
-use App\Application\Objects\Selection\SelectedFields;
 use App\Application\Objects\Selection\Selection;
+use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectReferences;
 use App\Domain\Types\Field\Fields;
-use App\Domain\Types\Value\ReferenceValue;
 
 /** Reads what a selection opens level by level, all objects of a type on a level at once. */
 final class OpenedObjects
@@ -21,13 +19,17 @@ final class OpenedObjects
     /** Counted as often as they are shown. */
     public const int MAX = 10_000;
 
-    /** An object is read once and written as often as it is shown. */
+    /** An object is read once and written as often as it is shown, with its empty fields. */
+    public const int MAX_VALUES = 100_000;
+
     public const int MAX_BYTES = 10_000_000;
 
     /** How many dependent objects each owner shows. */
     public const int DEPENDENTS = 20;
 
     private int $count = 0;
+
+    private int $values = 0;
 
     private int $bytes = 0;
 
@@ -77,12 +79,12 @@ final class OpenedObjects
                 new ObjectIds(...array_map(static fn(array $one) => $one[1]->id, $references)),
             )->byId();
 
-            $sizes = array_map(self::size(...), $views);
+            $sizes = [];
 
             foreach ($references as [$shown, $reference, $selection]) {
                 if (isset($views[$reference->id->value])) {
-                    $this->weigh($sizes[$reference->id->value]);
                     $opened[] = $target = new ShownObject($views[$reference->id->value], $selection, $shown);
+                    $this->weigh($sizes[spl_object_id($selection)][$reference->id->value] ??= new ShownSize($target));
                     $shown->open($reference->at, $target);
                 }
             }
@@ -110,37 +112,38 @@ final class OpenedObjects
 
         foreach ($wanted as $owners) {
             $type = $owners[0][1]->type;
-            $field = $type->definition->fields->owner() ?? throw new \LogicException('Its objects depend on nothing.');
-            $views = [];
-            $sizes = [];
+            $first = [];
+            $ids = [];
 
-            foreach ($this->snapshot->firstDependents(
-                $type,
-                self::fields(new Selection($type, new SelectedFields(new SelectedField($field))), ...array_map(static fn(array $one): Selection => $one[1], $owners)),
-                new ObjectIds(...array_map(static fn(array $one) => $one[0]->view->id, $owners)),
-                self::DEPENDENTS + 1,
-            ) as $view) {
-                $owner = $view->content->valueOf($field->name);
-                $views[$owner instanceof ReferenceValue ? $owner->id->value : ''][] = $view;
-                $sizes[$view->id->value] = self::size($view);
+            foreach ($this->snapshot->firstDependents($type, new ObjectIds(...array_map(static fn(array $one): ObjectId => $one[0]->view->id, $owners)), self::DEPENDENTS + 1) as $owner => $found) {
+                $first[$owner->value] = $found;
+                array_push($ids, ...$found->first(self::DEPENDENTS));
             }
 
+            // Before any of them is read.
+            foreach ($owners as [$shown]) {
+                $this->count(min(self::DEPENDENTS, \count($first[$shown->view->id->value] ?? [])));
+            }
+
+            $views = $ids === [] ? [] : $this->snapshot->objects($type, self::fields(...array_map(static fn(array $one): Selection => $one[1], $owners)), new ObjectIds(...$ids))->byId();
+
             foreach ($owners as [$shown, $selection]) {
-                $all = $views[$shown->view->id->value] ?? [];
-                $first = \array_slice($all, 0, self::DEPENDENTS);
+                $found = $first[$shown->view->id->value] ?? new ObjectIds();
                 $objects = [];
+                $last = null;
 
-                foreach ($first as $view) {
-                    $this->weigh($sizes[$view->id->value]);
-                    $objects[] = $object = $shown->comesFrom($type, $view->id) ? $view->id : new ShownObject($view, $selection, $shown);
+                foreach ($found->first(self::DEPENDENTS) as $id) {
+                    $last = $views[$id->value];
 
-                    if ($object instanceof ShownObject) {
-                        $added[] = $object;
+                    if ($shown->comesFrom($type, $id)) {
+                        $objects[] = $id;
+                    } else {
+                        $added[] = $objects[] = $object = new ShownObject($last, $selection, $shown);
+                        $this->weigh(new ShownSize($object));
                     }
                 }
 
-                $this->count(\count($first));
-                $shown->addDependents($type, new ShownDependents($first !== $all ? PageCursor::write(new ObjectSort(), $first[self::DEPENDENTS - 1]) : null, ...$objects));
+                $shown->addDependents($type, new ShownDependents($last !== null && \count($found) > self::DEPENDENTS ? PageCursor::write(new ObjectSort(), $last) : null, ...$objects));
             }
         }
 
@@ -156,16 +159,15 @@ final class OpenedObjects
     }
 
     /** @throws QueryNotValid */
-    private function weigh(int $bytes): void
+    private function weigh(ShownSize $size): void
     {
-        if (($this->bytes += $bytes) > self::MAX_BYTES) {
+        if (($this->values += $size->values) > self::MAX_VALUES) {
+            throw new QueryNotValid(new QueryFinding('select', 'query.too_many_values', \sprintf('What is opened would show more than %d values. Ask for fewer objects, or open less of them.', self::MAX_VALUES)));
+        }
+
+        if (($this->bytes += $size->bytes) > self::MAX_BYTES) {
             throw new QueryNotValid(new QueryFinding('select', 'query.too_large', \sprintf('What is opened would take more than %d MB. Ask for fewer objects, or open less of them.', intdiv(self::MAX_BYTES, 1_000_000))));
         }
-    }
-
-    private static function size(ObjectView $view): int
-    {
-        return \strlen($view->content->toJson());
     }
 
     /** What all of the selections need of the same type. */

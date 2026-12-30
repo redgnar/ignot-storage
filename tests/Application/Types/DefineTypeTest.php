@@ -173,7 +173,7 @@ final class DefineTypeTest extends DefinitionTestCase
         };
         $refused = [];
 
-        foreach ([['phone', 'person'], ['node', 'node']] as [$name, $to]) {
+        foreach ([['phone', 'person'], ['node', 'node'], ['id', 'person']] as [$name, $to]) {
             try {
                 // WHEN
                 $define($name, $to, 'cascade');
@@ -186,7 +186,7 @@ final class DefineTypeTest extends DefinitionTestCase
         }
 
         // THEN
-        self::assertSame(['/name definition.name_taken "phone"', '/name definition.name_taken "node"'], $refused);
+        self::assertSame(['/name definition.name_taken "phone"', '/name definition.name_taken "node"', '/name definition.name_taken "id"'], $refused);
         $define('phone', 'person', 'refuse');
     }
 

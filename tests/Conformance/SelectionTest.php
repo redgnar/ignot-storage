@@ -7,14 +7,23 @@ namespace App\Tests\Conformance;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectPage;
+use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectReader;
+use App\Application\Objects\Port\ObjectSnapshot;
 use App\Application\Objects\ShownObject;
 use App\Application\PageSize;
+use App\Application\Types\GetType;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectIds;
+use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldName;
+use App\Domain\Types\Field\Fields;
+use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Infrastructure\Persistence\DbalTypeRepository;
 use Doctrine\DBAL\DriverManager;
 use Ingot\JsonPointer;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class SelectionTest extends ObjectsConformanceTestCase
 {
@@ -57,8 +66,9 @@ final class SelectionTest extends ObjectsConformanceTestCase
         $page = $this->page('order', 'customer{name,tags,address{city}},items{for{name,seat}}', 3, self::reader($connection));
 
         // THEN
-        // The orders, their items, the customers on one level, their tags, the ids of the addresses and the addresses.
-        self::assertSame(6, $connection->reads);
+        // The orders, their items, the customers on one level, their tags, the ids of the addresses and the addresses. And the
+        // length of the texts of the customers, of their tags and of the addresses.
+        self::assertSame(9, $connection->reads);
         $connection->close();
         $found = [];
 
@@ -122,6 +132,66 @@ final class SelectionTest extends ObjectsConformanceTestCase
             // THEN
             self::assertSame(['select', 'query.too_many_values'], [$refusal->findings[0]->parameter, $refusal->findings[0]->code]);
         }
+    }
+
+    public function testManyOwnersAreAskedForInParts(): void
+    {
+        // GIVEN
+        foreach (range(1, 101) as $number) {
+            $this->write($this->connection, 'customer', $number, '{}');
+            $this->write($this->connection, 'address', $number, \sprintf('{"customer":"%s"}', self::id($number)));
+        }
+
+        $this->write($this->connection, 'order', 1, json_encode(['items' => array_map(static fn(int $number): array => ['for' => self::id($number)], range(1, 101))], \JSON_THROW_ON_ERROR));
+
+        // WHEN
+        $order = $this->page('order', 'items{for{address{city}}}', 1)->objects->last();
+
+        // THEN
+        $found = [];
+
+        foreach (range(0, 100) as $at) {
+            array_push($found, ...array_map(self::number(...), $order?->openedAt(JsonPointer::fromString("/items/$at/for"))?->dependents()['address']->objects ?? []));
+        }
+
+        self::assertSame(range(1, 101), $found);
+    }
+
+    #[DataProvider('texts')]
+    public function testLongTextsAreRefusedBeforeTheyAreRead(string $select, string $document): void
+    {
+        // GIVEN
+        foreach (range(1, 11) as $number) {
+            $this->write($this->connection, 'customer', $number, \sprintf($document, str_repeat('ą', $number === 11 ? 1 : 1_000_000)));
+        }
+
+        $reader = self::reader($this->connection);
+        $read = fn(): ObjectViews => $reader->snapshot(function (ObjectSnapshot $snapshot) use ($select): ObjectViews {
+            $type = new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()))(new TypeName('customer'));
+            $fields = array_filter(iterator_to_array($type->definition->fields), static fn(Field $field): bool => $field->name->value === $select);
+
+            return $snapshot->objects($type, new Fields(...array_values($fields)), new ObjectIds(...array_map(static fn(int $number): ObjectId => new ObjectId(self::id($number)), range(1, 11))));
+        });
+
+        try {
+            // WHEN
+            $read();
+            self::fail('The texts were read.');
+        } catch (QueryNotValid $refusal) {
+            // THEN
+            self::assertSame(['select', 'query.too_large'], [$refusal->findings[0]->parameter, $refusal->findings[0]->code]);
+        }
+
+        $this->write($this->connection, 'customer', 11, '{}');
+        self::assertCount(11, $read());
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function texts(): iterable
+    {
+        yield 'in a field' => ['name', '{"name":"%s"}'];
+        yield 'in a structure' => ['seat', '{"seat":{"city":"%s"}}'];
+        yield 'in a list' => ['tags', '{"tags":["%s"]}'];
     }
 
     private function page(string $type, string $select, int $size, ?ObjectReader $reader = null): ObjectPage

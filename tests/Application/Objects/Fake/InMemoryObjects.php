@@ -210,26 +210,21 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         return new ObjectViews(false, ...array_reverse($found));
     }
 
-    public function firstDependents(Type $type, Fields $fields, ObjectIds $owners, int $each): ObjectViews
+    public function firstDependents(Type $type, ObjectIds $owners, int $each): iterable
     {
-        $field = $type->definition->fields->owner();
-        $views = [];
-
         foreach ($owners as $owner) {
             $ids = [];
 
             foreach ($this->objects as $key => $object) {
-                if ($field !== null && $this->types[$key]->id->value === $type->id->value && ($this->owners[$key] ?? null)?->value === $owner->value && $object->content !== null) {
+                if ($this->types[$key]->id->value === $type->id->value && ($this->owners[$key] ?? null)?->value === $owner->value && $object->content !== null) {
                     $ids[] = $object->id;
                 }
             }
 
-            array_push($views, ...iterator_to_array($this->objects($type, $fields, new ObjectIds(...$ids)->first($each)), false));
+            if ($ids !== []) {
+                yield $owner => new ObjectIds(...$ids)->first($each);
+            }
         }
-
-        usort($views, static fn(ObjectView $one, ObjectView $other): int => strcmp($one->id->value, $other->id->value));
-
-        return new ObjectViews(false, ...$views);
     }
 
     /** @param FieldValue|null $entry of the list a condition is about */
