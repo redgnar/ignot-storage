@@ -163,6 +163,34 @@ final class DefineTypeTest extends DefinitionTestCase
         }
     }
 
+    public function testWhatDependsOnATypeIsNotNamedLikeOneOfItsFields(): void
+    {
+        // GIVEN
+        ($this->defineType)(new TypeDefinitionParser()->parse(self::document(['name' => 'person', 'erasable' => true, 'fields' => [self::field(['name' => 'phone'])]])));
+        $define = function (string $name, string $to, string $rule): void {
+            $reference = self::field(['name' => $name === 'node' ? 'node' : 'owner', 'kind' => 'reference', 'to' => $to, 'on_delete' => $rule, 'required' => $rule === 'cascade']);
+            ($this->defineType)(new TypeDefinitionParser()->parse(self::document(['name' => $name, 'fields' => [$reference]])));
+        };
+        $refused = [];
+
+        foreach ([['phone', 'person'], ['node', 'node'], ['id', 'person']] as [$name, $to]) {
+            try {
+                // WHEN
+                $define($name, $to, 'cascade');
+                self::fail('The definition was accepted.');
+            } catch (DefinitionNotValid $refusal) {
+                foreach ($refusal->findings as $finding) {
+                    $refused[] = \sprintf('%s %s %s', $finding->pointer->toString(), $finding->code, json_encode($finding->input));
+                }
+            }
+        }
+
+        // THEN
+        $notErasable = '/fields/0/on_delete definition.not_erasable "cascade"';
+        self::assertSame([$notErasable, '/name definition.name_taken "phone"', '/name definition.name_taken "node"', $notErasable, '/name definition.name_taken "id"'], $refused);
+        $define('phone', 'person', 'refuse');
+    }
+
     private function interrupt(TypeDefinition $definition): void
     {
         $this->tables->breaks = true;

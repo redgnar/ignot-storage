@@ -4,7 +4,7 @@ How they are written: [`writing-objects.md`](writing-objects.md).
 
 ## One object
 
-`GET /objects/{type}/{id}` answers with every field of the type:
+`GET /objects/{type}/{id}` answers with every field of the type, or with what [`select`](#what-to-show) names:
 
 ```json
 {
@@ -41,22 +41,49 @@ above.
 
 | Parameter | Meaning |
 |---|---|
-| `fields` | the fields to show, separated by commas, at most 100; without it, all of them |
+| `select` | [what to show](#what-to-show); without it, every field |
 | `filter` | a condition the objects meet, see below; without it, every object |
 | `sort` | `id` or the name of a `filterable` field, such as `total` or `address.city`, ascending; `-` in front reverses it. By default `id` |
 | `limit` | how many objects a page has, from 1 to 100; by default 50 |
 | `cursor` | the `next` of the page before |
 
 - **`next` is `null` on the last page.** Take it as it is: what is inside may change.
-- **A cursor belongs to its order.** Repeat `sort` with it; `fields` and `limit` may change, and `filter` should not.
+- **A cursor belongs to its order.** Repeat `sort` with it; `select` and `limit` may change, and `filter` should not.
 - Objects with the same value follow by their id, in the same direction.
 - **Objects without a value come last**, in both directions.
 - Texts are compared by their characters' codes, so `Z` comes before `a`, and `ą` after `z`.
 - An object whose sorted value changes while the list is read may appear twice, or not at all.
 - **A page whose lists are too long together is refused** with `400`: the entries of each list times the fields of an entry, 100 000 in
-  all. Ask for fewer objects, or leave a list out with `fields`. One object is always shown whole.
-- **Leave large texts out with `fields`**, or ask for fewer objects. A page is held in memory as a whole, and one of
+  all. Ask for fewer objects, or leave a list out with `select`. One object is always shown whole.
+- **Leave large texts out with `select`**, or ask for fewer objects. A page is held in memory as a whole, and one of
   more than about 50 MB fails with `500`.
+
+## What to show
+
+```
+select=number,customer{name},items{quantity,product{name}}
+```
+
+`select` names what to show, separated by commas and without spaces, for one object and for a list. Percent-encode it.
+
+| Written | Shows |
+|---|---|
+| `number` | the field, a reference as its id |
+| `*` | every field of the type. What is named beside it replaces that one: `*,customer{name}` |
+| `address{city}`, `items{quantity}` | only these fields of a structure, or of each entry of a list |
+| `customer{name}` | **the object a reference points at**: `"customer": {"id": "…", "name": "Anna"}`. Also in a structure and in a list |
+| `customer_address{city}` | **the objects that depend on this one**, by the name of their type: those with an [`on_delete` of `cascade`](type-definition.md#what-a-deletion-does) |
+
+- **Dependent objects come 20 at a time**: `"customer_address": {"objects": [{"id": "…", "city": "Lublin"}, …], "next": "…"}`, in the order of their ids. When `next` is
+  not `null`, it is the `cursor` of their own list: `GET /objects/customer_address?filter=customer == '0195…'&cursor=…`.
+- What only points at an object, without depending on it, is found with a filter.
+- **Everything in an answer is of one moment.**
+- **An object that is already on the way there is shown as its id**: the `customer` of a `customer_address` that was reached from that customer.
+- **A selection goes through at most 4 levels** of objects, the first ones included, and has at most 4000 characters.
+- **An answer that would be too large is refused** with `400`, never cut short: with more than 10 000 opened objects, or 100 000 values or 10 MB of them, each
+  counted as often as it is shown and with its empty fields. The same goes for more than 100 000 values to be read in the lists and in the opened objects together, and for
+  opened objects with texts of more than 10 000 000 characters. A structure and a list are read whole, also when a part of them is shown.
+- A [revision](#revisions) takes `select` for its own fields. It opens nothing.
 
 ## Filters
 
@@ -155,8 +182,8 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 
 | Status | When |
 |---|---|
-| `400` | a parameter or the id is wrong; wrong fields, a wrong filter and a wrong order are named at once, a cursor is judged once its order is right |
+| `400` | a parameter or the id is wrong; a wrong selection, a wrong filter and a wrong order are named at once, a cursor is judged once its order is right |
 | `404` | there is no such type, object or revision |
 | `410` | the object was deleted |
 | `409` | revisions are asked of a type that is not `versioned`, or the audit of one that is not `audited`; or the changes after one that has not happened |
-| `503` | the list took too long. SQLite has no such limit |
+| `503` | the list, or what was opened, took too long. SQLite has no such limit |

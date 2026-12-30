@@ -20,6 +20,11 @@ final class ListInterruptedTest extends ApiTestCase
             {
                 throw new ReadInterrupted(new \RuntimeException());
             }
+
+            public function snapshot(\Closure $work): mixed
+            {
+                throw new ReadInterrupted(new \RuntimeException());
+            }
         });
         $this->send('POST', '/types', '{"name": "order", "description": "An order.", "fields": [{"name": "paid", "kind": "boolean", "classification": "public", "description": "Paid."}]}');
 

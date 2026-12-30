@@ -333,6 +333,11 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
 
                 return $this->objects->read($query);
             }
+
+            public function snapshot(\Closure $work): mixed
+            {
+                return $this->objects->snapshot($work);
+            }
         };
 
         // THEN

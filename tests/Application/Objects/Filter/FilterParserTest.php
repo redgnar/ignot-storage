@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects\Filter;
 
-use App\Application\Objects\Exception\ListNotValid;
+use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Filter\AnyFilter;
 use App\Application\Objects\Filter\EntryFilter;
 use App\Application\Objects\Filter\EveryFilter;
@@ -12,7 +12,7 @@ use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
 use App\Application\Objects\Filter\FilterParser;
 use App\Application\Objects\Filter\ObjectFilter;
-use App\Application\Objects\ListFinding;
+use App\Application\Objects\QueryFinding;
 use App\Domain\Types\Field\Fields;
 use App\Tests\Domain\Types\DefinitionTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -100,9 +100,9 @@ final class FilterParserTest extends DefinitionTestCase
             // WHEN
             FilterParser::parse($expression, self::fields());
             self::fail('The filter was accepted.');
-        } catch (ListNotValid $refusal) {
+        } catch (QueryNotValid $refusal) {
             // THEN
-            self::assertSame($codes, array_map(static fn(ListFinding $finding): string => $finding->code, $refusal->findings));
+            self::assertSame($codes, array_map(static fn(QueryFinding $finding): string => $finding->code, $refusal->findings));
             self::assertSame('filter', $refusal->findings[0]->parameter);
             self::assertStringContainsString($message, $refusal->findings[0]->message);
         }

@@ -6,7 +6,7 @@ namespace App\UserInterface\Http\Objects;
 
 use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
-use App\Application\Objects\ObjectView;
+use App\Application\Objects\ShownObject;
 use App\Application\PageSize;
 use App\Domain\Types\TypeName;
 use OpenApi\Attributes as OA;
@@ -19,12 +19,14 @@ use Symfony\Component\Routing\Attribute\Route;
 #[AsController]
 final readonly class ListObjectsAction
 {
+    public const string SELECT = '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure or a list, or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}.';
+
     public function __construct(private ListObjects $listObjects) {}
 
     #[Route('/objects/{type}', name: 'list_objects', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
     #[OA\Get(
         summary: 'Objects of a type, a page at a time.',
-        description: '"fields" names the fields to show, separated by commas. "filter" is a condition on filterable fields, such as: status == \'open\' and total > 100. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.',
+        description: self::SELECT . ' "filter" is a condition on filterable fields, such as: status == \'open\' and total > 100. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.',
     )]
     #[OA\Response(
         response: 200,
@@ -45,10 +47,10 @@ final readonly class ListObjectsAction
         #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         ListObjectsQuery $query = new ListObjectsQuery(),
     ): JsonResponse {
-        $page = ($this->listObjects)($type, new ListParameters($query->fields, $query->filter, $query->sort, $query->cursor, new PageSize($query->limit)));
+        $page = ($this->listObjects)($type, new ListParameters($query->select, $query->filter, $query->sort, $query->cursor, new PageSize($query->limit)));
 
         return ObjectJson::response([
-            'objects' => array_map(static fn(ObjectView $object): array => ObjectJson::of($object, $page->shown), iterator_to_array($page->objects)),
+            'objects' => array_map(static fn(ShownObject $object): array => ObjectJson::of($object), iterator_to_array($page->objects)),
             'next' => $page->next,
         ]);
     }

@@ -12,8 +12,11 @@ final class InterruptedConnection extends Connection
     /** @var (\Closure(): void)|null */
     public ?\Closure $afterTheFirst = null;
 
+    public int $reads = 0;
+
     public function fetchAllAssociative(string $query, array $params = [], array $types = []): array
     {
+        ++$this->reads;
         $rows = parent::fetchAllAssociative($query, $params, $types);
         $this->interrupt();
 

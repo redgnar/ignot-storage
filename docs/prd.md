@@ -136,7 +136,7 @@ Generated per major type version\
 pin: id + rev\
 types · id, name, options · active version pointer, last change number\
 data\_order\_objects · id (UUIDv7) · current rev, deleted marker\
-data\_order\_v3 · id = data\_order\_objects.id · one native column per field · customer\_id, customer\_rev\
+data\_order\_v3 · id = data\_order\_objects.id · one native column per field · customer, \_customer\_rev\
 type\_versions · type\_id, major, minor · fields (JSON), state\
 data\_order\_revisions · object\_id, rev · document (JSON), type version\
 data\_order\_v3\_items · parent\_id, position · one row per list entry\
@@ -173,7 +173,7 @@ Each major version of a type has its own table, for example `data_customer_v3`:
 - an `id` column with a foreign key to `data_<type>_objects`,
 - simple fields as native columns,
 - lists and nested structures as child tables described below,
-- reference fields as `<field>`, each with an index, and optionally `<field>_rev`,
+- reference fields as `<field>`, each with an index, and optionally `_<field>_rev`,
 - indexes only on fields marked as filterable in the definition.
 
 ### Sub-object tables
@@ -401,7 +401,7 @@ The order’s items are part of its document. The order points at a customer in 
 | Kind | Own id and history | Stored as | Versioned | On delete of the parent or target |
 | --- | --- | --- | --- | --- |
 | Sub-object | no | child table keyed by `(parent_id, position)` | with the parent, as part of its document | removed with the parent |
-| Reference | yes | `<field>`, optionally `<field>_rev` | independently | refuse or clear, declared on the field |
+| Reference | yes | `<field>`, optionally `_<field>_rev` | independently | refuse or clear, declared on the field |
 | Dependent object | yes | a required reference to the owner, repeated as `owner_id` in the registry, where it outlives a deletion | independently | cascade |
 
 ### Choosing between a sub-object and a separate object
@@ -432,8 +432,8 @@ A third variant, a copy of selected target fields, is available for objects that
 
 ```sql
 customer      UUID    NOT NULL,
-customer_rev  INTEGER NULL,
-FOREIGN KEY (customer, customer_rev)
+_customer_rev INTEGER NULL,
+FOREIGN KEY (customer, _customer_rev)
   REFERENCES data_customer_revisions(object_id, rev)
 ```
 
@@ -465,6 +465,8 @@ A client can ask for anything its profile allows, through one query model: type,
 | define a type, change a type | runtime modelling |
 | write an object | create or update, idempotent, optional expected revision |
 | get an object, list objects | reads with filters, sorting, cursor pagination, field selection, expansion |
+| delete an object, erase an object | with everything that depends on it; erasing only for types that allow it |
+| who points at an object | what a deletion would refuse, clear or take with it |
 | object history, read a revision, restore a revision | for types with revisions on |
 | changes of a type since N | feed driven by the change number of the type |
 | start a migration, read job state | long operations as jobs |
@@ -474,7 +476,7 @@ Protocols are frontends over the same query tree. The first one is REST with JSO
 
 ### Selection and expansion
 
-By default a read returns an object’s own fields, with every referenced or dependent object as a bare id. A client gets more in the same request by naming it in a selection, written in a GraphQL-style notation.
+By default a read returns an object’s own fields, with every referenced object as a bare id. It does not show dependent objects. A client gets more in the same request by naming it in a selection, written in a GraphQL-style notation.
 
 ```graphql
 order(id: "0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11") {
@@ -484,7 +486,7 @@ order(id: "0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11") {
     quantity
     product { name }
   }
-  shipments(first: 20) { status }
+  shipment { status }
 }
 ```
 
@@ -492,18 +494,18 @@ The same selection works in every protocol. In GraphQL it is the query itself; i
 
 Rules of the notation:
 
-- **Nothing expands unless it is named.** A reference or dependent object that the selection does not open stays a bare id.
+- **Nothing expands unless it is named.** A reference that the selection does not open stays a bare id, and dependent objects that it does not name are not shown.
 - **A wildcard covers own fields only.** It never opens a reference.
-- **A reverse relation is selectable.** Dependent objects, such as the shipments of an order, are selected from their owner and always paginated.
+- **A reverse relation is selectable.** Dependent objects, such as the shipments of an order, are selected from their owner by the name of their type and always paginated: the first 20, and a cursor with which their own list goes on.
 - **No recursive selections.** A selection is a finite tree written out in full; fragments cannot refer to themselves.
 
 ### Loop and size protection
 
 - **Cycle cut.** An object that already appears on the path from the root is returned as a bare id, whatever the selection asks for at that point.
-- **Depth limit.** A selection deeper than the configured maximum is refused.
-- **Cost limit.** The store estimates the number of objects a selection can return, from list sizes and page limits, and refuses a request over budget before running it.
-- **Paginated lists at every level.** An expanded list or reverse relation returns one page and a cursor.
-- **Each object is loaded once per request.** Objects are fetched per level and per type in batches, not one query per parent.
+- **Depth limit.** A selection deeper than the maximum, 4 levels of objects, is refused.
+- **Cost limit.** The store counts the objects and the values as it goes, before each step reads them, and refuses the request as soon as it is over budget.
+- **Paginated at every level.** A reverse relation returns one page and a cursor. A list of an object is always whole, and has a limit of its own.
+- **Each object is loaded once per level.** Objects are fetched per level and per type in batches, not one query per parent.
 - **A request over a limit is refused with an error.** A response is never cut short silently.
 
 ### Profiles
@@ -589,7 +591,7 @@ Each stage ends with something usable on its own. After stage 1 the store is con
 | --- | --- | --- |
 | 1. Types and objects | type registry, generated tables, idempotent write, get and list with filters and cursor pagination, one protocol, PostgreSQL, MariaDB and SQLite adapters, change number per type | a type defined through the API can be written to and listed on all three databases |
 | 2. History | object revisions, audit log, expected-revision check, changes-since feed | every revision of an object, and who wrote it, can be read and restored |
-| 3. References | reference fields, sub-objects as child tables, dependent objects, delete rules, the record of who points at an object, expansion on read, file fields backed by S3-compatible storage | an object graph can be written, read with its dependencies, and protected from dangling references |
+| 3. References | reference fields, sub-objects as child tables, dependent objects, delete rules, finding who points at an object, expansion on read, file fields backed by S3-compatible storage | an object graph can be written, read with its dependencies, and protected from dangling references |
 | 4. Profiles | row filters, hidden and masked fields on the query tree, classification-based rules | two profiles get different rows and fields from the same query, and a masked field cannot be filtered on |
 | 5. Type evolution | compatible changes in place, migration notation, dry run, migration job, cutover, drift check | a breaking change on a populated type completes with no data loss |
 | 6. Extensions | archiving and restore, reporting over sub-objects, pinned references and point-in-time reads, second protocol, agent tools, saved views, further databases | chosen by what real use has asked for |
@@ -623,7 +625,7 @@ No open questions remain at this stage.
 - A versioned type never loses a revision. Nothing trims history, and archiving takes the whole object, never its history alone.
 - Archived objects live in mirror tables in the same database, read-only, for retention, reporting and restore. They are maintained exactly like the live tables, including type migrations.
 - A field has one kind, a reference field has one target type, and a kind changes only through a supported cast in a migration. Nested structures and lists are sub-object tables that refer to the main object; nothing structured is stored as JSON.
-- By default a read returns referenced and dependent objects as bare ids; a selection opens them.
+- By default a read returns referenced objects as bare ids and no dependent ones; a selection opens them.
 - The store is the only application path to the data.
 - Identity and profile arrive with each call; authentication happens elsewhere.
 - There is no multi-tenancy. An installation has one database connection, and another tenant means another installation with its own database instance.

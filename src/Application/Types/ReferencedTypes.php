@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Types;
 
 use App\Domain\Types\Exception\DefinitionNotValid;
+use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\OnDelete;
@@ -27,16 +28,27 @@ final readonly class ReferencedTypes
 
         foreach (self::references($definition->fields, '/fields') as $at => $field) {
             // A type can point at itself.
-            if ($field->to->value === $definition->name->value) {
+            $itself = $field->to->value === $definition->name->value;
+            $target = $itself ? null : $this->types->find($field->to);
+
+            if (!$itself && $target?->isActive() !== true) {
+                $findings[] = new MappingError(JsonPointer::fromString($at . '/to'), 'definition.unknown_type', \sprintf('There is no type "%s". It has to be defined first.', $field->to->value), $field->to->value);
+
                 continue;
             }
 
-            $target = $this->types->find($field->to);
+            if ($field->onDelete !== OnDelete::Cascade) {
+                continue;
+            }
 
-            if ($target?->isActive() !== true) {
-                $findings[] = new MappingError(JsonPointer::fromString($at . '/to'), 'definition.unknown_type', \sprintf('There is no type "%s". It has to be defined first.', $field->to->value), $field->to->value);
-            } elseif ($field->onDelete === OnDelete::Cascade && $target->definition->erasable && !$definition->erasable) {
+            $owner = $target->definition ?? $definition;
+
+            if ($owner->erasable && !$definition->erasable) {
                 $findings[] = new MappingError(JsonPointer::fromString($at . '/on_delete'), 'definition.not_erasable', \sprintf('Objects of the type "%s" can be erased, and these with them. This type has to be "erasable" too.', $field->to->value), 'cascade');
+            }
+
+            if ($definition->name->value === 'id' || array_any(iterator_to_array($owner->fields), static fn(Field $one): bool => $one->name->value === $definition->name->value)) {
+                $findings[] = new MappingError(JsonPointer::fromString('/name'), 'definition.name_taken', \sprintf('An object of the type "%s" shows what depends on it by the name of the type, and it already has a "%s".', $field->to->value, $definition->name->value), $definition->name->value);
             }
         }
 

@@ -96,14 +96,14 @@ final readonly class ComponentsDescriber implements DescriberInterface
     /** @return array<string, mixed> */
     private static function content(): array
     {
-        return ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out.'];
+        return ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out. With "select", an opened reference is an object with its "id" and what was selected of it, and the objects that depend on this one are at the name of their type: "objects", and "next" for the list that goes on.'];
     }
 
     /** @return array<string, mixed> */
     private static function revision(bool $withContent): array
     {
         $number = ['revision' => ['type' => 'integer'], 'changed' => self::authorship(), 'restored_from' => ['type' => ['integer', 'null'], 'description' => 'The revision whose content was restored.']];
-        $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['content' => ['type' => ['object', 'null'], 'description' => 'As in an object. Null when the change deleted the object, or when it was erased.']] : $number + ['has_content' => ['type' => 'boolean', 'description' => 'Whether it can be restored.']];
+        $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['content' => ['type' => ['object', 'null'], 'description' => 'As in an object. Null when the change deleted the object, or when it was erased.']] : $number + ['has_content' => ['type' => 'boolean', 'description' => 'Whether it still has its content.']];
 
         return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
     }

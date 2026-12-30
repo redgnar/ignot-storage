@@ -94,6 +94,11 @@ final readonly class Fields implements \Countable, \IteratorAggregate
         return $field instanceof ReferenceField && $field->onDelete === OnDelete::Cascade;
     }
 
+    public function first(): self
+    {
+        return new self($this->fields[0]);
+    }
+
     public function count(): int
     {
         return \count($this->fields);
