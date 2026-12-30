@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Documentation;
 
 use App\Application\Objects\ChangeOperation;
+use App\Domain\Types\Field\Field;
+use App\Domain\Types\Field\Fields;
 use App\Domain\Types\TypeDefinition;
 use Ingot\SchemaGen\SchemaGenerator;
 use Nelmio\ApiDocBundle\Describer\DescriberInterface;
@@ -40,7 +42,14 @@ final readonly class ComponentsDescriber implements DescriberInterface
             'App.Domain.Types.' => '',
         ]);
 
-        return self::decode($schemas);
+        $schemas = self::decode($schemas);
+        // The generated schema would allow a structure in a structure.
+        $kinds = array_map(static fn(string $class): array => ['$ref' => '#/components/schemas/' . new \ReflectionClass($class)->getShortName()], array_values(Field::SIMPLE_KINDS));
+
+        return array_replace_recursive($schemas, [
+            'StructureField' => ['properties' => ['fields' => ['$ref' => '#/components/schemas/SimpleFields']]],
+            'SimpleFields' => ['type' => 'array', 'items' => ['anyOf' => $kinds], 'maxItems' => Fields::MAX, 'minItems' => 1],
+        ]);
     }
 
     /** @return array<string, mixed> */

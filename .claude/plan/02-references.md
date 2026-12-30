@@ -153,8 +153,8 @@ Declared on the reference field as `on_delete`:
 - **Block 1 also brings every new shape of the existing tables**: the mark of deletion in the registry and revisions without content. The previous stage showed
   what happens otherwise. Types defined before it have to be defined again in a fresh database.
 - **Block 1 gives indexes and keys names that no table can have.** Today a list `b_idx` would collide with the index of the field `b`.
-- **Block 2 measures the memory** of the largest document and the largest page before the limits above are settled. Today a document with nested values over 512 KB
-  is refused, because decoded it takes a hundred times its length.
+- **Block 2 measures the memory** of the largest document and the largest page before the limits above are settled. Decoded, a document of small nested values
+  takes a hundred times its length.
 - **Block 7** measures how the first dependent objects of each owner on a page are read, before the number 20 is settled.
 - **Block 6** is tested like the changes of stage 2: writers and deletions at once, and afterwards no reference points at a deleted object.
 - `make test-scale` gets lists and references.
@@ -167,6 +167,8 @@ Declared on the reference field as `on_delete`:
 - **Every object has a row in the table of a structure, also without the structure**; its columns are then empty. Without the row, the end of
   a list sorted by the city would look through all objects for those without one. With it, the index answers. Analysis has to leave out
   the empty rows.
+- **A document has at most 20 000 objects and lists**, in place of the limit of 512 KB for nested values. The memory goes by their
+  number, and the old limit refused an address with a long text. 20 000 of them take 14 MB.
 - **A page joins the tables of the structures** instead of reading each on its own, so an object and its structures are always of one state.
 - Measured with a million objects: pages filtered or sorted by the city take 10 to 80 ms. A filter on the object in the order of the city takes
   1.6 s on MariaDB, 0.5 s on SQLite and 0.2 s on PostgreSQL; objects without a city take 0.35 s to find on SQLite.

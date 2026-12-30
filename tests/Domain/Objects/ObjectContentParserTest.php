@@ -99,10 +99,11 @@ final class ObjectContentParserTest extends ObjectsTestCase
             $unknown,
         ];
         yield 'one member more' => [[' object.too_many_members'], substr($unknown, 0, -1) . ',"integer":1}'];
-        $nested = '{"integer": 1, "text": []}';
-        yield 'a nested value in a document of half a megabyte' => [['/text mapping.type'], str_pad($nested, 512 * 1024)];
-        yield 'a nested value in a larger one' => [[' object.nested_value'], str_pad($nested, 512 * 1024 + 1)];
-        yield 'a large document of flat values' => [['/text object.value_not_valid'], \sprintf('{"integer": 1, "text": "%s"}', str_repeat('a', 512 * 1024))];
+        $nested = static fn(int $lists): string => '{"integer": 1, "text": [' . substr(str_repeat('[],', $lists), 0, -1) . ']}';
+        yield 'as many objects and lists as allowed' => [['/text mapping.type'], $nested(19_998)];
+        yield 'one more' => [[' object.too_many_nested'], $nested(19_999)];
+        yield 'more objects' => [[' object.too_many_nested'], str_replace('[]', '{}', $nested(19_999))];
+        yield 'a text full of brackets' => [['/text object.value_not_valid'], json_encode(['integer' => 1, 'text' => str_repeat('{["\\', 500_000)], \JSON_THROW_ON_ERROR)];
         yield 'a large document that is not JSON' => [[' source.malformed_json'], str_repeat('a', 512 * 1024 + 1)];
         yield 'an integer beyond 64 bits' => [['/integer mapping.type'], '{"integer": 9223372036854775808}'];
         yield 'a text no option can be' => [['/choice object.value_not_valid'], '{"integer": 1, "choice": ""}'];
@@ -151,6 +152,18 @@ final class ObjectContentParserTest extends ObjectsTestCase
 
         self::assertNull($without->valueOf(new FieldName('contact')));
         self::assertSame('{"address":{"city":"a"}}', $without->toJson());
+    }
+
+    public function testAStructureMayHoldALongText(): void
+    {
+        // GIVEN
+        $mail = str_repeat('a', 900_000);
+
+        // WHEN
+        $content = ObjectContentParser::parse(self::withStructures(), \sprintf('{"address": {"city": "a"}, "contact": {"phone": "1", "mail": "%s"}}', $mail));
+
+        // THEN
+        self::assertEquals((object) ['phone' => '1', 'mail' => $mail], $content->valueOf(new FieldName('contact'))?->toJson());
     }
 
     public function testAChangeInAStructureIsAChangeOfTheStructure(): void

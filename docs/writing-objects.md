@@ -29,7 +29,7 @@ Caller-Identity: billing/anna
   repeated. Neither does the same content written differently: another order of members, `1.50` for
   `1.5`, or another offset of the same moment.
 - **The document is the whole content.** A field that is left out, or `null`, has no value afterwards.
-- A document has at most 4 MiB. Only a `structure` holds an object, and no field holds a list.
+- A document has at most 4 MiB, and at most 20 000 objects and lists. Only a `structure` holds an object, and no field holds a list.
 
 ## Not writing over somebody else's change
 

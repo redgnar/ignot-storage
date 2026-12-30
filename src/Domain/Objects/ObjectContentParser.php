@@ -27,7 +27,7 @@ final class ObjectContentParser
     private const int MAX_MEMBERS = 1000;
 
     /** Decoded, a list of small lists takes a hundred times its length. */
-    private const int MAX_NESTED_BYTES = 512 * 1024;
+    private const int MAX_OBJECTS_AND_LISTS = 20_000;
 
     /** @var list<MappingError> */
     private array $findings = [];
@@ -37,13 +37,13 @@ final class ObjectContentParser
     /** @throws ObjectNotValid with everything that is wrong */
     public static function parse(Fields $fields, string $json): ObjectContent
     {
-        if (\strlen($json) > self::MAX_NESTED_BYTES && !json_validate($json, 2) && json_last_error() === \JSON_ERROR_DEPTH) {
-            throw new ObjectNotValid(ErrorReport::of(
-                new MappingError(JsonPointer::root(), 'object.nested_value', 'No field holds values nested this deep.'),
-            ));
-        }
-
         $parser = new self();
+
+        if (self::hasTooManyObjects($json)) {
+            $parser->refuse(JsonPointer::root(), 'object.too_many_nested', \sprintf('A document has at most %d objects and lists.', self::MAX_OBJECTS_AND_LISTS));
+
+            throw new ObjectNotValid(ErrorReport::of(...$parser->findings));
+        }
 
         try {
             $values = $parser->values($fields, JsonNode::of(Source::json($json)));
@@ -122,6 +122,14 @@ final class ObjectContentParser
         $values = $this->values($field->fields, $member, $complete);
 
         return $values === [] || \count($this->findings) > $refused ? null : new StructureValue(new FieldValues($field->fields, ...$values));
+    }
+
+    private static function hasTooManyObjects(string $json): bool
+    {
+        // Texts may hold any number of brackets. Without the escaped quotes, each text ends at the next quote.
+        $structure = preg_replace('/"[^"]*+"/', '', strtr($json, ['\\\\' => '', '\\"' => ''])) ?? $json;
+
+        return substr_count($structure, '{') + substr_count($structure, '[') > self::MAX_OBJECTS_AND_LISTS;
     }
 
     private function refuse(JsonPointer $at, string $code, string $message): void

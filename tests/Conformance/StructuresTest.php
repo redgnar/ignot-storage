@@ -50,6 +50,31 @@ final class StructuresTest extends ObjectsConformanceTestCase
         self::assertSame(['Lublin', '2026-12-30 23:00:00', null], array_values((array) $this->connection->fetchAssociative('SELECT city, since, rent FROM data_customer_v1_address')));
     }
 
+    public function testOnlyWhatChangedIsWritten(): void
+    {
+        // GIVEN
+        $this->customer();
+        $this->write($this->connection, 'customer', 1, '{"name": "a", "address": {"city": "Lublin"}}');
+        $stored = fn(): array => [$this->connection->fetchOne('SELECT name FROM data_customer_v1'), $this->connection->fetchOne('SELECT city FROM data_customer_v1_address')];
+
+        // The object is read for the comparison before this, so the write does not know of it.
+        $change = function (string $sql): void {
+            $this->connection->executeStatement($sql);
+        };
+
+        // WHEN
+        $this->write($this->connection, 'customer', 1, '{"name": "b", "address": {"city": "Lublin"}}', meanwhile: static fn() => $change("UPDATE data_customer_v1_address SET city = 'x'"));
+
+        // THEN
+        self::assertSame(['b', 'x'], $stored());
+
+        // WHEN
+        $this->write($this->connection, 'customer', 1, '{"name": "b", "address": {"city": "Lublin"}}', meanwhile: static fn() => $change("UPDATE data_customer_v1 SET name = 'y'"));
+
+        // THEN
+        self::assertSame(['y', 'Lublin'], $stored());
+    }
+
     public function testTheSameContentAgainIsNoChange(): void
     {
         // GIVEN
