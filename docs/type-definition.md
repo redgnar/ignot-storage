@@ -142,6 +142,7 @@ The name of the type cannot contain a version, such as `_v1`, because the names 
 | `choice` | `options`, up to 200 different texts of up to 64 characters | yes |
 | `external_address` | | no |
 | `reference` | `to`, the name of the type it points at; `on_delete`, see [below](#what-a-deletion-does) | always |
+| `file` | `media_types`, 1 to 20 full names in lowercase, such as `image/png`; without it, every type is allowed; `max_size`, in bytes, at most 67108864 (64 MiB), which is also the default; see [below](#files) | no |
 | `structure` | `fields`, written like those of the type | the fields inside it |
 | `list` | `of`, what an entry is; `max_items`, up to 1000, which is also the default | what an entry holds |
 
@@ -191,6 +192,15 @@ A reference points at one object of another type, such as the customer of an ord
 
 A type whose objects are deleted with those of an `erasable` type has to be `erasable` too.
 Its name must not be `id` or the name of a field of the other type, because that is where [a read](reading-objects.md#what-to-show) shows them.
+
+## Files
+
+A file field holds the id of a file that was [uploaded](writing-objects.md#files) for it:
+`{"name": "scan", "kind": "file", "media_types": ["application/pdf"], "max_size": 10000000, …}`.
+
+- It can stand in a structure and in a list, and be the whole entry of a list: `"of": {"kind": "file"}`.
+- **`media_types` helps against mistakes, and is no protection.** For many formats the store has to believe what the caller says.
+- What somebody searches files by, such as a date or a number, belongs in a field beside the file.
 
 ## Refusals
 

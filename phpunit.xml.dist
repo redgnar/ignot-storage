@@ -19,6 +19,8 @@
         <!-- Keeps the debug log out of the test output. -->
         <env name="SHELL_VERBOSITY" value="-1" force="true"/>
         <env name="DATABASE_URL" value="sqlite:///:memory:"/>
+        <!-- Gone with the container of the run. -->
+        <env name="FILE_STORAGE_URL" value="file:///tmp/files" force="true"/>
     </php>
     <testsuites>
         <testsuite name="unit">
@@ -31,6 +33,9 @@
         </testsuite>
         <testsuite name="conformance">
             <directory>tests/Conformance</directory>
+        </testsuite>
+        <testsuite name="storage">
+            <directory>tests/Storage</directory>
         </testsuite>
         <testsuite name="scale">
             <directory>tests/Scale</directory>

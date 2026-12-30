@@ -21,6 +21,7 @@ abstract class Field
         'choice' => ChoiceField::class,
         'external_address' => ExternalAddressField::class,
         'reference' => ReferenceField::class,
+        'file' => FileField::class,
     ];
 
     /** @var array<string, class-string<self>> each with a table of its own */

@@ -5,6 +5,7 @@
     "license": "MIT",
     "require": {
         "php": ">=8.5",
+        "ext-fileinfo": "*",
         "ext-pdo_mysql": "*",
         "ext-pdo_pgsql": "*",
         "ext-pdo_sqlite": "*",
@@ -13,6 +14,8 @@
         "doctrine/doctrine-bundle": "^3.4",
         "doctrine/doctrine-migrations-bundle": "^4.0",
         "ingot/ingot": "^0.2.1",
+        "league/flysystem": "^3.36",
+        "league/flysystem-async-aws-s3": "^3.31",
         "nelmio/api-doc-bundle": "^5.14",
         "psr/clock": "^1.0",
         "symfony/clock": "^8.2",

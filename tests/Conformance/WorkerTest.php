@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Domain\Types\Field\FileMaxSize;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 
@@ -75,6 +76,38 @@ final class WorkerTest extends ObjectsConformanceTestCase
             [['anna', 'ewa'], ['jan', 'jan']],
             $this->connection->fetchAllNumeric('SELECT created_by, updated_by FROM data_ticket_objects ORDER BY id'),
         );
+    }
+
+    public function testAWorkerTakesTheLargestFileAndRefusesALargerDocument(): void
+    {
+        // GIVEN
+        $this->define('ticket', [['name' => 'scan', 'kind' => 'file']]);
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $worker = $this->server->workers();
+        $path = tempnam(sys_get_temp_dir(), 'file');
+        self::assertIsString($path);
+
+        try {
+            $file = new \SplFileObject($path, 'w');
+            $file->ftruncate(FileMaxSize::MAX);
+            $address = '/files/ticket/' . self::id(1) . '?field=scan';
+
+            // WHEN
+            $first = $this->server->upload($address, $path, 'żółć.pdf', 'Application/PDF');
+            $second = $this->server->upload($address, $path, 'żółć.pdf', 'application/pdf');
+            $file->fwrite('x');
+            $file->ftruncate(FileMaxSize::MAX + 1);
+            $larger = $this->server->upload('/files/ticket/' . self::id(2) . '?field=scan', $path, 'a.pdf', 'application/pdf');
+            $document = $this->server->answer('PUT', '/objects/ticket/' . self::id(3), str_repeat(' ', 64 * 1024 * 1024))[0];
+        } finally {
+            unlink($path);
+        }
+
+        // THEN
+        self::assertSame([201, 204, 413, 413], [$first, $second, $larger, $document]);
+        self::assertSame($worker, $this->server->workers());
+        self::assertSame([['żółć.pdf', 'application/pdf']], $this->connection->fetchAllNumeric('SELECT name, media_type FROM data_ticket_files'));
+        self::assertSame(FileMaxSize::MAX, filesize('/tmp/files/ticket/' . self::id(1)));
     }
 
     /** SQLite has no connection to lose, and answers all the same. */

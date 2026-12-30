@@ -50,6 +50,7 @@ final class TypeTablesTest extends ConformanceTestCase
             ['name' => 'boolean', 'kind' => 'boolean'],
             ['name' => 'choice', 'kind' => 'choice', 'options' => ['a']],
             ['name' => 'address', 'kind' => 'external_address'],
+            ['name' => 'scan', 'kind' => 'file'],
         ]));
         $values = [
             'text' => str_repeat('😀', 20_000),
@@ -61,6 +62,7 @@ final class TypeTablesTest extends ConformanceTestCase
             'boolean' => 1,
             'choice' => 'a',
             'address' => 'https://example.com/?q=ą',
+            'scan' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b77',
         ];
 
         // WHEN
@@ -341,6 +343,27 @@ final class TypeTablesTest extends ConformanceTestCase
         $manager = $this->connection->createSchemaManager();
         self::assertFalse($manager->tablesExist(['data_order_revisions']));
         self::assertTrue($manager->tablesExist(['data_customer_revisions']));
+    }
+
+    /** @param array<string, mixed> $field */
+    #[DataProvider('typesWithAndWithoutFiles')]
+    public function testOnlyATypeWithAFileFieldHasATableOfFiles(array $field, bool $expected): void
+    {
+        // WHEN
+        $this->create(self::definition('order', [$field]));
+
+        // THEN
+        self::assertSame($expected, $this->connection->createSchemaManager()->tablesExist(['data_order_files']));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, bool}> */
+    public static function typesWithAndWithoutFiles(): iterable
+    {
+        $file = ['name' => 'scan', 'kind' => 'file', 'classification' => 'public', 'description' => 'A scan.'];
+        yield 'none' => [['name' => 'a', 'kind' => 'integer'], false];
+        yield 'a file' => [$file, true];
+        yield 'a file in a structure' => [['name' => 'cover', 'kind' => 'structure', 'fields' => [$file]], true];
+        yield 'a list of files' => [['name' => 'scans', 'kind' => 'list', 'of' => ['kind' => 'file']], true];
     }
 
     public function testAChangeNeedsAnObjectOfItsOwnType(): void

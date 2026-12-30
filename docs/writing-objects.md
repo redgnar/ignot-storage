@@ -90,6 +90,25 @@ an audited type the names of the fields.
 - Restoring a revision checks its references again. When a target is no longer there, the answer is `409`, and each finding points into the content of
   the revision.
 
+## Files
+
+`PUT /files/{type}/{id}?field=scan` uploads a file for a [file field](type-definition.md#files). Its id is then the value of the field.
+
+```sh
+curl -X PUT 'http://localhost:8000/files/contract/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b22?field=scan' \
+  -H 'Caller-Identity: me' -F 'file=@contract.pdf;type=application/pdf'
+```
+
+- **The id is a UUID of version 7**, chosen by the caller. `field` is the path of the field, such as `items.photo` inside a structure or a list.
+- The form has one part, `file`, with the name of the file and its media type. The name has 1 to 255 characters, without slashes and control characters.
+- `201` answers a new file. **Sending the same file again changes nothing** and gets `204`, so an upload that broke off can simply be repeated. Anything else under
+  that id is `409`: other bytes, another name or media type, or another field.
+- **Bytes never change under an id.** A new version of a document is a new file.
+- A file that is larger than the field allows is refused with `413`, and with `422` one of a media type it does not take, or one that is clearly something else than it says:
+  an HTML page, an SVG, or a PNG, JPEG, GIF or WebP under another media type.
+- **This endpoint is for systems that are trusted**, not for browsers. Choosing and replacing files before a form is sent is up to whoever shows the form.
+- **For now a file is only taken in**: a write of an object does not check that the file is there, and there is no download yet.
+
 ## Values
 
 What the table says, within the limits the definition sets for the field.
@@ -105,6 +124,7 @@ What the table says, within the limits the definition sets for the field.
 | `choice` | string | one of its `options` |
 | `external_address` | string | `http` or `https`, up to 2048 characters. Nothing checks where it leads |
 | `reference` | string | the id of an object of the type in `to`, or its address: `/objects/customer/{id}`. Kept and read as the id |
+| `file` | string | the id of a file. Kept and read as the id |
 | `structure` | object | its fields by their names. `{}`, or one with nothing but `null`, is the same as `null` |
 | `list` | array | its entries, none of them `null` or without a value. `[]` is the same as `null` |
 
@@ -114,10 +134,10 @@ What the table says, within the limits the definition sets for the field.
 |---|---|
 | `400` | the body is not JSON; the id or a header is missing or malformed |
 | `404` | there is no such type; for a restore or a deletion, no such object or revision |
-| `409` | a revision is to be restored, and the type is not versioned, or it points at an object that is not there, or has no content; an object to be deleted is pointed at, would take too many others with it, or is to be erased and its type is not `erasable` |
+| `409` | the id of a file belongs to another one; a revision is to be restored, and the type is not versioned, or it points at an object that is not there, or has no content; an object to be deleted is pointed at, would take too many others with it, or is to be erased and its type is not `erasable` |
 | `410` | the object was deleted |
 | `412` | the object is not at the expected revision |
-| `413` | the document is too large |
-| `415` | the document is not sent as `application/json` |
-| `422` | the document does not fit the type; every finding has a JSON Pointer, a code and a message |
+| `413` | the document or the file is too large |
+| `415` | the document is not sent as `application/json`, or the file not as `multipart/form-data` |
+| `422` | the document does not fit the type; every finding has a JSON Pointer, a code and a message. Or the field does not take the file |
 | `503` | another write is in the way; try again after `Retry-After` seconds |

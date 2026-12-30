@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Objects\LocatedField;
 use App\Application\Types\Port\TypeTables;
+use App\Domain\Files\FileHash;
+use App\Domain\Files\FileName;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Types\Field\BooleanField;
 use App\Domain\Types\Field\ChoiceField;
@@ -13,9 +16,12 @@ use App\Domain\Types\Field\DateField;
 use App\Domain\Types\Field\DateTimeField;
 use App\Domain\Types\Field\DecimalField;
 use App\Domain\Types\Field\ExternalAddressField;
+use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\FileField;
 use App\Domain\Types\Field\IntegerField;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
@@ -60,7 +66,7 @@ final readonly class DbalTypeTables implements TypeTables
             static fn(string $table): bool => str_starts_with($table, $data . '_'),
         );
 
-        foreach ([...$parts, $data, TypeTableNames::changes($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)] as $table) {
+        foreach ([...$parts, $data, TypeTableNames::files($type), TypeTableNames::changes($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)] as $table) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS ' . $this->connection->quoteSingleIdentifier($table));
         }
     }
@@ -110,6 +116,10 @@ final readonly class DbalTypeTables implements TypeTables
 
         if ($definition->versioned) {
             self::addRevisions($schema, TypeTableNames::revisions($definition->name), $objects);
+        }
+
+        if (array_any(iterator_to_array(LocatedField::all($definition->fields), false), static fn(LocatedField $located): bool => $located->field instanceof FileField)) {
+            self::addFiles($schema, TypeTableNames::files($definition->name), $objects);
         }
 
         $name = TypeTableNames::data($definition->name, $major);
@@ -175,6 +185,24 @@ final readonly class DbalTypeTables implements TypeTables
         self::addReference($table, $objects);
     }
 
+    private static function addFiles(Schema $schema, string $name, string $objects): void
+    {
+        $table = $schema->createTable($name);
+        $table->addColumn('id', 'guid');
+        $table->addColumn('field', 'string', ['length' => FieldPath::MAX_LENGTH]);
+        $table->addColumn('object_id', 'guid', ['notnull' => false]);
+        $table->addColumn('name', 'string', ['length' => FileName::MAX_LENGTH]);
+        $table->addColumn('media_type', 'string', ['length' => MediaType::MAX_LENGTH]);
+        $table->addColumn('size', 'bigint');
+        $table->addColumn('sha256', 'string', ['length' => FileHash::LENGTH]);
+        $table->addColumn('state', 'string', ['length' => 16]);
+        $table->addColumn('created_at', 'datetime_immutable');
+        $table->addColumn('created_by', 'string', ['length' => CallerIdentity::MAX_LENGTH]);
+        $table->setPrimaryKey(['id']);
+        $table->addIndex(['object_id', 'id'], TypeTableNames::index($name, 1));
+        self::addReference($table, $objects);
+    }
+
     private static function addReference(Table $table, string $parent, string $key = 'object_id'): void
     {
         $table->addForeignKeyConstraint($parent, [self::quoted($key)], [self::quoted('id')], [], TypeTableNames::foreignKey($table->getObjectName()->getUnqualifiedName()->getValue()));
@@ -194,7 +222,7 @@ final readonly class DbalTypeTables implements TypeTables
             $field instanceof TextField => $this->text($field->filterable ? $field->maxLength->value : null),
             $field instanceof ChoiceField => $this->text($field->filterable ? ChoiceOption::MAX_LENGTH : null),
             $field instanceof ExternalAddressField => $this->text(null),
-            $field instanceof ReferenceField => ['guid', []],
+            $field instanceof ReferenceField, $field instanceof FileField => ['guid', []],
             $field instanceof IntegerField => ['bigint', []],
             $field instanceof DecimalField => ['decimal', ['precision' => $field->precision->value, 'scale' => $field->scale->value]],
             $field instanceof DateField => ['date_immutable', []],

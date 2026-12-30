@@ -19,6 +19,7 @@ use Ingot\Attribute\Name as Key;
     'choice' => FieldWithoutRangeDocument::class,
     'external_address' => FieldWithoutRangeDocument::class,
     'reference' => FieldWithoutRangeDocument::class,
+    'file' => FieldWithoutRangeDocument::class,
     'structure' => FieldWithoutRangeDocument::class,
     'list' => FieldWithoutRangeDocument::class,
 ])]
@@ -27,6 +28,7 @@ abstract class FieldDocument
     /**
      * @param list<string> $options
      * @param list<FieldDocument> $fields
+     * @param list<string> $mediaTypes
      */
     public function __construct(
         public readonly string $name,
@@ -47,5 +49,9 @@ abstract class FieldDocument
         public readonly ?string $to = null,
         #[Key('on_delete')]
         public readonly OnDelete $onDelete = OnDelete::Refuse,
+        #[Key('media_types')]
+        public readonly array $mediaTypes = [],
+        #[Key('max_size')]
+        public readonly ?int $maxSize = null,
     ) {}
 }
