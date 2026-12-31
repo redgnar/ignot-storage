@@ -94,7 +94,7 @@ final readonly class CheckProfile
     private static function fields(Fields $fields, TypeRuleDocument $rule, JsonPointer $at): \Generator
     {
         foreach ($rule->fields as $path => $visibility) {
-            $field = LocatedField::find($fields, $path);
+            $field = LocatedField::find($fields, (string) $path);
 
             if ($field === null) {
                 yield self::unknownField($at->append($path), $path);

@@ -258,6 +258,10 @@ final class StepRulesTest extends MigrationTestCase
         // THEN
         self::assertSame(['a' => 'b', 'b' => 'a', 'c' => 'd', 'gone' => null, 'p.x' => 'q.x'], array_map(static fn(?FieldPath $to): ?string => $to?->value, iterator_to_array($moves)));
         self::assertCount(5, $moves);
+        self::assertSame(
+            ['a' => 'b', 'b' => 'a', 'c' => 'd', 'gone' => null, 'p' => 'q', 'p.x' => 'q.x', 'p.z' => 'q.z', 'title' => 'name'],
+            array_map(static fn(?FieldPath $to): ?string => $to?->value, iterator_to_array($plan->succession())),
+        );
     }
 
     public function testComputedFieldsAreKnown(): void

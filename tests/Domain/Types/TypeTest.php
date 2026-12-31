@@ -189,16 +189,23 @@ final class TypeTest extends DefinitionTestCase
         $type->beginMigration(new MigrationId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b77'));
         $later = new \DateTimeImmutable('2026-12-31');
         $new = self::parse([self::field(['name' => 'scan', 'kind' => 'file'])]);
+        $became = new FieldSuccession(['status' => null]);
 
         // THEN
         self::assertFalse($type->keepsFiles());
 
         // WHEN
-        $type->migrateTo($new, new FieldSuccession(), $later);
+        $type->migrateTo($new, $became, $later);
 
         // THEN
         self::assertSame([$new, '2.0', $later, null], [$type->definition, $type->version->toString(), $type->versionCreatedAt, $type->migration]);
-        self::assertSame([true, false], [$type->keepsFiles(), $type->hadFiles]);
+        self::assertSame([true, false, $became], [$type->keepsFiles(), $type->hadFiles, $type->became]);
+
+        // WHEN
+        $type->change(self::parse([self::field(['name' => 'scan', 'kind' => 'file']), self::field(['name' => 'note', 'kind' => 'text'])]), $later);
+
+        // THEN
+        self::assertSame(['2.1', 0], [$type->version->toString(), iterator_count($type->became->getIterator())]);
 
         // WHEN
         $type->migrateTo(self::parse([self::choice(['a'])]), new FieldSuccession(), $later);

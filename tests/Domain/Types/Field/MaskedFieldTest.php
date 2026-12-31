@@ -76,6 +76,17 @@ final class MaskedFieldTest extends DefinitionTestCase
         self::assertFalse($field->read('')->equals($field->read('')));
     }
 
+    public function testAMaskCanLeaveNothingOfAnyKind(): void
+    {
+        foreach ([['kind' => 'text'], ['kind' => 'date']] as $kind) {
+            // GIVEN
+            $field = new MaskedField(self::masked($kind)->field, MaskedPart::Nothing);
+
+            // THEN
+            self::assertSame([MaskedPart::Nothing, null], [$field->shows(), $field->mask('1980-02-29')->toJson()]);
+        }
+    }
+
     /** @param array<string, mixed> $kind */
     private static function masked(array $kind): MaskedField
     {
