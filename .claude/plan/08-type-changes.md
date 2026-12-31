@@ -104,6 +104,8 @@ POST /types/counterparty/migrations
   and PostgreSQL refused long values between the switch and the end. Found by the review of the pull request.
 - **What an interrupted change left too wide can be in the way.** On MariaDB a lookup counts the whole length of its columns, so one that the active definition allows was refused with an error. There the columns of texts to filter by
   get exactly the length of the definition. No value can be longer, because writes keep to the active definition all the time. Found by the same review.
+- **On MariaDB all columns of a table are changed by one statement.** One after another, a column got longer while another was still as wide as an interrupted change had left it, and a lookup over both did not fit. That was refused with an error each time.
+  It also copies the table once and not once for each column: 3.6 seconds instead of 10.6 for four columns of 300 000 rows. It still runs with `LOCK = NONE`, whatever the columns need. Found by the last review.
 - **A new lookup may name a new field.** The comparison held the new lookups against the former fields at first. Found by a test about something else.
 - **What an interrupted change left goes with the next one**, except for what is only wider than needed: a longer column on PostgreSQL, or one that allows `NULL`. `app:types:check` of block 4 has to allow for both, and for a text column with an index on PostgreSQL.
 - **No worker kept a definition**: it is read from the database on every request. `WorkerTest` holds it for a change made by somebody else.

@@ -289,6 +289,41 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
         self::assertStringContainsString(\sprintf('"c":"%s"', $longest), (string) $this->content('contract', 1));
     }
 
+    /** What the first one left wider is in the way of the second, whatever the order of the fields. */
+    public function testAnotherChangeFollowsOneThatWasInterrupted(): void
+    {
+        // GIVEN
+        $lookup = [['equal' => ['a', 'b', 'c']]];
+        $fields = static fn(int ...$lengths): array => array_map(static fn(array $field, int $length): array => ['max_length' => $length] + $field, self::threeTexts([]), array_values($lengths));
+        $former = self::definitionOf('contract', $fields(100, 100, 100), lookups: $lookup);
+        $this->define('contract', $fields(100, 100, 100), lookups: $lookup);
+        new DbalGrowingTables($this->connection)->prepare(new TypeGrowth($former, self::definitionOf('contract', $fields(100, 255, 255), lookups: $lookup), new MajorVersion(1), null));
+
+        // WHEN
+        $this->changeType(self::definitionOf('contract', $fields(255, 255, 100), lookups: $lookup));
+
+        // THEN
+        self::assertContains('a,b,c,id', $this->tables('contract')['data_v1'][1]);
+        $this->write($this->connection, 'contract', 1, \sprintf('{"a":"%1$s","b":"%1$s"}', str_repeat("\u{1F4C4}", 255)));
+    }
+
+    public function testColumnsOfEveryKindAreChangedTogether(): void
+    {
+        // GIVEN
+        $text = static fn(string $name, int $length, bool $filterable, bool $required = false): array => ['name' => $name, 'kind' => 'text', 'max_length' => $length, 'filterable' => $filterable, 'required' => $required];
+        $this->define('contract', [$text('longer', 60, true), $text('outgrown', 200, true), $text('found', 200, false), $text('optional', 60, true, true), ['name' => 'number', 'kind' => 'integer', 'required' => true]]);
+        $object = '{"longer":"a","outgrown":"b","found":"c","optional":"d","number":1}';
+        $this->write($this->connection, 'contract', 1, $object);
+
+        // WHEN
+        $this->changeType(self::definitionOf('contract', [$text('longer', 200, true), $text('outgrown', 5000, false), $text('found', 200, true), $text('optional', 60, true), ['name' => 'number', 'kind' => 'integer'], $text('new', 9, true)]));
+
+        // THEN
+        self::assertSame(['found,id', 'id', 'longer,id', 'new,id', 'optional,id'], $this->tables('contract')['data_v1'][1]);
+        self::assertSame($object, $this->content('contract', 1));
+        $this->write($this->connection, 'contract', 2, \sprintf('{"longer":"%s","outgrown":"%s"}', str_repeat('x', 200), str_repeat('x', 5000)));
+    }
+
     public function testEverythingWorksAcrossAChange(): void
     {
         // GIVEN

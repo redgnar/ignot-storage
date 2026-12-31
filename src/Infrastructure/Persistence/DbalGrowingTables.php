@@ -142,6 +142,8 @@ final readonly class DbalGrowingTables implements GrowingTables
     {
         $this->dropOutgrownLookups($this->table($name), $wanted, $longest);
         $present = $this->table($name);
+        $platform = $this->connection->getDatabasePlatform();
+        $together = [];
 
         foreach ($wanted->getColumns() as $column) {
             $columnName = self::columnName($column);
@@ -156,16 +158,27 @@ final readonly class DbalGrowingTables implements GrowingTables
             $type = $this->widerType($before, $column, $longest[$columnName] ?? 0);
             $loosened = $before->getNotnull() && !$column->getNotnull();
 
-            if (($longest[$columnName] ?? 0) > TextMaxLength::MAX_FILTERABLE && $this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            if (($longest[$columnName] ?? 0) > TextMaxLength::MAX_FILTERABLE && $platform instanceof PostgreSQLPlatform) {
                 $this->dropIndexesWith($present, $columnName);
                 $present = $this->table($name);
             }
 
-            if ($type !== null || $loosened) {
+            if ($type === null && !$loosened) {
+                continue;
+            }
+
+            if ($platform instanceof AbstractMySQLPlatform) {
+                array_push($together, ...$this->changesInMariaDb($present, $before, $type, $loosened));
+            } else {
                 $this->change($present, $before, $type, $loosened);
                 // An index that covers two of the columns went with the first.
                 $present = $this->table($name);
             }
+        }
+
+        // Each alone could copy the table, and one that gets longer needs the room in an index that another one gives back.
+        if ($together !== []) {
+            $this->alter($name, array_values(array_unique($together)), self::WAIT_AFTER_A_COPY);
         }
     }
 
@@ -230,22 +243,26 @@ final readonly class DbalGrowingTables implements GrowingTables
 
     private function change(Table $table, Column $column, ?string $type, bool $loosened): void
     {
-        $platform = $this->connection->getDatabasePlatform();
         $tableName = self::nameOf($table);
         $name = $this->quoted(self::columnName($column));
 
-        if ($platform instanceof SQLitePlatform) {
+        if ($this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
             $this->loosenInSqlite($table, $column);
-        } elseif ($platform instanceof AbstractMySQLPlatform) {
-            // No index can have a whole text in it.
-            $drops = $type !== null && !str_contains($type, '(') ? $this->dropsOfIndexes($table, self::columnName($column)) : [];
-            $this->alter($tableName, [...$drops, \sprintf('MODIFY %s %s %s', $name, $type ?? $this->typeOf($column), $loosened || !$column->getNotnull() ? 'NULL' : 'NOT NULL')], self::WAIT_AFTER_A_COPY);
         } else {
             $this->alter($tableName, [
                 ...$type === null ? [] : [\sprintf('ALTER COLUMN %s TYPE %s', $name, $type)],
                 ...$loosened ? [\sprintf('ALTER COLUMN %s DROP NOT NULL', $name)] : [],
             ]);
         }
+    }
+
+    /** @return list<string> */
+    private function changesInMariaDb(Table $table, Column $column, ?string $type, bool $loosened): array
+    {
+        // No index can have a whole text in it.
+        $drops = $type !== null && !str_contains($type, '(') ? $this->dropsOfIndexes($table, self::columnName($column)) : [];
+
+        return [...$drops, \sprintf('MODIFY %s %s %s', $this->quoted(self::columnName($column)), $type ?? $this->typeOf($column), $loosened || !$column->getNotnull() ? 'NULL' : 'NOT NULL')];
     }
 
     /** SQLite cannot change a column, only put another one in its place. */
