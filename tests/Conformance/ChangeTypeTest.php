@@ -16,12 +16,15 @@ use App\Application\PageSize;
 use App\Application\Types\ChangeLookups;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\GetType;
+use App\Application\Types\Port\TypeIndexes;
 use App\Application\Types\SentLookups;
+use App\Application\Types\TypeGrowth;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Exception\TypeNeedsMigration;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeVersion;
@@ -39,6 +42,7 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class ChangeTypeTest extends ObjectsConformanceTestCase
 {
@@ -218,6 +222,73 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
     }
 
     /** What was there before goes on as if it had been written after the change. */
+    /**
+     * @param array<string, mixed> $changed
+     * @param bool $isLeft whether the lookup is only one that an interrupted change left
+     */
+    #[TestWith([['max_length' => 255], false])]
+    #[TestWith([['max_length' => 255, 'filterable' => false], false])]
+    #[TestWith([['max_length' => 255], true])]
+    public function testTextsThatOutgrowTheirLookupTogetherAreNeverRefused(array $changed, bool $isLeft): void
+    {
+        // GIVEN
+        $lookup = [['equal' => ['a', 'b', 'c']]];
+        $this->define('contract', self::threeTexts([]), lookups: $isLeft ? [] : $lookup);
+
+        if ($isLeft) {
+            new DbalTypeIndexes($this->connection)->build(self::definitionOf('contract', self::threeTexts([]), lookups: $lookup), new MajorVersion(1));
+        }
+
+        // Any others would be compressed.
+        mt_srand(1);
+        $longest = static fn(): string => implode('', array_map(static fn(): string => mb_chr(mt_rand(0x10000, 0x10FFFF)), range(1, 255)));
+        $written = false;
+        $indexes = new readonly class (new DbalTypeIndexes($this->connection), function () use ($longest, &$written): void {
+            $written = $this->write($this->connection, 'contract', 1, json_encode(['a' => $longest(), 'b' => $longest(), 'c' => $longest()], \JSON_THROW_ON_ERROR));
+        }) implements TypeIndexes {
+            public function __construct(private TypeIndexes $indexes, private \Closure $first) {}
+
+            public function build(TypeDefinition $definition, MajorVersion $major): void
+            {
+                $this->indexes->build($definition, $major);
+            }
+
+            public function dropOthers(TypeDefinition $definition, MajorVersion $major): void
+            {
+                ($this->first)();
+                $this->indexes->dropOthers($definition, $major);
+            }
+        };
+
+        // WHEN
+        $this->changeType(self::definitionOf('contract', self::threeTexts($changed)), indexes: $indexes);
+
+        // THEN
+        self::assertTrue($written);
+        self::assertNotContains('a,b,c,id', $this->tables('contract')['data_v1'][1]);
+    }
+
+    public function testALookupFitsAfterAWideningThatWasInterrupted(): void
+    {
+        // GIVEN
+        $former = self::definitionOf('contract', self::threeTexts(['max_length' => 200]));
+        $this->define('contract', self::threeTexts(['max_length' => 200]));
+        new DbalGrowingTables($this->connection)->prepare(new TypeGrowth($former, self::definitionOf('contract', self::threeTexts(['max_length' => 255])), new MajorVersion(1), null));
+        $longest = str_repeat("\u{1F4C4}", 200);
+        $this->write($this->connection, 'contract', 1, \sprintf('{"a":"%1$s","b":"%1$s","c":"%1$s"}', $longest));
+        $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
+
+        // WHEN
+        new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($this->connection), $types, new DbalGrowingTables($this->connection), new DbalTypeIndexes($this->connection))(
+            new TypeName('contract'),
+            new SentLookups('{"lookups":[{"equal":["a","b","c"]}]}'),
+        );
+
+        // THEN
+        self::assertContains('a,b,c,id', $this->tables('contract')['data_v1'][1]);
+        self::assertStringContainsString(\sprintf('"c":"%s"', $longest), (string) $this->content('contract', 1));
+    }
+
     public function testEverythingWorksAcrossAChange(): void
     {
         // GIVEN
@@ -599,6 +670,16 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
             ['name' => 'places', 'kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => [self::described(self::CITY)]]],
             ['name' => 'scan', 'kind' => 'file'],
         ]];
+    }
+
+    /**
+     * @param array<string, mixed> $members
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function threeTexts(array $members): array
+    {
+        return array_map(static fn(string $name): array => $members + ['name' => $name, 'kind' => 'text', 'max_length' => 200, 'filterable' => true], ['a', 'b', 'c']);
     }
 
     private function forget(string $type): void

@@ -100,8 +100,12 @@ POST /types/counterparty/migrations
 - **MariaDB has to be 11.2 or later** for a text that becomes `filterable`: the table is copied while objects are written.
 - **A text that outgrows its index loses it before the switch**, or its first long value would be `500`. When the change breaks off there, the former definition has a field without its index, so the same definition sent again and
   `PUT …/lookups` prepare the tables too. Found by the review, as was an index over two changed fields that was dropped twice.
+- **So does a lookup whose texts outgrow it together**, although each still fits into an index of its own: three texts of 200 that get 255 characters while their lookup goes. MariaDB refused the change with an error every time,
+  and PostgreSQL refused long values between the switch and the end. Found by the review of the pull request.
+- **What an interrupted change left too wide can be in the way.** On MariaDB a lookup counts the whole length of its columns, so one that the active definition allows was refused with an error. There the columns of texts to filter by
+  get exactly the length of the definition. No value can be longer, because writes keep to the active definition all the time. Found by the same review.
 - **A new lookup may name a new field.** The comparison held the new lookups against the former fields at first. Found by a test about something else.
-- **What an interrupted change left goes with the next one**, except for what is only wider than needed: a longer column, or one that allows `NULL`. `app:types:check` of block 4 has to allow for both, and for a text column with an index on PostgreSQL.
+- **What an interrupted change left goes with the next one**, except for what is only wider than needed: a longer column on PostgreSQL, or one that allows `NULL`. `app:types:check` of block 4 has to allow for both, and for a text column with an index on PostgreSQL.
 - **No worker kept a definition**: it is read from the database on every request. `WorkerTest` holds it for a change made by somebody else.
 - **A read that began before the switch can fail**, when it meets a value only the new definition allows. It is `503`, and is repeated.
 

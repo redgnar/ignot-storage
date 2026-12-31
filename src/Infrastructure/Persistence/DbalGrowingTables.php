@@ -8,8 +8,8 @@ use App\Application\Objects\LocatedField;
 use App\Application\Types\Port\GrowingTables;
 use App\Application\Types\TypeGrowth;
 use App\Domain\Types\Field\StructureField;
-use App\Domain\Types\Field\TextField;
 use App\Domain\Types\Field\TextMaxLength;
+use App\Domain\Types\Lookups;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use Doctrine\DBAL\Connection;
@@ -140,6 +140,7 @@ final readonly class DbalGrowingTables implements GrowingTables
     /** @param array<string, int> $longest how many characters a text can have, by its column */
     private function adapt(string $name, Table $wanted, array $longest): void
     {
+        $this->dropOutgrownLookups($this->table($name), $wanted, $longest);
         $present = $this->table($name);
 
         foreach ($wanted->getColumns() as $column) {
@@ -168,15 +169,42 @@ final readonly class DbalGrowingTables implements GrowingTables
         }
     }
 
+    /**
+     * One that goes anyway would refuse texts that are too long together, or the longer columns themselves.
+     *
+     * @param array<string, int> $longest how many characters a text can have, by its column
+     */
+    private function dropOutgrownLookups(Table $present, Table $wanted, array $longest): void
+    {
+        if ($this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            return;
+        }
+
+        foreach ($present->getIndexes() as $index) {
+            $characters = array_sum(array_map(static fn(string $column): int => $longest[$column] ?? 0, $index->getUnquotedColumns()));
+
+            if (TypeTableNames::isOfALookup($index->getName()) && !$wanted->hasIndex($index->getName()) && $characters > Lookups::MAX_CHARACTERS) {
+                $this->dropIndex($present, $index->getName());
+            }
+        }
+    }
+
+    private function dropIndex(Table $table, string $index): void
+    {
+        $this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform
+            ? $this->connection->executeStatement('DROP INDEX CONCURRENTLY ' . $this->quoted($index))
+            : $this->alter(self::nameOf($table), ['DROP INDEX ' . $this->quoted($index)]);
+    }
+
     /** A longer text would be refused, because it does not fit into the index. */
     private function dropIndexesWith(Table $table, string $column): void
     {
         foreach ($this->indexesWith($table, $column) as $index) {
-            $this->connection->executeStatement('DROP INDEX CONCURRENTLY ' . $this->quoted($index));
+            $this->dropIndex($table, $index);
         }
     }
 
-    /** @return string|null null when every value the field can have fits already */
+    /** @return string|null null when the column stays, because every value the field can have fits already */
     private function widerType(Column $present, Column $wanted, int $longest): ?string
     {
         $platform = $this->connection->getDatabasePlatform();
@@ -190,6 +218,8 @@ final readonly class DbalGrowingTables implements GrowingTables
         $wider = match (true) {
             // PostgreSQL would write the table again, and has an index on any text. MariaDB has none.
             $before === 'text' => $after === 'string' && $platform instanceof AbstractMySQLPlatform,
+            // What is wider than a text to filter by was left by an interrupted change, and MariaDB counts it whole in an index.
+            $after === 'string' && $platform instanceof AbstractMySQLPlatform => $wanted->getLength() !== $present->getLength(),
             $after === 'string' => $wanted->getLength() > $present->getLength(),
             // Here it is MariaDB that would write the table again.
             default => $platform instanceof PostgreSQLPlatform || $longest > $present->getLength(),
@@ -345,18 +375,16 @@ final readonly class DbalGrowingTables implements GrowingTables
         return $tables;
     }
 
-    /** @return array<string, array<string, int>> by table and column */
+    /** @return array<string, array<string, int>> in characters, by table and column */
     private static function longestTexts(TypeGrowth $growth): array
     {
         $longest = [];
 
         foreach (LocatedField::all($growth->new->fields) as $located) {
-            if ($located->field instanceof TextField) {
-                $table = $located->part === null
-                    ? TypeTableNames::data($growth->new->name, $growth->major)
-                    : TypeTableNames::part($growth->new->name, $growth->major, $located->part->name);
-                $longest[$table][$located->field->name->value] = $located->field->maxLength->value;
-            }
+            $table = $located->part === null
+                ? TypeTableNames::data($growth->new->name, $growth->major)
+                : TypeTableNames::part($growth->new->name, $growth->major, $located->part->name);
+            $longest[$table][$located->field->name->value] = $located->field->characters();
         }
 
         return $longest;
