@@ -1,6 +1,6 @@
 # 06 — access profiles: who sees which objects and which fields
 
-**Status: changed to access tokens on 2026-12-31, as the owner described them. Who may ask for a token is open, and the plan waits for the owner's start.** Requirements: [`docs/prd.md`](../../docs/prd.md), "Profiles". How a block is executed is in `CLAUDE.md`, "Executing a plan".
+**Status: changed to access tokens on 2026-12-31, as the owner described them, with two doors. It waits for the owner's start.** Requirements: [`docs/prd.md`](../../docs/prd.md), "Profiles". How a block is executed is in `CLAUDE.md`, "Executing a plan".
 
 Done when two callers with different profiles send the same request and get different objects and differently masked fields, and when a test that walks every endpoint finds no way to learn what a
 profile keeps back.
@@ -66,18 +66,29 @@ All three on 2026-12-31, as proposed. The access tokens came after them: the val
    - **Yes, by name (proposed)**: the profile says `unit == given.unit`, and the application gives the unit when it asks for a token. One profile serves all units.
    - No: a profile for each unit. Nothing new in the filter, and hundreds of profiles that differ in one value.
 
-## Open: who may ask for a token
+## Two doors
 
-Whoever can ask for one can ask for any profile, so this door must not be open to a browser.
+Whoever can ask for a token can ask for any profile, so that must not be possible for a browser. The owner thought of the network and a port of its own, and of other ways to be added as adapters.
 
-- **An application proves itself with a key (proposed)** from the configuration of the service, one for each application. It also guards types and profiles.
-- The network keeps everybody else away from `/access-tokens`, `/types` and `/profiles`. Nothing to configure, and one wrong rule in the network opens everything.
+- **The same image is started twice, each with a port of its own.** The setting `DOOR` says which one it is, and not a header or an address, which a caller could choose:
+
+| Door | Who reaches it | What it answers |
+|---|---|---|
+| `public` | browsers and whoever holds a token | objects, files, and the definitions the token shows |
+| `management` | applications, inside the network | the same, and `/access-tokens`, `/profiles`, defining types |
+
+- **Without the setting it is the public door**, so a mistake closes something instead of opening it. There, an address of the management answers `404`.
+- **On both doors a request for objects needs a token.** One way, one set of tests.
+- **Who asks for a token is a port with adapters** (`TrustedCallers`). The first believes everybody who reaches the management door. The second takes a key for each application, for an installation whose
+  network is shared. More, such as certificates or the tokens of a login service, come when an installation needs them.
+- **Every address belongs to one door**, and a test over all routes fails for one that names none. `ingot-forms` keeps its groups of addresses the same way, and leaves the rest to a gateway. Doors and tokens could be
+  taken over there later. This plan does not touch it.
 
 ## Decided here, unless the owner objects
 
 - **One profile for a request.** Two at once would need a rule for what wins.
 - **The store still does not know people.** The application logs them in and says in the token who they are. The PRD says that a profile arrives with each call; block 1 changes that sentence.
-- **Defining types and profiles is not covered by profiles.** Who may do it is part of the question above.
+- **Defining types and profiles is not covered by profiles.** It is possible at the management door only.
 - **Two masks to start with**: the last four characters of a text with at least eight, and the year of a date. Every other value is masked as a whole. An object says in `masked` which of its fields are,
   so that nobody takes a mask for the value or for a missing one.
 - **Hiding and masking happen in the SQL**, as the PRD asks: the value never leaves the database.
@@ -103,7 +114,7 @@ This table is the heart of the stage. Each row gets a test on every database.
 
 ## Blocks
 
-1. **Profiles and tokens**: the document with a finding at each wrong entry, `PUT`, `GET` and `DELETE /profiles/{name}`, a list; issuing, checking and ending tokens; the tables, documentation. No request for an object uses them yet.
+1. **Profiles and tokens**: the document with a finding at each wrong entry, `PUT`, `GET` and `DELETE /profiles/{name}`, a list; issuing, checking and ending tokens; the two doors and both adapters; the tables, documentation. No request for an object uses them yet.
 2. **Rows**: a token with every request, types and objects that are not visible, on every way of reading. A profile that hides or masks something is refused for reading until block 3, so that no half of it can be used.
 3. **Fields**: hidden and masked ones, in content, `select`, filters, order, revisions, audit and definitions.
 4. **Writing**: as decided in 2.
