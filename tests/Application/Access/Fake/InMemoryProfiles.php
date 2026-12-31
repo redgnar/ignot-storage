@@ -29,9 +29,12 @@ final class InMemoryProfiles implements ProfileCatalogue, ProfileRepository
         return $this->find($name);
     }
 
-    public function save(Profile $profile): void
+    public function save(Profile $profile): bool
     {
+        $new = !isset($this->profiles[$profile->name->value]);
         $this->profiles[$profile->name->value] = $profile;
+
+        return $new;
     }
 
     public function remove(ProfileName $name): bool

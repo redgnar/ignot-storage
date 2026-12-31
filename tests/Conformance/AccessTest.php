@@ -54,6 +54,21 @@ final class AccessTest extends ConformanceTestCase
         self::assertNull($profiles->find($first->name));
     }
 
+    public function testAProfileThatCanNoLongerBeReadCanBeReplaced(): void
+    {
+        // GIVEN
+        $profiles = self::profiles($this->connection);
+        $profile = self::profile('worker', '{"description": "A.", "types": {"unit": {}}}');
+        $this->connection->insert('profiles', ['name' => 'worker', 'description' => 'A.', 'document' => '{}']);
+
+        // WHEN
+        $new = $profiles->save($profile);
+
+        // THEN
+        self::assertFalse($new);
+        self::assertEquals($profile, $profiles->find($profile->name));
+    }
+
     public function testProfilesAreListedInTheOrderOfBytes(): void
     {
         // GIVEN

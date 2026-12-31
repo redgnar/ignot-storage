@@ -29,7 +29,7 @@ final class SaveProfileTest extends AccessTestCase
 
     public function testEveryNotationOfAFieldIsAccepted(): void
     {
-        self::assertTrue($this->save('worker', '{"description": "A.", "types": {"contract": {"classifications": {"not_there_yet": "show"}, "fields": {"unit": "show", "place.city": "mask", "clauses.level": "hide", "tags": "show"}}}}'));
+        self::assertTrue($this->save('worker', '{"description": "A.", "types": {"contract": {"classifications": {"not_there_yet": "show", "public": "mask"}, "fields": {"unit": "show", "place.city": "mask", "place.plan": "hide", "clauses": "show", "clauses.level": "show", "tags": "show"}}}}'));
     }
 
     /** @param list<string> $expected */
@@ -51,18 +51,24 @@ final class SaveProfileTest extends AccessTestCase
             '"types": {"draft": {}, "Unit": {}, "7": {}, "offer": {"fields": {"a": "show"}}, "unit": {}}',
             ['/types/draft profile.unknown_type "draft"', '/types/Unit profile.unknown_type "Unit"', '/types/7 profile.unknown_type 7', '/types/offer profile.unknown_type "offer"'],
         ];
-        yield 'fields that are not there, or not one' => [
-            '"types": {"contract": {"fields": {"total": "show", "place.total": "show", "place": "hide", "clauses": "hide", "unit.name": "show", "tags.value": "show", "a/b": "show", "7": "show"}}}',
+        yield 'fields that are not there' => [
+            '"types": {"contract": {"fields": {"total": "show", "place.total": "show", "unit.name": "show", "tags.value": "show", "a/b": "show", "7": "show"}}}',
             [
                 '/types/contract/fields/total profile.unknown_field "total"',
                 '/types/contract/fields/place.total profile.unknown_field "place.total"',
-                '/types/contract/fields/place profile.not_one_field "place"',
-                '/types/contract/fields/clauses profile.not_one_field "clauses"',
                 '/types/contract/fields/unit.name profile.unknown_field "unit.name"',
                 '/types/contract/fields/tags.value profile.unknown_field "tags.value"',
                 '/types/contract/fields/a~1b profile.unknown_field "a\/b"',
                 '/types/contract/fields/7 profile.unknown_field 7',
             ],
+        ];
+        yield 'more of a field than of the whole it is in' => [
+            '"types": {"contract": {"classifications": {"public": "show"}, "fields": {"place": "mask", "place.city": "show", "place.plan": "mask", "clauses": "hide", "clauses.level": "mask"}}}',
+            ['/types/contract/fields/place.city profile.rule_without_effect "show"', '/types/contract/fields/clauses.level profile.rule_without_effect "mask"'],
+        ];
+        yield 'a field of a whole nobody said anything about' => [
+            '"types": {"contract": {"fields": {"place.city": "mask"}}}',
+            ['/types/contract/fields/place.city profile.rule_without_effect "mask"'],
         ];
         yield 'a filter with everything wrong' => [
             '"types": {"contract": {"filter": "total == 1 and note == 1 and number == 100"}}',

@@ -32,11 +32,6 @@ final readonly class SaveProfile
 
         $profile = $document->named($name);
 
-        return $this->transaction->run(function () use ($profile): bool {
-            $new = $this->profiles->find($profile->name) === null;
-            $this->profiles->save($profile);
-
-            return $new;
-        });
+        return $this->transaction->run(fn(): bool => $this->profiles->save($profile));
     }
 }

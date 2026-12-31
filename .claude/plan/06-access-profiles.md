@@ -144,7 +144,10 @@ This table is the heart of the stage. Each row gets a test on every database.
 - **`/changes` is not at the public door.** The table of doors names objects, files and definitions, and the table of leaks a rule for `/changes`. The narrower one was taken. A profile without a filter could
   read it at the management door.
 - **A classification no field has is accepted**, unlike an unknown field. It hides nothing that would otherwise be seen, and classifications have no list to be checked against.
-- **Only one field can be named, not a structure as a whole**, in the notation of filters. Two rules for the same field would need an order between them.
+- **Of a field in a structure nobody sees more than of the whole.** Both have a classification, and the first version did not say which one counts. The stricter does, the whole can be named in `fields`
+  too, and a rule that would show more is refused. Found by the review.
+- **A repeated key is refused.** JSON keeps the last one, so a second entry for a type took the filter of the first away without a word. Found by the review.
+- **Fields are named in the notation of filters**, such as `phones.note`.
 - **A file in a list cannot be the one of a token**, because the field alone does not say which one.
 - **A parameter is reported as unused only when every filter could be read.** Otherwise a mistake in a filter would bring findings that are not true.
 

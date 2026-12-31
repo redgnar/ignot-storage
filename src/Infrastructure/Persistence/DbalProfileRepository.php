@@ -33,16 +33,20 @@ final readonly class DbalProfileRepository implements ProfileRepository
         });
     }
 
-    public function save(Profile $profile): void
+    public function save(Profile $profile): bool
     {
         $name = ['name' => $profile->name->value];
         $row = ['description' => $profile->description->value, 'document' => $this->documents->write($profile)];
 
         if ($this->connection->fetchOne('SELECT 1 FROM profiles WHERE name = ?', [$profile->name->value]) === false) {
             $this->connection->insert('profiles', $name + $row);
-        } else {
-            $this->connection->update('profiles', $row, $name);
+
+            return true;
         }
+
+        $this->connection->update('profiles', $row, $name);
+
+        return false;
     }
 
     public function remove(ProfileName $name): bool

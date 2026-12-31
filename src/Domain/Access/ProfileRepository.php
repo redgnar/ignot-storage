@@ -11,8 +11,12 @@ interface ProfileRepository
     /** As find(), and until the end of the transaction nobody replaces or removes it. */
     public function hold(ProfileName $name): ?Profile;
 
-    /** Replaces the one of the same name. */
-    public function save(Profile $profile): void;
+    /**
+     * Replaces the one of the same name.
+     *
+     * @return bool whether there was none
+     */
+    public function save(Profile $profile): bool;
 
     /**
      * Removes it with every token that was issued for it.

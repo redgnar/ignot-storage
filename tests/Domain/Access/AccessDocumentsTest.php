@@ -67,6 +67,10 @@ final class AccessDocumentsTest extends TestCase
     public static function refusedProfiles(): iterable
     {
         yield 'not JSON' => ['{', [' source.malformed_json']];
+        yield 'keys that are there twice' => [
+            '{"description": "a \\" { [ , \\\\", "types": {"a": {"filter": "x", "fields": {"b": "hide"}, "fields": {}, "f\\u0069lter": "y"}, "b": {"fields": {"b": "hide"}} , "a" : {}}, "x": [[1, {"7": 1}], {"y": "y", "7": 2, "7": 3}], "types": 1}',
+            ['/types/a/fields source.repeated_key', '/types/a/filter source.repeated_key', '/types/a source.repeated_key', '/x/1/7 source.repeated_key', '/types source.repeated_key'],
+        ];
         yield 'nothing' => ['{}', ['/description schema.required', '/types schema.required']];
         yield 'no type' => ['{"description": "A.", "types": {}}', ['/types schema.minProperties']];
         yield 'everything that is wrong' => [
@@ -101,6 +105,18 @@ final class AccessDocumentsTest extends TestCase
             '/types/unit/classifications/1 profile.classification_not_valid',
         ], self::written($findings));
         self::assertSame(['It is the same as parameter 0.', 'It is the same as parameter 0.'], array_map(static fn(MappingError $finding): string => $finding->message, \array_slice($findings->errors, 0, 2)));
+    }
+
+    public function testAValueThatIsThereTwiceIsRefused(): void
+    {
+        try {
+            // WHEN
+            new AccessDocuments()->accessTokenRequest('{"profile": "reader", "actor": "u-17", "values": {"unit": "a", "unit": "b"}}');
+            self::fail('The request was accepted.');
+        } catch (AccessTokenRequestNotValid $refusal) {
+            // THEN
+            self::assertSame(['/values/unit source.repeated_key'], self::written($refusal->findings));
+        }
     }
 
     public function testARequestForATokenIsRead(): void

@@ -36,7 +36,10 @@ Everything here is answered at the management door only.
   `in`. The list of objects does not know `given`. Every parameter has to be used by a filter.
 - **`classifications`** says what is seen of the fields that have them. One that no field has yet is accepted.
 - **`fields`** says it for one field where that differs from its classification. A field of a structure or of a list of structures is written
-  `phones.note`, and a list of simple values by its name. A structure as a whole cannot be named: name its fields.
+  `phones.note`, and a list of simple values by its name.
+- **A structure or a list of structures has a classification of its own, and the stricter of the two holds**: of `phones.note` nobody sees more than of `phones`. To show a part of it,
+  name the whole in `fields` first. A rule that shows more of a field than of the whole it is in has no effect, so it is refused.
+- **A key that is there twice is refused**, because only the last one would count.
 
 | Word | What is seen of a field |
 |---|---|

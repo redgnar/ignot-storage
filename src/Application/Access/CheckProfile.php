@@ -11,6 +11,7 @@ use App\Application\Objects\LocatedField;
 use App\Domain\Access\Document\ProfileDocument;
 use App\Domain\Access\Document\TypeRuleDocument;
 use App\Domain\Access\ParameterName;
+use App\Domain\Access\Visibility;
 use App\Domain\Types\Exception\NameNotValid;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\TypeName;
@@ -87,13 +88,17 @@ final readonly class CheckProfile
     /** @return \Generator<int, MappingError> */
     private static function fields(Fields $fields, TypeRuleDocument $rule, JsonPointer $at): \Generator
     {
-        foreach (array_keys($rule->fields) as $path) {
+        foreach ($rule->fields as $path => $visibility) {
             $field = LocatedField::find($fields, (string) $path);
 
             if ($field === null) {
                 yield new MappingError($at->append($path), 'profile.unknown_field', \sprintf('The type has no field "%s".', $path), $path);
-            } elseif (!$field instanceof LocatedField) {
-                yield new MappingError($at->append($path), 'profile.not_one_field', LocatedField::refusalOf($field), $path);
+            } elseif ($field instanceof LocatedField && $field->part !== null && $field->path() !== $field->part->name->value) {
+                $whole = $field->part;
+
+                if ($visibility->showsMoreThan($rule->fields[$whole->name->value] ?? $rule->classifications[$whole->classification->value] ?? Visibility::Hide)) {
+                    yield new MappingError($at->append($path), 'profile.rule_without_effect', \sprintf('Of the whole "%s" less is seen. Say what is seen of it first.', $whole->name->value), $visibility->value);
+                }
             }
         }
     }

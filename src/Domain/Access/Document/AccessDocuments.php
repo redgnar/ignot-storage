@@ -27,6 +27,12 @@ final readonly class AccessDocuments
     /** @throws ProfileNotValid */
     public function profile(string $json): ProfileDocument
     {
+        $repeated = RepeatedKeys::check($json);
+
+        if (!$repeated->isEmpty()) {
+            throw new ProfileNotValid($repeated);
+        }
+
         try {
             return $this->mapper->map(ProfileDocument::class, Source::json($json));
         } catch (MappingFailed $refusal) {
@@ -43,6 +49,12 @@ final readonly class AccessDocuments
     /** @throws AccessTokenRequestNotValid */
     public function accessTokenRequest(string $json): AccessTokenRequestDocument
     {
+        $repeated = RepeatedKeys::check($json);
+
+        if (!$repeated->isEmpty()) {
+            throw new AccessTokenRequestNotValid($repeated);
+        }
+
         try {
             return $this->mapper->map(AccessTokenRequestDocument::class, Source::json($json));
         } catch (MappingFailed $refusal) {
