@@ -12,6 +12,7 @@ use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
 use App\Application\Objects\Filter\FilterParser;
 use App\Application\Objects\Filter\ObjectFilter;
+use App\Application\Objects\Filter\ParameterUse;
 use App\Application\Objects\QueryFinding;
 use App\Domain\Types\Field\Fields;
 use App\Tests\Domain\Types\DefinitionTestCase;
@@ -159,6 +160,7 @@ final class FilterParserTest extends DefinitionTestCase
         yield 'an order around null' => ['total < null', ['query.not_allowed'], 'compare with null'];
         yield 'null in a list' => ['total in [null]', ['query.not_allowed'], 'not a value'];
         yield 'an empty list' => ['total in []', ['query.not_allowed'], 'at least one value'];
+        yield 'a value that is given later, outside a profile' => ['total == given.total', ['query.not_allowed'], 'not a value'];
         yield 'no list' => ['total in 1', ['query.not_allowed'], 'at least one value'];
         yield 'a list with names' => ['total in {a: 1}', ['query.not_allowed'], 'at least one value'];
         yield 'a list with numbers of its own' => ['total in {"1": 2, "5": 5}', ['query.not_allowed'], 'at least one value'];
@@ -167,6 +169,45 @@ final class FilterParserTest extends DefinitionTestCase
         foreach (['total === 1', 'status matches "/a/"', 'status contains "a"', 'paid xor paid', 'constant("PHP_VERSION")', 'total["a"]', 'paid ? paid : paid', 'paid ?? paid', '-total', '[1]', '{a: 1}'] as $expression) {
             yield $expression => [$expression, ['query.not_allowed'], 'made of comparisons'];
         }
+    }
+
+    public function testAProfileComparesWithValuesThatAreGivenLater(): void
+    {
+        // WHEN
+        $uses = FilterParser::parameters("total == given.a and not (address.city in ['x', given.b]) or tags != given.b and items.floor > given.a and paid or total == null", self::fields());
+
+        // THEN
+        self::assertSame(['a total', 'b address.city', 'b tags', 'a items.floor'], array_map(static fn(ParameterUse $use): string => $use->parameter->value . ' ' . $use->field->path(), iterator_to_array($uses)));
+    }
+
+    /** @param list<string> $codes */
+    #[DataProvider('refusedInProfiles')]
+    public function testAGivenValueIsNothingButAValue(string $expression, array $codes): void
+    {
+        try {
+            // WHEN
+            FilterParser::parameters($expression, self::fields());
+            self::fail('The filter was accepted.');
+        } catch (QueryNotValid $refusal) {
+            // THEN
+            self::assertSame($codes, array_map(static fn(QueryFinding $finding): string => $finding->code, $refusal->findings));
+        }
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function refusedInProfiles(): iterable
+    {
+        yield 'as a condition' => ['given.a', ['query.unknown_field']];
+        yield 'on the left' => ['given.a == 1', ['query.unknown_field']];
+        yield 'on both sides' => ['given.a == given.a', ['query.unknown_field']];
+        yield 'as a whole list' => ['total in given.a', ['query.not_allowed']];
+        yield 'with a sign' => ['total == -given.a', ['query.not_allowed']];
+        yield 'without a name' => ['total == given', ['query.not_allowed']];
+        yield 'with a name no parameter can have' => ['total == given.A', ['query.not_valid']];
+        yield 'in brackets' => ['total == given["a"]', ['query.not_allowed']];
+        yield 'that may be missing' => ['total == given?.a', ['query.not_allowed']];
+        yield 'another field' => ['total == address.floor', ['query.not_allowed']];
+        yield 'too many of them' => [implode(' or ', array_fill(0, 101, 'total == given.a')), ['query.not_valid']];
     }
 
     public function testTheLimitsAreAllowed(): void

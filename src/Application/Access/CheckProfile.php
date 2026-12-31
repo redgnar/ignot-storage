@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Access;
+
+use App\Application\Objects\Exception\QueryNotValid;
+use App\Application\Objects\Filter\FilterParser;
+use App\Application\Objects\Filter\ParameterUse;
+use App\Application\Objects\LocatedField;
+use App\Domain\Access\Document\ProfileDocument;
+use App\Domain\Access\Document\TypeRuleDocument;
+use App\Domain\Access\ParameterName;
+use App\Domain\Types\Exception\NameNotValid;
+use App\Domain\Types\Field\Fields;
+use App\Domain\Types\TypeName;
+use App\Domain\Types\TypeRepository;
+use Ingot\Error\ErrorReport;
+use Ingot\Error\MappingError;
+use Ingot\JsonPointer;
+
+/** Holds a profile to the types it names. */
+final readonly class CheckProfile
+{
+    public function __construct(private TypeRepository $types) {}
+
+    public function __invoke(ProfileDocument $profile): ErrorReport
+    {
+        $declared = array_map(static fn(ParameterName $parameter): string => $parameter->value, $profile->parameters);
+        $findings = $used = [];
+        $everyFilterIsRead = true;
+
+        foreach ($profile->types as $name => $rule) {
+            $at = JsonPointer::fromSegments(['types', $name]);
+            $fields = $this->fieldsOf((string) $name);
+
+            if ($fields === null) {
+                $findings[] = new MappingError($at, 'profile.unknown_type', \sprintf('There is no type "%s". It has to be defined first.', $name), $name);
+                $everyFilterIsRead = $everyFilterIsRead && $rule->filter === null;
+
+                continue;
+            }
+
+            array_push($findings, ...self::fields($fields, $rule, $at->append('fields')));
+
+            try {
+                $parameters = $rule->filter === null ? [] : iterator_to_array(FilterParser::parameters($rule->filter->expression, $fields));
+            } catch (QueryNotValid $refusal) {
+                foreach ($refusal->findings as $finding) {
+                    $findings[] = new MappingError($at->append('filter'), $finding->code, $finding->message, $rule->filter->expression);
+                }
+
+                $everyFilterIsRead = false;
+
+                continue;
+            }
+
+            foreach (array_unique(array_map(static fn(ParameterUse $use): string => $use->parameter->value, $parameters)) as $parameter) {
+                $used[] = $parameter;
+
+                if (!\in_array($parameter, $declared, true)) {
+                    $findings[] = new MappingError($at->append('filter'), 'profile.unknown_parameter', \sprintf('"%s" is not one of the "parameters" of the profile.', $parameter), $parameter);
+                }
+            }
+        }
+
+        // A filter that cannot be read may be the one that uses it.
+        foreach ($everyFilterIsRead ? array_diff($declared, $used) : [] as $index => $parameter) {
+            $findings[] = new MappingError(JsonPointer::fromSegments(['parameters', $index]), 'profile.unused_parameter', \sprintf('No filter compares anything with "given.%s".', $parameter), $parameter);
+        }
+
+        return ErrorReport::of(...$findings);
+    }
+
+    /** @return Fields|null null when there is no such type */
+    private function fieldsOf(string $type): ?Fields
+    {
+        try {
+            $found = $this->types->find(new TypeName($type));
+        } catch (NameNotValid) {
+            return null;
+        }
+
+        return $found?->isActive() === true ? $found->definition->fields : null;
+    }
+
+    /** @return \Generator<int, MappingError> */
+    private static function fields(Fields $fields, TypeRuleDocument $rule, JsonPointer $at): \Generator
+    {
+        foreach (array_keys($rule->fields) as $path) {
+            $field = LocatedField::find($fields, (string) $path);
+
+            if ($field === null) {
+                yield new MappingError($at->append($path), 'profile.unknown_field', \sprintf('The type has no field "%s".', $path), $path);
+            } elseif (!$field instanceof LocatedField) {
+                yield new MappingError($at->append($path), 'profile.not_one_field', LocatedField::refusalOf($field), $path);
+            }
+        }
+    }
+}
