@@ -644,6 +644,22 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
         self::repository($this->connection)->find($former, new ObjectId(self::id(1)));
     }
 
+    /** What they see was cut by the former classification. */
+    public function testWhatIsShownIsCutByTheDefinitionOfTheSameMoment(): void
+    {
+        // GIVEN
+        $a = ['name' => 'a', 'kind' => 'text', 'max_length' => 5];
+        $former = $this->define('contract', [$a]);
+        $this->write($this->connection, 'contract', 1, '{"a":"12"}');
+        $this->changeType(self::definitionOf('contract', [['classification' => 'secret'] + $a]));
+
+        // THEN
+        $this->expectException(TypeChangedMeanwhile::class);
+
+        // WHEN
+        self::reader($this->connection)->snapshot(static fn(ObjectSnapshot $snapshot): ObjectViews => $snapshot->read(ObjectQuery::one(VisibleType::everything($former), new ObjectId(self::id(1)))));
+    }
+
     public function testAReadGoesOnWhenItsTableIsChanged(): void
     {
         // GIVEN

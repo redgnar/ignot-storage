@@ -36,7 +36,7 @@ use Doctrine\DBAL\Query\QueryBuilder;
 final readonly class ObjectQueryCompiler
 {
     /** The major version of the type in the same state as the objects. */
-    private const string ACTIVE = '(SELECT t.active_major FROM types t WHERE t.id = :type) AS active_major';
+    private const string ACTIVE = '(SELECT t.active_major FROM types t WHERE t.id = :type) AS active_major, (SELECT t.active_minor FROM types t WHERE t.id = :type) AS active_minor';
 
     public function __construct(private Connection $connection) {}
 
