@@ -95,7 +95,8 @@ Nothing here is changed in passing.
 **What holds:**
 
 - **The model fits.** Trees, a person or a company in one type, relations between counterparties, and terms of their own for each sort of contract needed no way around.
-- **Writing does not slow down as the tables grow**: 1.48 million new objects took 91 minutes, about 270 a second at the start and at the end, and none was refused.
+- **Writing does not slow down as the tables grow**: 1.48 million new objects took 91 minutes, 270 a second on average, and none was refused.
+  The next 1.67 million went in at 278 a second.
 - **A run can be interrupted and repeated.** The machine slept for 8 hours in the middle of one, and it went on by itself.
 - **Reading by an id, by one reference, or in the order of one field stays level**: medians of 11 to 23 ms with 150 000 objects, 13 to 23 ms with 1.5 million.
 - **An object costs about 1.6 KB** of the database, with its indexes, revisions and changes.
