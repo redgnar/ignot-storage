@@ -3,10 +3,13 @@
 An access profile says which objects can be reached and what is seen of them. An access token stands for a profile and for the person who
 reads, and an application gets one before that person does.
 
-**Reading is not judged by tokens yet.** Profiles can be set up and tokens issued, but nothing asks for a token: whoever reaches the store
-reads everything, at both [doors](architecture.md#two-doors). Until that changes, do not show the public door to anybody who may not see everything.
+**Everything that shows a type, an object or a file needs a token**, at both [doors](architecture.md#two-doors). Writing needs none: only applications write, at the management door,
+and decide themselves what each of their users may change. Read an object with a profile without a filter before writing it back.
 
-Everything here is answered at the management door only.
+**Masking does not work yet, so a profile opens only the types of which it shows every field.** A type with a field that is `mask` or `hide`, or whose classification has no rule, is refused
+with `403` on every way of reading. Such a profile can be saved, but not used for that type.
+
+Profiles and tokens are set up at the management door only.
 
 ## Profiles
 
@@ -72,7 +75,7 @@ The answer is `201`, and the only place where the token can be read:
 {"token": "3q2-7wAB…", "ends_at": "2026-12-31T12:15:00Z"}
 ```
 
-- **Whoever holds the token has what it stands for**, and can change none of it. Send it as `Authorization: Bearer …`, and never write it to a log.
+- **Whoever holds the token has what it stands for**, and can change none of it. Send it as `Authorization: Bearer …`, and never write it to a log or into an address.
 - **`values`** gives every parameter of the profile a value that the fields it is compared with can have. One that is missing, unknown or does not fit is a finding.
 - **`actor`** says who reads: 1 to 200 printable ASCII characters. The store does not check it.
 - **`valid_for`** is a number of seconds: 900 unless it is given, and 86400 at most.
@@ -94,8 +97,40 @@ The answer is `201`, and the only place where the token can be read:
 - It is valid for 60 seconds unless `valid_for` says otherwise, and for 300 at most.
 - The type has to be one of the profile. Whether the object exists is not checked.
 - A file in a list cannot be named, because its field holds several.
+- **It opens the file that is in that field now, and nothing else**: any other file is `404`, and every other request `403`.
+- **Only such a token is also taken from an address**: `/files/contract/0195…?access_token=…`. Any other one there is refused, and so is a token in both places.
 
 ### Ending one early
 
 `DELETE /access-tokens` with the token in `Authorization: Bearer …` ends it. The answer is `204` also when it had ended or never existed, so the request can be repeated.
-Never put a token into an address: those end up in logs.
+
+## What a token opens
+
+- **What the profile does not reach was never there.** An object outside the filter gets the same `404` as an id nobody has used, a type without a rule the same as a name nobody has defined.
+- **The filter is a part of every query**, beside the one a request may bring. So pages, cursors and limits count only what can be seen, and no filter or cursor of a request reaches further.
+- **A profile is read with every request**: a change of it counts at once, for tokens issued before too.
+
+| Way | With a filter on the type |
+|---|---|
+| an object, a list | only objects that meet it |
+| an opened reference | one that does not meet it stays its id |
+| dependent objects, referrers | only those that meet it, and only of types with a rule |
+| revisions, audit, files | those of objects that meet it as they are now, whatever they held before. Nothing of a deleted object |
+| `/changes` | `403`: it names every object of a type |
+
+- **Without a filter**, a deleted object is `410`, and its revisions, its audit and its files can still be read.
+- **A type without a rule is missing from `GET /types`.** A reference to it is its id and cannot be opened: the braces of a `select` are then passed over, whatever is in them. In a definition such a field has no `to`.
+- `GET /types` also names a type that the profile shows only in part, which `GET /types/{name}` refuses.
+- **A refused deletion names everything that is in the way.** It is an answer to an application at the management door, which needs no token.
+
+### When it is refused
+
+| Status | What helps |
+|---|---|
+| 401 | **another token.** There was none, or it is unknown, malformed, has ended or was withdrawn. Or its profile was changed since, and asks for a value the token has not, or for one that no longer fits. The answer never says which |
+| 403 | **another profile, or a change of it.** The type is not shown whole, or the filter does not fit the type any more; the changes are asked for with a filter; or the token is for one file |
+| 404 | nothing: for this profile it is not there |
+
+A stored profile or token that cannot be understood opens nothing either: it is `500`, with a line in the log.
+
+**No answer may be kept by anything that several people share**, and each says so with `Cache-Control: private`. The `ETag` of a file is compared only after the token was accepted.

@@ -70,8 +70,8 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
 - With `APP_ENV=prod`, clear and warm up `var/cache` with every release: nothing notices that the code has changed.
 - `GET /health` says that a worker answers, and nothing about the database. **It waits for a free worker like any other
   request**, so a probe needs a timeout well above the five seconds a list may take.
-- **The access log has whole addresses, filters included**, so values of classified fields can end up in it. Setting
-  `logs.channels.http.level` to `error` leaves the requests out.
+- **There is no access log.** It would have whole addresses, with the values in filters and with [tokens for a file](access.md#for-one-file). Whoever sets `logs.channels.http.level` to `info`, or logs in
+  a proxy, has to leave the query out.
 - What RoadRunner refuses itself, such as a body above `max_request_size`, is answered in plain text. So is an upload when the temporary directory is full, and that with `400`.
 
 ## Two doors
@@ -83,7 +83,7 @@ The same image is started twice, each time with a port of its own, and the setti
 | `public`, also when it is not set | whoever only reads | `GET` on `/objects`, `/files` and `/types`; everything else is `404`, also what exists at the other door |
 | `management` | applications inside the network | everything |
 
-- **At both doors everything can be read without a token for now.** Do not open the public one to anybody who may not see everything.
+- **At both doors reading needs a [token](access.md).**
 - **The management door asks who calls**, before every request but `/health`. `TRUSTED_CALLERS` says how:
   - `network` believes everybody who reaches it, so only the network protects it;
   - `key` asks for the header `Application-Key`, and answers `401` without a known one. `APPLICATION_KEYS` holds the name of each application and the SHA-256 of its key:
@@ -97,6 +97,16 @@ The same image is started twice, each time with a port of its own, and the setti
 `profiles` holds the [profiles](access.md) as documents, and `access_tokens` the SHA-256 of each token with what it stands for. A foreign key removes the tokens of a profile that is deleted.
 
 **Run `bin/console app:access-tokens:purge` once a night.** It removes the tokens that have ended. They open nothing before that either.
+
+### Who reads
+
+`ReaderResolver` turns the token into a `Reader`, with one query for the token and its profile together. Every action that reads asks for it first, so nothing about a request is judged before the token.
+
+- **`VisibleTypes` is the only place that decides what a reader reaches.** Every use case that reads gets its types from there: a `VisibleType` is a type together with the condition its objects have to meet,
+  with the values of the token in it.
+- **The ports ask for a `VisibleType`, not for a type**, so nothing can be read without that decision. `ObjectQueryCompiler` is the only place that turns the condition into SQL.
+- `VisibleType::everything()` is for writes and for the upkeep of files.
+- `ReadingNeedsATokenTest` walks every route and `EveryReadingUseCaseTest` every use case, so a new one that forgets who reads fails there. `RowsTest` holds every way to an object to the same rows, on every database.
 
 ## Where files are kept
 

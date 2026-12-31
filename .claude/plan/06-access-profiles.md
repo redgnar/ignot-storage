@@ -156,3 +156,17 @@ Left for block 2:
 - A profile can change after a token was issued, so a token may lack a value, or have one that no longer fits. Such a token has to be refused, not read without the condition.
 - The definition of a type can change after a profile was saved. A filter that cannot be read any more has to close the type.
 - An unknown, withdrawn or ended token is refused by one exception. It has no HTTP status yet, because no endpoint can meet it.
+
+### Block 2
+
+- **A profile opens a type only when it shows every field of it.** The plan said so for a profile that hides or masks. A classification without a rule hides too, so it counts as well. It is judged for each type, so the
+  other types of the profile can be read.
+- **401 asks for another token, and 403 for another profile.** A value that is missing or no longer fits since the profile was changed is `401`, because a new token can have it. A filter that no longer fits its type is
+  `403`: every token of the profile would fail alike.
+- **A filtered profile gets `404` for a deleted object, and nothing of its files.** The row the filter would look at is gone, so nothing says whether the object was one of theirs. `410` would confirm that it was there.
+- **A deletion that is refused still names everything.** The table of leaks wanted it narrowed to what is visible, but a deletion is a write, needs no token, and has no profile to narrow it by.
+- **A reference to a type without a rule cannot be told from a broken one by guessing.** The refusal of a filter or a cursor used to name the type, and to accept its address. Now both take only an id there.
+- **What a `select` asks of a type without a rule is passed over**, not refused, so one request serves several profiles.
+- **The referrers of a request are read as a list is**, with its limit of time and in one snapshot. So they can be refused with `503`, which they could not before.
+- **The access log had to go.** RoadRunner writes whole addresses, and a token for a file stands in one.
+- **`GET /types` names types that are shown in part**, although `GET /types/{name}` refuses them. The rule about fields needs every definition, and block 3 makes the refusal go away.

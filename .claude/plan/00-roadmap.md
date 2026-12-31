@@ -301,8 +301,7 @@ Outlines, not commitments. Each gets a plan of its own when it starts.
 | 5. Type evolution | changes in place, migrations, dry run, cutover, drift check | what stays readable and writable at each step |
 | 6. Extensions | chosen by real use; [wished for already](#wished-for-by-the-owner) | — |
 
-**Until stage 4 there is no access control.** Whoever reaches the service reads everything, so
-until then it is not exposed beyond trusted callers.
+**Reading needs an access token since stage 4.** Whoever reaches the management door writes everything, so it is not exposed beyond trusted callers.
 
 ## Wished for by the owner
 
