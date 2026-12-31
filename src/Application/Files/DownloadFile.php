@@ -9,6 +9,7 @@ use App\Application\Files\Port\FileReader;
 use App\Application\Files\Port\FileStorage;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
+use App\Domain\Files\Exception\FileIsRemoved;
 use App\Domain\Files\FileId;
 use App\Domain\Types\TypeName;
 
@@ -20,6 +21,7 @@ final readonly class DownloadFile
      * Also a file that only an earlier revision names.
      *
      * @throws TypeNotFound
+     * @throws FileIsRemoved
      * @throws FileNotFound also for one that no object has yet
      */
     public function __invoke(TypeName $typeName, FileId $id): FileDownload
@@ -29,6 +31,10 @@ final readonly class DownloadFile
 
         if ($file?->object === null) {
             throw FileNotFound::of($typeName, $id);
+        }
+
+        if ($file->isRemoved()) {
+            throw FileIsRemoved::of($id);
         }
 
         return new FileDownload($file->facts, fn(): FileContent => $this->storage->read($typeName, $id));

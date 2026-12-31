@@ -15,7 +15,7 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\MediaType;
 
-/** @phpstan-type Row array{id: string, field: string, object_id: string|null, name: string, media_type: string, size: int|numeric-string, sha256: string, state: string, created_at: string, created_by: string} */
+/** @phpstan-type Row array{id: string, field: string, object_id: string|null, name: string, media_type: string, size: int|numeric-string, sha256: string, state: string, created_at: string, created_by: string, removed_at: string|null} */
 final class FileRow
 {
     /** @param Row $row */
@@ -28,6 +28,7 @@ final class FileRow
             RegistryRow::authorship($row['created_by'], $row['created_at']),
             FileState::from($row['state']),
             $row['object_id'] === null ? null : new ObjectId($row['object_id']),
+            $row['removed_at'] === null ? null : new \DateTimeImmutable($row['removed_at'], new \DateTimeZone('UTC')),
         );
     }
 
@@ -45,6 +46,12 @@ final class FileRow
             'state' => $file->state->value,
             'created_at' => RegistryRow::moment($file->uploaded),
             'created_by' => $file->uploaded->by->value,
+            'removed_at' => $file->removed === null ? null : self::moment($file->removed),
         ];
+    }
+
+    public static function moment(\DateTimeImmutable $moment): string
+    {
+        return $moment->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     }
 }

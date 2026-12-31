@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Files;
 
-final readonly class StoredFiles
+/** @implements \IteratorAggregate<int, StoredFile> */
+final readonly class StoredFiles implements \Countable, \IteratorAggregate
 {
     /** @var array<string, StoredFile> */
     private array $files;
@@ -23,5 +24,15 @@ final readonly class StoredFiles
     public function of(FileId $id): ?StoredFile
     {
         return $this->files[$id->value] ?? null;
+    }
+
+    public function count(): int
+    {
+        return \count($this->files);
+    }
+
+    public function getIterator(): \Traversable
+    {
+        return new \ArrayIterator(array_values($this->files));
     }
 }

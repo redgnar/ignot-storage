@@ -197,8 +197,10 @@ final readonly class DbalTypeTables implements TypeTables
         $table->addColumn('state', 'string', ['length' => 16]);
         $table->addColumn('created_at', 'datetime_immutable');
         $table->addColumn('created_by', 'string', ['length' => CallerIdentity::MAX_LENGTH]);
+        $table->addColumn('removed_at', 'datetime_immutable', ['notnull' => false]);
         $table->setPrimaryKey(['id']);
         $table->addIndex(['object_id', 'id'], TypeTableNames::index($name, 1));
+        $table->addIndex(['state', 'id'], TypeTableNames::index($name, 2));
         self::addReference($table, $objects);
     }
 

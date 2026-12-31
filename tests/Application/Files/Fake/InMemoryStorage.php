@@ -7,6 +7,7 @@ namespace App\Tests\Application\Files\Fake;
 use App\Application\Files\FileContent;
 use App\Application\Files\LocalFile;
 use App\Application\Files\Port\FileStorage;
+use App\Application\Files\StoragePlace;
 use App\Domain\Files\FileId;
 use App\Domain\Types\TypeName;
 
@@ -21,6 +22,12 @@ final class InMemoryStorage implements FileStorage
     /** @var (\Closure(): void)|null what happens while the bytes are on their way */
     public ?\Closure $meanwhile = null;
 
+    /** @var array<string, StoragePlace> */
+    public array $places = [];
+
+    /** @var array<string, string> */
+    private array $bytes = [];
+
     public function put(TypeName $type, FileId $id, LocalFile $content): void
     {
         if ($this->failure !== null) {
@@ -31,24 +38,43 @@ final class InMemoryStorage implements FileStorage
             ($this->meanwhile)();
         }
 
-        $this->puts[] = \sprintf('%s/%s %s', $type->value, $id->value, $content->path);
+        $place = self::place($type, $id);
+        $this->puts[] = $place . ' ' . $content->path;
+        $this->bytes[$place] = $content->path;
+        $this->places[$place] = new StoragePlace($place, new \DateTimeImmutable('2026-12-29'), $type, $id);
     }
 
     public function read(TypeName $type, FileId $id): FileContent
     {
-        foreach (array_reverse($this->puts) as $put) {
-            [$place, $content] = explode(' ', $put, 2);
+        $stream = fopen('php://memory', 'r+');
+        \assert($stream !== false);
+        fwrite($stream, $this->bytes[self::place($type, $id)] ?? throw new \RuntimeException('There are no such bytes.'));
+        rewind($stream);
 
-            if ($place === $type->value . '/' . $id->value) {
-                $stream = fopen('php://memory', 'r+');
-                \assert($stream !== false);
-                fwrite($stream, $content);
-                rewind($stream);
+        return new FileContent($stream);
+    }
 
-                return new FileContent($stream);
-            }
+    public function has(TypeName $type, FileId $id): bool
+    {
+        return isset($this->places[self::place($type, $id)]);
+    }
+
+    public function remove(TypeName $type, FileId $id): void
+    {
+        if ($this->failure !== null) {
+            throw $this->failure;
         }
 
-        throw new \RuntimeException('There are no such bytes.');
+        unset($this->bytes[self::place($type, $id)], $this->places[self::place($type, $id)]);
+    }
+
+    public function places(): iterable
+    {
+        yield from array_values($this->places);
+    }
+
+    private static function place(TypeName $type, FileId $id): string
+    {
+        return $type->value . '/' . $id->value;
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Domain\Files;
 
 use App\Domain\Files\FileId;
+use App\Domain\Files\FileIds;
 use App\Domain\Files\ObjectFile;
 use App\Domain\Files\ObjectFiles;
 use App\Domain\Objects\ObjectContentParser;
@@ -59,6 +60,15 @@ final class ObjectFilesTest extends DefinitionTestCase
             self::assertSame($has, self::parse([self::field(['kind' => 'structure', 'fields' => [self::field([]), $inside]])])->fields->haveFiles());
             self::assertSame($has, self::parse([self::field(['kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => [self::field([]), $inside]]])])->fields->haveFiles());
         }
+    }
+
+    public function testIdsCanBeTakenOutOfOthers(): void
+    {
+        // WHEN
+        $left = new FileIds(self::id(3), self::id(1), self::id(2))->without(new FileIds(self::id(1), self::id(4)));
+
+        // THEN
+        self::assertEquals([self::id(2), self::id(3)], iterator_to_array($left));
     }
 
     private static function id(int $number): FileId

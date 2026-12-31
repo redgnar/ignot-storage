@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\UserInterface\Console;
+
+use App\Application\Files\PurgedFile;
+use App\Application\Files\PurgeFiles;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+
+/** It says nothing when there was nothing to do, because it is run every few minutes. */
+#[AsCommand('app:files:purge', 'Removes the bytes of files that were removed, and files no object has named within ' . PurgeFiles::TIME_TO_NAME)]
+final readonly class PurgeFilesCommand
+{
+    public function __construct(private PurgeFiles $purgeFiles) {}
+
+    public function __invoke(OutputInterface $output): int
+    {
+        $errors = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
+        $removed = $failed = 0;
+
+        foreach (($this->purgeFiles)() as $purged) {
+            if ($purged->failure === null) {
+                ++$removed;
+
+                if ($purged->isAbandoned()) {
+                    $output->writeln('No object has named ' . self::describe($purged));
+                }
+            } else {
+                ++$failed;
+                $errors->writeln(\sprintf('Not removed: %s/%s: %s', $purged->type->value, $purged->file->id->value, $purged->failure->getMessage()), OutputInterface::OUTPUT_RAW);
+            }
+        }
+
+        if ($removed > 0) {
+            $output->writeln(\sprintf('Files removed: %d', $removed));
+        }
+
+        return $failed === 0 ? Command::SUCCESS : Command::FAILURE;
+    }
+
+    private static function describe(PurgedFile $purged): string
+    {
+        return FileLine::of($purged->type->value . '/' . $purged->file->id->value, $purged->file);
+    }
+}

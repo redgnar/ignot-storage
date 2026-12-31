@@ -10,6 +10,9 @@ use Ingot\Error\ErrorReport;
 /** What came of the wish of an object to have the files its content names. */
 final readonly class FileClaim
 {
-    /** @param FileIds $new those that no object had before */
-    public function __construct(public FileIds $new, public ErrorReport $findings) {}
+    /**
+     * @param FileIds $named all of them
+     * @param FileIds $new those that no object had before
+     */
+    public function __construct(public FileIds $named, public FileIds $new, public ErrorReport $findings) {}
 }
