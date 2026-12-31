@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence;
 
 use App\Application\Access\VisibleType;
 use App\Application\Files\Port\FileReader;
+use App\Application\Objects\LocatedField;
 use App\Domain\Files\FileId;
 use App\Domain\Files\StoredFile;
 use App\Domain\Files\StoredFiles;
@@ -24,7 +25,10 @@ final readonly class DbalFileReader implements FileReader
         /** @var Row|false $row */
         $row = $this->compiler->within($select, $type, 'f.object_id')->fetchAssociative();
 
-        return $row === false ? null : FileRow::read($row);
+        $file = $row === false ? null : FileRow::read($row);
+        $field = $file === null ? null : LocatedField::find($type->type->definition->fields, $file->field->value);
+
+        return $field instanceof LocatedField ? $file : null;
     }
 
     public function page(Type $type, ?FileId $after, int $limit): StoredFiles

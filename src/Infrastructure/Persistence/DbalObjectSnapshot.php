@@ -22,6 +22,7 @@ use App\Domain\Types\Field\ExternalAddressField;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\MaskedField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Field\TextField;
@@ -190,6 +191,12 @@ final class DbalObjectSnapshot implements ObjectSnapshot
 
             foreach ($rows as $row) {
                 $values = self::values($list->fields(), $row, 'f');
+
+                // What it holds is hidden, and it would say that there is something.
+                if ($values === []) {
+                    continue;
+                }
+
                 $entries[(string) $row['parent_id']][] = $list->of instanceof StructureField ? new StructureValue(new FieldValues($list->of->fields, ...$values)) : $values[0]->value;
             }
 
@@ -304,6 +311,8 @@ final class DbalObjectSnapshot implements ObjectSnapshot
         foreach ($fields as $index => $field) {
             if ($field instanceof SimpleField && $row[$prefix . $index] !== null) {
                 $values[] = new NamedValue($field->name, StoredValue::read($field, $row[$prefix . $index]));
+            } elseif ($field instanceof MaskedField && $row[$prefix . $index] !== null) {
+                $values[] = new NamedValue($field->name, $field->read((string) $row[$prefix . $index]));
             } elseif ($field instanceof StructureField) {
                 $inner = self::values($field->fields, $row, $prefix . $index . '_');
 

@@ -111,18 +111,47 @@ final class ReadingTest extends ApiTestCase
         self::assertSame($ask('filter=unit == \'/objects/nothing/' . self::UNIT . '\''), $ask('filter=unit == \'/objects/unit/' . self::UNIT . '\''));
     }
 
-    public function testAProfileThatDoesNotShowEverythingOpensNothingOfTheType(): void
+    public function testATypeOfWhichNothingIsShownIsRefusedButItsReferencesAreNotToldOf(): void
     {
         // GIVEN
-        $this->profile('partial', ['contract' => ['classifications' => self::SHOW, 'fields' => ['plan' => 'mask']], 'unit' => ['classifications' => self::SHOW]]);
-        $token = $this->token('partial');
+        $this->profile('nothing', ['contract' => ['classifications' => ['internal' => 'show']], 'unit' => ['classifications' => self::SHOW]]);
+        $token = $this->token('nothing');
 
-        foreach (['/types/contract', '/objects/contract', '/objects/contract/' . self::MINE, '/objects/contract/' . self::MINE . '/audit', '/files/contract/' . self::SCAN, '/changes/contract', '/objects/unit/' . self::UNIT . '/referrers', '/objects/contract/' . self::NEVER] as $path) {
+        foreach (['/types/contract', '/objects/contract', '/objects/contract/' . self::MINE, '/objects/contract/' . self::MINE . '/audit', '/files/contract/' . self::SCAN, '/changes/contract', '/objects/contract/' . self::NEVER] as $path) {
             // THEN
             self::assertProblem(403, [], $this->read($token, $path));
         }
 
-        self::assertSame(200, $this->read($token, '/objects/unit')->getStatusCode());
+        self::assertSame(['referrers' => []], self::json($this->read($token, '/objects/unit/' . self::UNIT . '/referrers')));
+    }
+
+    public function testWhatIsMaskedIsNamedBesideTheContent(): void
+    {
+        // GIVEN
+        $this->put('PUT', '/objects/contract/' . self::MINE, ['unit' => self::UNIT, 'scan' => self::SCAN, 'seat' => ['of' => self::UNIT], 'parts' => [['of' => self::UNIT], ['of' => self::UNIT]]]);
+        $this->profile('partial', ['contract' => ['classifications' => self::SHOW, 'fields' => ['unit' => 'mask', 'scan' => 'mask', 'seat' => 'mask', 'parts.of' => 'mask', 'plan' => 'hide']], 'unit' => ['classifications' => self::SHOW]]);
+        $token = $this->token('partial');
+        $expected = [
+            'content' => ['unit' => null, 'seat' => null, 'others' => [], 'parts' => [['of' => null], ['of' => null]], 'after' => null, 'scan' => null],
+            'masked' => ['/unit', '/seat', '/parts/0/of', '/parts/1/of', '/scan'],
+        ];
+
+        // THEN
+        foreach (['', '?select=*', '/revisions/2'] as $way) {
+            $read = self::json($this->read($token, '/objects/contract/' . self::MINE . $way));
+            self::assertSame($expected, ['content' => $read['content'], 'masked' => $read['masked']], $way);
+        }
+
+        $definition = (array) self::json($this->read($token, '/types/contract'))['definition'];
+        self::assertSame(['unit', 'seat', 'others', 'parts', 'after', 'scan'], array_column((array) $definition['fields'], 'name'));
+        self::assertSame(
+            ['kind' => 'list', 'name' => 'parts', 'classification' => 'public', 'description' => 'A field.', 'of' => ['kind' => 'structure', 'fields' => [['kind' => 'reference', 'name' => 'of', 'classification' => 'public', 'description' => 'A field.', 'to' => 'unit', 'masked' => true]]]],
+            ((array) $definition['fields'])[3],
+        );
+        self::assertSame([['scan', true]], array_map(static fn(mixed $field): array => [((array) $field)['name'], ((array) $field)['masked'] ?? null], \array_slice((array) $definition['fields'], 5)));
+        self::assertProblem(404, [], $this->read($token, '/files/contract/' . self::SCAN));
+        self::assertProblem(404, [], $this->read(null, '/files/contract/' . self::SCAN . '?access_token=' . $this->token('partial', ['only' => ['type' => 'contract', 'id' => self::MINE, 'file' => 'scan']])));
+        self::assertSame(['others'], array_column((array) self::json($this->read($token, '/objects/unit/' . self::UNIT . '/referrers'))['referrers'], 'field'));
     }
 
     public function testAProfileThatIsReplacedCountsForTheTokensItHas(): void

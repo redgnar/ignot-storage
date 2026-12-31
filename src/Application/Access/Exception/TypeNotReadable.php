@@ -11,6 +11,6 @@ final class TypeNotReadable extends \RuntimeException
 {
     public static function named(TypeName $type): self
     {
-        return new self(\sprintf('The type "%s" cannot be read with this profile: it does not show every field, or its filter does not fit the type.', $type->value));
+        return new self(\sprintf('The type "%s" cannot be read with this profile: it shows none of the fields, or its filter does not fit the type.', $type->value));
     }
 }

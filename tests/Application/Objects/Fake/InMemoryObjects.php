@@ -35,17 +35,16 @@ use App\Domain\Objects\Event\ObjectCreated;
 use App\Domain\Objects\Event\ObjectDeleted;
 use App\Domain\Objects\Event\ObjectErased;
 use App\Domain\Objects\ObjectContent;
+use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectReferences;
 use App\Domain\Objects\ObjectRepository;
-use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\Value\FieldValue;
 use App\Domain\Types\Value\ListValue;
-use App\Domain\Types\Value\NamedValue;
 use App\Domain\Types\Value\ReferenceValue;
 use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
@@ -206,7 +205,7 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         ));
 
         return new ObjectViews($query->size !== null && \count($found) > $query->size->value, ...array_map(
-            static fn(ObjectView $object): ObjectView => new ObjectView($object->id, $object->revision, $object->created, $object->changed, $query->fields, self::only($query->fields, $object->content)),
+            static fn(ObjectView $object): ObjectView => new ObjectView($object->id, $object->revision, $object->created, $object->changed, $query->fields, ObjectContentParser::shown($query->fields, $object->content->toJson())),
             \array_slice($found, 0, $query->size?->value),
         ));
     }
@@ -313,21 +312,6 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         $order = $order === 0 ? strcmp($one[1]->value, $other[1]->value) : $order;
 
         return $query->sort->descending ? -$order : $order;
-    }
-
-    private static function only(Fields $fields, ObjectContent $content): ObjectContent
-    {
-        $values = [];
-
-        foreach ($fields as $field) {
-            $value = $content->valueOf($field->name);
-
-            if ($value !== null) {
-                $values[] = new NamedValue($field->name, $value);
-            }
-        }
-
-        return new ObjectContent($fields, ...$values);
     }
 
     private static function key(Type $type, ObjectId $id): string

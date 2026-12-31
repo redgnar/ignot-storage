@@ -34,7 +34,7 @@ final readonly class GetReferrers
     public function __construct(private VisibleTypes $types, private ObjectRegistry $registry, private PointingFieldReader $pointing, private ObjectReader $objects) {}
 
     /**
-     * Without what the reader cannot see, and without the fields of types that do not exist for them.
+     * Without what the reader cannot see, and without the fields and the types that do not exist for them.
      *
      * @throws TypeNotFound
      * @throws TypeNotReadable
@@ -56,7 +56,7 @@ final readonly class GetReferrers
         $fields = [];
 
         foreach ($this->pointing->fields($typeName) as $field) {
-            $type = $this->types->see($reader, $field->type);
+            $type = $this->types->through($reader, $field);
 
             if ($type !== null) {
                 $fields[] = [$field, $type];

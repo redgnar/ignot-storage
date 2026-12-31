@@ -15,6 +15,7 @@ use App\Domain\Files\FileHash;
 use App\Domain\Files\FileName;
 use App\Domain\Files\FileSize;
 use App\Domain\Types\Field\MediaType;
+use App\Domain\Types\TypeName;
 use App\Tests\Application\Access\Readers;
 use App\Tests\Application\Objects\SelectionTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -116,13 +117,41 @@ final class SelectionParserTest extends SelectionTestCase
         }
     }
 
-    public function testATypeThatIsShownInPartOnlyIsNotOpened(): void
+    public function testAMaskedFieldIsSelectedWithoutWhatIsInsideAndAHiddenOneIsUnknown(): void
+    {
+        // GIVEN
+        $order = VisibleType::everything($this->type('order'));
+        $reader = Readers::with(['order' => ['fields' => ['delivery' => 'mask', 'items.for' => 'mask']], 'customer' => ['fields' => ['name' => 'hide', 'parent' => 'mask']]]);
+        $masked = $this->visible()->find($reader, new TypeName('order'));
+
+        // THEN
+        self::assertSame('order(customer:customer(parent))', self::text($this->parser()->parse($reader, 'customer{parent{nothing{deep}}}', $order)));
+        self::assertSame('order(delivery,items(for))', self::text($this->parser()->parse($reader, 'delivery{nothing,to{city}},items{for{nothing}}', $masked)));
+
+        $words = [];
+
+        foreach (['name', 'nothing'] as $field) {
+            try {
+                // WHEN
+                $this->parser()->parse($reader, \sprintf('customer{%s}', $field), $order);
+                self::fail('The selection was accepted.');
+            } catch (QueryNotValid $refusal) {
+                // THEN
+                self::assertCount(1, $refusal->findings);
+                $words[] = [$refusal->findings[0]->parameter, $refusal->findings[0]->code, strtr($refusal->findings[0]->message, ['"' . $field . '"' => '…'])];
+            }
+        }
+
+        self::assertSame($words[1], $words[0]);
+    }
+
+    public function testATypeOfWhichNothingIsShownIsNotOpened(): void
     {
         // THEN
         $this->expectException(TypeNotReadable::class);
 
         // WHEN
-        $this->parser()->parse(Readers::with(['order' => [], 'customer' => ['fields' => ['name' => 'hide']]]), 'customer{parent}', VisibleType::everything($this->type('order')));
+        $this->parser()->parse(Readers::with(['order' => [], 'customer' => ['classifications' => ['pii' => 'show']]]), 'customer{parent}', VisibleType::everything($this->type('order')));
     }
 
     private static function facts(): FileFacts

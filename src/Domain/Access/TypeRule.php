@@ -8,6 +8,8 @@ use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\MaskedField;
+use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\TypeName;
 
@@ -22,24 +24,45 @@ final readonly class TypeRule
         public FieldRules $fields,
     ) {}
 
-    /** Whether nothing of an object is masked or hidden. */
-    public function showsAll(Fields $fields): bool
+    /**
+     * What is seen of the fields of the type: the hidden ones are not there, and a MaskedField stands for a masked one.
+     *
+     * @return Fields|null null when nothing is
+     */
+    public function shown(Fields $fields): ?Fields
     {
+        return $this->only($fields, '');
+    }
+
+    /** @param string $within the beginning of the paths of these fields */
+    private function only(Fields $fields, string $within): ?Fields
+    {
+        $shown = [];
+
         foreach ($fields as $field) {
-            if ($this->visibilityOf($field->name->value, $field) !== Visibility::Show) {
-                return false;
-            }
+            $visibility = $this->visibilityOf($within . $field->name->value, $field);
+            $part = $visibility === Visibility::Hide ? null : $this->part($field);
 
-            $whole = $field instanceof ListField ? $field->of : $field;
-
-            foreach ($whole instanceof StructureField ? $whole->fields : [] as $part) {
-                if ($this->visibilityOf($field->name->value . '.' . $part->name->value, $part) !== Visibility::Show) {
-                    return false;
-                }
+            if ($part !== null) {
+                $shown[] = $visibility === Visibility::Mask ? new MaskedField($part) : $part;
             }
         }
 
-        return true;
+        return $shown === [] ? null : new Fields(...$shown);
+    }
+
+    /** @return SimpleField|StructureField|ListField|null null when nothing inside is seen */
+    private function part(Field $field): SimpleField|StructureField|ListField|null
+    {
+        $structure = $field instanceof ListField ? $field->of : $field;
+
+        if (($field instanceof StructureField || $field instanceof ListField) && $structure instanceof StructureField) {
+            $inside = $this->only($structure->fields, $field->name->value . '.');
+
+            return $inside === null ? null : $field->showing($inside);
+        }
+
+        return $field instanceof SimpleField || $field instanceof ListField ? $field : throw new \LogicException(\sprintf('No rule for a field of class %s.', $field::class));
     }
 
     private function visibilityOf(string $path, Field $field): Visibility

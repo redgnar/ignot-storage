@@ -15,10 +15,13 @@ use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Objects\Filter\ParameterUse;
 use App\Application\Objects\QueryFinding;
 use App\Application\Types\TypeNames;
+use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\GivenValue;
 use App\Domain\Access\GivenValues;
 use App\Domain\Access\ParameterName;
+use App\Domain\Access\ProfileName;
 use App\Domain\Types\Exception\ValueNotValid;
+use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
@@ -114,6 +117,55 @@ final class FilterParserTest extends DefinitionTestCase
             self::assertSame($codes, array_map(static fn(QueryFinding $finding): string => $finding->code, $refusal->findings));
             self::assertSame('filter', $refusal->findings[0]->parameter);
             self::assertStringContainsString($message, $refusal->findings[0]->message);
+        }
+    }
+
+    #[TestWith(['hide'])]
+    #[TestWith(['mask'])]
+    public function testAFieldThatIsNotShownIsRefusedInTheWordsForOneThatIsNot(string $visibility): void
+    {
+        // GIVEN
+        $hidden = ['total', 'address.city', 'tags', 'items'];
+        $rule = json_encode(['classifications' => ['public' => 'show'], 'fields' => array_fill_keys($hidden, $visibility)], \JSON_THROW_ON_ERROR);
+        $shown = new AccessDocuments()->profile(\sprintf('{"description": "A.", "types": {"order": %s}}', $rule))->named(new ProfileName('reader'))->types->of(new TypeName('order'))?->shown(self::fields());
+        self::assertNotNull($shown);
+
+        foreach (['total == 1', 'total == "a"', 'total', 'address.city == null', "tags in ['a']", 'items == null', 'items.city == 1'] as $filter) {
+            $words = [];
+
+            foreach ([$filter, (string) preg_replace('/city|^[a-z]+(?!\.)/', 'nothing', $filter, 1)] as $expression) {
+                try {
+                    // WHEN
+                    FilterParser::parse($expression, $shown);
+                    self::fail('The filter was accepted.');
+                } catch (QueryNotValid $refusal) {
+                    $words[] = array_map(static fn(QueryFinding $finding): array => [$finding->parameter, $finding->code, (string) preg_replace('/"[a-z.]+"/', '"…"', $finding->message)], $refusal->findings);
+                }
+            }
+
+            // THEN
+            self::assertSame('query.unknown_field', $words[0][0][1] ?? null, $filter);
+            self::assertSame($words[1], $words[0], $filter);
+        }
+
+        self::assertSame($visibility === 'mask', array_any(iterator_to_array($shown), static fn(Field $field): bool => $field->name->value === 'total'));
+    }
+
+    public function testNoFieldThatCannotBeUsedIsSuggested(): void
+    {
+        foreach (['{"address.city": "mask"}' => '"address" is a structure. Name one of its fields, such as "address.floor".', '{"address": "show", "address.city": "mask", "address.floor": "mask", "address.lift": "mask", "address.note": "mask"}' => 'none of its fields can be named here'] as $rules => $message) {
+            // GIVEN
+            $shown = new AccessDocuments()->profile(\sprintf('{"description": "A.", "types": {"order": {"classifications": {"public": "show"}, "fields": %s}}}', $rules))->named(new ProfileName('reader'))->types->of(new TypeName('order'))?->shown(self::fields());
+            self::assertNotNull($shown);
+
+            try {
+                // WHEN
+                FilterParser::parse('address == null', $shown);
+                self::fail('The filter was accepted.');
+            } catch (QueryNotValid $refusal) {
+                // THEN
+                self::assertStringContainsString($message, $refusal->findings[0]->message);
+            }
         }
     }
 

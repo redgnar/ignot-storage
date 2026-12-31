@@ -61,7 +61,7 @@ final class EveryReadingUseCaseTest extends TestCase
 
         // WHEN
         foreach ([...self::sources('Application'), ...self::sources('Infrastructure'), ...self::sources('UserInterface')] as $file) {
-            if (preg_match('/VisibleType::everything\(|new VisibleType\(/', (string) file_get_contents($file)) === 1) {
+            if (preg_match('/VisibleType::(everything|by)\(/', (string) file_get_contents($file)) === 1) {
                 $everything[] = substr($file, \strlen(self::root()));
             }
         }

@@ -78,7 +78,7 @@ final readonly class DbalRevisionReader implements RevisionReader
     private static function content(Type $type, string $json): ObjectContent
     {
         try {
-            return ObjectContentParser::parse($type->definition->fields, $json);
+            return ObjectContentParser::shown($type->definition->fields, $json);
         } catch (ObjectNotValid $exception) {
             throw new \LogicException(\sprintf('A stored revision of the type "%s" is not valid.', $type->definition->name->value), previous: $exception);
         }

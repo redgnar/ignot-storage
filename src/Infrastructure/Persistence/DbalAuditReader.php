@@ -13,6 +13,7 @@ use App\Application\PageSize;
 use App\Domain\Objects\ChangeNumber;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
+use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\FieldNames;
 use Doctrine\DBAL\Connection;
@@ -38,23 +39,26 @@ final readonly class DbalAuditReader implements AuditReader
         /** @var list<array{seq: int|numeric-string, operation: string, rev: int|numeric-string, fields: string, created_at: string, created_by: string}> $rows */
         $rows = $this->compiler->within($query, $type, 'c.object_id')->fetchAllAssociative();
 
+        $shown = array_map(static fn(Field $field): string => $field->name->value, iterator_to_array($type->type->definition->fields));
+
         return new AuditEntries(...array_map(
             static fn(array $row): AuditEntry => new AuditEntry(
                 new ChangeNumber((int) $row['seq']),
                 ChangeOperation::from($row['operation']),
                 new RevisionNumber((int) $row['rev']),
                 RegistryRow::authorship($row['created_by'], $row['created_at']),
-                self::fields($row['fields']),
+                self::fields($row['fields'], $shown),
             ),
             $rows,
         ));
     }
 
-    private static function fields(string $json): FieldNames
+    /** @param array<string> $shown */
+    private static function fields(string $json, array $shown): FieldNames
     {
         /** @var list<string> $names */
         $names = json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
 
-        return new FieldNames(...array_map(static fn(string $name): FieldName => new FieldName($name), $names));
+        return new FieldNames(...array_map(static fn(string $name): FieldName => new FieldName($name), array_values(array_intersect($names, $shown))));
     }
 }

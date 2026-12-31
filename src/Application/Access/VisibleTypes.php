@@ -11,6 +11,8 @@ use App\Application\Access\Exception\TypeNotReadable;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\TypeNotVersioned;
 use App\Application\Objects\Filter\FilterParser;
+use App\Application\Objects\LocatedField;
+use App\Application\Objects\PointingField;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
 use App\Application\Types\TypeNames;
@@ -36,19 +38,23 @@ final readonly class VisibleTypes
     }
 
     /**
-     * As find(), for a type that is read already.
+     * The type of a field that points at others.
      *
-     * @return VisibleType|null null when it does not exist for who reads
+     * @return VisibleType|null null when the type, or the field in it, does not exist for who reads
      *
      * @throws TypeNotReadable
      * @throws TokenForOneFile
      * @throws AccessTokenRefused
      */
-    public function see(Reader $reader, Type $type): ?VisibleType
+    public function through(Reader $reader, PointingField $field): ?VisibleType
     {
-        $rule = $reader->ruleOf($type->definition->name);
+        $rule = $reader->ruleOf($field->type->definition->name);
+        $shown = $rule?->shown($field->type->definition->fields);
 
-        return $rule === null ? null : $this->visible($reader, $rule, $type, $reader->types());
+        // Before the type is judged: a refusal would say that something points there.
+        return $rule === null || $shown === null || !LocatedField::find($shown, $field->field->path()) instanceof LocatedField
+            ? null
+            : $this->visible($reader, $rule, $field->type, $reader->types());
     }
 
     /**
@@ -99,14 +105,11 @@ final readonly class VisibleTypes
      */
     private function visible(Reader $reader, TypeRule $rule, Type $type, TypeNames $known): VisibleType
     {
-        $fields = $type->definition->fields;
-
-        if (!$rule->showsAll($fields)) {
-            throw TypeNotReadable::named($rule->type);
-        }
-
         try {
-            return new VisibleType($type, $rule->filter === null ? null : FilterParser::filled($rule->filter->expression, $fields, $reader->values), $known);
+            // The filter of a profile can use what is hidden or masked for its readers.
+            $rows = $rule->filter === null ? null : FilterParser::filled($rule->filter->expression, $type->definition->fields, $reader->values);
+
+            return VisibleType::by($rule, $type, $rows, $known) ?? throw TypeNotReadable::named($rule->type);
         } catch (QueryNotValid) {
             throw TypeNotReadable::named($rule->type);
         } catch (ValueNotValid) {

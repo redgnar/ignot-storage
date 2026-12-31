@@ -9,16 +9,22 @@ use App\Application\Access\Exception\ChangesNotReadable;
 use App\Application\Access\Exception\TokenForOneFile;
 use App\Application\Access\Exception\TypeNotReadable;
 use App\Application\Access\Reader;
+use App\Application\Access\VisibleType;
 use App\Application\Access\VisibleTypes;
 use App\Application\Objects\Exception\TypeNotVersioned;
 use App\Application\Objects\Filter\FieldComparison;
+use App\Application\Objects\LocatedField;
+use App\Application\Objects\PointingField;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
 use App\Domain\Access\FileScope;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldPath;
+use App\Domain\Types\Field\MaskedField;
+use App\Domain\Types\Field\OnDelete;
 use App\Domain\Types\TypeName;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class VisibleTypesTest extends AccessTestCase
 {
@@ -57,15 +63,48 @@ final class VisibleTypesTest extends AccessTestCase
             }
         }
 
-        self::assertNull($this->visible()->see($reader, new GetType($this->types)(new TypeName('unit'))));
-        self::assertNotNull($this->visible()->see($reader, new GetType($this->types)(new TypeName('contract'))));
+        self::assertNull($this->visible()->through(Readers::ofAll('unit'), $this->pointing()));
+        self::assertNotNull($this->visible()->through($reader, $this->pointing()));
+    }
+
+    /** @param array<string, mixed> $rule */
+    #[TestWith([['fields' => ['unit' => 'hide']]])]
+    #[TestWith([['fields' => ['unit' => 'mask']]])]
+    #[TestWith([['fields' => ['unit' => 'hide'], 'filter' => 'colour == 1']])]
+    #[TestWith([['classifications' => ['internal' => 'show']]])]
+    public function testNothingIsReachedThroughAReferenceThatIsNotShown(array $rule): void
+    {
+        self::assertNull($this->visible()->through(Readers::with(['contract' => $rule]), $this->pointing()));
+    }
+
+    public function testATypeHasOnlyWhatItsRuleShows(): void
+    {
+        // GIVEN
+        $hidden = ['number', 'scan', 'place', 'clauses', 'photos', 'tags'];
+        $reader = Readers::with(['contract' => ['filter' => 'number == 1', 'fields' => ['note' => 'mask'] + array_fill_keys($hidden, 'hide')]]);
+
+        foreach ([...$this->ways(), fn(Reader $reader): mixed => $this->visible()->through($reader, $this->pointing())] as $way) {
+            // WHEN
+            try {
+                $type = $way($reader, new TypeName('contract'));
+            } catch (TypeNotVersioned|ChangesNotReadable) {
+                continue;
+            }
+
+            // THEN
+            self::assertInstanceOf(VisibleType::class, $type);
+            [$unit, $note] = iterator_to_array($type->type->definition->fields);
+            self::assertSame(['unit', 'note', 2], [$unit->name->value, $note->name->value, \count($type->type->definition->fields)]);
+            self::assertInstanceOf(MaskedField::class, $note);
+            self::assertInstanceOf(FieldComparison::class, $type->rows);
+        }
     }
 
     /** @param class-string<\Throwable> $refusal */
     #[DataProvider('unfit')]
     public function testWhatCannotBeDecidedIsClosedOnEveryWay(Reader $reader, string $refusal): void
     {
-        foreach ([...$this->ways(), fn(Reader $reader, TypeName $name): mixed => $this->visible()->see($reader, new GetType($this->types)($name))] as $way) {
+        foreach ([...$this->ways(), fn(Reader $reader, TypeName $name): mixed => $this->visible()->through($reader, $this->pointing()) ?? throw TypeNotReadable::named($name)] as $way) {
             try {
                 // WHEN
                 $way($reader, new TypeName('contract'));
@@ -80,8 +119,7 @@ final class VisibleTypesTest extends AccessTestCase
     /** @return iterable<string, array{Reader, class-string<\Throwable>}> */
     public static function unfit(): iterable
     {
-        yield 'a field is masked' => [Readers::with(['contract' => ['fields' => ['note' => 'mask']]]), TypeNotReadable::class];
-        yield 'a classification has no rule' => [Readers::with(['contract' => ['classifications' => ['internal' => 'show']]]), TypeNotReadable::class];
+        yield 'nothing is shown' => [Readers::with(['contract' => ['classifications' => ['internal' => 'show']]]), TypeNotReadable::class];
         yield 'the filter names a field that is gone' => [Readers::with(['contract' => 'colour == 1']), TypeNotReadable::class];
         yield 'the filter has a value its field cannot have now' => [Readers::with(['contract' => 'number == 100']), TypeNotReadable::class];
         yield 'the filter is none' => [Readers::with(['contract' => 'number ==']), TypeNotReadable::class];
@@ -128,7 +166,7 @@ final class VisibleTypesTest extends AccessTestCase
             fn(): mixed => $this->visible()->find($reader, $contract),
             fn(): mixed => $this->visible()->versioned($reader, $contract),
             fn(): mixed => $this->visible()->withChanges($reader, $contract),
-            fn(): mixed => $this->visible()->see($reader, new GetType($this->types)($contract)),
+            fn(): mixed => $this->visible()->through($reader, $this->pointing()),
             static fn(): mixed => $reader->types(),
         ] as $way) {
             try {
@@ -147,6 +185,16 @@ final class VisibleTypesTest extends AccessTestCase
     private function ways(): array
     {
         return [$this->visible()->find(...), $this->visible()->versioned(...), $this->visible()->withChanges(...), $this->visible()->withFiles(...)];
+    }
+
+    /** The unit of a contract. */
+    private function pointing(): PointingField
+    {
+        $contract = new GetType($this->types)(new TypeName('contract'));
+        $unit = LocatedField::find($contract->definition->fields, 'unit');
+        self::assertInstanceOf(LocatedField::class, $unit);
+
+        return new PointingField($contract, $unit, OnDelete::Refuse);
     }
 
     private function visible(): VisibleTypes

@@ -6,6 +6,7 @@ namespace App\Tests\Application\Files\Fake;
 
 use App\Application\Access\VisibleType;
 use App\Application\Files\Port\FileReader;
+use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectPresence;
 use App\Domain\Files\FileId;
 use App\Domain\Files\FileIds;
@@ -34,7 +35,11 @@ final class InMemoryFiles implements FileReader, FileRepository
             return null;
         }
 
-        return $file === null ? null : clone $file;
+        if ($file === null || ($type instanceof VisibleType && !LocatedField::find($type->type->definition->fields, $file->field->value) instanceof LocatedField)) {
+            return null;
+        }
+
+        return clone $file;
     }
 
     public function findAll(Type $type, FileIds $ids): StoredFiles

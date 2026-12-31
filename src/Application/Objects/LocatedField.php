@@ -105,9 +105,10 @@ final readonly class LocatedField
     /** Why it cannot be compared or sorted by as a whole. */
     public static function refusalOf(StructureField|ListField $field): string
     {
-        $names = array_map(static fn(Field $inner): string => $field->name->value . '.' . $inner->name->value, iterator_to_array($field instanceof ListField ? $field->fields() : $field->fields));
+        $kind = $field instanceof ListField ? 'list' : 'structure';
+        $inner = array_find(iterator_to_array($field instanceof ListField ? $field->fields() : $field->fields), static fn(Field $inner): bool => $inner instanceof SimpleField);
 
-        return \sprintf('"%s" is a %s. Name one of its fields, such as "%s".', $field->name->value, $field instanceof ListField ? 'list' : 'structure', $names[0]);
+        return \sprintf($inner === null ? '"%s" is a %s, and none of its fields can be named here.' : '"%s" is a %s. Name one of its fields, such as "%1$s.%3$s".', $field->name->value, $kind, $inner?->name->value);
     }
 
     private static function named(Fields $fields, string $name): SimpleField|StructureField|ListField|null

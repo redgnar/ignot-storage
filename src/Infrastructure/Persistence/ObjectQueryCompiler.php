@@ -15,8 +15,11 @@ use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectQuery;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\MaskedField;
+use App\Domain\Types\Field\MaskedPart;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
@@ -71,12 +74,12 @@ final readonly class ObjectQueryCompiler
         $columns = ['parent_id'];
 
         foreach ($list->fields() as $index => $field) {
-            $columns[] = \sprintf('%s AS f%d', $this->connection->quoteSingleIdentifier($field->name->value), $index);
+            $columns[] = \sprintf('%s AS f%d', $this->shown($type, $field, 'e.'), $index);
         }
 
         $select = $this->connection->createQueryBuilder()
             ->select(...$columns)
-            ->from(TypeTableNames::part($type->definition->name, $type->version->major, $list->name))
+            ->from(TypeTableNames::part($type->definition->name, $type->version->major, $list->name), 'e')
             ->orderBy('parent_id')
             ->addOrderBy(TypeTableNames::POSITION);
 
@@ -173,12 +176,14 @@ final readonly class ObjectQueryCompiler
         foreach ($fields as $index => $field) {
             if ($field instanceof SimpleField) {
                 $columns[] = \sprintf('%s AS f%d', $this->column(new LocatedField($field)), $index);
+            } elseif ($field instanceof MaskedField) {
+                $columns[] = \sprintf('%s AS f%d', $this->shown($type, $field, 'd.'), $index);
+                $structures += $field->field instanceof StructureField ? [$field->name->value => $field->field] : [];
             } elseif ($field instanceof StructureField) {
                 $structures[$field->name->value] = $field;
 
                 foreach ($field->fields as $number => $inner) {
-                    \assert($inner instanceof SimpleField);
-                    $columns[] = \sprintf('%s AS f%d_%d', $this->column(new LocatedField($inner, $field)), $index, $number);
+                    $columns[] = \sprintf('%s AS f%d_%d', $this->shown($type, $inner, self::alias($field) . '.'), $index, $number);
                 }
             }
         }
@@ -194,6 +199,47 @@ final readonly class ObjectQueryCompiler
         }
 
         return $select;
+    }
+
+    /**
+     * The value of a field, or no more of it than its mask leaves: an empty text when there is a value and nothing of it is shown.
+     *
+     * @param string $table the one that has its column, with a dot
+     */
+    private function shown(Type $type, Field $field, string $table): string
+    {
+        $column = $table . $this->connection->quoteSingleIdentifier($field->name->value);
+
+        if (!$field instanceof MaskedField) {
+            return $column;
+        }
+
+        $platform = $this->connection->getDatabasePlatform();
+        $length = $platform->getLengthExpression($column);
+
+        return match (true) {
+            $field->field instanceof StructureField => \sprintf("CASE WHEN %s THEN '' END", $this->anyOf($field->field->fields, self::alias($field->field) . '.')),
+            $field->field instanceof ListField => \sprintf(
+                "CASE WHEN EXISTS (SELECT 1 FROM %s m WHERE m.parent_id = d.id AND (%s)) THEN '' END",
+                TypeTableNames::part($type->definition->name, $type->version->major, $field->name),
+                $this->anyOf($field->field->fields(), 'm.'),
+            ),
+            $field->shows() === MaskedPart::LastCharacters => \sprintf(
+                "CASE WHEN %s >= %d THEN %s WHEN %s IS NOT NULL THEN '' END",
+                $length,
+                MaskedField::LEAST_CHARACTERS,
+                $platform->getSubstringExpression($column, \sprintf('%s - %d', $length, MaskedField::SHOWN_CHARACTERS - 1)),
+                $column,
+            ),
+            $field->shows() === MaskedPart::Year => $platform->getSubstringExpression(\sprintf('CAST(%s AS CHAR(10))', $column), '1', '4'),
+            default => \sprintf("CASE WHEN %s IS NOT NULL THEN '' END", $column),
+        };
+    }
+
+    /** Whether one of the fields has a value. */
+    private function anyOf(Fields $fields, string $table): string
+    {
+        return implode(' OR ', array_map(fn(Field $field): string => $table . $this->connection->quoteSingleIdentifier($field->name->value) . ' IS NOT NULL', iterator_to_array($fields)));
     }
 
     /** @param bool $ofFew whether the rest of the query leaves few objects, so that their entries are looked up and not those that match */

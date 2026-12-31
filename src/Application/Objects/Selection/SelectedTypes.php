@@ -10,10 +10,10 @@ use App\Application\Access\Exception\TypeNotReadable;
 use App\Application\Access\Reader;
 use App\Application\Access\VisibleType;
 use App\Application\Access\VisibleTypes;
+use App\Application\Objects\PointingField;
 use App\Application\Objects\Port\PointingFieldReader;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Domain\Types\Field\OnDelete;
-use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 
 /** The types of one selection, each of them read once. */
@@ -22,7 +22,7 @@ final class SelectedTypes
     /** @var array<string, VisibleType|null> */
     private array $types = [];
 
-    /** @var array<string, array<string, Type>> */
+    /** @var array<string, array<string, PointingField>> */
     private array $dependents = [];
 
     public function __construct(private readonly Reader $reader, private readonly VisibleTypes $visible, private readonly PointingFieldReader $pointing) {}
@@ -61,13 +61,13 @@ final class SelectedTypes
 
             foreach ($this->pointing->fields($on) as $field) {
                 if ($field->onDelete === OnDelete::Cascade) {
-                    $this->dependents[$on->value][$field->type->definition->name->value] = $field->type;
+                    $this->dependents[$on->value][$field->type->definition->name->value] = $field;
                 }
             }
         }
 
-        $type = $this->dependents[$on->value][$name] ?? null;
+        $field = $this->dependents[$on->value][$name] ?? null;
 
-        return $type === null ? null : $this->visible->see($this->reader, $type);
+        return $field === null ? null : $this->visible->through($this->reader, $field);
     }
 }

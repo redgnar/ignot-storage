@@ -17,6 +17,7 @@ use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\FileField;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\MaskedField;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Field\StructureField;
 
@@ -124,7 +125,8 @@ final readonly class SelectionParser
     {
         $holds = $field instanceof ListField ? $field->of : $field;
 
-        if ($name->inside === null) {
+        // Nothing behind a mask can be opened, and the braces are passed over, so that one request serves several profiles.
+        if ($name->inside === null || $field instanceof MaskedField) {
             return new SelectedField($field);
         }
 
