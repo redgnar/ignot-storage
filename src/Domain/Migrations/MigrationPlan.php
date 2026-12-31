@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Migrations;
 
+use App\Domain\Files\FieldMoves;
 use App\Domain\Migrations\Exception\MigrationNotValid;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Types\Change\FieldOrigins;
+use App\Domain\Types\Change\PlacedFields;
 use App\Domain\Types\Field\FieldPath;
+use App\Domain\Types\Field\FileField;
+use App\Domain\Types\Field\ListField;
 use App\Domain\Types\TypeDefinition;
 
 /** Steps that were checked against both definitions, and can be made with every object. */
@@ -37,9 +41,48 @@ final readonly class MigrationPlan
         return isset($this->casts[$field->value]);
     }
 
+    public function computes(FieldPath $field): bool
+    {
+        return isset($this->formulas[$field->value]);
+    }
+
+    /** Of the fields for files that do not stay where they are. */
+    public function fileMoves(): FieldMoves
+    {
+        $places = $moves = [];
+
+        foreach (self::filePaths($this->new) as $path) {
+            $places[$this->origins->of($path)->path->value ?? ''] = $path;
+        }
+
+        foreach (self::filePaths($this->former) as $path) {
+            $place = $places[$path->value] ?? null;
+
+            if ($place?->value !== $path->value) {
+                $moves[$path->value] = $place;
+            }
+        }
+
+        return new FieldMoves($moves);
+    }
+
     /** The same object always gives the same answer. */
     public function apply(ObjectContent $former): MigratedObject
     {
         return Transformation::of($former, $this->new->fields, $this->origins, $this->casts, $this->formulas);
+    }
+
+    /** @return list<FieldPath> */
+    private static function filePaths(TypeDefinition $definition): array
+    {
+        $paths = [];
+
+        foreach (PlacedFields::of($definition->fields) as $placed) {
+            if (($placed->field instanceof ListField ? $placed->field->of : $placed->field) instanceof FileField) {
+                $paths[] = $placed->path;
+            }
+        }
+
+        return $paths;
     }
 }

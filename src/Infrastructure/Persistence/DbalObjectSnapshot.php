@@ -127,6 +127,11 @@ final class DbalObjectSnapshot implements ObjectSnapshot
      */
     private function views(Type $type, Fields $fields, array $rows, bool $more, ?string $parameter): ObjectViews
     {
+        // The registry is of now already, and what is in the tables of the former version is not any more.
+        if (isset($rows[0]) && (int) $rows[0]['active_major'] !== $type->version->major->value) {
+            throw new TypeChangedMeanwhile();
+        }
+
         try {
             return $this->viewsBy($type, $fields, $rows, $more, $parameter);
         } catch (ValueNotValid $refusal) {

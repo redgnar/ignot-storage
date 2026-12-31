@@ -23,7 +23,6 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Exception\TypeNeedsMigration;
 use App\Domain\Types\MajorVersion;
-use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
@@ -36,7 +35,6 @@ use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalRevisionReader;
 use App\Infrastructure\Persistence\DbalTypeIndexes;
 use App\Infrastructure\Persistence\DbalTypeRepository;
-use App\Infrastructure\Persistence\DbalTypeTables;
 use App\Infrastructure\Persistence\TypeGate;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
@@ -717,68 +715,6 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
         return array_map(static fn(string $name): array => $members + ['name' => $name, 'kind' => 'text', 'max_length' => 200, 'filterable' => true], ['a', 'b', 'c']);
     }
 
-    private function forget(string $type): void
-    {
-        new DbalTypeTables($this->connection)->drop(new TypeName($type), new MajorVersion(1));
-        $id = $this->type($type)->id->value;
-
-        foreach (['type_references' => 'type_id', 'type_versions' => 'type_id', 'types' => 'id'] as $table => $column) {
-            $this->connection->delete($table, [$column => $id]);
-        }
-    }
-
-    /** @return array<string, array{array<string, bool>, list<string>, list<string>}> of each table the columns and whether they have to have a value, the indexes and the foreign keys */
-    private function tables(string $type): array
-    {
-        $tables = [];
-
-        foreach ($this->names($type) as $name => $columns) {
-            $table = $this->connection->createSchemaManager()->introspectTable(str_replace('data_', 'data_' . $type . '_', $name));
-            $indexes = $keys = [];
-
-            foreach ($table->getIndexes() as $index) {
-                $indexes[] = implode(',', $index->getUnquotedColumns());
-            }
-
-            foreach ($table->getForeignKeys() as $key) {
-                $keys[] = implode(',', $key->getUnquotedLocalColumns());
-            }
-
-            sort($indexes);
-            $tables[$name] = [$columns, $indexes, $keys];
-        }
-
-        return $tables;
-    }
-
-    /** @return array<string, array<string, bool>> */
-    private function names(string $type): array
-    {
-        $schema = $this->connection->createSchemaManager();
-        $names = [];
-
-        foreach ($schema->introspectTableNames() as $table) {
-            $name = $table->getUnqualifiedName()->getValue();
-
-            if (!str_starts_with($name, 'data_' . $type . '_')) {
-                continue;
-            }
-
-            $columns = [];
-
-            foreach ($schema->introspectTable($name)->getColumns() as $column) {
-                $columns[$column->getObjectName()->getIdentifier()->getValue()] = $column->getNotnull();
-            }
-
-            ksort($columns);
-            $names[str_replace('data_' . $type . '_', 'data_', $name)] = $columns;
-        }
-
-        ksort($names);
-
-        return $names;
-    }
-
     private function rows(string $table): int
     {
         $count = $this->connection->fetchOne('SELECT COUNT(*) FROM ' . $table);
@@ -801,16 +737,6 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
         }
 
         return $numbers;
-    }
-
-    private function content(string $type, int $number): ?string
-    {
-        return self::repository($this->connection)->find($this->type($type), new ObjectId(self::id($number)))?->content?->toJson();
-    }
-
-    private function type(string $name): Type
-    {
-        return new DbalTypeRepository($this->connection, new TypeDefinitionParser())->find(new TypeName($name)) ?? self::fail('The type is not there.');
     }
 
     private function isMariaDb(): bool

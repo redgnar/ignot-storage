@@ -45,9 +45,7 @@ final readonly class DbalTypeIndexes implements TypeIndexes
             }
 
             foreach ($missing as $columns => $name) {
-                // Its number may be taken by that of another field.
-                for ($number = 1; !TypeTableNames::isOfALookup($name) && isset($present[$name = TypeTableNames::index($table, $number)]); ++$number);
-
+                $name = $this->freeName($table, $name, $present);
                 $this->create($table, $name, $columns);
                 $present[$name] = [$columns, true];
             }
@@ -56,6 +54,26 @@ final readonly class DbalTypeIndexes implements TypeIndexes
                 TableStatistics::renew($this->connection, $table);
             }
         }
+    }
+
+    /**
+     * Builds one of a table nobody writes, faster than build() does it beside others.
+     *
+     * @return bool false when none is missing
+     */
+    public function buildNext(TypeDefinition $definition, MajorVersion $major): bool
+    {
+        foreach ($this->wanted($definition, $major) as $table => $wanted) {
+            $present = $this->present($table);
+
+            foreach (array_diff_key($wanted, array_flip(array_column($present, 0))) as $columns => $name) {
+                $this->connection->executeStatement(\sprintf('CREATE INDEX %s', $this->definition($table, $this->freeName($table, $name, $present), $columns)));
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function dropOthers(TypeDefinition $definition, MajorVersion $major): void
@@ -84,7 +102,7 @@ final readonly class DbalTypeIndexes implements TypeIndexes
 
     private function create(string $table, string $name, string $columns): void
     {
-        $on = \sprintf('%s ON %s (%s)', $this->connection->quoteSingleIdentifier($name), $this->connection->quoteSingleIdentifier($table), implode(', ', array_map($this->connection->quoteSingleIdentifier(...), explode(',', $columns))));
+        $on = $this->definition($table, $name, $columns);
 
         $this->connection->executeStatement(match (true) {
             $this->isPostgreSql() => 'CREATE INDEX CONCURRENTLY ' . $on,
@@ -92,6 +110,23 @@ final readonly class DbalTypeIndexes implements TypeIndexes
             $this->isMariaDb() => \sprintf('SET STATEMENT lock_wait_timeout = %d FOR CREATE INDEX %s ALGORITHM = INPLACE LOCK = NONE', self::WAIT, $on),
             default => 'CREATE INDEX ' . $on,
         });
+    }
+
+    private function definition(string $table, string $name, string $columns): string
+    {
+        return \sprintf('%s ON %s (%s)', $this->connection->quoteSingleIdentifier($name), $this->connection->quoteSingleIdentifier($table), implode(', ', array_map($this->connection->quoteSingleIdentifier(...), explode(',', $columns))));
+    }
+
+    /**
+     * Its number may be taken by that of another field.
+     *
+     * @param array<string, array{string, bool}> $present
+     */
+    private function freeName(string $table, string $name, array $present): string
+    {
+        for ($number = 1; !TypeTableNames::isOfALookup($name) && isset($present[$name = TypeTableNames::index($table, $number)]); ++$number);
+
+        return $name;
     }
 
     private function drop(string $table, string $name): void

@@ -14,6 +14,7 @@ use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\StructureField;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
 
 /** What was asked of a list, as it was written. An empty text asks for nothing. */
@@ -35,7 +36,7 @@ final readonly class ListParameters
         $shown = $this->shown($type, $selections, $findings);
         $filter = $this->filter($fields, $findings);
         $sort = $this->sort($fields, $findings);
-        $after = $sort === null ? null : $this->after($sort, $findings);
+        $after = $sort === null ? null : $this->after($sort, $type->version->major, $findings);
 
         return $findings === [] && $shown !== null && $sort !== null
             ? new ListRequest($shown, $filter, $sort, $after)
@@ -100,10 +101,10 @@ final readonly class ListParameters
     }
 
     /** @param list<QueryFinding> $findings */
-    private function after(ObjectSort $sort, array &$findings): ?PagePosition
+    private function after(ObjectSort $sort, MajorVersion $major, array &$findings): ?PagePosition
     {
         try {
-            return $this->cursor === '' ? null : PageCursor::read($this->cursor, $sort);
+            return $this->cursor === '' ? null : PageCursor::read($this->cursor, $sort, $major);
         } catch (ValueNotValid $refusal) {
             $findings[] = new QueryFinding('cursor', 'query.not_valid', $refusal->getMessage());
 

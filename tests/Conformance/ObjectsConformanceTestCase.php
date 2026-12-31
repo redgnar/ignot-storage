@@ -28,7 +28,6 @@ use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
-use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
@@ -49,6 +48,7 @@ use App\Infrastructure\Persistence\DbalWriteTransaction;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Schema\Name\OptionallyQualifiedName;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Clock\MockClock;
 
@@ -60,10 +60,94 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     protected function tearDown(): void
     {
         foreach ($this->defined as $name) {
-            new DbalTypeTables($this->connection)->drop($name, new MajorVersion(1));
+            $this->dropTables($name);
         }
 
         parent::tearDown();
+    }
+
+    /** Those of every version, none before those that point at it. */
+    protected function dropTables(TypeName $type): void
+    {
+        $names = array_map(static fn(OptionallyQualifiedName $name): string => $name->getUnqualifiedName()->getValue(), $this->connection->createSchemaManager()->introspectTableNames());
+
+        foreach (['v\d+_.+', 'v\d+', 'files', 'changes', 'revisions', 'rejected', 'objects'] as $kind) {
+            foreach (array_filter($names, static fn(string $name): bool => preg_match(\sprintf('/^data_%s_%s$/D', $type->value, $kind), $name) === 1) as $table) {
+                $this->connection->executeStatement('DROP TABLE ' . $table);
+            }
+        }
+    }
+
+    /** @return array<string, array{array<string, bool>, list<string>, list<string>}> of each table the columns and whether they have to have a value, the indexes and the foreign keys */
+    protected function tables(string $type): array
+    {
+        $tables = [];
+
+        foreach ($this->names($type) as $name => $columns) {
+            $table = $this->connection->createSchemaManager()->introspectTable(str_replace('data_', 'data_' . $type . '_', $name));
+            $indexes = $keys = [];
+
+            foreach ($table->getIndexes() as $index) {
+                $indexes[] = implode(',', $index->getUnquotedColumns());
+            }
+
+            foreach ($table->getForeignKeys() as $key) {
+                $keys[] = implode(',', $key->getUnquotedLocalColumns());
+            }
+
+            sort($indexes);
+            $tables[$name] = [$columns, $indexes, $keys];
+        }
+
+        return $tables;
+    }
+
+    /** @return array<string, array<string, bool>> */
+    protected function names(string $type): array
+    {
+        $schema = $this->connection->createSchemaManager();
+        $names = [];
+
+        foreach ($schema->introspectTableNames() as $table) {
+            $name = $table->getUnqualifiedName()->getValue();
+
+            if (!str_starts_with($name, 'data_' . $type . '_')) {
+                continue;
+            }
+
+            $columns = [];
+
+            foreach ($schema->introspectTable($name)->getColumns() as $column) {
+                $columns[$column->getObjectName()->getIdentifier()->getValue()] = $column->getNotnull();
+            }
+
+            ksort($columns);
+            $names[str_replace('data_' . $type . '_', 'data_', $name)] = $columns;
+        }
+
+        ksort($names);
+
+        return $names;
+    }
+
+    protected function forget(string $type): void
+    {
+        $this->dropTables(new TypeName($type));
+        $id = $this->type($type)->id->value;
+
+        foreach (['migration_jobs' => 'type_id', 'type_references' => 'type_id', 'type_versions' => 'type_id', 'types' => 'id'] as $table => $column) {
+            $this->connection->delete($table, [$column => $id]);
+        }
+    }
+
+    protected function type(string $name): Type
+    {
+        return new DbalTypeRepository($this->connection, new TypeDefinitionParser())->find(new TypeName($name)) ?? self::fail('The type is not there.');
+    }
+
+    protected function content(string $type, int $number): ?string
+    {
+        return self::repository($this->connection)->find($this->type($type), new ObjectId(self::id($number)))?->content?->toJson();
     }
 
     /**

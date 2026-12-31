@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence;
 
 use App\Application\Objects\LocatedField;
+use App\Domain\Migrations\MigrationId;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\MajorVersion;
@@ -33,10 +34,10 @@ final readonly class DbalTypeRepository implements TypeRepository
 
     public function find(TypeName $name): ?Type
     {
-        /** @var array{id: string, created_at: string, versioned_at: string, major: int|numeric-string, minor: int|numeric-string, definition: string, state: string}|false $row */
+        /** @var array{id: string, created_at: string, versioned_at: string, major: int|numeric-string, minor: int|numeric-string, definition: string, state: string, migration_id: string|null, had_files: bool|int}|false $row */
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
-                SELECT t.id, t.created_at, v.created_at AS versioned_at, v.major, v.minor, v.definition, v.state
+                SELECT t.id, t.created_at, t.migration_id, t.had_files, v.created_at AS versioned_at, v.major, v.minor, v.definition, v.state
                 FROM types t JOIN type_versions v ON v.type_id = t.id AND (t.active_major IS NULL OR (v.major = t.active_major AND v.minor = t.active_minor))
                 WHERE t.name = ?
                 SQL,
@@ -54,6 +55,8 @@ final readonly class DbalTypeRepository implements TypeRepository
             TypeState::from($row['state']),
             new \DateTimeImmutable($row['created_at'], new \DateTimeZone('UTC')),
             new \DateTimeImmutable($row['versioned_at'], new \DateTimeZone('UTC')),
+            $row['migration_id'] === null ? null : new MigrationId($row['migration_id']),
+            (bool) $row['had_files'],
         );
     }
 
@@ -84,15 +87,17 @@ final readonly class DbalTypeRepository implements TypeRepository
                 'search_text' => SearchText::of($type->definition->name->value, $type->definition->description->value),
                 'active_major' => $type->isActive() ? $type->version->major->value : null,
                 'active_minor' => $type->isActive() ? $type->version->minor->value : null,
+                'migration_id' => $type->migration?->value,
+                'had_files' => $type->hadFiles,
             ];
 
             if ($this->connection->fetchOne('SELECT 1 FROM types WHERE id = ?', [$type->id->value]) === false) {
-                $this->connection->insert('types', ['id' => $type->id->value, 'name' => $type->definition->name->value, 'created_at' => self::utc($type->createdAt)] + $row, ['created_at' => Types::DATETIME_IMMUTABLE]);
+                $this->connection->insert('types', ['id' => $type->id->value, 'name' => $type->definition->name->value, 'created_at' => self::utc($type->createdAt)] + $row, ['created_at' => Types::DATETIME_IMMUTABLE, 'had_files' => Types::BOOLEAN]);
                 $this->saveVersion($type);
             } else {
                 // In the order of whoever writes objects, who would be in the way otherwise.
                 $this->saveVersion($type);
-                $this->connection->update('types', $row, ['id' => $type->id->value]);
+                $this->connection->update('types', $row, ['id' => $type->id->value], ['had_files' => Types::BOOLEAN]);
             }
 
             $this->saveReferences($type);

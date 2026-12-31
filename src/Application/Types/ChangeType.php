@@ -47,6 +47,7 @@ final readonly class ChangeType
             $type = ($this->getType)($name);
             $former = $type->definition;
             $major = $type->version->major;
+            $keepsFiles = $type->keepsFiles();
             $type->change($definition, $this->clock->now());
 
             $isAnother = !$former->equals($definition);
@@ -56,7 +57,7 @@ final readonly class ChangeType
                 $this->referencedTypes->checkDependents($definition);
             }
 
-            $growth = new TypeGrowth($former, $definition, $major, $this->changes->newest($type));
+            $growth = new TypeGrowth($former, $definition, $major, $this->changes->newest($type), $keepsFiles);
             // In this order the definition never names a column or a table that is not there. An interrupted change to
             // another definition may have taken an index of this one, so all of it is done for the same one too.
             $this->tables->prepare($growth);

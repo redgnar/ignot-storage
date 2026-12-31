@@ -18,6 +18,11 @@ final readonly class TypeVersion
         return new self($this->major, new MinorVersion($this->minor->value + 1));
     }
 
+    public function nextMajor(): self
+    {
+        return new self(new MajorVersion($this->major->value + 1), new MinorVersion(0));
+    }
+
     public function equals(self $other): bool
     {
         return $this->toString() === $other->toString();

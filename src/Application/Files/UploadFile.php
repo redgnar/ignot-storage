@@ -7,6 +7,7 @@ namespace App\Application\Files;
 use App\Application\Files\Port\ContentInspector;
 use App\Application\Files\Port\FileStorage;
 use App\Application\Objects\Exception\QueryNotValid;
+use App\Application\Objects\Exception\TypeChangedMeanwhile;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\Port\WriteTransaction;
@@ -23,6 +24,7 @@ use App\Domain\Files\FileRepository;
 use App\Domain\Files\StoredFile;
 use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\FileField;
 use App\Domain\Types\Type;
@@ -48,6 +50,8 @@ final readonly class UploadFile
      * @return bool false when the file was there already
      *
      * @throws TypeNotFound
+     * @throws TypeIsMigrating
+     * @throws TypeChangedMeanwhile
      * @throws QueryNotValid
      * @throws FileTooLarge
      * @throws FileNotAccepted
@@ -58,6 +62,7 @@ final readonly class UploadFile
     public function __invoke(TypeName $typeName, FileId $id, string $path, FileUpload $upload, CallerIdentity $caller): bool
     {
         $type = ($this->getType)($typeName);
+        $type->refuseWhileMigrating();
         $located = LocatedField::find($type->definition->fields, $path);
 
         if (!$located instanceof LocatedField || !$located->field instanceof FileField) {
@@ -70,7 +75,14 @@ final readonly class UploadFile
         $located->field->check($facts, $content->looksLike);
 
         // Committed before the first byte is stored, so that no byte is there without a row that knows of it.
-        $file = $this->transaction->run(function () use ($type, $id, $field, $facts, $caller): StoredFile {
+        $file = $this->transaction->run(function () use ($typeName, $type, $id, $field, $facts, $caller): StoredFile {
+            $now = ($this->getType)($typeName);
+            $now->refuseWhileMigrating();
+
+            if ($now->version->major->value !== $type->version->major->value) {
+                throw new TypeChangedMeanwhile();
+            }
+
             $file = $this->files->find($type, $id);
             $authorship = new Authorship($caller, $this->clock->now());
 
@@ -83,7 +95,7 @@ final readonly class UploadFile
             }
 
             return $file;
-        });
+        }, $typeName);
 
         if ($file->isStored()) {
             if (!$this->storage->has($typeName, $id)) {

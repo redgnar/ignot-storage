@@ -27,7 +27,7 @@ final readonly class DownloadFile
     public function __invoke(TypeName $typeName, FileId $id): FileDownload
     {
         $type = ($this->getType)($typeName);
-        $file = $type->definition->fields->haveFiles() ? $this->files->find($type, $id) : null;
+        $file = $type->keepsFiles() ? $this->files->find($type, $id) : null;
 
         if ($file?->object === null) {
             throw FileNotFound::of($typeName, $id);

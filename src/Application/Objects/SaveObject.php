@@ -8,7 +8,6 @@ use App\Application\Files\ClaimFiles;
 use App\Domain\Files\FileRepository;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\ObjectContentParser;
-use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Type;
 use Ingot\Error\ErrorReport;
@@ -31,7 +30,7 @@ final readonly class SaveObject
         if ($findings->isEmpty()) {
             // Without revisions nothing can bring back a file that is not named any more.
             if (!$type->definition->versioned && $type->definition->fields->haveFiles()) {
-                $this->files->remove($type, $this->files->ofObjects($type, new ObjectIds($object->id))->without($claim->named), $object->changed->at);
+                $this->files->remove($type, $this->files->named($type, $object->id)->without($claim->named), $object->changed->at);
             }
 
             $this->objects->save($type, $object);

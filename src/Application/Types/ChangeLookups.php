@@ -41,7 +41,7 @@ final readonly class ChangeLookups
             $type = ($this->getType)($name);
             $type->useLookups($this->parser->parseLookups($type->definition, $sent->json));
             // An interrupted change of the type may have left a column that no index can have.
-            $this->tables->prepare(new TypeGrowth($type->definition, $type->definition, $type->version->major, null));
+            $this->tables->prepare(new TypeGrowth($type->definition, $type->definition, $type->version->major, null, $type->keepsFiles()));
             // In this order the definition never names a lookup that has no index.
             $this->indexes->build($type->definition, $type->version->major);
             $this->types->save($type);

@@ -12,7 +12,6 @@ use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
-use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
@@ -282,13 +281,6 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
     private static function json(string $json): string
     {
         return (string) preg_replace_callback('~"(\d+)"~', static fn(array $match): string => '"' . self::id((int) $match[1]) . '"', $json);
-    }
-
-    private function content(string $type, int $number): ?string
-    {
-        $defined = new DbalTypeRepository($this->connection, new TypeDefinitionParser())->find(new TypeName($type)) ?? self::fail('The type is not there.');
-
-        return self::repository($this->connection)->find($defined, new ObjectId(self::id($number)))?->content?->toJson();
     }
 
     /** @return array<string, list<int>> the numbers of the objects with content */

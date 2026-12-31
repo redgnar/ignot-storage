@@ -6,8 +6,8 @@ namespace App\Application\Objects\Exception;
 
 final class TypeChangedMeanwhile extends \RuntimeException
 {
-    public function __construct(\Throwable $previous)
+    public function __construct(?\Throwable $previous = null)
     {
-        parent::__construct('A type was changed while its objects were read. Try again.', previous: $previous);
+        parent::__construct('A type was changed while its objects were read or written. Try again.', previous: $previous);
     }
 }

@@ -1,0 +1,52 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Migrations;
+
+use App\Application\Migrations\Port\MigrationLock;
+use App\Domain\Migrations\Migration;
+use App\Domain\Migrations\MigrationRepository;
+use Psr\Clock\ClockInterface;
+
+final readonly class RunMigrations
+{
+    public function __construct(private MigrationRepository $migrations, private MigrationLock $lock, private AdvanceMigration $advance, private ClockInterface $clock) {}
+
+    /**
+     * Whoever stops asking for the next one leaves everything as it is, and the next run goes on from there. Several can
+     * run at once, each with migrations of other types.
+     *
+     * @return \Generator<int, MigrationProgress> after each thing that was done
+     */
+    public function __invoke(): \Generator
+    {
+        foreach ($this->migrations->open($this->clock->now()) as $open) {
+            if (!$this->lock->take($open->type)) {
+                continue;
+            }
+
+            try {
+                for ($migration = $this->find($open); $migration->isOpen($this->clock->now()); $migration = $this->find($open)) {
+                    try {
+                        ($this->advance)($migration);
+                    } catch (\Exception $failure) {
+                        // The others do not wait for this one.
+                        yield new MigrationProgress($migration, $failure);
+
+                        break;
+                    }
+
+                    yield new MigrationProgress($this->find($open), null);
+                }
+            } finally {
+                $this->lock->release($open->type);
+            }
+        }
+    }
+
+    private function find(Migration $migration): Migration
+    {
+        return $this->migrations->find($migration->type, $migration->id) ?? throw new \LogicException('A migration is never deleted.');
+    }
+}

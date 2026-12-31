@@ -31,6 +31,7 @@ use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeName;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Schema\Name\OptionallyQualifiedName;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\Table;
@@ -43,7 +44,8 @@ final readonly class TypeSchema
 
     public function __construct(private Connection $connection) {}
 
-    public function of(TypeDefinition $definition, MajorVersion $major): Schema
+    /** @param bool $keepsFiles whether there are files, although no field is for them */
+    public function of(TypeDefinition $definition, MajorVersion $major, bool $keepsFiles = false): Schema
     {
         $schema = new Schema([], [], $this->connection->createSchemaManager()->createSchemaConfig());
         $objects = TypeTableNames::objects($definition->name);
@@ -61,8 +63,10 @@ final readonly class TypeSchema
         $table->setPrimaryKey(['id']);
 
         if ($definition->fields->owner() !== null) {
-            $table->addColumn('owner_id', 'guid');
-            $table->addIndex(['owner_id', 'id'], TypeTableNames::index($objects, 1));
+            $owner = TypeTableNames::owner($major);
+            // Whoever writes objects after a migration does not know the column of the version before.
+            $table->addColumn($owner, 'guid', ['notnull' => false]);
+            $table->addIndex([$owner, 'id'], TypeTableNames::index($objects, 1));
         }
 
         $changes = TypeTableNames::changes($definition->name);
@@ -82,7 +86,7 @@ final readonly class TypeSchema
             self::addRevisions($schema, TypeTableNames::revisions($definition->name), $objects);
         }
 
-        if ($definition->fields->haveFiles()) {
+        if ($keepsFiles || $definition->fields->haveFiles()) {
             self::addFiles($schema, TypeTableNames::files($definition->name), $objects);
         }
 
@@ -103,6 +107,15 @@ final readonly class TypeSchema
         }
 
         return $schema;
+    }
+
+    /** @return list<string> without its indexes, and without foreign keys where they can be added later */
+    public function bare(Table $table): array
+    {
+        $platform = $this->connection->getDatabasePlatform();
+        $bare = $table->edit()->setIndexes();
+
+        return $platform->getCreateTableSQL(($platform instanceof SQLitePlatform ? $bare : $bare->setForeignKeyConstraints())->create());
     }
 
     /** @return list<string> the tables of a type, none before those that point at it */

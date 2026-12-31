@@ -14,12 +14,17 @@ use App\Application\Objects\Port\WriteTransaction;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\Exception\RevisionWithoutContent;
 use App\Domain\Objects\Exception\UnexpectedRevision;
 use App\Domain\Objects\ExpectedRevision;
+use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
+use App\Domain\Objects\ObjectRevision;
 use App\Domain\Objects\RevisionNumber;
+use App\Domain\Types\Exception\TypeIsMigrating;
+use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 use Psr\Clock\ClockInterface;
 
@@ -41,6 +46,7 @@ final readonly class RestoreRevision
      *
      * @throws TypeNotFound
      * @throws TypeNotVersioned
+     * @throws TypeIsMigrating
      * @throws ObjectNotFound
      * @throws RevisionNotFound
      * @throws RevisionNotRestorable
@@ -52,10 +58,11 @@ final readonly class RestoreRevision
     {
         return $this->transaction->run(function () use ($typeName, $id, $number, $caller, $expected): RevisionNumber {
             $type = ($this->getType)($typeName);
+            $type->refuseWhileMigrating();
             $object = $this->objects->find($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
             $revision = $this->revisions->find($type, $id, $number) ?? throw RevisionNotFound::of($id, $number);
             $before = $object->revision;
-            $object->restore($revision, new Authorship($caller, $this->clock->now()), $expected);
+            $object->restore(self::now($type, $revision), new Authorship($caller, $this->clock->now()), $expected);
 
             if ($object->revision === $before) {
                 return $before;
@@ -69,5 +76,17 @@ final readonly class RestoreRevision
 
             return $object->revision;
         }, $typeName);
+    }
+
+    /** Another version of the type may have written it, and what is not in the definition any more is refused as in any write. */
+    private static function now(Type $type, ObjectRevision $revision): ObjectRevision
+    {
+        try {
+            $content = $revision->content === null ? null : ObjectContentParser::parse($type->definition->fields, $revision->content->toJson());
+        } catch (ObjectNotValid $refusal) {
+            throw RevisionNotRestorable::for($revision->number, $refusal->findings);
+        }
+
+        return new ObjectRevision($revision->number, $content, $revision->authorship, $revision->restoredFrom);
     }
 }

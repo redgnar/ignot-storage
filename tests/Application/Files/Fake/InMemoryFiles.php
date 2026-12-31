@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Application\Files\Fake;
 
 use App\Application\Files\Port\FileReader;
+use App\Domain\Files\FieldMoves;
 use App\Domain\Files\FileId;
 use App\Domain\Files\FileIds;
 use App\Domain\Files\FileRepository;
@@ -49,6 +50,21 @@ final class InMemoryFiles implements FileReader, FileRepository
         foreach ($ids as $id) {
             $this->files[self::key($type, $id)]->giveTo($object, $this->files[self::key($type, $id)]->field);
         }
+    }
+
+    public function named(Type $type, ObjectId $object): FileIds
+    {
+        return self::ids(array_filter($this->all($type), static fn(StoredFile $file): bool => $file->object?->value === $object->value && $file->isStored()));
+    }
+
+    public function move(Type $type, FieldMoves $moves, \DateTimeImmutable $now): void
+    {
+        throw new \LogicException('No test of these files migrates a type.');
+    }
+
+    public function left(Type $type, \DateTimeImmutable $until, int $limit): FileIds
+    {
+        return new FileIds();
     }
 
     public function ofObjects(Type $type, ObjectIds $objects): FileIds

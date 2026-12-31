@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Domain\Files\FieldMoves;
 use App\Domain\Files\FileId;
 use App\Domain\Files\FileIds;
 use App\Domain\Files\FileRepository;
@@ -68,6 +69,14 @@ final readonly class DbalFileRepository implements FileRepository
         }
     }
 
+    public function named(Type $type, ObjectId $object): FileIds
+    {
+        /** @var list<string> $ids */
+        $ids = $this->connection->fetchFirstColumn(\sprintf('SELECT id FROM %s WHERE object_id = ? AND state = ?', TypeTableNames::files($type->definition->name)), [$object->value, FileState::Stored->value]);
+
+        return self::ids($ids);
+    }
+
     public function ofObjects(Type $type, ObjectIds $objects): FileIds
     {
         /** @var list<string> $ids */
@@ -108,6 +117,46 @@ final readonly class DbalFileRepository implements FileRepository
         sort($found, \SORT_STRING);
 
         return self::ids(\array_slice($found, 0, $limit));
+    }
+
+    public function move(Type $type, FieldMoves $moves, \DateTimeImmutable $now): void
+    {
+        $places = $parameters = $left = [];
+
+        foreach ($moves as $from => $to) {
+            if ($to !== null) {
+                $places[] = 'WHEN ? THEN ?';
+                array_push($parameters, $from, $to->value);
+            } elseif (!$type->definition->versioned) {
+                $left[] = $from;
+            }
+        }
+
+        $table = TypeTableNames::files($type->definition->name);
+
+        if ($left !== []) {
+            $this->connection->executeStatement(
+                \sprintf('UPDATE %s SET state = ?, removed_at = ? WHERE field IN (?) AND state <> ?', $table),
+                [FileState::Left->value, FileRow::moment($now), $left, FileState::Removing->value],
+                [2 => ArrayParameterType::STRING],
+            );
+        }
+
+        if ($places !== []) {
+            // In one statement, because two fields can change places. What was left behind keeps the name it had.
+            $this->connection->executeStatement(\sprintf('UPDATE %s SET field = CASE field %s ELSE field END WHERE state <> ?', $table, implode(' ', $places)), [...$parameters, FileState::Left->value]);
+        }
+    }
+
+    public function left(Type $type, \DateTimeImmutable $until, int $limit): FileIds
+    {
+        /** @var list<string> $ids */
+        $ids = $this->connection->fetchFirstColumn(
+            \sprintf('SELECT id FROM %s WHERE state = ? AND removed_at <= ? ORDER BY id LIMIT %d', TypeTableNames::files($type->definition->name), $limit),
+            [FileState::Left->value, FileRow::moment($until)],
+        );
+
+        return self::ids($ids);
     }
 
     public function delete(Type $type, FileId $id): void

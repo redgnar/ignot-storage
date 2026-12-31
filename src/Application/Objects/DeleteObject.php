@@ -24,6 +24,7 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
+use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Field\OnDelete;
 use App\Domain\Types\TypeName;
 use Psr\Clock\ClockInterface;
@@ -47,6 +48,7 @@ final readonly class DeleteObject
      * @return RevisionNumber the one the object is at afterwards
      *
      * @throws TypeNotFound
+     * @throws TypeIsMigrating also when an object of another type would be changed with it
      * @throws TypeNotErasable
      * @throws ObjectNotFound
      * @throws ObjectReferenced
@@ -58,6 +60,7 @@ final readonly class DeleteObject
     {
         return $this->transaction->run(function () use ($typeName, $id, $erase, $caller, $expected): RevisionNumber {
             $type = ($this->getType)($typeName);
+            $type->refuseWhileMigrating();
 
             if ($erase && !$type->definition->erasable) {
                 throw TypeNotErasable::named($typeName);
@@ -93,6 +96,11 @@ final readonly class DeleteObject
 
             $added = [];
             $dependents = $this->referrers->dependents($field, $owners, $erase, Deletion::MAX_OBJECTS + 1);
+
+            if (\count($dependents) > 0) {
+                $field->type->refuseWhileMigrating();
+            }
+
             // One by one they would take long enough for a deadlock with those that write them.
             $this->objects->lock($field->type, $dependents, true);
             // Until it was locked, one could still get another owner.
@@ -149,6 +157,7 @@ final readonly class DeleteObject
             $cleared = $this->referrers->pointing($field, $targets, Deletion::MAX_OBJECTS + 1)->without($field->type->definition->name, $gone);
 
             foreach ($cleared as $id) {
+                $field->type->refuseWhileMigrating();
                 $deletion->clear($field->type, $id);
             }
 
@@ -161,7 +170,7 @@ final readonly class DeleteObject
     {
         foreach ($deletion->types() as $type) {
             // A deleted object of a versioned type can come back, and needs its files then.
-            if ($type->definition->fields->haveFiles() && ($erase || !$type->definition->versioned)) {
+            if ($type->keepsFiles() && ($erase || !$type->definition->versioned)) {
                 $this->files->remove($type, $this->files->ofObjects($type, $deletion->idsOf($type->definition->name)), $authorship->at);
             }
         }

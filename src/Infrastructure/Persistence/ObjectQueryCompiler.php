@@ -31,6 +31,9 @@ use Doctrine\DBAL\Query\QueryBuilder;
  */
 final readonly class ObjectQueryCompiler
 {
+    /** The major version of the type in the same state as the objects. */
+    private const string ACTIVE = '(SELECT t.active_major FROM types t WHERE t.id = :type) AS active_major';
+
     public function __construct(private Connection $connection) {}
 
     /** @return \Generator<int, QueryBuilder> with the registry columns, and those of the fields as f0, f1 and so on, or f1_0, f1_1 in a structure */
@@ -127,7 +130,7 @@ final readonly class ObjectQueryCompiler
     /** @param array<string, StructureField> $structures those that are needed besides the fields */
     private function from(Type $type, Fields $fields, array $structures): QueryBuilder
     {
-        $columns = ['o.id', ...array_map(static fn(string $column): string => 'o.' . $column, RegistryRow::COLUMNS)];
+        $columns = [self::ACTIVE, 'o.id', ...array_map(static fn(string $column): string => 'o.' . $column, RegistryRow::COLUMNS)];
 
         foreach ($fields as $index => $field) {
             if ($field instanceof SimpleField) {
@@ -145,6 +148,7 @@ final readonly class ObjectQueryCompiler
         $select = $this->connection->createQueryBuilder()
             ->select(...$columns)
             ->from(TypeTableNames::data($type->definition->name, $type->version->major), 'd')
+            ->setParameter('type', $type->id->value)
             ->join('d', TypeTableNames::objects($type->definition->name), 'o', 'o.id = d.id');
 
         foreach ($structures as $structure) {

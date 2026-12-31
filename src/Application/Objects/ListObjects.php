@@ -29,7 +29,7 @@ final readonly class ListObjects
 
         return new ObjectPage(
             $page,
-            $last !== null && $page->more ? PageCursor::write($request->sort, $last->view) : null,
+            $last !== null && $page->more ? PageCursor::write($request->sort, $last->view, $type->version->major) : null,
         );
     }
 }

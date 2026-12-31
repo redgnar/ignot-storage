@@ -18,6 +18,7 @@ use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
+use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 use Psr\Clock\ClockInterface;
@@ -36,6 +37,7 @@ final readonly class WriteObject
      * Repeating it with the same content changes nothing.
      *
      * @throws TypeNotFound
+     * @throws TypeIsMigrating
      * @throws ObjectNotValid
      * @throws ObjectIsDeleted
      * @throws UnexpectedRevision
@@ -45,6 +47,7 @@ final readonly class WriteObject
     {
         return $this->transaction->run(function () use ($typeName, $id, $document, $caller, $expected): WriteOutcome {
             $type = ($this->getType)($typeName);
+            $type->refuseWhileMigrating();
             $content = ObjectContentParser::parse($type->definition->fields, $document->json);
             $object = $this->objects->find($type, $id);
             $authorship = new Authorship($caller, $this->clock->now());

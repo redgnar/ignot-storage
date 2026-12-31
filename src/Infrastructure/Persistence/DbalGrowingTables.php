@@ -44,8 +44,8 @@ final readonly class DbalGrowingTables implements GrowingTables
 
     public function prepare(TypeGrowth $growth): void
     {
-        $former = $this->schema->of($growth->former, $growth->major);
-        $new = $this->schema->of($growth->new, $growth->major);
+        $former = $this->schema->of($growth->former, $growth->major, $growth->keepsFiles);
+        $new = $this->schema->of($growth->new, $growth->major, $growth->keepsFiles);
         $this->removeLeftovers($growth, $former);
         $longest = self::longestTexts($growth);
 
@@ -105,6 +105,20 @@ final readonly class DbalGrowingTables implements GrowingTables
         }
     }
 
+    /** One that is not there is not an error. */
+    public function dropColumn(string $table, string $column): void
+    {
+        $present = $this->table($table);
+
+        if ($present->hasColumn($column)) {
+            foreach ($this->connection->getDatabasePlatform() instanceof SQLitePlatform ? $this->indexesWith($present, $column) : [] as $index) {
+                $this->connection->executeStatement('DROP INDEX ' . $this->quoted($index));
+            }
+
+            $this->alter($table, [...$this->dropsOfIndexes($present, $column), 'DROP COLUMN ' . $this->quoted($column)]);
+        }
+    }
+
     /** The former definition is still the active one, so nothing has a value in what it does not name. */
     private function removeLeftovers(TypeGrowth $growth, Schema $former): void
     {
@@ -119,7 +133,7 @@ final readonly class DbalGrowingTables implements GrowingTables
                 $left = self::columnName($column);
 
                 if (!$former->getTable($name)->hasColumn($left)) {
-                    $this->alter($name, [...$this->dropsOfIndexes($this->table($name), $left), 'DROP COLUMN ' . $this->quoted($left)]);
+                    $this->dropColumn($name, $left);
                 }
             }
         }
@@ -127,12 +141,8 @@ final readonly class DbalGrowingTables implements GrowingTables
 
     private function create(Table $table): void
     {
-        $platform = $this->connection->getDatabasePlatform();
         // Foreign keys would hold up those who write objects, or be broken by who deletes one and does not know the table.
-        $bare = $table->edit()->setIndexes();
-        $bare = $platform instanceof SQLitePlatform ? $bare : $bare->setForeignKeyConstraints();
-
-        foreach ($platform->getCreateTableSQL($bare->create()) as $sql) {
+        foreach ($this->schema->bare($table) as $sql) {
             $this->connection->executeStatement($sql);
         }
     }

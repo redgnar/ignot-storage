@@ -89,7 +89,7 @@ final readonly class DbalReferrerReader implements ReferrerReader
     public function dependents(PointingField $field, ObjectIds $owners, bool $deletedToo, int $limit): ObjectIds
     {
         return $this->ids(
-            \sprintf('SELECT id FROM %s WHERE owner_id IN (?) AND NOT %s ORDER BY id LIMIT %d', TypeTableNames::objects($field->type->definition->name), $deletedToo ? 'erased' : 'deleted', $limit),
+            \sprintf('SELECT id FROM %s WHERE %s IN (?) AND NOT %s ORDER BY id LIMIT %d', TypeTableNames::objects($field->type->definition->name), TypeTableNames::owner($field->type->version->major), $deletedToo ? 'erased' : 'deleted', $limit),
             $owners,
         );
     }

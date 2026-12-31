@@ -16,7 +16,7 @@ final readonly class TypesWithFiles implements \IteratorAggregate
     public function getIterator(): \Generator
     {
         foreach ($this->types as $type) {
-            if ($type->definition->fields->haveFiles()) {
+            if ($type->keepsFiles()) {
                 yield $type;
             }
         }

@@ -36,6 +36,18 @@ final class TypeTableNames
         return \sprintf('data_%s_files', $type->value);
     }
 
+    /** The objects that do not pass the migration of a type. */
+    public static function rejected(TypeName $type): string
+    {
+        return \sprintf('data_%s_rejected', $type->value);
+    }
+
+    /** The column of the registry with the object that each one depends on. Those of two versions are there side by side while a type is migrated. */
+    public static function owner(MajorVersion $major): string
+    {
+        return $major->value === 1 ? 'owner_id' : \sprintf('owner_v%d_id', $major->value);
+    }
+
     public static function data(TypeName $type, MajorVersion $major): string
     {
         return \sprintf('data_%s_v%d', $type->value, $major->value);

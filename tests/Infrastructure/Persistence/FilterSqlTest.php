@@ -175,7 +175,7 @@ final class FilterSqlTest extends DefinitionTestCase
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
 
         foreach (new ObjectQueryCompiler($connection)->compile($query) as $part) {
-            self::assertSame(1, preg_match('/ WHERE (.+) ORDER BY /', $part->getSQL(), $where));
+            self::assertSame(1, preg_match('/ d\.id WHERE (.+) ORDER BY /', $part->getSQL(), $where));
             $values = [];
 
             foreach ($part->getParameters() as $name => $value) {

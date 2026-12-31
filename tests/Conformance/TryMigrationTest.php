@@ -138,11 +138,6 @@ final class TryMigrationTest extends ObjectsConformanceTestCase
         )(new TypeName('contract'), $request);
     }
 
-    private function type(string $name): \App\Domain\Types\Type
-    {
-        return new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()))(new TypeName($name));
-    }
-
     /** @return array<int, list<string>> what is wrong with each object, by its number */
     private static function failures(DryRunReport $report): array
     {

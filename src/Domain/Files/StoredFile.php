@@ -19,7 +19,7 @@ final class StoredFile
 
     /**
      * @param ObjectId|null $object null until an object names it
-     * @param \DateTimeImmutable|null $removed since when nobody can have it
+     * @param \DateTimeImmutable|null $removed since when nobody can have it, or name it when its field went
      */
     public function __construct(
         public readonly FileId $id,
@@ -125,7 +125,7 @@ final class StoredFile
     /** @throws FileIsRemoved */
     private function refuseIfRemoved(): void
     {
-        if ($this->isRemoved()) {
+        if ($this->isRemoved() || $this->state === FileState::Left) {
             throw FileIsRemoved::of($this->id);
         }
     }

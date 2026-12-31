@@ -22,7 +22,6 @@ use App\Domain\Files\StoredFile;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Types\Field\MediaType;
-use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalFileReader;
@@ -321,11 +320,6 @@ final class FilesGoingAwayTest extends ObjectsConformanceTestCase
     private function nameFile(string $type, int $object, int $file): void
     {
         $this->write($this->connection, $type, $object, \sprintf('{"scan": "%s"}', self::id($file)));
-    }
-
-    private function type(string $name): Type
-    {
-        return $this->getType($this->connection)(new TypeName($name));
     }
 
     private function file(string $type, int $number): ?StoredFile
