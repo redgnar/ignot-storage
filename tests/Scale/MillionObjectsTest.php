@@ -29,6 +29,7 @@ use App\Infrastructure\Persistence\DbalObjectReader;
 use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
+use App\Tests\Application\Access\Readers;
 use App\Tests\Conformance\ObjectsConformanceTestCase;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
@@ -81,6 +82,15 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         ["buyer == '0195c1a2-7b3e-7f10-9c44-100000000001' and status == 'closed' and placed_on >= '2026-06-01' and placed_on < '2026-07-01'", 'placed_on'],
     ];
 
+    /** The filter of a request, an order, and the filter of the profile. */
+    private const array PROFILES = [
+        ['', 'id', "buyer == '0195c1a2-7b3e-7f10-9c44-100000000007'"],
+        ['total > 100', '-total', "status == 'open'"],
+        ['', 'placed_on', "tags == 'word 00103'"],
+        ["tags == 'common'", 'id', "address.city != 'nowhere'"],
+        ["status == 'closed'", 'placed_on', "buyer == '0195c1a2-7b3e-7f10-9c44-100000000001'"],
+    ];
+
     public function testAPageIsReadThroughAnIndex(): void
     {
         // GIVEN
@@ -116,16 +126,23 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         $list = $this->listObjects($reader);
         $unread = [];
 
-        foreach ([...self::LISTS, ...self::LOOKUPS] as [$filter, $sort]) {
+        foreach ([...self::LISTS, ...self::LOOKUPS, ...self::PROFILES] as $case) {
+            [$filter, $sort] = $case;
+            $rows = $case[2] ?? '';
+            $who = $rows === '' ? $this->everybody() : Readers::with(['sale' => $rows]);
             $cursor = '';
 
             foreach (['first', 'second'] as $page) {
+                if ($page === 'second' && $cursor === '') {
+                    break;
+                }
+
                 // WHEN
                 $start = microtime(true);
-                $answer = $list($this->everybody(), new TypeName('sale'), new ListParameters('', $filter, $sort, $cursor, new PageSize(50)));
+                $answer = $list($who, new TypeName('sale'), new ListParameters('', $filter, $sort, $cursor, new PageSize(50)));
                 $milliseconds = (microtime(true) - $start) * 1000;
                 $cursor = $answer->next ?? '';
-                fwrite(\STDERR, \sprintf("\n%-50s by %-10s %-6s %3d objects %7.1f ms\n", $filter, $sort, $page, \count($answer->objects), $milliseconds));
+                fwrite(\STDERR, \sprintf("\n%-50s by %-10s %-6s %3d objects %7.1f ms\n", $filter . ($rows === '' ? '' : ' | ' . $rows), $sort, $page, \count($answer->objects), $milliseconds));
 
                 foreach (new ObjectQueryCompiler($this->connection)->compile($reader->asked ?? self::fail('Nothing was read.')) as $part) {
                     $plan = $this->plan($part->setMaxResults(51)->getSQL(), $part->getParameters());
@@ -163,6 +180,14 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         $dependents = $compiler->dependents(VisibleType::everything($type), $owner, 21, ...array_map(static fn(int $number): ObjectId => new ObjectId('0195c1a2-7b3e-7f10-9c44-' . (100_000_000_000 + $number)), range(1, 100)));
         $plan = $this->plan($dependents->getSQL(), $dependents->getParameters());
         fwrite(\STDERR, "\nwhat depends on the objects of a page\n    " . substr($plan, 0, 500) . "\n");
+        self::assertTrue($this->usesAnIndex($plan), $plan);
+
+        $visible = $this->visible()->find(Readers::with(['sale' => "status == 'open' and tags == 'common'"]), new TypeName('sale'));
+        $dependents = $compiler->dependents($visible, $owner, 21, ...array_map(static fn(int $number): ObjectId => new ObjectId('0195c1a2-7b3e-7f10-9c44-' . (100_000_000_000 + $number)), range(1, 100)));
+        $start = microtime(true);
+        $dependents->fetchAllAssociative();
+        fwrite(\STDERR, \sprintf("\nwhat depends on them, with a filter of the profile %.1f ms\n", (microtime(true) - $start) * 1000));
+        $plan = $this->plan($dependents->getSQL(), $dependents->getParameters());
         self::assertTrue($this->usesAnIndex($plan), $plan);
 
         $referrers = new DbalReferrerReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser()));

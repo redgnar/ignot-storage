@@ -53,6 +53,7 @@ final class WhatAProfileShowsTest extends DefinitionTestCase
         yield 'a field of a structure is masked' => [$rule($shown, ['seat.note' => 'mask']), false];
         yield 'a field of a list is masked' => [$rule($shown, ['phones.note' => 'mask']), false];
         yield 'a field is shown whatever its classification says' => [$rule(['plain' => 'hide', 'part' => 'mask'] + $shown, ['name' => 'show', 'seat.note' => 'show']), true];
+        yield 'a rule is about a field that is not there' => [$rule($shown, ['name' => 'show', 'gone' => 'hide']), true];
     }
 
     /** @param list<string> $given */
