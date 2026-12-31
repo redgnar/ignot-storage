@@ -5,3 +5,5 @@ doctrine:
         default_table_options:
             charset: utf8mb4
             collation: utf8mb4_nopad_bin
+        # The statistics of SQLite are tables that DBAL cannot read, so without this no migration runs after an ANALYZE.
+        schema_filter: '~^(?!sqlite_)~'

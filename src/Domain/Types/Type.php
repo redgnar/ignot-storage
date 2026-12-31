@@ -35,6 +35,12 @@ final class Type
         $this->definition = $definition;
     }
 
+    /** No object is read or written in another way because of them, so the version stays. */
+    public function useLookups(Lookups $lookups): void
+    {
+        $this->definition = $this->definition->withLookups($lookups);
+    }
+
     public function activate(): void
     {
         $this->state = TypeState::Active;

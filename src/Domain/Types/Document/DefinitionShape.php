@@ -37,17 +37,33 @@ final readonly class DefinitionShape
      */
     public function check(Source $source): ErrorReport
     {
+        $malformed = self::malformed($source);
+
+        if ($malformed !== null) {
+            return $malformed;
+        }
+
+        $document = $source->data();
+        $report = $this->validator->validate($document, $this->envelope(TypeDefinition::class));
+
+        return $document instanceof \stdClass ? $report->merge($this->fields($document, Field::KINDS)) : $report;
+    }
+
+    public function checkLookups(Source $source): ErrorReport
+    {
+        return self::malformed($source) ?? $this->validator->validate($source->data(), $this->schemas->generate(LookupsDocument::class));
+    }
+
+    private static function malformed(Source $source): ?ErrorReport
+    {
         try {
-            $document = $source->data();
             // A number too large for a float is read as infinity, and only writing it back says so.
-            json_encode($document, \JSON_THROW_ON_ERROR);
+            json_encode($source->data(), \JSON_THROW_ON_ERROR);
         } catch (\JsonException $exception) {
             return ErrorReport::of(new MappingError(JsonPointer::root(), 'source.malformed_json', $exception->getMessage()));
         }
 
-        $report = $this->validator->validate($document, $this->envelope(TypeDefinition::class));
-
-        return $document instanceof \stdClass ? $report->merge($this->fields($document, Field::KINDS)) : $report;
+        return null;
     }
 
     /** @param array<string, class-string<Field>> $kinds */

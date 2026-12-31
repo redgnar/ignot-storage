@@ -31,11 +31,17 @@ names the implementation of a port.
 
 - **A write locks the registry rows of what it points at**, in the order of type and id, after its own object. Whoever deletes an object takes
   `FOR UPDATE` on its row, and looks for what points at it afterwards, through the index of each reference field. What is deleted with it is locked the same way first, and what loses a reference afterwards. A write of an object takes `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at it meanwhile.
-- **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one.
-- **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name.
+- **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one. A [lookup](type-definition.md#lookups) has one on its fields and the id.
+- **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name. That of a lookup begins with `lk` and a hash of its fields.
 - **An object and its lists are read in one transaction of the level `REPEATABLE READ`**, one query for each list and page.
 - Moments are kept in UTC, to the second.
 - `TypeDefinition` is read from the database on every request, so a type is known to every worker at once.
+- **An index of a lookup is built while objects are written** on PostgreSQL and MariaDB. With SQLite, every write waits for it, and is refused with `503` after 5 seconds.
+  It is built first, then the definition is saved, and at last the indexes nobody needs go. So whatever breaks off, a definition never names a lookup without an index.
+  Until the end one worker is busy with it, and no other type can be defined or changed.
+- On PostgreSQL that build waits for every transaction that is older, a dump of the database too, and gives up after a minute with `503`.
+  The lock on definitions belongs to the connection, so a pooler between the service and the database has to keep a connection for the whole session.
+- **On MariaDB, change lookups while nothing long runs on that type.** An older transaction that has read the table holds the change up, and every query of the type waits with it, for up to 5 seconds.
 
 ## From a request to the database
 
@@ -137,8 +143,12 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
   five. `in` asks for several values of one field at once.
 - SQLite has one writer at a time for the whole file. Reading does not hold it up, because a migration sets the journal to `WAL`;
   the files `-wal` and `-shm` next to the database belong to it.
-- **SQLite needs `ANALYZE` from time to time**, which the servers do on their own. Among a million objects, one filtered
-  and sorted page took 7.3 s without it and 0.24 s with it.
+- **Run `bin/console app:tables:refresh` from cron once a night, as the database user of the service.** It renews the statistics by which a database chooses an index, and writes a line for each type
+  with the time it took. It changes no data, and can be stopped at any moment. SQLite never does this by itself: among a million objects, one filtered and sorted
+  page took 7.3 s without statistics and 0.24 s with them. There, every write waits while a table is counted, and **the workers have to be restarted afterwards**, because a connection
+  that is open does not see the new statistics. On PostgreSQL, a table whose index is being built is left out.
+- **Indexes are not rebuilt**, because it saves space and no time. After a third of 1.5 million contracts had changed on PostgreSQL, the index of a lookup had grown from 97 to 151 MB,
+  and its list still took 0.1 ms. To get the space back, use `REINDEX INDEX CONCURRENTLY`.
 - **After a database is brought back from a copy, tell every reader of the [changes](reading-objects.md#what-changed-since) to start
   again.** New changes get numbers that were already given out, and nothing notices it for them.
 - **Stop the purge before a database is brought back from a copy**, and start it again when the callers have repeated their writes since then.

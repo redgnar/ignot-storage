@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence;
 
 use App\Domain\Types\Field\FieldName;
+use App\Domain\Types\Lookup;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeName;
 
@@ -50,6 +51,19 @@ final class TypeTableNames
     public static function index(string $table, int $number): string
     {
         return \sprintf('ix%d_%s', $number, $table);
+    }
+
+    /** Named after its fields, so that a change of the other lookups leaves it alone. */
+    public static function lookup(string $table, Lookup $lookup): string
+    {
+        $names = array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($lookup->fields(), false));
+
+        return \sprintf('lk%s_%s', hash('xxh64', implode(',', $names)), $table);
+    }
+
+    public static function isOfALookup(string $index): bool
+    {
+        return str_starts_with($index, 'lk');
     }
 
     public static function foreignKey(string $table): string

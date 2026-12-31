@@ -7,7 +7,10 @@ namespace App\Domain\Types\Document;
 /** A definition as it was sent: its shape is right, and its rules are not checked yet. */
 final readonly class DefinitionDocument
 {
-    /** @param list<FieldDocument> $fields */
+    /**
+     * @param list<FieldDocument> $fields
+     * @param list<LookupDocument> $lookups
+     */
     public function __construct(
         public string $name,
         public string $description,
@@ -15,5 +18,6 @@ final readonly class DefinitionDocument
         public ?bool $versioned = null,
         public ?bool $audited = null,
         public ?bool $erasable = null,
+        public array $lookups = [],
     ) {}
 }

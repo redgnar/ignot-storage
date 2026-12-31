@@ -42,6 +42,24 @@ final class TypeDefinitionParser
         return $this->read(TypeDefinition::class, $source);
     }
 
+    /**
+     * @param string $json an object with nothing but the "lookups", as a definition has them
+     *
+     * @throws DefinitionNotValid when it is none, or the type cannot have them
+     */
+    public function parseLookups(TypeDefinition $of, string $json): Lookups
+    {
+        $source = Source::json($json);
+        self::refuse($this->shape->checkLookups($source));
+        $sent = $source->data();
+        $definition = json_decode($this->write($of), flags: \JSON_THROW_ON_ERROR);
+        \assert($sent instanceof \stdClass);
+        \assert($definition instanceof \stdClass);
+        $definition->lookups = $sent->lookups;
+
+        return $this->parse(json_encode($definition, \JSON_THROW_ON_ERROR))->lookups;
+    }
+
     /** The shortest document that parse() reads back as the same definition. */
     public function write(TypeDefinition $definition): string
     {

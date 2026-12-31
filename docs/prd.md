@@ -223,7 +223,8 @@ A type describes its fields: name, kind (text, number, date, boolean, choice, li
 
 | Change | Mechanism | Version | Time |
 | --- | --- | --- | --- |
-| new optional field, new index, enabling pinning on a reference | `ALTER` in place | minor | immediate |
+| lists that have to stay fast (lookups) | an index is built or dropped beside the writes | none: no object is read or written differently | seconds for a million objects |
+| new optional field, enabling pinning on a reference | `ALTER` in place | minor | immediate |
 | field type change, splitting or merging fields, removing a field, changing whether a field is required | new table and a migration job | major | depends on the number of objects |
 
 The store classifies a change itself, from the difference between the two definitions.

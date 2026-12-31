@@ -901,6 +901,46 @@ paths:
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
+  '/types/{name}/lookups':
+    put:
+      summary: 'Gives a type the lookups it has from now on.'
+      description: 'All of them: one that is not sent goes. It answers when they can be used, which takes longer the more objects there are. The same can be sent again, and finishes what was interrupted.'
+      operationId: put_change_lookups
+      parameters:
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - lookups
+              properties:
+                lookups:
+                  $ref: '#/components/schemas/Lookups'
+              type: object
+              additionalProperties: false
+      responses:
+        '204':
+          description: 'The type has these lookups, and no others.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /types:
     get:
       summary: 'Types, by name.'
@@ -1035,6 +1075,8 @@ components:
           type: boolean
         erasable:
           type: boolean
+        lookups:
+          $ref: '#/components/schemas/Lookups'
       type: object
       additionalProperties: false
     TypeName:
@@ -1464,6 +1506,31 @@ components:
       type: integer
       maximum: 1000
       minimum: 1
+    Lookups:
+      type: array
+      items:
+        $ref: '#/components/schemas/Lookup'
+      maxItems: 8
+    Lookup:
+      required:
+        - equal
+      properties:
+        equal:
+          $ref: '#/components/schemas/ComparedFields'
+        sort:
+          anyOf:
+            -
+              $ref: '#/components/schemas/FieldName'
+            -
+              type: 'null'
+      type: object
+      additionalProperties: false
+    ComparedFields:
+      type: array
+      items:
+        $ref: '#/components/schemas/FieldName'
+      maxItems: 3
+      minItems: 1
     SimpleFields:
       type: array
       items:

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Types\Port\TypeStatistics;
 use App\Application\Types\Port\TypeTables;
 use App\Domain\Files\FileHash;
 use App\Domain\Files\FileName;
@@ -15,6 +16,7 @@ use App\Domain\Types\Field\DateField;
 use App\Domain\Types\Field\DateTimeField;
 use App\Domain\Types\Field\DecimalField;
 use App\Domain\Types\Field\ExternalAddressField;
+use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\FileField;
@@ -26,6 +28,7 @@ use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Field\TextField;
 use App\Domain\Types\MajorVersion;
+use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeName;
 use Doctrine\DBAL\Connection;
@@ -35,7 +38,7 @@ use Doctrine\DBAL\Schema\Name\OptionallyQualifiedName;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\Table;
 
-final readonly class DbalTypeTables implements TypeTables
+final readonly class DbalTypeTables implements TypeTables, TypeStatistics
 {
     /** MariaDB keeps a shorter varchar on the page of its row, where too many of them do not fit. */
     private const int SHORTEST_VARCHAR = 64;
@@ -58,16 +61,27 @@ final readonly class DbalTypeTables implements TypeTables
 
     public function drop(TypeName $type, MajorVersion $major): void
     {
-        $data = TypeTableNames::data($type, $major);
-        // A creation that was interrupted may have been one of another definition.
-        $parts = array_filter(
-            array_map(static fn(OptionallyQualifiedName $name): string => $name->getUnqualifiedName()->getValue(), $this->connection->createSchemaManager()->introspectTableNames()),
-            static fn(string $table): bool => str_starts_with($table, $data . '_'),
-        );
-
-        foreach ([...$parts, $data, TypeTableNames::files($type), TypeTableNames::changes($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)] as $table) {
-            $this->connection->executeStatement('DROP TABLE IF EXISTS ' . $this->connection->quoteSingleIdentifier($table));
+        foreach ($this->existing($type, $major) as $table) {
+            $this->connection->executeStatement('DROP TABLE ' . $this->connection->quoteSingleIdentifier($table));
         }
+    }
+
+    public function renew(Type $type): void
+    {
+        foreach ($this->existing($type->definition->name, $type->version->major) as $table) {
+            TableStatistics::renew($this->connection, $table);
+        }
+    }
+
+    /** @return list<string> the tables of a type, none before those that point at it */
+    private function existing(TypeName $type, MajorVersion $major): array
+    {
+        $data = TypeTableNames::data($type, $major);
+        $all = array_map(static fn(OptionallyQualifiedName $name): string => $name->getUnqualifiedName()->getValue(), $this->connection->createSchemaManager()->introspectTableNames());
+        // A creation that was interrupted may have been one of another definition.
+        $parts = array_filter($all, static fn(string $table): bool => str_starts_with($table, $data . '_'));
+
+        return array_values(array_intersect([...$parts, $data, TypeTableNames::files($type), TypeTableNames::changes($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)], $all));
     }
 
     /** @param list<string> $statements */
@@ -123,6 +137,11 @@ final readonly class DbalTypeTables implements TypeTables
 
         $name = TypeTableNames::data($definition->name, $major);
         $this->addFields($schema, $name, 'id', $objects, $definition->fields);
+
+        foreach ($definition->lookups as $lookup) {
+            $columns = array_map(static fn(FieldName $field): string => self::quoted($field->value), iterator_to_array($lookup->fields(), false));
+            $schema->getTable($name)->addIndex([...$columns, self::quoted('id')], TypeTableNames::lookup($name, $lookup));
+        }
 
         foreach ($definition->fields as $field) {
             if ($field instanceof StructureField) {

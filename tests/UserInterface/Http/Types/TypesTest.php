@@ -6,6 +6,7 @@ namespace App\Tests\UserInterface\Http\Types;
 
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Port\DefinitionLock;
+use App\Application\Types\SentLookups;
 use App\Tests\UserInterface\Http\ApiTestCase;
 use App\UserInterface\Http\Types\TypeDefinitionResolver;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -103,6 +104,11 @@ final class TypesTest extends ApiTestCase
             {
                 throw new DefinitionLockTaken();
             }
+
+            public function holdForLong(callable $work): void
+            {
+                $this->hold($work);
+            }
         });
 
         // WHEN
@@ -121,6 +127,11 @@ final class TypesTest extends ApiTestCase
             {
                 throw new \RuntimeException('The password is wrong.');
             }
+
+            public function holdForLong(callable $work): void
+            {
+                $this->hold($work);
+            }
         });
 
         // WHEN
@@ -129,6 +140,52 @@ final class TypesTest extends ApiTestCase
         // THEN
         self::assertSame(500, $response->getStatusCode());
         self::assertSame('{"status":500,"title":"Internal Server Error","detail":"The service failed to answer."}', $response->getContent());
+    }
+
+    public function testLookupsAreChangedAsAWhole(): void
+    {
+        // GIVEN
+        $this->send('POST', '/types', '{"name": "sale", "description": "A sale.", "fields": [{"name": "a", "kind": "integer", "classification": "public", "description": "A.", "filterable": true}, {"name": "b", "kind": "integer", "classification": "public", "description": "B.", "filterable": true}]}');
+        $lookups = '{"lookups": [{"equal": ["a"], "sort": "b"}]}';
+
+        // WHEN
+        $changed = $this->send('PUT', '/types/sale/lookups', $lookups);
+        $read = self::json($this->send('GET', '/types/sale'));
+
+        // THEN
+        self::assertSame([204, ''], [$changed->getStatusCode(), $changed->getContent()]);
+        self::assertSame('1.0', $read['version']);
+        self::assertSame(json_decode($lookups, true), array_intersect_key((array) $read['definition'], ['lookups' => true]));
+    }
+
+    /** @param list<array{pointer: string, code: string}> $findings */
+    #[DataProvider('refusedLookups')]
+    public function testLookupsATypeCannotHaveAreRefused(string $path, string $body, string $type, int $status, array $findings): void
+    {
+        // GIVEN
+        $this->send('POST', '/types', self::definition('order'));
+
+        // WHEN
+        $response = $this->send('PUT', $path, $body, $type);
+
+        // THEN
+        self::assertProblem($status, $findings, $response);
+    }
+
+    /** @return iterable<string, array{string, string, string, int, list<array{pointer: string, code: string}>}> */
+    public static function refusedLookups(): iterable
+    {
+        [$path, $json] = ['/types/order/lookups', 'application/json'];
+
+        yield 'an unknown type' => ['/types/nothing/lookups', '{"lookups": []}', $json, 404, []];
+        yield 'an unknown field' => [$path, '{"lookups": [{"equal": ["x", "y"]}]}', $json, 422, [['pointer' => '/lookups/0/equal/0', 'code' => 'definition.no_lookup_field'], ['pointer' => '/lookups/0/equal/1', 'code' => 'definition.no_lookup_field']]];
+        yield 'nothing' => [$path, '{}', $json, 422, [['pointer' => '/lookups', 'code' => 'schema.required']]];
+        yield 'a list' => [$path, '[]', $json, 422, [['pointer' => '', 'code' => 'schema.type']]];
+        yield 'more than lookups' => [$path, '{"lookups": [], "fields": []}', $json, 422, [['pointer' => '/fields', 'code' => 'schema.additionalProperties']]];
+        yield 'a field that is a number' => [$path, '{"lookups": [{"equal": ["a", 1]}]}', $json, 422, [['pointer' => '/lookups/0/equal/1', 'code' => 'schema.type']]];
+        yield 'no JSON' => [$path, '{', $json, 400, [['pointer' => '', 'code' => 'source.malformed_json']]];
+        yield 'another media type' => [$path, '{"lookups": []}', 'text/plain', 415, []];
+        yield 'too much' => [$path, str_repeat(' ', SentLookups::MAX_BYTES) . '{}', $json, 413, []];
     }
 
     #[DataProvider('unknownPaths')]

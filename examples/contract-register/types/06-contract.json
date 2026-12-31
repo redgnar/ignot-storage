@@ -147,5 +147,14 @@
       "classification": "internal",
       "description": "Why and when the contract was terminated."
     }
+  ],
+  "lookups": [
+    {
+      "equal": [
+        "unit",
+        "status"
+      ],
+      "sort": "ends_on"
+    }
   ]
 }

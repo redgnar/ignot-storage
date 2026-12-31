@@ -12,6 +12,7 @@ final readonly class TypeDefinition
      * @param bool $versioned whether revisions of its objects are kept
      * @param bool $audited whether it is kept who changed which fields of its objects
      * @param bool $erasable whether an object can be deleted with the content of its revisions
+     * @param Lookups $lookups the lists that stay fast however many objects there are
      */
     public function __construct(
         public TypeName $name,
@@ -20,7 +21,15 @@ final readonly class TypeDefinition
         public bool $versioned = false,
         public bool $audited = false,
         public bool $erasable = false,
-    ) {}
+        public Lookups $lookups = new Lookups(),
+    ) {
+        $lookups->checkAgainst($fields);
+    }
+
+    public function withLookups(Lookups $lookups): self
+    {
+        return new self($this->name, $this->description, $this->fields, $this->versioned, $this->audited, $this->erasable, $lookups);
+    }
 
     public function equals(self $other): bool
     {

@@ -7,7 +7,7 @@ access to its database. The people, companies and contracts are made up.
 make install                       # once; all of them in the root of the repository
 make example                       # a store of its own on http://localhost:8001, filled with 2000 counterparties
 make example COUNTERPARTIES=200    # a smaller register
-make example-clean                 # start over, for example after a change in types/
+make example-clean                 # start over, for example after a change in types/ of more than the lookups
 ```
 
 `make example` and the commands it runs can be repeated: what is already in the store is left as it is.

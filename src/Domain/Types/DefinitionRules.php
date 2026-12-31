@@ -8,6 +8,7 @@ use App\Domain\Types\Document\DecimalFieldDocument;
 use App\Domain\Types\Document\DefinitionDocument;
 use App\Domain\Types\Document\FieldDocument;
 use App\Domain\Types\Document\FieldWithRangeDocument;
+use App\Domain\Types\Document\LookupDocument;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\ChoiceOption;
 use App\Domain\Types\Field\Field;
@@ -48,6 +49,7 @@ final class DefinitionRules
 
         $this->fields($document->fields, '/fields');
         $this->deletions($document->fields);
+        $this->lookups($document);
     }
 
     /** @param list<FieldDocument> $fields */
@@ -82,6 +84,64 @@ final class DefinitionRules
                     $this->add($place . '/on_delete', 'definition.cascade_not_possible', 'Only a field of the object itself can say with what it is deleted.', 'cascade');
                 }
             }
+        }
+    }
+
+    private function lookups(DefinitionDocument $document): void
+    {
+        $fields = [];
+
+        foreach ($document->fields as $field) {
+            if (self::isFilterable($field)) {
+                $fields[$field->name] = $field;
+            }
+        }
+
+        $served = array_map(static fn(LookupDocument $lookup): array => $lookup->names(), $document->lookups);
+
+        foreach ($document->lookups as $index => $lookup) {
+            $at = '/lookups/' . $index;
+            $first = array_search($lookup->names(), $served, true);
+
+            if ($first !== $index) {
+                $this->add($at, 'definition.duplicate_lookup', \sprintf('It has the same fields in the same order as lookup %d.', $first), null);
+            }
+
+            $this->lookup($lookup, $at, $fields);
+        }
+    }
+
+    /** @param array<string, FieldDocument> $fields the filterable ones by their names */
+    private function lookup(LookupDocument $lookup, string $at, array $fields): void
+    {
+        $names = [];
+
+        foreach ($lookup->equal as $number => $name) {
+            $names[$at . '/equal/' . $number] = $name;
+        }
+
+        if ($lookup->sort !== null) {
+            $names[$at . '/sort'] = $lookup->sort;
+        }
+
+        if (\count($names) === 1) {
+            $this->add($at, 'definition.needless_lookup', 'A lookup needs two fields: one alone is fast already.', null);
+        }
+
+        $characters = 0;
+
+        foreach ($names as $place => $name) {
+            if (array_search($name, $names, true) !== $place) {
+                $this->add($place, 'definition.duplicate_lookup_field', \sprintf('The lookup has the field "%s" already.', $name), $name);
+            } elseif (!isset($fields[$name])) {
+                $this->add($place, 'definition.no_lookup_field', \sprintf('The type itself has no filterable field "%s".', $name), $name);
+            } else {
+                $characters += self::charactersOf($fields[$name]);
+            }
+        }
+
+        if ($characters > Lookups::MAX_CHARACTERS) {
+            $this->add($at, 'definition.too_much_lookup_text', \sprintf('The fields of a lookup can have %d characters together, counted as for "filterable"; these have %d.', Lookups::MAX_CHARACTERS, $characters), null);
         }
     }
 
@@ -180,21 +240,21 @@ final class DefinitionRules
             $this->add($at . '/filterable', 'definition.not_filterable', \sprintf('A field of the kind "%s" cannot be filterable.', $field->kind), true);
         }
 
-        if ($field->kind !== 'text') {
-            return match ($field->kind) {
-                'choice' => ChoiceOption::MAX_LENGTH,
-                'reference' => ReferenceValue::LENGTH,
-                default => 0,
-            };
+        if ($field->kind === 'text' && $field->maxLength > TextMaxLength::MAX_FILTERABLE) {
+            $this->add($at . '/max_length', 'definition.too_long_to_filter', \sprintf('A filterable text needs a max_length of at most %d.', TextMaxLength::MAX_FILTERABLE), $field->maxLength);
         }
 
-        $length = $field->maxLength;
+        return self::charactersOf($field);
+    }
 
-        if ($length > TextMaxLength::MAX_FILTERABLE) {
-            $this->add($at . '/max_length', 'definition.too_long_to_filter', \sprintf('A filterable text needs a max_length of at most %d.', TextMaxLength::MAX_FILTERABLE), $length);
-        }
-
-        return min($length, TextMaxLength::MAX_FILTERABLE);
+    private static function charactersOf(FieldDocument $field): int
+    {
+        return match ($field->kind) {
+            'text' => min($field->maxLength, TextMaxLength::MAX_FILTERABLE),
+            'choice' => ChoiceOption::MAX_LENGTH,
+            'reference' => ReferenceValue::LENGTH,
+            default => 0,
+        };
     }
 
     private function range(FieldWithRangeDocument $field, string $at): void

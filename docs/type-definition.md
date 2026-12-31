@@ -1,8 +1,8 @@
 # Defining a type
 
 `POST /types` with one JSON document. Sent again unchanged, it gets the same answer, so a request
-that failed on the way can simply be repeated. A type cannot be changed yet: a different definition
-under the name of an existing type is refused with `409`.
+that failed on the way can simply be repeated. Only the [lookups](#lookups) of a type can be changed yet: a different
+definition under the name of an existing type is refused with `409`.
 
 Before defining a type, look for one that exists: `GET /types?search=invoice customer` finds those
 whose name or description contains every word.
@@ -108,8 +108,9 @@ whose name or description contains every word.
 | `versioned` | default `false` | [revisions](writing-objects.md#revisions) of its objects are kept |
 | `audited` | default `false` | it is kept [who changed which fields](reading-objects.md#audit) of its objects |
 | `erasable` | default `false` | its objects can be [erased](writing-objects.md#deleting), revisions included |
+| `lookups` | default none | up to 8 [lists that stay fast](#lookups) |
 
-`versioned`, `audited` and `erasable` cannot be switched on later, because a type cannot be changed yet.
+Only the `lookups` can be changed later.
 
 ## Every field
 
@@ -201,6 +202,39 @@ A file field holds the id of a file that was [uploaded](writing-objects.md#files
 - It can stand in a structure and in a list, and be the whole entry of a list: `"of": {"kind": "file"}`.
 - **`media_types` helps against mistakes, and is no protection.** For many formats the store has to believe what the caller says.
 - What somebody searches files by, such as a date or a number, belongs in a field beside the file.
+
+## Lookups
+
+A filter on one field, or the order of one, stays fast however many objects there are. A list that needs **several fields at once** can get slower with every object, unless the type says that it is needed:
+
+```json
+"lookups": [
+  {"equal": ["unit", "status"], "sort": "ends_on"}
+]
+```
+
+This keeps the active contracts of a unit in the order of their end fast: `GET /objects/contract?filter=unit == '0195…' and status == 'active'&sort=ends_on`.
+
+- `equal` has 1 to 3 fields that are compared with one value each, `sort` the field of the order. Without `sort` it is the order of the ids, and `equal` needs two fields.
+- **The same lookup serves the other direction** (`sort=-ends_on`), **a range of the last field** (`ends_on < '2031-01-01'`), and a list that uses only its first fields.
+  So put first what most lists compare.
+- **It changes the speed and nothing else.** Every filter and order is allowed without it too, and no request names it.
+- The fields are `filterable` ones of the type itself, not of a `structure` or a `list`. Counted as for `filterable`, they can have 650 characters together.
+- Each lookup takes space and makes every write a little slower, so name the lists somebody waits for.
+
+They are the one part of a definition that can change while the type has objects:
+
+```http
+PUT /types/contract/lookups
+Content-Type: application/json
+
+{"lookups": [{"equal": ["unit", "status"], "sort": "ends_on"}]}
+```
+
+- **Send all of them.** One that is left out goes, and an empty list removes every one.
+- `204` answers when they can be used. That takes longer the more objects there are: seconds for a million. **Sending the same again is always safe**, and finishes what was interrupted.
+- `503` says that somebody is changing a type at the moment, maybe still this one. Send it again later.
+- The version of the type stays, because no object is read or written differently. Defining the type again with the lookups it had before is `409`.
 
 ## Refusals
 

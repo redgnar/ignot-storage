@@ -10,7 +10,6 @@ use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
 use Doctrine\DBAL\Driver\AbstractException;
 use Doctrine\DBAL\Exception\DeadlockException;
-use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 
 final class DeadlockTest extends ConformanceTestCase
 {
@@ -42,7 +41,7 @@ final class DeadlockTest extends ConformanceTestCase
     public function testADefinitionThatMetAWriteCanBeSentAgain(): void
     {
         // THEN
-        $this->expectException($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform ? DefinitionLockTaken::class : DeadlockException::class);
+        $this->expectException(DefinitionLockTaken::class);
 
         // WHEN
         new DbalDefinitionLock($this->connection)->hold(static fn(): never => throw self::deadlock());
