@@ -89,6 +89,7 @@ The same image is started twice, each time with a port of its own, and the setti
   - `key` asks for the header `Application-Key`, and answers `401` without a known one. `APPLICATION_KEYS` holds the name of each application and the SHA-256 of its key:
     `billing:9f86d0…,archive:60303a…`. Make a key with `openssl rand -hex 32`, and its hash with `printf %s "$KEY" | sha256sum`. A key has to be random, because its hash is a fast one.
 - **The service does not start with a setting it cannot use**: another door, a management door without `TRUSTED_CALLERS`, `key` without keys, or keys with `network`.
+- **Whoever upgrades from a version without doors has to set `DOOR=management` and `TRUSTED_CALLERS`.** Without the first the store answers `/health` and refuses every write, and without the second it does not start.
 - **Every route says which door it belongs to** in its `defaults`, and `DoorKeeper` is the only place that reads it. `DoorsTest` fails for a route that says nothing.
 - `/changes` is at the management door, because it names every object of a type.
 
@@ -98,10 +99,13 @@ The same image is started twice, each time with a port of its own, and the setti
 
 **Run `bin/console app:access-tokens:purge` once a night.** It removes the tokens that have ended. They open nothing before that either.
 
+**The clocks of all machines that share a database have to agree**: one sets the end of a token, and another compares it.
+
 ### Who reads
 
 `ReaderResolver` turns the token into a `Reader`, with one query for the token and its profile together. Every action that reads asks for it first, so nothing about a request is judged before the token.
 
+- **Every request refused with `401` or `403` writes one line** of the level `info`, with the reason and, where it is known, the name of the profile. It has no token, value, person or address. Nothing limits these lines, so limit requests in the proxy.
 - **`VisibleTypes` is the only place that decides what a reader reaches.** Every use case that reads gets its types from there: a `VisibleType` is a type together with the condition its objects have to meet,
   with the values of the token in it.
 - **The type in a `VisibleType` has only the fields the reader sees**: `TypeRule::shown()` leaves the hidden ones out and puts a `MaskedField` around the masked ones. The whole type cannot be reached from it.
@@ -123,7 +127,8 @@ The database knows everything else about a file. **The variable has to be set**:
 - **With a directory, every machine that serves needs the same one.** Give it one of its own, not the root of a volume: one `lost+found` it cannot read stops the check.
   Its directory `.unfinished` belongs to it: without that the purge takes it for another one, and fails until the next upload.
 - **A row is written before the first byte**, in the state `uploading`, and becomes `stored` after the last. An upload that broke off is one that stayed `uploading`.
-- **A download keeps its worker until the last byte is sent.** Where clients are slow or many, plan more workers.
+- **A download keeps its worker until the last byte is sent.** Four slow clients, or one with a token for one file, are enough to block a public door with four workers. So put a proxy in front of it
+  that takes whole answers from the store and limits the connections of each client.
 - An exchange with S3 in which nothing moves for 20 seconds is given up, because a worker waits for it. Nothing is tried again. A slow one goes on.
 - Bytes that are missing in the storage are `500` and a line in the log.
 - RoadRunner receives a whole request before a worker gets it, and writes the file to the temporary directory of the system. Plan its space as the number of uploads at once times 64 MB.
