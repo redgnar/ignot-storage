@@ -267,12 +267,157 @@ Content-Type: application/json
 | another `on_delete` | needs a migration |
 | `versioned`, `audited` or `erasable` switched | needs a migration |
 
-- **One difference that needs a migration refuses all of them.** Nothing is changed, and the answer is `409` with a finding at each, of the code `definition.needs_migration`. There are no migrations yet.
+- **One difference that needs a migration refuses all of them.** Nothing is changed, and the answer is `409` with a finding at each, of the code `definition.needs_migration`. What to send then is in [Migrating a type](#migrating-a-type).
 - **What was written before has no value in a new field**, and shows `null`, or `[]` for a list. So do its revisions.
 - **A text without a `max_length`, or with one too long to be filtered by, needs a shorter one first**, so it cannot become `filterable` in place.
 - Each change is a minor version, such as `1.1` after `1.0`. Other lookups alone are none. A revision is always read by the definition it was written with.
 - **It takes longer the more objects there are** when a field becomes `filterable`, a structure is added, or a text gets longer that is `filterable`. Objects are read and written meanwhile, by the former definition until the end.
 - **Sending the same again is always safe**, and finishes what was interrupted. `503` says that somebody is changing a type at the moment, or that something long is running on its objects. Send it again later.
+
+## Migrating a type
+
+```http
+POST /types/counterparty/migrations
+Content-Type: application/json
+```
+
+```json
+{
+  "definition": {
+    "name": "counterparty",
+    "description": "A counterparty of a contract.",
+    "fields": [
+      {"name": "phone_number", "kind": "text", "classification": "pii", "description": "The number to call."},
+      {"name": "full_name", "kind": "text", "classification": "pii", "description": "The name on the contract."},
+      {"name": "size", "kind": "integer", "classification": "public", "description": "How many people work there."}
+    ]
+  },
+  "steps": [
+    {"rename": {"from": "phone", "to": "phone_number"}},
+    {"set": {"field": "full_name", "value": "old.first_name ~ ' ' ~ old.last_name"}},
+    {"remove": {"field": "first_name"}},
+    {"remove": {"field": "last_name"}},
+    {"cast": {"field": "size", "on_error": "null"}},
+    {"remove": {"field": "legacy_code"}}
+  ],
+  "dry_run": true
+}
+```
+
+**Only a dry run is possible so far.** Without `"dry_run": true` the answer is `422` with the code `migration.dry_run_only`, and nothing happens.
+
+The new definition is sent as a whole. The steps say what becomes of the values that are there. Their order means nothing: every step reads the objects as they were.
+
+| Step | What it does |
+|---|---|
+| `rename` | A field gets another name, in the same place: in the object, in the same structure or in the same list. |
+| `move` | A field changes its place between the object and its structures, or between two structures. Its name can change too. No field comes into a list or leaves one, because every entry has its own values. |
+| `cast` | A field keeps its values where they fit the new definition, and gets them as another kind when it has one. `field` is its new name. `on_error` says what happens to a value that does not fit: with `reject`, which is the default, the object does not pass; with `null` the field is left empty. |
+| `set` | A field gets a [computed value](#computed-values). |
+| `remove` | A field goes, with its values. A structure or a list goes as a whole. |
+
+A field of a structure or a list is written with a dot, such as `address.city`.
+
+### Which difference takes which step
+
+| Difference | Step |
+|---|---|
+| a field that goes | `remove`, or `rename` or `move` to where its values go. A structure whose fields were moved out needs its own `remove` |
+| a new field that is required | `set`, or `rename` or `move` from another one. A new list or file cannot be required, because no step gives it a value |
+| a new structure that is required, or that a step gives something to | each required field in it needs a value |
+| another kind | `cast`, when the [kind can become the other](#kinds-that-become-others). If not, give the field another name, compute it with `set`, and `remove` the former one |
+| `required` added, narrower limits, options or media types that go | `cast` or `set`. For an object without a value, or one with a removed option, only `set` can give another one |
+| another `precision` or `scale` | `cast`, or `set` with `round` |
+| another `on_delete` | `cast` or `set` |
+| another `to` of a reference | refused. Add a field for the other type |
+| `versioned` or `audited` switched off | refused, because the history would be lost |
+| `versioned` or `audited` switched on, `erasable` switched | none. The definition says it |
+| everything that is possible in place | none. `set` can give a value to a new field that is not required |
+
+- **Every difference needs its step, and a step without a difference is refused.** So no field is lost through a forgotten line. A field that stays the same is copied.
+- **`on_error` can be `null` only for a field that is not required**, and never for a file. When one entry of a list does not fit, the whole list is left out.
+- **What only refers to a field by its name is not changed by a `rename`**: `lookups` are part of the new definition and name the new one there.
+
+### Kinds that become others
+
+| From | To | How |
+|---|---|---|
+| `text` | `integer` | `12` or `-12.00`. Not `+12`, `007`, `1e3` or ` 12` |
+| `text` | `decimal` | `12.5`, up to 15 digits and as many decimal places as the field has. Not `12,5` |
+| `text` | `date` | `2026-12-31` |
+| `text` | `datetime` | `2026-12-31T10:00:00+01:00`, always with its zone, and kept in UTC |
+| `text` | `boolean` | `true` or `false` |
+| `text` | `choice` | one of the options, letter for letter |
+| `integer` | `text`, `decimal` | |
+| `decimal` | `text` | with all its decimal places, such as `2.50` |
+| `decimal` | `integer` | only without a fraction |
+| `date` | `text`, `datetime` | midnight in UTC |
+| `datetime` | `text`, `date` | the day in UTC |
+| `boolean` | `text` | `true` or `false` |
+| `choice` | `text` | |
+| one value | a list of the same kind | a list of one entry |
+
+The entries of a list become another kind in the same way.
+
+### Computed values
+
+The `value` of `set` is an expression over the former values of the same object:
+
+```
+old.first_name ~ ' ' ~ (old.last_name ?? '')
+old.net * 1.23
+old.closed_on != null ? 'closed' : 'open'
+```
+
+| Part | |
+|---|---|
+| `old.title`, `old.address.city` | a field of the former definition, with one value. For a field of a list, a field of the same entry: `old.items.price` |
+| `'text'`, `12.5`, `true`, `null` | values |
+| `~` | joins texts, and writes anything else as `cast` does |
+| `+` `-` `*` `/` | with numbers, kept to 15 digits |
+| `==` `!=` | two of one kind, or anything with `null` |
+| `<` `<=` `>` `>=` | numbers, dates and moments |
+| `and` `or` `not` | conditions |
+| `… ? … : …` | one of two values of the same kind |
+| `??` | the second one when the first is not there |
+| `length(text)` | in characters |
+| `lower(text)`, `upper(text)`, `trim(text)` | |
+| `number(text)` | read as by `cast` |
+| `replace(text, what, by)` | every place, letter for letter |
+| `round(number, places)` | halves away from zero |
+| `substring(text, start, length)` | counted from 0 |
+
+- **Nothing comes of nothing**: a part without a value makes the whole one empty. Only `??`, `== null` and `!= null` see that it is missing, and `and` and `or` when the other side decides alone.
+- **It is checked before any object is read**: an unknown field, a wrong kind or a missing argument is a finding at the step.
+- **It has a limited size**: 1000 characters, 100 parts, 20 inside each other. All that is computed for one object can go through 40 MB of text.
+- **What cannot be computed**, such as a division by zero, is a finding of that object with the code `migration.not_computed`.
+- **It makes no structure** for an object that had none, unless everything in the structure is computed or the structure is required.
+
+### What a dry run says
+
+```json
+{
+  "looked_at": 10000,
+  "more": true,
+  "passed": 9998,
+  "failed": 2,
+  "emptied": [{"field": "size", "objects": 31}],
+  "findings": [{"field": "phone_number", "code": "object.value_not_valid", "objects": 2}],
+  "failed_objects": [
+    {
+      "id": "0195c1a2-7b3e-7f10-9c44-000000000001",
+      "errors": [{"pointer": "/phone_number", "code": "object.value_not_valid", "message": "The text has more than 20 characters."}]
+    }
+  ]
+}
+```
+
+- **It changes nothing.** It makes the steps with the first objects by their ids and holds each to the new definition, as a write would.
+- **It looks at 10 000 objects at most, and stops after 10 seconds**, so that nobody else waits for it. `more` says that there are others it did not look at.
+- **`emptied` counts what is lost by `"on_error": "null"`** in the objects that pass. `findings` counts the objects with each finding, the most frequent first.
+- **The first 20 objects that do not pass are named**, each with its first 10 findings. Their pointers lead into the new document of the object.
+- **A reference that is new has to lead to an object**, and a file has to be within narrower limits. Nothing is locked, so an answer can be old by the time it is read.
+- **It reads every object without an access profile**, because it answers only on the management door. No finding repeats a value, but it names objects and says which field is wrong.
 
 ## Refusals
 

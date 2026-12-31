@@ -114,3 +114,29 @@ Left for the blocks after it:
 - Switching `filterable` off can leave an access profile whose filter names the field. Block 4 has to say so, as for a field that goes.
 - The answer about a revision does not say which version it was written in. It is stored.
 - `Differences` are what block 2 checks the steps against. Every one has its kind, its place in the new definition and the path of its field.
+
+### Block 2
+
+- **`move` came back from the PRD.** The plan had left it out, and without it a field that goes into a structure would have to be computed. No field comes into a list or leaves one, because every entry has its own values.
+- **The PRD had `add` where the plan has `set`**, and named two versions and the new kind in the steps. The new definition says all of that already. The PRD follows the plan now.
+- **Not every difference has a step.** `versioned` and `audited` switched on and `erasable` either way are in the definition, and nothing is left to say about them. Switching `versioned` or `audited` off is refused, because the history would be lost. For `audited` the plan had not said so.
+- **Each step is checked alone first**, and against the differences only when nothing is wrong with any of them. Otherwise one misspelt name would be several findings.
+- **`cast` also stands for "it may not fit any more"**: a narrower limit, a removed option, `required`, another scale and another `on_delete` keep the kind. `set` can take its place there, but not when the kind changes, because the PRD has no changes of kind of one's own.
+- **A new list or file cannot be required.** No step makes one, so it is added first and becomes required with a later migration.
+- **A computed value makes no structure for an object that had none**, unless nothing else is in it. Otherwise a new required field in an optional address would have given everybody an address.
+- **`on_error: null` is never for a file.** Bytes that nobody names any more would be purged after a while.
+- **A new object goes through the same reading as one that somebody sent**, as JSON. So the two never disagree about what passes, and the digits and the time zones are those of PHP on every database.
+- **An option that goes needs somebody to decide about its values**: `null`, an object that does not pass, or `set` with a condition.
+- **A limit on one formula was not enough.** A list with 1000 entries computes it 1000 times, and the texts of one object could fill the memory. All formulas share one limit for each object.
+- **The dry run stops after 10 seconds** besides the 10 000 objects, because a worker answers nobody else meanwhile. It asks for the time before every object, and reads 20 of them at once.
+  Measured with 10 000 objects of 12 texts and a list of 3 entries, casts and a computed value among the steps: 5.1 seconds on SQLite, 5.3 on MariaDB, 6.0 on PostgreSQL, and 48 MB at most.
+- **References are looked for without a lock**, and only those the object did not have before. What it pointed at already cannot have been deleted.
+- **Without `dry_run` the answer is `422` at `/dry_run`**, also when it is not there at all. `202` would have promised a job.
+- **`erasable` was held to the types above only.** A type that becomes erasable has to have erasable types below it too, which `PUT` did not meet because it refuses to switch the option.
+- **The language of the formulas and the filters share the reading of the expression** (`ExpressionTree`) and nothing else. Neither ever evaluates one with Symfony: both take the nodes they know, and each part is made of its own closure.
+
+Left for the blocks after it:
+
+- A file field with another name or place needs the same in the row of its files, whose `field` says where the file belongs. Block 3 has to change it with the switch.
+- The dry run does not say which access profiles a migration would break. That is block 4, with the rest about profiles.
+- A cast that empties a field is only counted. Which objects lost what is in the old tables, for as long as they are kept.

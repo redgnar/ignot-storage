@@ -225,28 +225,30 @@ A type describes its fields: name, kind (text, number, date, boolean, choice, li
 | --- | --- | --- | --- |
 | lists that have to stay fast (lookups) | an index is built or dropped beside the writes | none: no object is read or written differently | seconds for a million objects |
 | new optional field, structure or list, wider limits, `filterable`, `required` taken away, description, classification, order | the table is altered in place beside the writes | minor | immediate; with the number of objects when an index is built or a structure is added |
-| field type change, splitting or merging fields, removing a field, a field that becomes required, narrower limits, another target or `on_delete`, the options of the type | new table and a migration job | major | depends on the number of objects |
+| field type change, splitting or merging fields, removing a field, a field that becomes required, narrower limits, another `on_delete`, the options of the type | new table and a migration job | major | depends on the number of objects |
 
 The store classifies a change itself, from the difference between the two definitions.
 
 ### Migration notation
 
-A migration is a declarative list of steps: `rename`, `add`, `remove`, `cast`, `move`. Computed values are written in Symfony ExpressionLanguage, with a fixed list of allowed functions and no side effects. The notation can be validated against both type versions before it runs.
+A migration is the new definition and a declarative list of steps: `rename`, `move`, `set`, `cast`, `remove`. Every difference between the two definitions that touches stored values needs its step, and a step without a difference is refused. Computed values are written in Symfony ExpressionLanguage, with a fixed list of allowed functions and no side effects. The notation is validated against both definitions before it runs.
 
-```yaml
-type: customer
-from: 2
-to: 3
-steps:
-  - rename: { from: phone, to: phone_number }
-  - add:    { field: full_name, value: "old.first_name ~ ' ' ~ old.last_name" }
-  - cast:   { field: age, to: int, on_error: null }
-  - remove: { field: legacy_code }
+```json
+{
+  "definition": {"name": "customer", "…": "the new one, as a whole"},
+  "steps": [
+    {"rename": {"from": "phone", "to": "phone_number"}},
+    {"set": {"field": "full_name", "value": "old.first_name ~ ' ' ~ old.last_name"}},
+    {"cast": {"field": "age", "on_error": "null"}},
+    {"remove": {"field": "legacy_code"}}
+  ],
+  "dry_run": true
+}
 ```
 
 ### Field type changes
 
-A field has exactly one kind, and a reference field has exactly one target type. The kind of a field changes only in a migration, through a `cast` step, and only when a cast between the two kinds is on the supported list. There are no custom conversions.
+A field has exactly one kind, and a reference field has exactly one target type. The target of a reference never changes: pointing at another type is another field. The kind of a field changes only in a migration, through a `cast` step, and only when a cast between the two kinds is on the supported list. There are no custom conversions.
 
 | From | To | Behaviour |
 | --- | --- | --- |
