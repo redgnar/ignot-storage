@@ -133,3 +133,23 @@ This table is the heart of the stage. Each row gets a test on every database.
 - Rules through a reference, such as "contracts of counterparties from Lublin".
 - A mask written by the author of a profile.
 - Who has read what. The audit is about changes.
+
+## What the building corrected
+
+### Block 1
+
+- **A key needs a header of its own.** The plan did not say how an application shows it. `Authorization` is taken by the token at the same door, so it is `Application-Key`.
+- **A profile is one document in one table.** The PRD had a second table for the rules of each type. Nothing asks for a single rule, and a profile is replaced and read as a whole.
+- **Without a setting the management door does not start.** `DOOR` closes when it is forgotten, and `TRUSTED_CALLERS` has no default either: "everybody" has to be said.
+- **`/changes` is not at the public door.** The table of doors names objects, files and definitions, and the table of leaks a rule for `/changes`. The narrower one was taken. A profile without a filter could
+  read it at the management door.
+- **A classification no field has is accepted**, unlike an unknown field. It hides nothing that would otherwise be seen, and classifications have no list to be checked against.
+- **Only one field can be named, not a structure as a whole**, in the notation of filters. Two rules for the same field would need an order between them.
+- **A file in a list cannot be the one of a token**, because the field alone does not say which one.
+- **A parameter is reported as unused only when every filter could be read.** Otherwise a mistake in a filter would bring findings that are not true.
+
+Left for block 2:
+
+- A profile can change after a token was issued, so a token may lack a value, or have one that no longer fits. Such a token has to be refused, not read without the condition.
+- The definition of a type can change after a profile was saved. A filter that cannot be read any more has to close the type.
+- An unknown, withdrawn or ended token is refused by one exception. It has no HTTP status yet, because no endpoint can meet it.
