@@ -142,9 +142,9 @@ final class TransformationTest extends MigrationTestCase
     public function testAListIsLeftOutForItsOwnLimitsOnly(array $steps, array $expected): void
     {
         // GIVEN
-        /** @param array<string, mixed> $size */
-        $rows = static fn(array $size, int $most): array => ['max_items' => $most] + self::rows(['title' => self::TEXT, 'size' => $size]);
-        $plan = self::plan(['z' => self::TEXT, 'rows' => $rows(self::TEXT, 3)], ['z' => self::TEXT, 'rows' => $rows(['kind' => 'integer'], 2)], $steps);
+        $former = ['max_items' => 3] + self::rows(['title' => self::TEXT, 'size' => self::TEXT]);
+        $new = ['max_items' => 2] + self::rows(['title' => self::TEXT, 'size' => ['kind' => 'integer']]);
+        $plan = self::plan(['z' => self::TEXT, 'rows' => $former], ['z' => self::TEXT, 'rows' => $new], $steps);
 
         foreach ($expected as $before => $after) {
             // WHEN
