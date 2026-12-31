@@ -213,5 +213,13 @@ level. What it shows counts in the limits of a selection.
 - **The rights of an object on S3 are not left to Flysystem.** It sends `private`, which a bucket without access lists refuses.
 - **The storage is one address in the environment**, `FILE_STORAGE_URL`, like the database.
 - The port has only what a caller needs so far: `put`. Reading and removing come with the blocks that use them, and so does the state `removing`.
-- Until block 2 an object can name a file that is not there. The documentation says so.
+- Until block 2 an object can name a file that is not there.
 - Measured in a worker of 256 MB: a file of 64 MiB is taken, one byte more is `413`, and so is a JSON document of 64 MiB.
+
+### Block 2
+
+- **The object is written first, and then gets its files**, because the row of a file points at the object. The check and the lock come before.
+- **The end of an upload reads the row again.** Of two uploads of one file at once, the slower one could have taken the file from the object that had named it in between.
+- **A download has the length in `Content-Length`**, and 64 MiB came through a worker of 256 MB with their hash. The first measurement had not sent the header itself.
+- **Symfony writes `charset=utf-8` behind every text**, also behind a CSV in another encoding. A download says only what was uploaded.
+- The answer is a plain `StreamedResponse`: RoadRunner's bundle does not stream a class that extends it.

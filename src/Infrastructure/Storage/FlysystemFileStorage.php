@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Storage;
 
+use App\Application\Files\FileContent;
 use App\Application\Files\LocalFile;
 use App\Application\Files\Port\FileStorage;
 use App\Domain\Files\FileId;
@@ -27,6 +28,11 @@ final readonly class FlysystemFileStorage implements FileStorage
         } finally {
             fclose($bytes);
         }
+    }
+
+    public function read(TypeName $type, FileId $id): FileContent
+    {
+        return new FileContent($this->files->readStream(self::placeOf($type, $id)));
     }
 
     private static function placeOf(TypeName $type, FileId $id): string

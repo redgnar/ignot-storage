@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
-use App\Application\Objects\LocatedField;
 use App\Application\Types\Port\TypeTables;
 use App\Domain\Files\FileHash;
 use App\Domain\Files\FileName;
@@ -118,7 +117,7 @@ final readonly class DbalTypeTables implements TypeTables
             self::addRevisions($schema, TypeTableNames::revisions($definition->name), $objects);
         }
 
-        if (array_any(iterator_to_array(LocatedField::all($definition->fields), false), static fn(LocatedField $located): bool => $located->field instanceof FileField)) {
+        if ($definition->fields->haveFiles()) {
             self::addFiles($schema, TypeTableNames::files($definition->name), $objects);
         }
 

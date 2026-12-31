@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
-use App\Application\Objects\CheckReferences;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Objects\WriteObject;
@@ -57,7 +56,7 @@ abstract class SelectionTestCase extends DefinitionTestCase
 
     protected function write(string $type, int $number, string $json): void
     {
-        new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, new CheckReferences($this->objects), new MockClock('2026-12-30 10:00:00'))(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument(self::ids($json)), new CallerIdentity('anna'));
+        new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects->saving(), new MockClock('2026-12-30 10:00:00'))(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument(self::ids($json)), new CallerIdentity('anna'));
     }
 
     protected static function id(int $number): string

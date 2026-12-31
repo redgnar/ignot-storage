@@ -73,6 +73,21 @@ final readonly class RunningServer
         return curl_getinfo($request, \CURLINFO_RESPONSE_CODE);
     }
 
+    /** @return array{int, int, string} the status, the length the server announced, and the SHA-256 of the bytes */
+    public function download(string $uri): array
+    {
+        $request = curl_init(\sprintf('http://127.0.0.1:%d%s', self::PORT, $uri));
+        $hash = hash_init('sha256');
+        curl_setopt($request, \CURLOPT_WRITEFUNCTION, static function (\CurlHandle $request, string $bytes) use ($hash): int {
+            hash_update($hash, $bytes);
+
+            return \strlen($bytes);
+        });
+        curl_exec($request);
+
+        return [curl_getinfo($request, \CURLINFO_RESPONSE_CODE), curl_getinfo($request, \CURLINFO_CONTENT_LENGTH_DOWNLOAD_T), hash_final($hash)];
+    }
+
     /**
      * Sends all of them at the same time.
      *
