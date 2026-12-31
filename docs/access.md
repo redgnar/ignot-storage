@@ -166,7 +166,7 @@ The object says beside its content which values are not the real ones, with a JS
 - **A new field, and one with another classification, is judged by its classification** like any other. So a profile can begin to show what nobody chose it for.
 - **The answer to a change names the profiles it affects**, and refuses nothing for them. So do a dry run and a migration:
 
-```json
+```
 {"profiles": [
   {"name": "reader", "findings": [{"pointer": "/types/contract/fields/note", "code": "profile.unknown_field", "message": "…"}], "shows_more": []},
   {"name": "unit_worker", "findings": [], "shows_more": [{"field": "phone", "from": "mask", "to": "show"}]}
