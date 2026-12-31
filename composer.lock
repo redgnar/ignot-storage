@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "789136daa3229747f56764265e182b9e",
+    "content-hash": "98f2b16e21e0ccb63e813455de0b3168",
     "packages": [
         {
             "name": "async-aws/core",
@@ -12484,6 +12484,7 @@
         "php": ">=8.5",
         "ext-curl": "*",
         "ext-fileinfo": "*",
+        "ext-pcntl": "*",
         "ext-pdo_mysql": "*",
         "ext-pdo_pgsql": "*",
         "ext-pdo_sqlite": "*"
