@@ -8,6 +8,6 @@ final class DefinitionLockTaken extends \RuntimeException
 {
     public function __construct(?\Throwable $previous = null)
     {
-        parent::__construct('Another type is being defined, or objects of one this type points at are being written. Try again in a moment.', previous: $previous);
+        parent::__construct('Another type is being defined or changed, or objects of this one, or of one it points at, are read or written for long. Try again in a moment.', previous: $previous);
     }
 }

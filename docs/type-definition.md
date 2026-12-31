@@ -1,8 +1,8 @@
 # Defining a type
 
 `POST /types` with one JSON document. Sent again unchanged, it gets the same answer, so a request
-that failed on the way can simply be repeated. Only the [lookups](#lookups) of a type can be changed yet: a different
-definition under the name of an existing type is refused with `409`.
+that failed on the way can simply be repeated. A different definition under the name of an existing type is refused with `409`:
+that is a [change](#changing-a-type), sent to `PUT /types/{name}`.
 
 Before defining a type, look for one that exists: `GET /types?search=invoice customer` finds those
 whose name or description contains every word.
@@ -110,7 +110,7 @@ whose name or description contains every word.
 | `erasable` | default `false` | its objects can be [erased](writing-objects.md#deleting), revisions included |
 | `lookups` | default none | up to 8 [lists that stay fast](#lookups) |
 
-Only the `lookups` can be changed later.
+What can be changed later is said [below](#changing-a-type).
 
 ## Every field
 
@@ -174,7 +174,7 @@ own, one row for each entry.
 
 A reference points at one object of another type, such as the customer of an order: `{"name": "customer", "kind": "reference", "to": "customer", …}`.
 
-- **The type in `to` has to exist**, or be the one that is being defined. Two types cannot point at each other yet, because a type cannot be changed.
+- **The type in `to` has to exist**, or be the one that is being defined. Two types that point at each other are defined without one of the references, which is added afterwards.
 - It can stand in a structure and in a list, and be the whole entry of a list: `"of": {"kind": "reference", "to": "product"}`.
 - **It is always filterable**, and counts among the 32 fields that are.
 - What points at an object is found with a filter: `GET /objects/order?filter=customer == '0195…'`.
@@ -222,7 +222,7 @@ This keeps the active contracts of a unit in the order of their end fast: `GET /
 - The fields are `filterable` ones of the type itself, not of a `structure` or a `list`. Counted as for `filterable`, they can have 650 characters together.
 - Each lookup takes space and makes every write a little slower, so name the lists somebody waits for.
 
-They are the one part of a definition that can change while the type has objects:
+They can be changed without sending the rest of the definition:
 
 ```http
 PUT /types/contract/lookups
@@ -235,6 +235,44 @@ Content-Type: application/json
 - `204` answers when they can be used. That takes longer the more objects there are: seconds for a million. **Sending the same again is always safe**, and finishes what was interrupted.
 - `503` says that somebody is changing a type at the moment, maybe still this one. Send it again later.
 - The version of the type stays, because no object is read or written differently. Defining the type again with the lookups it had before is `409`.
+
+## Changing a type
+
+```http
+PUT /types/customer
+Content-Type: application/json
+
+{"name": "customer", "description": "…", "fields": […]}
+```
+
+**Send the whole definition**, as `GET /types/customer` shows it, with what is different. The store finds the differences itself. `204` answers when objects can be written by the new one.
+
+| Change | How |
+|---|---|
+| a new field, structure or list that is not required, also a new field inside one | in place |
+| wider limits: a longer text, a new option, a lower `min`, a higher `max`, more items, larger files, more media types | in place |
+| `required` taken away | in place |
+| `filterable` switched on or off | in place |
+| another description | in place |
+| another classification | in place |
+| another order of fields, options or media types | in place |
+| other [lookups](#lookups) | in place |
+| a new field that is required | needs a migration |
+| a field that goes, or gets another name | needs a migration |
+| another `kind` | needs a migration |
+| `required` added | needs a migration |
+| narrower limits, an option that goes included | needs a migration |
+| another `precision` or `scale` | needs a migration |
+| another `to` of a reference | needs a migration |
+| another `on_delete` | needs a migration |
+| `versioned`, `audited` or `erasable` switched | needs a migration |
+
+- **One difference that needs a migration refuses all of them.** Nothing is changed, and the answer is `409` with a finding at each, of the code `definition.needs_migration`. There are no migrations yet.
+- **What was written before has no value in a new field**, and shows `null`, or `[]` for a list. So do its revisions.
+- **A text without a `max_length`, or with one too long to be filtered by, needs a shorter one first**, so it cannot become `filterable` in place.
+- Each change is a minor version, such as `1.1` after `1.0`. Other lookups alone are none. A revision is always read by the definition it was written with.
+- **It takes longer the more objects there are** when a field becomes `filterable`, a structure is added, or a text gets longer that is `filterable`. Objects are read and written meanwhile, by the former definition until the end.
+- **Sending the same again is always safe**, and finishes what was interrupted. `503` says that somebody is changing a type at the moment, or that something long is running on its objects. Send it again later.
 
 ## Refusals
 

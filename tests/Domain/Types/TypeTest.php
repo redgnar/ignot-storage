@@ -117,6 +117,7 @@ final class TypeTest extends DefinitionTestCase
         // THEN
         self::assertSame(['/fields/0/options definition.needs_migration'], array_map(static fn($finding): string => $finding->pointer . ' ' . $finding->code, $refusal->findings->errors));
         self::assertSame([$before, '1.0'], [$type->definition, $type->version->toString()]);
+        self::assertStringContainsString('"customer"', $refusal->getMessage());
     }
 
     public function testTheDefinitionOfAnotherTypeIsRefused(): void

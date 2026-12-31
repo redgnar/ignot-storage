@@ -92,107 +92,114 @@ final class DefinitionComparison
     /** What the kind of a field has, which is all that an entry of a list has. */
     private function kind(Field $former, Field $new, JsonPointer $at, FieldPath $path): void
     {
+        if ($former instanceof StructureField) {
+            $this->structure($former, $new, $at, $path);
+        } elseif ($former instanceof ListField) {
+            $this->list($former, $new, $at, $path);
+        } else {
+            $this->simple($former, $new, $at, $path);
+        }
+    }
+
+    private function structure(StructureField $former, Field $new, JsonPointer $at, FieldPath $path): void
+    {
+        if ($new instanceof StructureField) {
+            $this->fields($former->fields, $new->fields, $at->append('fields'), $path->value . '.');
+        } else {
+            $this->add(DifferenceKind::Kind, $at->append('kind'), $path);
+        }
+    }
+
+    private function list(ListField $former, Field $new, JsonPointer $at, FieldPath $path): void
+    {
+        if ($new instanceof ListField) {
+            $this->limit($former->maxItems->value, $new->maxItems->value, true, $at->append('max_items'), $path);
+            $this->kind($former->of, $new->of, $at->append('of'), $path);
+        } else {
+            $this->add(DifferenceKind::Kind, $at->append('kind'), $path);
+        }
+    }
+
+    private function simple(Field $former, Field $new, JsonPointer $at, FieldPath $path): void
+    {
         if ($former::class !== $new::class) {
             $this->add(DifferenceKind::Kind, $at->append('kind'), $path);
 
             return;
         }
 
-        if ($former instanceof SimpleField && $new instanceof SimpleField) {
-            $this->differ($former->filterable, $new->filterable, DifferenceKind::Filterable, $at->append('filterable'), $path);
+        $before = self::settings($former);
+
+        foreach (self::settings($new) as $member => [$value, $kind]) {
+            $this->differ($before[$member][0], $value, $kind, $at->append($member), $path);
         }
 
-        match (true) {
-            $former instanceof TextField && $new instanceof TextField => $this->text($former, $new, $at, $path),
-            $former instanceof IntegerField && $new instanceof IntegerField,
-            $former instanceof DateField && $new instanceof DateField,
-            $former instanceof DateTimeField && $new instanceof DateTimeField => $this->range($former, $new, $at, $path),
-            $former instanceof DecimalField && $new instanceof DecimalField => $this->decimal($former, $new, $at, $path),
-            $former instanceof ChoiceField && $new instanceof ChoiceField => $this->options($former, $new, $at, $path),
-            $former instanceof ReferenceField && $new instanceof ReferenceField => $this->reference($former, $new, $at, $path),
-            $former instanceof FileField && $new instanceof FileField => $this->file($former, $new, $at, $path),
-            $former instanceof StructureField && $new instanceof StructureField => $this->fields($former->fields, $new->fields, $at->append('fields'), $path->value . '.'),
-            $former instanceof ListField && $new instanceof ListField => $this->list($former, $new, $at, $path),
-            default => null,
+        $before = self::limits($former);
+
+        foreach (self::limits($new) as $member => [$value, $isHighest]) {
+            $this->limit($before[$member][0], $value, $isHighest, $at->append($member), $path);
+        }
+
+        $before = self::allowed($former);
+
+        foreach (self::allowed($new) as $member => $values) {
+            $this->allowedValues($before[$member], $values, $at->append($member), $path);
+        }
+    }
+
+    /** @return array<string, array{int|string|bool, DifferenceKind}> each with what it is when it differs */
+    private static function settings(Field $field): array
+    {
+        return ($field instanceof SimpleField ? ['filterable' => [$field->filterable, DifferenceKind::Filterable]] : []) + match (true) {
+            $field instanceof DecimalField => ['precision' => [$field->precision->value, DifferenceKind::Digits], 'scale' => [$field->scale->value, DifferenceKind::Digits]],
+            $field instanceof ReferenceField => ['to' => [$field->to->value, DifferenceKind::Target], 'on_delete' => [$field->onDelete->value, DifferenceKind::OnDelete]],
+            default => [],
         };
     }
 
-    private function text(TextField $former, TextField $new, JsonPointer $at, FieldPath $path): void
+    /** @return array<string, array{int|float|string|bool|null, bool}> each with whether it is the highest one */
+    private static function limits(Field $field): array
     {
-        $this->highest($former->maxLength->value, $new->maxLength->value, $at->append('max_length'), $path);
-        $this->lowest($former->minLength->value, $new->minLength->value, $at->append('min_length'), $path);
+        return match (true) {
+            $field instanceof TextField => ['max_length' => [$field->maxLength->value, true], 'min_length' => [$field->minLength->value, false]],
+            $field instanceof IntegerField, $field instanceof DateField, $field instanceof DateTimeField, $field instanceof DecimalField => ['min' => [$field->min?->value, false], 'max' => [$field->max?->value, true]],
+            $field instanceof FileField => ['max_size' => [$field->maxSize->value, true]],
+            default => [],
+        };
     }
 
-    private function range(IntegerField|DateField|DateTimeField|DecimalField $former, IntegerField|DateField|DateTimeField|DecimalField $new, JsonPointer $at, FieldPath $path): void
+    /** @return array<string, array<string>> */
+    private static function allowed(Field $field): array
     {
-        $this->lowest($former->min?->value, $new->min?->value, $at->append('min'), $path);
-        $this->highest($former->max?->value, $new->max?->value, $at->append('max'), $path);
+        return match (true) {
+            $field instanceof ChoiceField => ['options' => array_map(static fn(ChoiceOption $option): string => $option->value, iterator_to_array($field->options))],
+            $field instanceof FileField => ['media_types' => array_map(static fn(MediaType $type): string => $type->value, iterator_to_array($field->mediaTypes))],
+            default => [],
+        };
     }
 
-    private function decimal(DecimalField $former, DecimalField $new, JsonPointer $at, FieldPath $path): void
+    private function limit(int|float|string|bool|null $former, int|float|string|bool|null $new, bool $isHighest, JsonPointer $at, FieldPath $path): void
     {
-        $this->differ($former->precision->value, $new->precision->value, DifferenceKind::Digits, $at->append('precision'), $path);
-        $this->differ($former->scale->value, $new->scale->value, DifferenceKind::Digits, $at->append('scale'), $path);
-        $this->range($former, $new, $at, $path);
-    }
-
-    private function options(ChoiceField $former, ChoiceField $new, JsonPointer $at, FieldPath $path): void
-    {
-        $values = static fn(ChoiceField $field): array => array_map(static fn(ChoiceOption $option): string => $option->value, iterator_to_array($field->options, false));
-        $this->allowed($values($former), $values($new), $at->append('options'), $path);
-    }
-
-    private function reference(ReferenceField $former, ReferenceField $new, JsonPointer $at, FieldPath $path): void
-    {
-        $this->differ($former->to->value, $new->to->value, DifferenceKind::Target, $at->append('to'), $path);
-        $this->differ($former->onDelete, $new->onDelete, DifferenceKind::OnDelete, $at->append('on_delete'), $path);
-    }
-
-    private function file(FileField $former, FileField $new, JsonPointer $at, FieldPath $path): void
-    {
-        $values = static fn(FileField $field): array => array_map(static fn(MediaType $type): string => $type->value, iterator_to_array($field->mediaTypes, false));
-        [$before, $now] = [$values($former), $values($new)];
-        $place = $at->append('media_types');
-
-        // Without any named, every one is allowed.
-        if ($before !== [] && $now !== []) {
-            $this->allowed($before, $now, $place, $path);
-        } elseif ($before !== $now) {
-            $this->add($now === [] ? DifferenceKind::WiderLimit : DifferenceKind::NarrowerLimit, $place, $path);
-        }
-
-        $this->highest($former->maxSize->value, $new->maxSize->value, $at->append('max_size'), $path);
-    }
-
-    private function list(ListField $former, ListField $new, JsonPointer $at, FieldPath $path): void
-    {
-        $this->highest($former->maxItems->value, $new->maxItems->value, $at->append('max_items'), $path);
-        $this->kind($former->of, $new->of, $at->append('of'), $path);
+        $isWider = match (true) {
+            $new === null => true,
+            $former === null => false,
+            default => ($isHighest ? max($former, $new) : min($former, $new)) === $new,
+        };
+        $this->differ($former, $new, $isWider ? DifferenceKind::WiderLimit : DifferenceKind::NarrowerLimit, $at, $path);
     }
 
     /**
-     * @param list<string> $former
-     * @param list<string> $new
+     * @param array<string> $former none when every value is allowed
+     * @param array<string> $new
      */
-    private function allowed(array $former, array $new, JsonPointer $at, FieldPath $path): void
+    private function allowedValues(array $former, array $new, JsonPointer $at, FieldPath $path): void
     {
-        if ($former !== $new) {
-            $this->add(match (true) {
-                array_diff($former, $new) !== [] => DifferenceKind::NarrowerLimit,
-                array_diff($new, $former) !== [] => DifferenceKind::WiderLimit,
-                default => DifferenceKind::Order,
-            }, $at, $path);
-        }
-    }
-
-    private function lowest(int|float|string|bool|null $former, int|float|string|bool|null $new, JsonPointer $at, FieldPath $path): void
-    {
-        $this->differ($former, $new, $new === null || ($former !== null && $new < $former) ? DifferenceKind::WiderLimit : DifferenceKind::NarrowerLimit, $at, $path);
-    }
-
-    private function highest(int|float|string|bool|null $former, int|float|string|bool|null $new, JsonPointer $at, FieldPath $path): void
-    {
-        $this->differ($former, $new, $new === null || ($former !== null && $new > $former) ? DifferenceKind::WiderLimit : DifferenceKind::NarrowerLimit, $at, $path);
+        $this->differ($former, $new, match (true) {
+            $new === [] => DifferenceKind::WiderLimit,
+            $former === [], array_diff($former, $new) !== [] => DifferenceKind::NarrowerLimit,
+            array_diff($new, $former) !== [] => DifferenceKind::WiderLimit,
+            default => DifferenceKind::Order,
+        }, $at, $path);
     }
 
     private function differ(mixed $former, mixed $new, DifferenceKind $kind, JsonPointer $at, ?FieldPath $path = null): void

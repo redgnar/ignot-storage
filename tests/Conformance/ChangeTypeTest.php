@@ -349,7 +349,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
         // GIVEN
         $a = ['name' => 'a', 'kind' => 'integer'];
         $this->define('contract', [$a]);
-        $new = self::definitionOf('contract', [['required' => false] + $a, ['name' => 'place', 'kind' => 'structure', 'fields' => [self::CITY]]]);
+        $new = self::definitionOf('contract', [$a, ['name' => 'place', 'kind' => 'structure', 'fields' => [self::NAME]]]);
         $other = $this->otherConnection();
         $refused = null;
 

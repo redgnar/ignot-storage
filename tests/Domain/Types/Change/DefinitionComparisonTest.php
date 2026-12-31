@@ -232,6 +232,18 @@ final class DefinitionComparisonTest extends DefinitionTestCase
         self::assertCount(\count($findings), array_unique(array_map(static fn($finding): string => $finding->message, $findings->errors)));
     }
 
+    public function testDifferencesAreNumberedWhateverTheirKeys(): void
+    {
+        // GIVEN
+        $one = new Difference(DifferenceKind::Order, JsonPointer::root());
+
+        // WHEN
+        $differences = new Differences(...['a' => $one, 'b' => $one]);
+
+        // THEN
+        self::assertSame([0, 1], array_keys(iterator_to_array($differences)));
+    }
+
     public function testAFindingNamesTheField(): void
     {
         // WHEN

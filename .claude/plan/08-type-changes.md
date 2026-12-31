@@ -75,3 +75,35 @@ POST /types/counterparty/migrations
 ## Deliberately left out
 
 - Writing during a migration, archived objects, more than one active version, going back after the switch, and changes of kind that are not in the list of the PRD.
+
+## What the building corrected
+
+### Block 1
+
+- **More is in place than the table above says**: `required` can be taken away, and the order of fields, options and media types can change. Both leave every stored value as it is.
+- **Another precision or scale of a decimal needs a migration**, also a higher one, because the column is written again. So does a text that is to be filtered by and has no `max_length`, or one over 255: it needs a narrower limit first.
+- **"Answered when it is done" is not "at once".** Measured with a million objects of two fields, in seconds:
+
+  | | PostgreSQL | MariaDB | SQLite |
+  |---|---|---|---|
+  | a new field | 0.1 | 0.1 | 0.1 |
+  | `required` taken away | 0.1 | 0.8 | 1.6 |
+  | a text becomes `filterable` | 1.2 | 4.5 | 1.8 |
+  | a number becomes `filterable` | 0.6 | 1.5 | 1.5 |
+  | a longer text that is `filterable` | 0.1 | 0.1 | 0.1 |
+  | a new structure | 2.9 | 4.4 | 2.6 |
+
+- **A new structure costs a row for every object**, because reading joins its table. The rows are written before the switch, and what was written meanwhile is added in the transaction of the switch.
+- **Writers have to stop for the moment of the switch.** A write that had read the former definition could otherwise be saved after it, without its row in a new structure. So a write reads the definition inside its transaction,
+  behind a lock that the switch takes alone. A lock on a row was not enough on PostgreSQL: it lets new writers pass one that waits, so the switch might never get it.
+- **A new table gets its foreign key at the end.** With it from the beginning, somebody who knows only the former definition could not delete an object. `ON DELETE CASCADE` would have solved that, but MariaDB refuses to change such a table while it is written.
+- **MariaDB has to be 11.2 or later** for a text that becomes `filterable`: the table is copied while objects are written.
+- **What an interrupted change left goes with the next one**, except for what is only wider than needed: a longer column, or one that allows `NULL`. `app:types:check` of block 4 has to allow for both, and for a text column with an index on PostgreSQL.
+- **No worker kept a definition**: it is read from the database on every request. `WorkerTest` holds it for a change made by somebody else.
+- **A read that began before the switch can fail**, when it meets a value only the new definition allows. It is `503`, and is repeated.
+
+Left for the blocks after it:
+
+- Switching `filterable` off can leave an access profile whose filter names the field. Block 4 has to say so, as for a field that goes.
+- The answer about a revision does not say which version it was written in. It is stored.
+- `Differences` are what block 2 checks the steps against. Every one has its kind, its place in the new definition and the path of its field.

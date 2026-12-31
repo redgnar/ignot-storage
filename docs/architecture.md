@@ -35,13 +35,33 @@ names the implementation of a port.
 - **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name. That of a lookup begins with `lk` and a hash of its fields.
 - **An object and its lists are read in one transaction of the level `REPEATABLE READ`**, one query for each list and page.
 - Moments are kept in UTC, to the second.
-- `TypeDefinition` is read from the database on every request, so a type is known to every worker at once.
+- `TypeDefinition` is read from the database on every request, so a type and every change of it are known to every worker at once. A write reads it inside its transaction.
 - **An index of a lookup is built while objects are written** on PostgreSQL and MariaDB. With SQLite, every write waits for it, and is refused with `503` after 5 seconds.
   It is built first, then the definition is saved, and at last the indexes nobody needs go. So whatever breaks off, a definition never names a lookup without an index.
   Until the end one worker is busy with it, and no other type can be defined or changed.
 - On PostgreSQL that build waits for every transaction that is older, a dump of the database too, and gives up after a minute with `503`.
   The lock on definitions belongs to the connection, so a pooler between the service and the database has to keep a connection for the whole session.
 - **On MariaDB, change lookups while nothing long runs on that type.** An older transaction that has read the table holds the change up, and every query of the type waits with it, for up to 5 seconds.
+
+### Changing a type
+
+[A change in place](type-definition.md#changing-a-type) goes through steps, each of which can be repeated, and `ChangeType` holds their order:
+
+1. New columns and tables are added, limits widened, and a new structure gets its row for every object, 10 000 at a time. What an interrupted change left behind goes first.
+2. Indexes are built.
+3. **The definition is switched** in one transaction. Nobody writes objects of the type during it (`TypeGate`), and objects written since the first step get their rows in a new structure.
+4. Foreign keys of new tables are added, and indexes nobody needs go.
+
+- **Everything is asked for with a short wait, again and again for 10 seconds**, because whoever comes after a waiting `ALTER TABLE` waits behind it. Then the answer is `503`.
+- **What is wider than the definition says stays.** A text that is not `filterable` any more keeps its `varchar` on MariaDB, and one that becomes `filterable` stays a `text` on PostgreSQL. A field that is required can stand in a column that allows `NULL` after an interrupted change. The values are checked before they are written.
+- **A read that began before the switch can meet what only the new definition allows**, and is answered with `503`.
+
+| | PostgreSQL | MariaDB | SQLite |
+|---|---|---|---|
+| a new column, a longer `varchar` | at once | at once | at once |
+| a column that has to allow `NULL` | at once | the table is written again while objects are written | the column is copied |
+| a text that becomes `filterable` | nothing but the index | the table is copied while objects are written, which takes MariaDB 11.2 | nothing but the index |
+| who writes objects meanwhile | goes on | goes on | waits for the whole change, and is refused with `503` after 5 seconds |
 
 ## From a request to the database
 
