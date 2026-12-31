@@ -100,4 +100,5 @@ Started at once, on top of the chain with files, because both change the tables 
 
 - **No `--rebuild`.** On a copy of the 1.5 million contracts on PostgreSQL, a third got another status and end, in ten portions. The index of the lookup grew from 97 to 151 MB, all indexes from 998 to
   1139 MB, and the list took 0.08 ms before the rebuild and after it. Rebuilding that index took 3.5 s. It is about space, so whoever needs the space does it with the tool of the database.
+- **A table whose index is being built is left out on PostgreSQL.** The build waits for a query that waits for the table, so the refresh broke builds, and builds broke the refresh. Found by the review.
 - **The command names types and not tables**, with one time for all tables of a type. Which tables a type has is a matter of the adapter.
