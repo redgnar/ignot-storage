@@ -7,6 +7,7 @@ namespace App\Infrastructure\Persistence;
 use App\Application\Objects\LocatedField;
 use App\Domain\Migrations\MigrationId;
 use App\Domain\Objects\ChangeNumber;
+use App\Domain\Types\Change\FieldBeginnings;
 use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Field\FieldPath;
@@ -39,10 +40,10 @@ final readonly class DbalTypeRepository implements TypeRepository
 
     public function find(TypeName $name): ?Type
     {
-        /** @var array{id: string, created_at: string, versioned_at: string, major: int|numeric-string, minor: int|numeric-string, definition: string, state: string, migration_id: string|null, had_files: bool|int}|false $row */
+        /** @var array{id: string, created_at: string, versioned_at: string, major: int|numeric-string, minor: int|numeric-string, definition: string, state: string, migration_id: string|null, had_files: bool|int, beginnings: string|null}|false $row */
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
-                SELECT t.id, t.created_at, t.migration_id, t.had_files, v.created_at AS versioned_at, v.major, v.minor, v.definition, v.state
+                SELECT t.id, t.created_at, t.migration_id, t.had_files, v.created_at AS versioned_at, v.major, v.minor, v.definition, v.state, v.beginnings
                 FROM types t JOIN type_versions v ON v.type_id = t.id AND (t.active_major IS NULL OR (v.major = t.active_major AND v.minor = t.active_minor))
                 WHERE t.name = ?
                 SQL,
@@ -62,6 +63,7 @@ final readonly class DbalTypeRepository implements TypeRepository
             new \DateTimeImmutable($row['versioned_at'], new \DateTimeZone('UTC')),
             $row['migration_id'] === null ? null : new MigrationId($row['migration_id']),
             (bool) $row['had_files'],
+            beginnings: self::beginnings($row['beginnings']),
         );
     }
 
@@ -133,12 +135,14 @@ final readonly class DbalTypeRepository implements TypeRepository
         }
 
         $became = array_map(static fn(?FieldPath $place): ?string => $place?->value, iterator_to_array($type->became));
+        $beginnings = array_map(static fn(MajorVersion $major): int => $major->value, iterator_to_array($type->beginnings));
         $this->connection->update('type_versions', ['state' => TypeState::Former->value], ['type_id' => $type->id->value, 'state' => TypeState::Active->value]);
         $this->connection->insert('type_versions', $key + $row + [
             'created_at' => self::utc($type->versionCreatedAt),
             // Nobody writes an object until this version is there.
             'changes_before' => $this->connection->fetchOne('SELECT last_change FROM types WHERE id = ?', [$type->id->value]),
             'became' => $became === [] ? null : json_encode($became, \JSON_THROW_ON_ERROR),
+            'beginnings' => $beginnings === [] ? null : json_encode($beginnings, \JSON_THROW_ON_ERROR),
         ], ['created_at' => Types::DATETIME_IMMUTABLE]);
     }
 
@@ -169,6 +173,14 @@ final readonly class DbalTypeRepository implements TypeRepository
                 'target_id' => $this->connection->fetchOne('SELECT id FROM types WHERE name = ?', [$target]),
             ]);
         }
+    }
+
+    private static function beginnings(?string $json): FieldBeginnings
+    {
+        /** @var array<string, int> $majors */
+        $majors = $json === null ? [] : json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
+
+        return new FieldBeginnings(array_map(static fn(int $major): MajorVersion => new MajorVersion($major), $majors));
     }
 
     private static function succession(?string $json): FieldSuccession

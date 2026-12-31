@@ -11,17 +11,22 @@ use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\MaskedField;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeName;
 
 /** What a profile sees of one type. A classification without a rule is hidden. */
 final readonly class TypeRule
 {
-    /** @param FieldRules $fields those that differ from their classification */
+    /**
+     * @param FieldRules $fields those that differ from their classification
+     * @param MajorVersion $checked the version of the type whose fields it names
+     */
     public function __construct(
         public TypeName $type,
         public ?RowFilter $filter,
         public ClassificationRules $classifications,
         public FieldRules $fields,
+        public MajorVersion $checked = new MajorVersion(1),
     ) {}
 
     /**

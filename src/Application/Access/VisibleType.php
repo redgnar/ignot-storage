@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Access;
 
 use App\Application\Objects\Filter\ObjectFilter;
-use App\Application\Objects\LocatedField;
 use App\Application\Types\TypeNames;
-use App\Domain\Access\FieldRule;
 use App\Domain\Access\PastRule;
 use App\Domain\Access\TypeRule;
 use App\Domain\Types\Change\FieldSuccession;
@@ -28,21 +26,16 @@ final readonly class VisibleType
     private function __construct(public Type $type, public ?ObjectFilter $rows, public ?TypeNames $known, public bool $isWhole, private ?PastRule $past) {}
 
     /**
+     * @param TypeRule $rule one that fits the type
      * @param Type $type the whole one
      *
-     * @return self|null null when nothing of it is shown, or the rule does not fit it
+     * @return self|null null when nothing of it is shown
      */
     public static function by(TypeRule $rule, Type $type, ?ObjectFilter $rows, TypeNames $known): ?self
     {
-        $shown = self::fits($rule, $type->definition->fields) ? $rule->shown($type->definition->fields) : null;
+        $shown = $rule->shown($type->definition->fields);
 
         return $shown === null ? null : new self($type->showing($shown), $rows, $known, $rows === null && $rule->showsAllOf($type->definition->fields), new PastRule($rule, $type->definition->fields));
-    }
-
-    /** Whether every field the rule names is there. One that is gone may have another name now, under which nothing hides it. */
-    public static function fits(TypeRule $rule, Fields $fields): bool
-    {
-        return array_all(iterator_to_array($rule->fields), static fn(FieldRule $field): bool => LocatedField::find($fields, $field->field->value) !== null);
     }
 
     /** For writes, which no profile limits, and for the upkeep. */

@@ -16,6 +16,7 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Exception\NameNotValid;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\BooleanField;
+use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\ReferenceField;
@@ -45,6 +46,9 @@ final class FilterParser
 
     /** @var list<ParameterUse> */
     private array $parameters = [];
+
+    /** @var list<FieldPath> */
+    private array $named = [];
 
     /**
      * @param TypeNames|null $known the types whose names can be used and said, null for all of them
@@ -87,6 +91,21 @@ final class FilterParser
         $parser->expression($expression);
 
         return $parser->findings === [] ? new ParameterUses(...$parser->parameters) : throw new QueryNotValid(...$parser->findings);
+    }
+
+    /**
+     * Whether the filter of a profile names a field that meets a condition.
+     *
+     * @param \Closure(FieldPath): bool $isMeant
+     *
+     * @throws QueryNotValid with everything that is wrong
+     */
+    public static function names(string $expression, Fields $fields, \Closure $isMeant): bool
+    {
+        $parser = new self($fields, inProfile: true);
+        $parser->expression($expression);
+
+        return $parser->findings === [] ? array_any($parser->named, $isMeant) : throw new QueryNotValid(...$parser->findings);
     }
 
     /** @throws QueryNotValid */
@@ -271,6 +290,10 @@ final class FilterParser
         }
 
         $field = LocatedField::find($this->fields, $path);
+
+        if ($field !== null) {
+            $this->named[] = new FieldPath($path);
+        }
 
         return match (true) {
             $field === null => $this->refuse('query.unknown_field', \sprintf('The type has no field "%s".', $path)),

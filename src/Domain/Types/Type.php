@@ -6,6 +6,7 @@ namespace App\Domain\Types;
 
 use App\Domain\Migrations\MigrationId;
 use App\Domain\Types\Change\DefinitionComparison;
+use App\Domain\Types\Change\FieldBeginnings;
 use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
@@ -29,6 +30,7 @@ final class Type
         public private(set) ?MigrationId $migration = null,
         public private(set) bool $hadFiles = false,
         public private(set) FieldSuccession $became = new FieldSuccession(),
+        public private(set) FieldBeginnings $beginnings = new FieldBeginnings(),
     ) {}
 
     public static function define(TypeId $id, TypeDefinition $definition, \DateTimeImmutable $now): self
@@ -75,6 +77,7 @@ final class Type
             $this->version = $this->version->nextMinor();
             $this->versionCreatedAt = $now;
             $this->became = new FieldSuccession();
+            $this->beginnings = $this->beginnings->following($this->definition->fields, $this->became, $definition->fields, $this->version->major);
         }
 
         $this->definition = $definition;
@@ -107,10 +110,21 @@ final class Type
     {
         $this->hadFiles = $this->keepsFiles();
         $this->became = $became;
+        $this->beginnings = $this->beginningsAfter($definition, $became);
         $this->definition = $definition;
         $this->version = $this->version->nextMajor();
         $this->versionCreatedAt = $now;
         $this->migration = null;
+    }
+
+    /**
+     * When a migration has given it another definition.
+     *
+     * @param FieldSuccession $became what the migration does with the fields
+     */
+    public function beginningsAfter(TypeDefinition $definition, FieldSuccession $became): FieldBeginnings
+    {
+        return $this->beginnings->following($this->definition->fields, $became, $definition->fields, $this->version->nextMajor()->major);
     }
 
     /** @throws TypeIsMigrating */

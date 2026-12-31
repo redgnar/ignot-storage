@@ -24,13 +24,14 @@ final readonly class SaveProfile
      */
     public function __invoke(ProfileName $name, ProfileDocument $document): bool
     {
+        $versions = $this->checkProfile->versions($document);
         $findings = ProfileRules::check($document)->merge(($this->checkProfile)($document));
 
         if (!$findings->isEmpty()) {
             throw new ProfileNotValid($findings);
         }
 
-        $profile = $document->named($name);
+        $profile = $document->named($name, $versions);
 
         return $this->transaction->run(fn(): bool => $this->profiles->save($profile));
     }

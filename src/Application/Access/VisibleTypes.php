@@ -105,6 +105,10 @@ final readonly class VisibleTypes
      */
     private function visible(Reader $reader, TypeRule $rule, Type $type, TypeNames $known): VisibleType
     {
+        if (!RuleFit::findings($rule, $type->definition->fields, $type->beginnings)->isEmpty()) {
+            throw TypeNotReadable::named($rule->type, $reader->profile);
+        }
+
         try {
             // The filter of a profile can use what is hidden or masked for its readers.
             $rows = $rule->filter === null ? null : FilterParser::filled($rule->filter->expression, $type->definition->fields, $reader->values);

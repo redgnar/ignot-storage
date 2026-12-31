@@ -163,12 +163,16 @@ The object says beside its content which values are not the real ones, with a JS
 ### When a type changes
 
 - **A profile that does not fit the type any more closes it**: whoever reads with it gets `403` from every way to the type, until somebody corrects the profile. Its tokens stay, and work again then.
+- **A rule holds for the fields it was saved for.** When a migration removes a field that `fields` or the `filter` names, or puts another one under its name, the type is closed until the profile is saved again, also when nothing in it has to be changed. A field that is
+  added later under the old name does not open it either.
+- **A reference through a closed type is missing** where the objects that point at another one are listed. A refusal there would tell that such a reference exists.
 - **A new field, and one with another classification, is judged by its classification** like any other. So a profile can begin to show what nobody chose it for.
 - **The answer to a change names the profiles it affects**, and refuses nothing for them. So do a dry run and a migration:
 
 ```
 {"profiles": [
   {"name": "reader", "findings": [{"pointer": "/types/contract/fields/note", "code": "profile.unknown_field", "message": "…"}], "shows_more": []},
+  {"name": "clerk", "findings": [{"pointer": "/types/contract/filter", "code": "profile.other_field", "message": "…"}], "shows_more": []},
   {"name": "unit_worker", "findings": [], "shows_more": [{"field": "phone", "from": "mask", "to": "show"}]}
 ]}
 ```

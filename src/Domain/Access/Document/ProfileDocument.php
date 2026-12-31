@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Access\Document;
 
+use App\Domain\Access\CheckedVersions;
 use App\Domain\Access\ClassificationRule;
 use App\Domain\Access\FieldRule;
 use App\Domain\Access\ParameterNames;
@@ -45,12 +46,12 @@ final readonly class ProfileDocument
     }
 
     /** Refuses the first thing wrong. */
-    public function named(ProfileName $name): Profile
+    public function named(ProfileName $name, CheckedVersions $checked = new CheckedVersions()): Profile
     {
         $rules = [];
 
         foreach ($this->types as $type => $rule) {
-            $rules[] = $rule->of((string) $type);
+            $rules[] = $rule->of((string) $type, $checked);
         }
 
         return new Profile($name, $this->description, new ParameterNames(...$this->parameters), new TypeRules(...$rules));

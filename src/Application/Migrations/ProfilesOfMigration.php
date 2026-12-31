@@ -32,11 +32,11 @@ final readonly class ProfilesOfMigration
         if ($type->migration?->value === $migration->id->value) {
             $plan = MigrationPlan::of($type->definition, $this->migrations->requestOf($migration), $this->formulas);
 
-            return ($this->affectedProfiles)($plan->former, $plan->new, $plan->succession());
+            return ($this->affectedProfiles)($plan->former, $plan->new, $plan->succession(), $type->beginningsAfter($plan->new, $plan->succession()));
         }
 
         return $migration->state === MigrationState::Switched && $type->version->major->value === $migration->to()->value
-            ? ($this->affectedProfiles)($this->types->definitionIn($type, $migration->from), $type->definition, $this->types->history($type)->successionFrom($migration->from->major))
+            ? ($this->affectedProfiles)($this->types->definitionIn($type, $migration->from), $type->definition, $this->types->history($type)->successionFrom($migration->from->major), $type->beginnings)
             : new AffectedProfiles();
     }
 }

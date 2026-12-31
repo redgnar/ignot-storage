@@ -11,11 +11,14 @@ use App\Domain\Types\Exception\TypeAlreadyDefined;
 use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Exception\TypeNeedsMigration;
 use App\Domain\Types\Field\FieldName;
+use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\MaskedField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Lookup;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeId;
 use App\Domain\Types\TypeState;
@@ -212,6 +215,45 @@ final class TypeTest extends DefinitionTestCase
 
         // THEN
         self::assertSame(['3.0', true, true], [$type->version->toString(), $type->keepsFiles(), $type->hadFiles]);
+    }
+
+    public function testItKnowsSinceWhenEachFieldIsTheOneAtItsPlace(): void
+    {
+        // GIVEN
+        $fields = static fn(string ...$names): TypeDefinition => self::parse(array_map(static fn(string $name): \stdClass => self::field(['name' => $name, 'kind' => 'text']), array_values($names)));
+        $now = new \DateTimeImmutable('2026-12-31');
+        $type = Type::define(new TypeId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11'), $fields('a', 'b', 'c'), $now);
+        $type->activate();
+
+        // WHEN
+        $type->change($fields('a', 'b', 'c', 'd'), $now);
+
+        // THEN
+        self::assertSame([], self::beginnings($type));
+
+        // WHEN
+        $new = $fields('a', 'b', 'd', 'e');
+        $became = new FieldSuccession(['a' => new FieldPath('b'), 'b' => new FieldPath('a'), 'c' => null]);
+        $after = $type->beginningsAfter($new, $became);
+        $type->migrateTo($new, $became, $now);
+
+        // THEN
+        self::assertSame(['a' => 2, 'b' => 2, 'e' => 2], self::beginnings($type));
+        self::assertEquals($after, $type->beginnings);
+
+        // WHEN
+        $type->change($fields('a', 'b', 'd', 'e', 'c'), $now);
+        $type->migrateTo($fields('a', 'c', 'd', 'b'), new FieldSuccession(['b' => null, 'e' => null]), $now);
+
+        // THEN
+        self::assertSame(['a' => 2, 'c' => 2, 'b' => 3], self::beginnings($type));
+        self::assertSame(1, $type->beginnings->of(new FieldPath('d'))->value);
+    }
+
+    /** @return array<string, int> */
+    private static function beginnings(Type $type): array
+    {
+        return array_map(static fn(MajorVersion $major): int => $major->value, iterator_to_array($type->beginnings));
     }
 
     public function testWhatSomebodySeesOfItHasTheLookupsTheyCanUse(): void

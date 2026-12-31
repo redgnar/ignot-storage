@@ -76,7 +76,7 @@ final readonly class ChangeType
 
             $this->tables->finish($definition, $major);
             $this->indexes->dropOthers($definition, $major);
-            $affected = ($this->affectedProfiles)($former, $definition, new FieldSuccession());
+            $affected = ($this->affectedProfiles)($former, $definition, new FieldSuccession(), $type->beginnings);
         });
 
         return $affected;

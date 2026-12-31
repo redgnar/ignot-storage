@@ -189,6 +189,8 @@ Left for the block after it:
 - **The failed objects of a migration are read with a token now**, because their findings name fields and objects. A profile that does not show the whole type gets the `404` of a migration that is not there.
 - **A read that meets a type that has just changed is asked for again**, with `503`. It judges each revision by the versions it knows, and a newer one has rules it does not know.
 - **`SaveProfile` can stay as it is.** A type that changes between its check and its write leaves a profile that does not fit, and that is judged with every read. It closes the type instead of opening it, which a test holds.
+- **That was not enough: a name says nothing about which field it means.** After a review, a rule holds for the fields it was saved for. A profile keeps the major version it was checked against, and a type since which one each field has been at its place, so both are compared
+  where a rule is judged anyway, without a query more. Marking the profiles in the transaction of the switch would have missed one that is saved beside it.
 - **`app:types:check` takes the lock on definitions for one type at a time**, so what it compares cannot be half changed. The conformance suite runs it after every test that defines a type, on every database, so it is held to every kind of change there is. A column that takes more than it has to is
   no difference, and an index with a name of somebody else is not looked at.
 - **Restoring an older revision over a changed type** needed only a better answer. It was a write like any other already.

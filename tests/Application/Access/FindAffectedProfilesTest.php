@@ -7,8 +7,10 @@ namespace App\Tests\Application\Access;
 use App\Application\Access\AffectedProfile;
 use App\Application\Access\FindAffectedProfiles;
 use App\Domain\Access\WidenedField;
+use App\Domain\Types\Change\FieldBeginnings;
 use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Field\FieldPath;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use Ingot\Error\MappingError;
@@ -33,6 +35,7 @@ final class FindAffectedProfilesTest extends AccessTestCase
             $former,
             self::definition(['unit' => 'public', 'number' => 'public', 'text' => 'secret', 'scan' => 'secret', 'inner' => 'public', 'added' => 'public']),
             new FieldSuccession(['note' => new FieldPath('text')]),
+            new FieldBeginnings(),
         );
 
         // THEN
@@ -44,7 +47,7 @@ final class FindAffectedProfilesTest extends AccessTestCase
         ], self::described($found));
 
         // WHEN
-        $found = new FindAffectedProfiles($this->profiles)($former, self::definition(['unit' => 'public', 'scan' => 'secret']), new FieldSuccession());
+        $found = new FindAffectedProfiles($this->profiles)($former, self::definition(['unit' => 'public', 'scan' => 'secret']), new FieldSuccession(), new FieldBeginnings());
 
         // THEN
         self::assertSame(['closing', 'filtered'], array_keys(self::described($found)));
@@ -58,10 +61,31 @@ final class FindAffectedProfilesTest extends AccessTestCase
         $this->save('nothing_before', '{"description": "A.", "types": {"contract": {}}}');
 
         // WHEN
-        $found = new FindAffectedProfiles($this->profiles)(self::definition(['unit' => 'public']), self::definition(['unit' => 'secret']), new FieldSuccession());
+        $found = new FindAffectedProfiles($this->profiles)(self::definition(['unit' => 'public']), self::definition(['unit' => 'secret']), new FieldSuccession(), new FieldBeginnings());
 
         // THEN
         self::assertSame(['nothing_left' => [['/types/contract profile.shows_nothing The profile shows no field of the type any more.'], []]], self::described($found));
+    }
+
+    public function testAProfileThatNamesAnotherFieldThanItWasSavedForIsNamed(): void
+    {
+        // GIVEN
+        $this->save('ruled', '{"description": "A.", "types": {"contract": {"fields": {"note": "show", "number": "show"}}}}');
+        $this->save('filtered', '{"description": "A.", "types": {"contract": {"classifications": {"public": "show"}, "filter": "number == 1"}}}');
+        $definition = self::definition(['number' => 'public', 'note' => 'public']);
+
+        // WHEN
+        $found = new FindAffectedProfiles($this->profiles)($definition, $definition, new FieldSuccession(), new FieldBeginnings(['note' => new MajorVersion(2), 'number' => new MajorVersion(1)]));
+
+        // THEN
+        $message = 'A migration has put another field under a name that is used here. Save the profile again when it is right for that one.';
+        self::assertSame(['ruled' => [['/types/contract/fields/note profile.other_field ' . $message], []]], self::described($found));
+
+        // WHEN
+        $found = new FindAffectedProfiles($this->profiles)($definition, $definition, new FieldSuccession(), new FieldBeginnings(['number' => new MajorVersion(2)]));
+
+        // THEN
+        self::assertSame(['filtered' => [['/types/contract/filter profile.other_field ' . $message], []], 'ruled' => [['/types/contract/fields/number profile.other_field ' . $message], []]], self::described($found));
     }
 
     /**

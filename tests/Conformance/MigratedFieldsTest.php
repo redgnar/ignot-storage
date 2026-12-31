@@ -242,6 +242,52 @@ final class MigratedFieldsTest extends ObjectsConformanceTestCase
         }
     }
 
+    /**
+     * A name that comes back for another field does not open what was closed.
+     *
+     * @param array<string, mixed> $rule
+     * @param list<string> $former the fields, all of them texts
+     * @param list<string> $new
+     * @param list<array<string, array<string, string>>> $steps
+     * @param list<string> $later the fields of a change in place after it
+     */
+    #[TestWith([['fields' => ['note' => 'hide']], ['note'], ['remark'], [['rename' => ['from' => 'note', 'to' => 'remark']]], ['remark', 'note']])]
+    #[TestWith([['filter' => 'unit == "A"'], ['unit', 'former_unit'], ['unit', 'former_unit'], [['rename' => ['from' => 'unit', 'to' => 'former_unit']], ['rename' => ['from' => 'former_unit', 'to' => 'unit']]], ['unit', 'former_unit']])]
+    #[TestWith([['filter' => 'locked == null'], ['locked'], ['locked', 'was_locked'], [['rename' => ['from' => 'locked', 'to' => 'was_locked']]], ['locked', 'was_locked']])]
+    #[TestWith([['filter' => 'unit == "A" or number == 1'], ['unit'], ['note'], [['remove' => ['field' => 'unit']]], ['note', 'unit']])]
+    public function testARuleHoldsForTheFieldsItWasSavedFor(array $rule, array $former, array $new, array $steps, array $later): void
+    {
+        // GIVEN
+        $this->define('paper', self::numbered($former), versioned: true);
+        $this->write($this->connection, 'paper', 1, json_encode(['number' => 1, $former[0] => 'A'], \JSON_THROW_ON_ERROR));
+        $rule += ['classifications' => ['public' => 'show']];
+        $paths = ['/objects/paper', '/objects/paper/' . self::id(1), '/objects/paper/' . self::id(1) . '/revisions/1'];
+        $token = $this->token($rule);
+        $asked = fn(string $token): array => array_map(fn(string $path): int => $this->ask($token, $path)[0], $paths);
+
+        // WHEN
+        $this->migrateBy('paper', self::numbered($new), $steps);
+        $migrated = $asked($token);
+        $this->changeType(self::definitionOf('paper', self::numbered($later), versioned: true));
+
+        // THEN
+        self::assertSame([[403, 403, 403], [403, 403, 403]], [$migrated, $asked($token)]);
+        self::assertNotContains(403, $asked($this->token($rule)));
+    }
+
+    /**
+     * @param list<string> $texts
+     *
+     * @return list<array<string, mixed>> a number and the texts
+     */
+    private static function numbered(array $texts): array
+    {
+        return [
+            self::field('number', 'integer', 'public') + ['filterable' => true],
+            ...array_map(static fn(string $name): array => self::field($name, 'text', 'public') + ['filterable' => true, 'max_length' => 20], $texts),
+        ];
+    }
+
     private function plant(bool $writtenAgain): void
     {
         $level = self::field('level', 'integer', 'public');
