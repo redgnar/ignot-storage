@@ -181,7 +181,7 @@ Left for the block after it:
 
 ### Block 4
 
-- **What a field became has to outlive the job.** `type_versions` keeps, with each version, what the fields of the one before became, and the number of the last change made by it. The first follows a field from an old revision to the present one, the second says in which version an entry of the audit was made.
+- **What a field became has to outlive the job.** `type_versions` keeps, with each version, what the fields of the one before became, and how many changes were made before it. The first follows a field from an old revision to the present one, the second says in which version an entry of the audit was made.
 - **Former fields are cut by two rules at once**, that of their time and that of the field they are now, and the stricter of both classifications counts. Where two masks of different kinds meet, nothing is left: a year and the end of a text would say more together than either.
 - **A field that is gone is shown only by a profile that shows the whole type.** Its classification is known, but not what it would be today, so no weaker rule is safe. A structure counts as gone when it is no field any more, also when some of its fields moved.
 - **`PUT /types/{name}` answers `200` with the profiles it affects**, and `204` when there are none. A `204` cannot carry them, and a second request to ask would come too late.
