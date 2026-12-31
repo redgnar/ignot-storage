@@ -58,18 +58,23 @@ final readonly class ReferencedTypes
         }
     }
 
-    /** @throws DefinitionNotValid when a field has the name of a type whose objects are shown in those of this one */
+    /** @throws DefinitionNotValid when the types whose objects depend on those of this one do not go with it */
     public function checkDependents(TypeDefinition $definition): void
     {
-        $dependents = [];
+        $dependents = $findings = [];
 
         foreach ($this->pointingFields->fields($definition->name) as $field) {
-            if ($field->onDelete === OnDelete::Cascade) {
-                $dependents[$field->type->definition->name->value] = true;
+            if ($field->onDelete !== OnDelete::Cascade) {
+                continue;
+            }
+
+            $dependent = $field->type->definition;
+            $dependents[$dependent->name->value] = true;
+
+            if ($definition->erasable && !$dependent->erasable && $dependent->name->value !== $definition->name->value) {
+                $findings[] = new MappingError(JsonPointer::fromString('/erasable'), 'definition.not_erasable', \sprintf('Objects of the type "%s" depend on those of this one, and would have to be erased with them. That type has to be "erasable" first.', $dependent->name->value), true);
             }
         }
-
-        $findings = [];
 
         foreach ($definition->fields as $index => $field) {
             if (isset($dependents[$field->name->value])) {

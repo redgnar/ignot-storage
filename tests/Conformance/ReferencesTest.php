@@ -164,6 +164,11 @@ final class ReferencesTest extends ObjectsConformanceTestCase
         }) implements ReferenceTargets {
             public function __construct(private readonly ReferenceTargets $targets, private readonly \Closure $then) {}
 
+            public function there(TypeName $type, ObjectIds $ids): ObjectIds
+            {
+                return $this->targets->there($type, $ids);
+            }
+
             public function hold(TypeName $type, ObjectIds $ids): ObjectIds
             {
                 $there = $this->targets->hold($type, $ids);
