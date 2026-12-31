@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Objects;
 
 use App\Domain\Objects\ObjectContent;
+use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
@@ -12,6 +13,9 @@ use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
+use Ingot\Error\MappingFailed;
+use Ingot\Source;
+use Ingot\Tree\JsonNode;
 
 /** A simple field and where it is: in the object itself, in one of its structures or in the entries of a list. */
 final readonly class LocatedField
@@ -72,6 +76,20 @@ final readonly class LocatedField
     public function isRequired(): bool
     {
         return $this->field->required && $this->part?->required !== false;
+    }
+
+    /**
+     * @param mixed $json as it would be in a document
+     *
+     * @throws ValueNotValid when the field cannot have it
+     */
+    public function read(mixed $json): SimpleValue
+    {
+        try {
+            return $this->field->read(JsonNode::of(Source::array([$json]))->get('/0'));
+        } catch (MappingFailed $refusal) {
+            throw new ValueNotValid($refusal->report()->errors[0]->message, previous: $refusal);
+        }
     }
 
     public function valueIn(ObjectContent $content): ?SimpleValue

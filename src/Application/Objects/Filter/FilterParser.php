@@ -7,6 +7,8 @@ namespace App\Application\Objects\Filter;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\QueryFinding;
+use App\Domain\Access\ParameterName;
+use App\Domain\Types\Exception\NameNotValid;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\BooleanField;
 use App\Domain\Types\Field\Fields;
@@ -14,9 +16,6 @@ use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Value\BooleanValue;
 use App\Domain\Types\Value\SimpleValue;
-use Ingot\Error\MappingFailed;
-use Ingot\Source;
-use Ingot\Tree\JsonNode;
 use Symfony\Component\ExpressionLanguage\Lexer;
 use Symfony\Component\ExpressionLanguage\Node\ArrayNode;
 use Symfony\Component\ExpressionLanguage\Node\BinaryNode;
@@ -40,7 +39,11 @@ final class FilterParser
 
     private int $comparisons = 0;
 
-    private function __construct(private readonly Fields $fields) {}
+    /** @var list<ParameterUse> */
+    private array $parameters = [];
+
+    /** @param bool $inProfile whether a field can be compared with a value that is given later, such as "given.unit" */
+    private function __construct(private readonly Fields $fields, private readonly bool $inProfile = false) {}
 
     /** @throws QueryNotValid with everything that is wrong */
     public static function parse(string $expression, Fields $fields): ObjectFilter
@@ -49,6 +52,21 @@ final class FilterParser
         $filter = $parser->expression($expression);
 
         return $filter !== null && $parser->findings === [] ? $filter : throw new QueryNotValid(...$parser->findings);
+    }
+
+    /**
+     * Checks the filter of a profile.
+     *
+     * @return ParameterUses the comparisons whose value comes with a token
+     *
+     * @throws QueryNotValid with everything that is wrong
+     */
+    public static function parameters(string $expression, Fields $fields): ParameterUses
+    {
+        $parser = new self($fields, true);
+        $parser->expression($expression);
+
+        return $parser->findings === [] ? new ParameterUses(...$parser->parameters) : throw new QueryNotValid(...$parser->findings);
     }
 
     private function expression(string $expression): ?ObjectFilter
@@ -126,6 +144,8 @@ final class FilterParser
             return null;
         }
 
+        ++$this->comparisons;
+
         return $field->field instanceof BooleanField
             ? $this->compare($field, ComparisonOperator::Equal, new BooleanValue(true), $opposite)
             : $this->refuse('query.not_allowed', \sprintf('The field "%s" is not a boolean, so it has to be compared with a value.', $field->path()));
@@ -143,9 +163,9 @@ final class FilterParser
             return null;
         }
 
-        if ($right instanceof ConstantNode && $right->attributes['value'] === null) {
-            ++$this->comparisons;
+        ++$this->comparisons;
 
+        if ($right instanceof ConstantNode && $right->attributes['value'] === null) {
             return match ($operator) {
                 ComparisonOperator::Equal => self::presence($field, $opposite),
                 ComparisonOperator::NotEqual => self::presence($field, !$opposite),
@@ -160,8 +180,6 @@ final class FilterParser
 
     private function compare(LocatedField $field, ComparisonOperator $operator, SimpleValue $value, bool $opposite): ObjectFilter
     {
-        ++$this->comparisons;
-
         if ($field->part instanceof ListField) {
             // "!=" is the opposite of "==" for the whole list, not for one entry.
             $differs = $operator === ComparisonOperator::NotEqual;
@@ -263,8 +281,15 @@ final class FilterParser
             : null;
     }
 
+    /** @return SimpleValue|null null also for one that is given later, and then nothing is refused */
     private function value(LocatedField $field, Node $node): ?SimpleValue
     {
+        $path = $this->inProfile ? self::path($node) : null;
+
+        if ($path !== null && str_starts_with($path, 'given.')) {
+            return $this->given($field, substr($path, 6));
+        }
+
         $sign = 1;
 
         if ($node instanceof UnaryNode && \in_array($node->attributes['operator'], ['-', '+'], true)) {
@@ -284,14 +309,21 @@ final class FilterParser
         }
 
         try {
-            return $field->field->read(JsonNode::of(Source::array([\is_int($value) || \is_float($value) ? $sign * $value : $value]))->get('/0'));
+            return $field->read(\is_int($value) || \is_float($value) ? $sign * $value : $value);
         } catch (ValueNotValid $refusal) {
-            $why = $refusal->getMessage();
-        } catch (MappingFailed $refusal) {
-            $why = $refusal->report()->errors[0]->message;
+            return $this->refuse('query.not_valid', \sprintf('The field "%s" cannot have this value. %s', $field->path(), $refusal->getMessage()));
+        }
+    }
+
+    private function given(LocatedField $field, string $name): null
+    {
+        try {
+            $this->parameters[] = new ParameterUse(new ParameterName($name), $field);
+        } catch (NameNotValid $refusal) {
+            return $this->refuse('query.not_valid', $refusal->getMessage());
         }
 
-        return $this->refuse('query.not_valid', \sprintf('The field "%s" cannot have this value. %s', $field->path(), $why));
+        return null;
     }
 
     private function notAllowed(): null

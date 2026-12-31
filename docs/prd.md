@@ -152,7 +152,8 @@ An arrow points from a table to the one it references. The example type is an or
 | `types` | type name, description, options (`audited`, `versioned`, `erasable`, archiving with its rules), pointer to the active version, last change number | `id` |
 | `type_versions` | type, version number major.minor, field definition as JSON, state | `(type_id, major, minor)` |
 | `type_references` | the reference fields of every type: the type that points, the field and the type it points at | `(type_id, field)` |
-| `profiles`, `profile_rules` | a profile and its per-type rules: row filter, hidden fields, masked fields | `id` |
+| `profiles` | an access profile: its description, and the document with its parameters and its rules for each type | `name` |
+| `access_tokens` | the SHA-256 of a token, the profile it stands for, the values given to it, who reads, the one file it may be for, when it ends | `hash` |
 | `migration_jobs` | migration job state, cursor | `id` |
 
 ### Tables of a type
@@ -525,7 +526,7 @@ Rules refer to field classifications rather than field names where possible. A r
 - A masked or hidden field cannot be used for filtering, sorting or aggregation by that profile. Otherwise values can be recovered by repeated queries.
 - When a reference is expanded, the target’s own profile rules apply. A target the profile cannot see is returned as a bare id and nothing else.
 - A profile with no rule for a type has no access to it.
-- The store receives the profile from the caller. It does not decide who a user is.
+- An application asks for an access token before somebody reads. The token stands for a profile, for the values the profile leaves open and for the person, and it ends. The store does not decide who a user is.
 
 ## Non-functional requirements
 
@@ -628,7 +629,7 @@ No open questions remain at this stage.
 - A field has one kind, a reference field has one target type, and a kind changes only through a supported cast in a migration. Nested structures and lists are sub-object tables that refer to the main object; nothing structured is stored as JSON.
 - By default a read returns referenced objects as bare ids and no dependent ones; a selection opens them.
 - The store is the only application path to the data.
-- Identity and profile arrive with each call; authentication happens elsewhere.
+- Who writes is said with each call, and who reads by an access token that stands for a profile; authentication happens elsewhere.
 - There is no multi-tenancy. An installation has one database connection, and another tenant means another installation with its own database instance.
 - File content lives in S3-compatible storage; the database holds only file metadata.
 - A referenced object the profile cannot see is returned as a bare id.

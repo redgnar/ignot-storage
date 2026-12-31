@@ -24,6 +24,8 @@ final readonly class RunningStore
         $store = \dirname(__DIR__, 3);
         $environment = [
             'APP_ENV' => 'test',
+            'DOOR' => 'management',
+            'TRUSTED_CALLERS' => 'network',
             'DATABASE_URL' => 'sqlite:///' . $this->database,
         ];
         new Process(['bin/console', 'doctrine:migrations:migrate', '--no-interaction'], $store, $environment)->mustRun();

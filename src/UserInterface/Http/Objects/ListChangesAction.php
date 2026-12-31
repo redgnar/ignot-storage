@@ -11,6 +11,7 @@ use App\Application\Objects\ObjectChange;
 use App\Application\PageSize;
 use App\Domain\Objects\ChangeNumber;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,7 +24,7 @@ final readonly class ListChangesAction
 {
     public function __construct(private ListChanges $listChanges, private GetLatestChange $getLatestChange) {}
 
-    #[Route('/changes/{type}', name: 'list_changes', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
+    #[Route('/changes/{type}', name: 'list_changes', requirements: ['type' => TypeName::PATTERN], defaults: Door::MANAGEMENT_ONLY, methods: ['GET'])]
     #[OA\Get(
         summary: 'What changed in a type after a change its reader has already seen, oldest first.',
         description: 'The "last" of an answer is the "after" of the next request. After "latest" there are no changes: it tells where to start for whoever does not need the earlier ones.',

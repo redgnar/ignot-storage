@@ -32,7 +32,7 @@ abstract class ConformanceTestCase extends KernelTestCase
 
     protected function tearDown(): void
     {
-        foreach (['type_references', 'type_versions', 'types'] as $table) {
+        foreach (['access_tokens', 'profiles', 'type_references', 'type_versions', 'types'] as $table) {
             $this->connection->executeStatement('DELETE FROM ' . $table);
         }
 

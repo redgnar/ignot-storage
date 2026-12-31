@@ -6,6 +6,7 @@ namespace App\UserInterface\Http\Types;
 
 use App\Application\Types\DefineType;
 use App\Domain\Types\TypeDefinition;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,7 +19,7 @@ final readonly class DefineTypeAction
 {
     public function __construct(private DefineType $defineType, private UrlGeneratorInterface $urls) {}
 
-    #[Route('/types', name: 'define_type', methods: ['POST'])]
+    #[Route('/types', name: 'define_type', defaults: Door::MANAGEMENT_ONLY, methods: ['POST'])]
     #[OA\Post(summary: 'Defines a type.', description: 'The same definition can be sent again, and gets the same answer.')]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/TypeDefinition'))]
     #[OA\Response(

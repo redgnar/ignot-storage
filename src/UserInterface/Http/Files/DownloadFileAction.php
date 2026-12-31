@@ -8,6 +8,7 @@ use App\Application\Files\DownloadFile;
 use App\Domain\Files\FileId;
 use App\Domain\Files\FileName;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request;
@@ -25,7 +26,7 @@ final readonly class DownloadFileAction
 
     public function __construct(private DownloadFile $downloadFile) {}
 
-    #[Route('/files/{type}/{id}', name: self::ROUTE, requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
+    #[Route('/files/{type}/{id}', name: self::ROUTE, requirements: ['type' => TypeName::PATTERN], defaults: Door::BOTH, methods: ['GET'])]
     #[OA\Get(summary: 'The bytes of a file that an object has, or had in an earlier revision.')]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Parameter(name: 'If-None-Match', in: 'header', required: false, description: 'The "ETag" of an earlier answer.', schema: new OA\Schema(type: 'string'))]

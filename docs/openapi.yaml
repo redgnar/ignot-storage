@@ -4,6 +4,183 @@ info:
   description: 'A store whose data types are defined at runtime.'
   version: 0.1.0
 paths:
+  '/profiles/{name}':
+    get:
+      summary: 'One access profile, as it can be sent back. What says nothing is left out.'
+      operationId: get_get_profile
+      parameters:
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'The profile.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileDocument'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    put:
+      summary: 'Creates an access profile, or replaces it as a whole.'
+      description: 'It says which objects of which types can be reached with it, and what is seen of them. What it does not name is not there.'
+      operationId: put_save_profile
+      parameters:
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileDocument'
+      responses:
+        '201':
+          description: 'The profile is new.'
+          headers:
+            Location:
+              description: 'Where to read the profile.'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                required:
+                  - name
+                properties:
+                  name: { type: string }
+                type: object
+        '204':
+          description: 'The profile existed, and is what was sent.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+    delete:
+      summary: 'Deletes an access profile, and ends every token that was issued for it.'
+      operationId: delete_delete_profile
+      parameters:
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: 'The profile is deleted.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /access-tokens:
+    post:
+      summary: 'Issues an access token for a profile.'
+      description: 'It stands for the profile, the values the profile leaves open and the person who reads. Whoever holds it can change none of them.'
+      operationId: post_issue_access_token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccessTokenRequestDocument'
+      responses:
+        '201':
+          description: 'The token. It cannot be read again.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - token
+                  - ends_at
+                properties:
+                  token: { type: string }
+                  ends_at: { type: string, format: date-time }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+    delete:
+      summary: 'Ends an access token before its time.'
+      description: 'The token to end is in the header "Authorization", as "Bearer", a space and the token, and never in the address. It can be sent again, and also for a token that has ended or never existed.'
+      operationId: delete_withdraw_access_token
+      responses:
+        '204':
+          description: 'The token opens nothing any more.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
+  /profiles:
+    get:
+      summary: 'Access profiles, by name.'
+      description: 'The "next" of a page is the "cursor" of the one after it.'
+      operationId: get_list_profiles
+      parameters:
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
+            minimum: 1
+        -
+          name: cursor
+          in: query
+          required: false
+          schema:
+            type:
+              - string
+              - 'null'
+            default: null
+            maxLength: 24
+      responses:
+        '200':
+          description: 'One page of profiles.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - profiles
+                  - next
+                properties:
+                  profiles: { type: array, items: { required: [name, description], properties: { name: { type: string }, description: { type: string } }, type: object } }
+                  next: { description: 'Null on the last page.', type: [string, 'null'] }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
   '/files/{type}/{id}':
     get:
       summary: 'The bytes of a file that an object has, or had in an earlier revision.'
@@ -1566,6 +1743,102 @@ components:
               $ref: '#/components/schemas/SimpleFields'
           type: object
           additionalProperties: false
+    ProfileDocument:
+      required:
+        - description
+        - types
+      properties:
+        description:
+          $ref: '#/components/schemas/Description'
+        types:
+          minProperties: 1
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/TypeRuleDocument'
+        parameters:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParameterName'
+      type: object
+      additionalProperties: false
+    TypeRuleDocument:
+      properties:
+        filter:
+          $ref: '#/components/schemas/RowFilter'
+        classifications:
+          type: object
+          additionalProperties:
+            enum:
+              - show
+              - mask
+              - hide
+        fields:
+          type: object
+          additionalProperties:
+            enum:
+              - show
+              - mask
+              - hide
+      type: object
+      additionalProperties: false
+    RowFilter:
+      type: string
+      pattern: \S
+    ParameterName:
+      type: string
+      pattern: '^[a-z][a-z0-9_]*$'
+      maxLength: 24
+    AccessTokenRequestDocument:
+      required:
+        - profile
+        - actor
+      properties:
+        profile:
+          $ref: '#/components/schemas/ProfileName'
+        actor:
+          $ref: '#/components/schemas/CallerIdentity'
+        values:
+          type: object
+          additionalProperties: true
+        valid_for:
+          $ref: '#/components/schemas/TokenLifetime'
+        only:
+          $ref: '#/components/schemas/FileScope'
+      type: object
+      additionalProperties: false
+    ProfileName:
+      type: string
+      pattern: '^[a-z][a-z0-9_]*$'
+      maxLength: 24
+    CallerIdentity:
+      type: string
+      pattern: '^[!-~]([ -~]*[!-~])?$'
+      maxLength: 200
+    TokenLifetime:
+      type: integer
+      maximum: 86400
+      minimum: 1
+    FileScope:
+      required:
+        - type
+        - id
+        - file
+      properties:
+        type:
+          $ref: '#/components/schemas/TypeName'
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        file:
+          $ref: '#/components/schemas/FieldPath'
+      type: object
+      additionalProperties: false
+    ObjectId:
+      type: string
+      pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+    FieldPath:
+      type: string
+      pattern: '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$'
+      maxLength: 49
     Object:
       required:
         - id
@@ -1758,6 +2031,20 @@ components:
                 type: string
             type: object
       type: object
+    ListProfilesQuery:
+      properties:
+        limit:
+          type: integer
+          default: 50
+          maximum: 100
+          minimum: 1
+        cursor:
+          type:
+            - string
+            - 'null'
+          default: null
+          maxLength: 24
+      type: object
     UploadFileQuery:
       required:
         - field
@@ -1868,4 +2155,18 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+  securitySchemes:
+    application:
+      type: apiKey
+      description: 'The key of an application, where the management door asks for one. Without it, every request but /health is refused with 401.'
+      name: Application-Key
+      in: header
+    token:
+      type: http
+      description: 'An access token.'
+      scheme: bearer
+security:
+  - {}
+  -
+    application: []
 

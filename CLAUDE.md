@@ -183,6 +183,7 @@ Putting something in the wrong place is how two documents start disagreeing:
 | `docs/type-definition.md` | everything somebody needs to describe a type; `DocumentedDefinitionTest` holds its example and its kinds to the code |
 | `docs/writing-objects.md` | everything somebody needs to write an object; `DocumentedObjectTest` does the same for it |
 | `docs/reading-objects.md` | everything somebody needs to read objects; `DocumentedObjectTest` holds its example to the code |
+| `docs/access.md` | everything somebody needs to set up an access profile and to ask for a token; `DocumentedAccessTest` holds its examples and its words to the code |
 | `examples/contract-register/` | a client of the store: it speaks HTTP only and shares no class with `src/`; what it does and how it is started is in its `README.md` |
 | `docs/architecture.md` | everything somebody needs to work on it: layers, storage, gates, operations |
 | `.claude/plan/` | why it is the way it is |

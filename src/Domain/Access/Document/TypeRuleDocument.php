@@ -1,0 +1,45 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Access\Document;
+
+use App\Domain\Access\ClassificationRule;
+use App\Domain\Access\ClassificationRules;
+use App\Domain\Access\FieldRule;
+use App\Domain\Access\FieldRules;
+use App\Domain\Access\RowFilter;
+use App\Domain\Access\TypeRule;
+use App\Domain\Types\Field\Classification;
+use App\Domain\Types\Field\FieldPath;
+use App\Domain\Types\TypeName;
+
+final readonly class TypeRuleDocument
+{
+    /**
+     * The mapper does not follow the imports, hence the whole name of a class.
+     *
+     * @param array<array-key, \App\Domain\Access\Visibility> $classifications
+     * @param array<array-key, \App\Domain\Access\Visibility> $fields by the path of the field
+     */
+    public function __construct(
+        public ?RowFilter $filter = null,
+        public array $classifications = [],
+        public array $fields = [],
+    ) {}
+
+    public function of(string $type): TypeRule
+    {
+        $classifications = $fields = [];
+
+        foreach ($this->classifications as $classification => $visibility) {
+            $classifications[] = new ClassificationRule(new Classification((string) $classification), $visibility);
+        }
+
+        foreach ($this->fields as $path => $visibility) {
+            $fields[] = new FieldRule(new FieldPath((string) $path), $visibility);
+        }
+
+        return new TypeRule(new TypeName($type), $this->filter, new ClassificationRules(...$classifications), new FieldRules(...$fields));
+    }
+}

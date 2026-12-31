@@ -7,6 +7,7 @@ namespace App\UserInterface\Http\Types;
 use App\Application\Types\ChangeLookups;
 use App\Application\Types\SentLookups;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
@@ -17,7 +18,7 @@ final readonly class ChangeLookupsAction
 {
     public function __construct(private ChangeLookups $changeLookups) {}
 
-    #[Route('/types/{name}/lookups', name: 'change_lookups', requirements: ['name' => TypeName::PATTERN], methods: ['PUT'])]
+    #[Route('/types/{name}/lookups', name: 'change_lookups', requirements: ['name' => TypeName::PATTERN], methods: ['PUT'], defaults: Door::MANAGEMENT_ONLY)]
     #[OA\Put(
         summary: 'Gives a type the lookups it has from now on.',
         description: 'All of them: one that is not sent goes. It answers when they can be used, which takes longer the more objects there are. The same can be sent again, and finishes what was interrupted.',

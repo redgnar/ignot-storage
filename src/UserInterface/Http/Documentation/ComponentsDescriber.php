@@ -6,11 +6,15 @@ namespace App\UserInterface\Http\Documentation;
 
 use App\Application\Objects\ChangeOperation;
 use App\Application\Objects\ObjectReferrers;
+use App\Domain\Access\Document\AccessDocuments;
+use App\Domain\Access\Document\AccessTokenRequestDocument;
+use App\Domain\Access\Document\ProfileDocument;
 use App\Domain\Types\Document\ListEntryNotation;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\TypeDefinition;
+use Ingot\Schema\Schema;
 use Ingot\SchemaGen\SchemaGenerator;
 use Nelmio\ApiDocBundle\Describer\DescriberInterface;
 use Nelmio\ApiDocBundle\Describer\ExternalDocDescriber;
@@ -24,7 +28,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     public function describe(OpenApi $api): void
     {
         new ExternalDocDescriber(['components' => [
-            'schemas' => self::definition() + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem()],
+            'schemas' => self::definition() + self::shapeOf(ProfileDocument::class) + self::shapeOf(AccessTokenRequestDocument::class) + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem()],
             'responses' => ['Problem' => [
                 'description' => 'The request was refused, and why.',
                 'content' => ['application/problem+json' => ['schema' => ['$ref' => '#/components/schemas/Problem']]],
@@ -35,17 +39,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     /** @return array<mixed> */
     private static function definition(): array
     {
-        $generated = new SchemaGenerator()->generate(TypeDefinition::class)->document;
-        $schemas = strtr(self::encode(\is_object($generated) ? $generated->{'$defs'} : null), [
-            '#/$defs/App.Domain.Types.Field.' => '#/components/schemas/',
-            '#/$defs/App.Domain.Types.Value.' => '#/components/schemas/',
-            '#/$defs/App.Domain.Types.' => '#/components/schemas/',
-            'App.Domain.Types.Field.' => '',
-            'App.Domain.Types.Value.' => '',
-            'App.Domain.Types.' => '',
-        ]);
-
-        $schemas = self::decode($schemas);
+        $schemas = self::components(new SchemaGenerator()->generate(TypeDefinition::class));
         $kinds = array_map(static fn(string $class): array => ['$ref' => '#/components/schemas/' . self::nameOf($class)], array_values(Field::SIMPLE_KINDS));
 
         // The generated schema would allow any field inside another.
@@ -55,6 +49,24 @@ final readonly class ComponentsDescriber implements DescriberInterface
             'ListField' => ['properties' => ['of' => ['$ref' => '#/components/schemas/ListEntry']]],
             'ListEntry' => ['anyOf' => self::entries($schemas)],
         ]);
+    }
+
+    /**
+     * @param class-string $document
+     *
+     * @return array<mixed>
+     */
+    private static function shapeOf(string $document): array
+    {
+        return self::components(AccessDocuments::schemaOf($document));
+    }
+
+    /** @return array<mixed> by the short names of their classes */
+    private static function components(Schema $generated): array
+    {
+        $definitions = self::encode(\is_object($generated->document) ? $generated->document->{'$defs'} : null);
+
+        return self::decode((string) preg_replace(['~#/\$defs/[\w.]+\.~', '~"App\.[\w.]+\.(\w+)":~'], ['#/components/schemas/', '"$1":'], $definitions));
     }
 
     /**

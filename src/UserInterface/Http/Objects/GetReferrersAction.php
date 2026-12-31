@@ -9,6 +9,7 @@ use App\Application\Objects\ObjectReferrers;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\OnDelete;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,7 +22,7 @@ final readonly class GetReferrersAction
 {
     public function __construct(private GetReferrers $getReferrers) {}
 
-    #[Route('/objects/{type}/{id}/referrers', name: 'get_referrers', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
+    #[Route('/objects/{type}/{id}/referrers', name: 'get_referrers', requirements: ['type' => TypeName::PATTERN], defaults: Door::BOTH, methods: ['GET'])]
     #[OA\Get(
         summary: 'What points at an object, and what its deletion would do to it.',
         description: 'The objects are named field by field. All of those of one type are a list with a filter, such as "customer == \'…\'".',

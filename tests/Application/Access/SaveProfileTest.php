@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Application\Access;
+
+use App\Application\Access\DeleteProfile;
+use App\Application\Access\Exception\ProfileNotFound;
+use App\Application\Access\GetProfile;
+use App\Domain\Access\ProfileName;
+use App\Tests\Application\Objects\Fake\ImmediateTransaction;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+final class SaveProfileTest extends AccessTestCase
+{
+    public function testAProfileIsReplacedAsAWhole(): void
+    {
+        // WHEN
+        $first = $this->save('worker', '{"description": "One.", "parameters": ["unit"], "types": {"contract": {"filter": "unit == given.unit"}, "unit": {}}}');
+        $second = $this->save('worker', '{"description": "Two.", "types": {"unit": {}}}');
+
+        // THEN
+        self::assertSame([true, false], [$first, $second]);
+        $profile = new GetProfile($this->profiles)(new ProfileName('worker'));
+        self::assertSame('Two.', $profile->description->value);
+        self::assertCount(0, iterator_to_array($profile->parameters));
+        self::assertCount(1, iterator_to_array($profile->types));
+    }
+
+    public function testEveryNotationOfAFieldIsAccepted(): void
+    {
+        self::assertTrue($this->save('worker', '{"description": "A.", "types": {"contract": {"classifications": {"not_there_yet": "show", "public": "mask"}, "fields": {"unit": "show", "place.city": "mask", "place.plan": "hide", "clauses": "show", "clauses.level": "show", "tags": "show"}}}}'));
+    }
+
+    /** @param list<string> $expected */
+    #[DataProvider('refused')]
+    public function testWhatIsWrongIsFoundAtItsPlace(string $members, array $expected): void
+    {
+        // GIVEN
+        $this->define('{"name": "draft", "description": "Not finished.", "fields": [{"name": "a", "kind": "text", "classification": "public", "description": "A."}]}', active: false);
+
+        // WHEN / THEN
+        self::assertRefused($expected, fn(): bool => $this->save('worker', \sprintf('{"description": "A.", %s}', $members)));
+        self::assertNull($this->profiles->find(new ProfileName('worker')));
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function refused(): iterable
+    {
+        yield 'types that are not there' => [
+            '"types": {"draft": {}, "Unit": {}, "7": {}, "offer": {"fields": {"a": "show"}}, "unit": {}}',
+            ['/types/draft profile.unknown_type "draft"', '/types/Unit profile.unknown_type "Unit"', '/types/7 profile.unknown_type 7', '/types/offer profile.unknown_type "offer"'],
+        ];
+        yield 'fields that are not there' => [
+            '"types": {"contract": {"fields": {"total": "show", "place.total": "show", "unit.name": "show", "tags.value": "show", "a/b": "show", "7": "show"}}}',
+            [
+                '/types/contract/fields/total profile.unknown_field "total"',
+                '/types/contract/fields/place.total profile.unknown_field "place.total"',
+                '/types/contract/fields/unit.name profile.unknown_field "unit.name"',
+                '/types/contract/fields/tags.value profile.unknown_field "tags.value"',
+                '/types/contract/fields/a~1b profile.unknown_field "a\/b"',
+                '/types/contract/fields/7 profile.unknown_field 7',
+            ],
+        ];
+        yield 'more of a field than of the whole it is in' => [
+            '"types": {"contract": {"classifications": {"public": "show"}, "fields": {"place": "mask", "place.city": "show", "place.plan": "mask", "clauses": "hide", "clauses.level": "mask"}}}',
+            ['/types/contract/fields/place.city profile.rule_without_effect "show"', '/types/contract/fields/clauses.level profile.rule_without_effect "mask"'],
+        ];
+        yield 'a field of a whole nobody said anything about' => [
+            '"types": {"contract": {"fields": {"place.city": "mask"}}}',
+            ['/types/contract/fields/place.city profile.rule_without_effect "mask"'],
+        ];
+        yield 'a filter with everything wrong' => [
+            '"types": {"contract": {"filter": "total == 1 and note == 1 and number == 100"}}',
+            array_map(static fn(string $code): string => \sprintf('/types/contract/filter %s "total == 1 and note == 1 and number == 100"', $code), ['query.unknown_field', 'query.not_filterable', 'query.not_valid']),
+        ];
+        yield 'parameters that do not match the filters' => [
+            '"parameters": ["unit", "city", "year"], "types": {"contract": {"filter": "unit == given.unit and number in [given.number, given.number]"}}',
+            ['/types/contract/filter profile.unknown_parameter "number"', '/parameters/1 profile.unused_parameter "city"', '/parameters/2 profile.unused_parameter "year"'],
+        ];
+        yield 'a parameter that a filter with a mistake could use' => [
+            '"parameters": ["unit"], "types": {"contract": {"filter": "unit = given.unit"}}',
+            ['/types/contract/filter query.not_valid "unit = given.unit"'],
+        ];
+        yield 'a parameter that the filter of an unknown type could use' => [
+            '"parameters": ["unit"], "types": {"offer": {"filter": "unit == given.unit"}, "unit": {}}',
+            ['/types/offer profile.unknown_type "offer"'],
+        ];
+        yield 'an unknown type without a filter uses nothing' => [
+            '"parameters": ["unit"], "types": {"offer": {}}',
+            ['/types/offer profile.unknown_type "offer"', '/parameters/0 profile.unused_parameter "unit"'],
+        ];
+        yield 'what is wrong in itself and against its types' => [
+            '"parameters": ["a", "a"], "types": {"unit": {"classifications": {"A": "show"}, "fields": {"b": "show"}}}',
+            [
+                '/parameters/1 profile.duplicate_parameter "a"',
+                '/types/unit/classifications/A profile.classification_not_valid "A"',
+                '/types/unit/fields/b profile.unknown_field "b"',
+                '/parameters/0 profile.unused_parameter "a"',
+                '/parameters/1 profile.unused_parameter "a"',
+            ],
+        ];
+    }
+
+    public function testDeletingAProfileEndsItsTokensOnly(): void
+    {
+        // GIVEN
+        $this->save('worker', '{"description": "A.", "types": {"unit": {}}}');
+        $this->save('auditor', '{"description": "A.", "types": {"unit": {}}}');
+        $ended = $this->issue('{"profile": "worker", "actor": "u-17"}');
+        $valid = $this->issue('{"profile": "auditor", "actor": "u-17"}');
+        $delete = new DeleteProfile(new ImmediateTransaction(), $this->profiles);
+
+        // WHEN
+        $delete(new ProfileName('worker'));
+
+        // THEN
+        self::assertNull($this->profiles->find(new ProfileName('worker')));
+        self::assertNull($this->tokens->find($ended->text->hash()));
+        self::assertNotNull($this->tokens->find($valid->text->hash()));
+        $this->expectExceptionObject(ProfileNotFound::named(new ProfileName('worker')));
+        $delete(new ProfileName('worker'));
+    }
+
+    public function testAProfileThatIsNotThereIsNotFound(): void
+    {
+        // THEN
+        $this->expectExceptionObject(ProfileNotFound::named(new ProfileName('worker')));
+
+        // WHEN
+        new GetProfile($this->profiles)(new ProfileName('worker'));
+    }
+}
