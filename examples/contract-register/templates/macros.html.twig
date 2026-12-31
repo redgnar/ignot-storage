@@ -7,6 +7,9 @@
 
 {% macro words(value) %}{{ value|replace({'_': ' '}) }}{% endmacro %}
 
+{# A contract said once how often it is paid, and says now how many times a year. #}
+{% macro payments(payment) %}{{ payment.frequency is defined ? _self.words(payment.frequency) : {1: 'yearly', 2: 'half yearly', 4: 'quarterly', 12: 'monthly'}[payment.times_a_year] ?? payment.times_a_year ~ ' times a year' }}{% endmacro %}
+
 {% macro money(value) %}{{ value is null ? '' : value|number_format(2, '.', ' ') }}{% endmacro %}
 
 {% macro moment(value) %}{{ value|date('Y-m-d H:i') }}{% endmacro %}
@@ -33,5 +36,6 @@
 {% endmacro %}
 
 {% macro next(route, parameters, page, more = {}) %}
+    {% if page.beginsAgain %}<p class="notice">The register was changed since the page before this one. This is the beginning of the list again.</p>{% endif %}
     {% if page.next is not null %}<p><a rel="next" href="{{ path(route, more|merge(parameters.with('cursor', page.next))) }}">Next page</a></p>{% endif %}
 {% endmacro %}

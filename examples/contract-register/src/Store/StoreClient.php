@@ -18,7 +18,7 @@ final readonly class StoreClient
     /** Can be repeated with the same definition, or with one that differs only in its lookups. */
     public function define(string $definition): void
     {
-        if ($this->post($definition, [201, 409]) === 201) {
+        if ($this->isDefinedAs($definition)) {
             return;
         }
 
@@ -33,6 +33,29 @@ final readonly class StoreClient
         }
 
         $this->post($definition, [201]);
+    }
+
+    /** Whether a type is there with exactly this definition. One that is not there at all is defined. */
+    public function isDefinedAs(string $definition): bool
+    {
+        return $this->post($definition, [201, 409]) === 201;
+    }
+
+    /**
+     * Without writing any object again: a change that needs that is refused.
+     *
+     * @return list<string> the profiles that would need to be looked at
+     */
+    public function change(string $name, string $definition): array
+    {
+        // A type with many objects gets an index first, which takes a while.
+        $response = $this->http->request('PUT', '/types/' . $name, ['body' => $definition, 'timeout' => 600]);
+
+        return match ($response->getStatusCode()) {
+            204 => [],
+            200 => array_map(static fn(Answer $one): string => $one->text('name'), Answer::read(json_decode($response->getContent(), true, flags: \JSON_THROW_ON_ERROR))->list('profiles')),
+            default => throw new StoreRefused('PUT /types/' . $name, $response->getStatusCode(), $response->getContent(false)),
+        };
     }
 
     /** Replaces the one that is there. */

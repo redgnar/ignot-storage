@@ -8,7 +8,11 @@ use ContractRegister\Form\Conflict;
 use ContractRegister\Form\FormValues;
 use ContractRegister\Form\OtherCounterparties;
 use ContractRegister\Form\Rules;
+use ContractRegister\Register\ContractShape;
+use ContractRegister\Store\BeingChanged;
 use ContractRegister\Store\ObjectId;
+use ContractRegister\Store\ObjectType;
+use ContractRegister\Store\ShownTypes;
 use ContractRegister\Store\StoreReader;
 use ContractRegister\Store\StoreRefused;
 use ContractRegister\Store\StoreWriter;
@@ -29,6 +33,7 @@ final readonly class SaveAction
         private StoreWriter $writer,
         private Rules $rules,
         private FormPage $page,
+        private ShownTypes $shown,
         private UrlGeneratorInterface $urls,
     ) {}
 
@@ -43,6 +48,12 @@ final readonly class SaveAction
             return $this->page->show($section, $id, $revision, $values, notice: 'nobody', status: Response::HTTP_FORBIDDEN);
         }
 
+        $fitting = $this->fitting($section, $values);
+
+        if ($fitting->fields !== $values->fields) {
+            return $this->page->show($section, $id, $revision, $fitting, notice: 'changed', status: Response::HTTP_CONFLICT);
+        }
+
         $others = OtherCounterparties::askedFor($values, $this->store);
         $findings = [...$others->findings, ...$this->rules->findings($section->type(), $id, $values)];
 
@@ -52,6 +63,8 @@ final readonly class SaveAction
 
         try {
             $this->writer->save($section->type(), new ObjectId($id), $values->document(), $revision, $caller);
+        } catch (BeingChanged) {
+            return $this->page->show($section, $id, $revision, $values, notice: 'being changed', status: Response::HTTP_CONFLICT);
         } catch (StoreRefused $refusal) {
             return match ($refusal->status) {
                 Response::HTTP_UNPROCESSABLE_ENTITY => $this->page->show($section, $id, $revision, $values, $refusal->findings(), status: $refusal->status),
@@ -65,11 +78,17 @@ final readonly class SaveAction
     }
 
     /** The form comes back at the revision it is shown with, so saving it again is a decision made with their change in sight. */
+    /** What was typed or written before the fields of the type changed, in those of now. */
+    private function fitting(Section $section, FormValues $values): FormValues
+    {
+        return $section === Section::Contracts ? $values->fitting(ContractShape::of($this->shown->of(ObjectType::Contract))) : $values;
+    }
+
     private function somebodyWasFaster(Section $section, string $id, int $revision, FormValues $values): Response
     {
         $current = $this->store->one($section->type(), $id, '*');
         $before = $revision > 0 && $revision < $current->revision ? $this->store->revision($section->type(), $id, $revision)->content : null;
-        $conflict = Conflict::between($before ?? [], $current, $values);
+        $conflict = Conflict::between($this->fitting($section, FormValues::stored($before ?? [])), $current, $values);
 
         return $this->page->show($section, $id, $current->revision, $conflict->values, conflict: $conflict, status: Response::HTTP_CONFLICT);
     }

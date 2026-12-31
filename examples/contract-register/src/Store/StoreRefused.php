@@ -56,9 +56,15 @@ final class StoreRefused extends \RuntimeException
     /** Whether nothing but the filter was wrong, such as a value its field cannot have. */
     public function isAboutTheFilter(): bool
     {
+        return $this->isAbout('filter');
+    }
+
+    /** @param string $parameter of a list */
+    public function isAbout(string $parameter): bool
+    {
         $errors = $this->errors();
 
-        return $this->status === 400 && $errors !== [] && array_all($errors, static fn(array $error): bool => ($error['parameter'] ?? null) === 'filter');
+        return $this->status === 400 && $errors !== [] && array_all($errors, static fn(array $error): bool => ($error['parameter'] ?? null) === $parameter);
     }
 
     /** @return list<array<mixed>> */

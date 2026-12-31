@@ -7,6 +7,7 @@ services:
         autoconfigure: true
         bind:
             string $typesDirectory: '%kernel.project_dir%/types'
+            string $changesDirectory: '%kernel.project_dir%/changes'
             string $profilesDirectory: '%kernel.project_dir%/profiles'
 
     ContractRegister\Command\:
@@ -18,6 +19,7 @@ services:
     ContractRegister\Page\:
         resource: ../src/Page/
 
+    ContractRegister\Store\Migrations: ~
     ContractRegister\Store\ShownTypes: ~
     ContractRegister\Store\StoreAccess: ~
     ContractRegister\Store\WhoReads: '@ContractRegister\Page\ChosenReader'

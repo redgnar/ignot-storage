@@ -2,7 +2,6 @@
 {% import 'macros.html.twig' as show %}
 {% block title %}Contracts{% endblock %}
 {% block main %}
-    {% set sort = parameters.get('sort', 'ends_on') %}
     <h1>Contracts</h1>
     <form>
         {% if parameters.get('sort') %}<input type="hidden" name="sort" value="{{ parameters.get('sort') }}">{% endif %}
@@ -15,7 +14,7 @@
     <div class="table"><table>
         <thead><tr>
             <th>{{ show.order('contracts', parameters, 'number', 'Number', sort) }}</th><th>Counterparty</th><th>Unit</th><th>Category</th><th>Status</th>
-            <th>{{ show.order('contracts', parameters, 'starts_on', 'From', sort) }}</th><th>{{ show.order('contracts', parameters, 'ends_on', 'Until', sort) }}</th>
+            <th>{{ show.order('contracts', parameters, 'starts_on', 'From', sort) }}</th><th>{{ show.order('contracts', parameters, until, 'Until', sort) }}</th>
             <th class="number">{{ show.order('contracts', parameters, 'yearly_value', 'Yearly value, €', sort) }}</th>
         </tr></thead>
         <tbody>

@@ -53,6 +53,22 @@ services:
       postgresql:
         condition: service_healthy
 
+  # Runs the migrations of that store.
+  example-migrations:
+    image: ${COMPOSE_PROJECT_NAME}-dev:${PHP_VERSION:-8.5}
+    working_dir: /app
+    command: php bin/console app:migrations:run --watch
+    init: true
+    environment:
+      APP_ENV: prod
+      DATABASE_URL: postgresql://app:app@postgresql:5432/contract_register?charset=utf8
+    volumes:
+      - .:/app
+    mem_limit: ${DOCKER_MEMORY:-3g}
+    depends_on:
+      postgresql:
+        condition: service_healthy
+
   # The pages of the example, for this machine only: make example
   example:
     image: ${COMPOSE_PROJECT_NAME}-dev:${PHP_VERSION:-8.5}

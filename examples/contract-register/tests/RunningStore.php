@@ -23,11 +23,14 @@ final readonly class RunningStore
     private Process $process;
     private string $database;
 
+    /** @var array<string, string> */
+    private array $environment;
+
     public function __construct()
     {
         $this->database = sys_get_temp_dir() . '/' . uniqid('contract_register', true) . '.db';
         $store = \dirname(__DIR__, 3);
-        $environment = [
+        $environment = $this->environment = [
             'APP_ENV' => 'test',
             'DOOR' => 'management',
             'TRUSTED_CALLERS' => 'network',
@@ -47,19 +50,40 @@ final readonly class RunningStore
         }
     }
 
+    /** What brings a migration to its end, once. */
+    public function runMigrations(): Process
+    {
+        $run = new Process(['bin/console', 'app:migrations:run'], \dirname(__DIR__, 3), $this->environment, timeout: 100);
+        $run->start();
+
+        return $run;
+    }
+
     /** With the made-up register. */
     public static function filled(): self
     {
         $_SERVER['STORE_URL'] = self::URL;
         $store = new self();
-        $application = new Application(new Kernel('test', true));
-        $application->setAutoExit(false);
-
         foreach ([['command' => 'register:types'], ['command' => 'register:profiles'], ['command' => 'register:generate', '--counterparties' => (string) self::COUNTERPARTIES]] as $command) {
-            Assert::assertSame(0, new ApplicationTester($application)->run($command));
+            self::command($command);
         }
 
         return $store;
+    }
+
+    /**
+     * @param array<string, string|bool> $input
+     *
+     * @return string what a command of the example says
+     */
+    public static function command(array $input): string
+    {
+        $application = new Application(new Kernel('test', true));
+        $application->setAutoExit(false);
+        $tester = new ApplicationTester($application);
+        Assert::assertSame(0, $tester->run($input), $tester->getDisplay());
+
+        return (string) preg_replace('/\s+/', ' ', $tester->getDisplay());
     }
 
     /**

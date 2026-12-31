@@ -7,6 +7,8 @@ access to its database. The people, companies and contracts are made up.
 make install                       # once; all of them in the root of the repository
 make example                       # pages on http://localhost:8002, and their store on http://localhost:8001 with 2000 counterparties
 make example COUNTERPARTIES=200    # a smaller register
+make example-change DRY_RUN=1      # what would become of the contracts when their type is changed
+make example-change                # change it, while the pages are used
 make example-clean                 # start over, for example after a change in types/ of more than the lookups
 ```
 
@@ -57,6 +59,23 @@ Whoever changes something becomes the `Caller-Identity`. Writes need no token.
   with, the one that is there now, and what was typed.
 - **The checks a type cannot make** are in `CounterpartyRules` and `ContractRules`.
 - **A form is taken only from these pages**, by the `Origin` the browser sends with it. With `curl`, add `-H 'Origin: http://localhost:8002'`.
+
+## A type that changes
+
+Its two changes are in [`changes/`](changes), as they are sent to the store. `make example-change` makes them one after the other.
+
+| Change | Kind | What it does |
+|---|---|---|
+| [`01-contract-signed_on.json`](changes/01-contract-signed_on.json) | in place | a contract gets the day it was signed, which can be left empty |
+| [`02-contract-runs_until.json`](changes/02-contract-runs_until.json) | a migration | `ends_on` becomes `runs_until`, because a contract that is renewed does not end. `payment.frequency` is a number, `payment.times_a_year` |
+
+- **The command tries a migration first** and says what the store says. It starts nothing when an object would not pass, or when a profile would open nothing of the type any more.
+- **Another program does the work**: `app:migrations:run` of the store, which `make example` starts with it.
+- **The pages work before, during and after.** `ContractShape` knows both names of a field, and the definition says which one there is. What was asked for between the two is asked for once more.
+- **While contracts are migrated they can be read, and nothing of them can be saved.** A form says so when it is opened, and keeps what was typed when it is sent.
+- **A form from before the change comes back in the fields of now**, filled with what was typed, and is saved when it is sent again. Without that the store would refuse it, because no old document fits.
+- **An earlier revision is shown with the names of its time.** It can be restored when it is the one the migration wrote again.
+- **A list in the order of a field begins again** when its next page is asked for after the change, and says so.
 
 ## The types
 

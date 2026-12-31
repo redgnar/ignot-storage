@@ -12,9 +12,10 @@
         <dt>Category</dt><dd>{{ it.category.name }}</dd>
         {% if it.subject %}<dt>Subject</dt><dd>{{ it.subject }}</dd>{% endif %}
         <dt>From</dt><dd>{{ it.starts_on }}</dd>
-        {% if it.ends_on %}<dt>Until</dt><dd>{{ it.ends_on }}</dd>{% endif %}
+        {% if it.signed_on ?? null %}<dt>Signed on</dt><dd>{{ it.signed_on }}</dd>{% endif %}
+        {% set until = it.runs_until ?? it.ends_on ?? null %}{% if until %}<dt>Until</dt><dd>{{ until }}</dd>{% endif %}
         {% if it.yearly_value is not null %}<dt>Yearly value, €</dt><dd>{{ show.money(it.yearly_value) }}</dd>{% endif %}
-        {% if it.payment %}<dt>Payment</dt><dd>{{ show.words(it.payment.frequency) }}, {{ show.words(it.payment.method) }}</dd>{% endif %}
+        {% if it.payment %}<dt>Payment</dt><dd>{{ show.payments(it.payment) }}, {{ show.words(it.payment.method) }}</dd>{% endif %}
         {% if it.termination %}<dt>Termination</dt><dd>{{ show.words(it.termination.reason) }}, received on {{ it.termination.on }}</dd>{% endif %}
         {% for terms in (it.lease_terms.objects ?? [])|merge(it.supply_terms.objects ?? []) %}
             {% for field, value in terms|filter((value, field) => field not in ['id', 'contract'] and value) %}<dt>{{ show.words(field)|capitalize }}</dt><dd>{{ show.value(value) }}</dd>{% endfor %}

@@ -12,5 +12,6 @@ final readonly class StoredRevision
         public Change $changed,
         public ?int $restoredFrom,
         public ?array $content,
+        public bool $hasMigrated = false,
     ) {}
 }

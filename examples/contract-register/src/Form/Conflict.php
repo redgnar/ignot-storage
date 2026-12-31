@@ -18,10 +18,9 @@ final readonly class Conflict
         public array $differences,
     ) {}
 
-    /** @param array<string, mixed> $before the content the form was opened with */
-    public static function between(array $before, StoredObject $current, FormValues $typed): self
+    /** @param FormValues $before what the form was opened with */
+    public static function between(FormValues $before, StoredObject $current, FormValues $typed): self
     {
-        $before = FormValues::stored($before);
         $theirs = FormValues::stored($current->content);
         $values = $typed;
         $differences = [];

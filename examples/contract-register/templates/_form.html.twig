@@ -7,6 +7,10 @@
         <p class="notice" role="alert">Nothing is saved yet, because it is not known who you are. <a href="{{ path('employee') }}" target="_blank">Choose it in another tab</a>, and then save here.</p>
     {% elseif notice == 'deleted' %}
         <p class="notice" role="alert">Nothing is saved: somebody has deleted it. <a href="{{ path('history', {section: section.value, id: id}) }}" target="_blank">Restore it from its history</a>, and then save here.</p>
+    {% elseif notice == 'being changed' %}
+        <p class="notice" role="alert">Nothing can be saved at the moment, because the fields of every {{ section.type.value }} are being changed. That can take some minutes, and everything can be read meanwhile. Keep this page open, and save it later.</p>
+    {% elseif notice == 'changed' %}
+        <p class="notice" role="alert"><strong>Nothing is saved yet.</strong> The fields of every {{ section.type.value }} have changed while this form was open. What you typed is in the fields of now. Look at it, and save again.</p>
     {% endif %}
     {% if conflict %}
         {% set changed = conflict.current.changed %}

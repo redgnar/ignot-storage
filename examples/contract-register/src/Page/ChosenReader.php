@@ -23,9 +23,11 @@ final readonly class ChosenReader implements WhoReads
     /** @throws NobodyChosen */
     public function current(): Reading
     {
+        // A command serves nobody who could have chosen.
+        $forThePages = ($this->requests->getMainRequest()?->attributes->getBoolean('reads_everything') ?? true);
         $chosen = $this->chosen();
 
-        return $this->requests->getMainRequest()?->attributes->getBoolean('reads_everything') === true
+        return $forThePages
             ? new Reading(ReadingProfile::Everything, $chosen->employee ?? '')
             : $chosen ?? throw new NobodyChosen();
     }
