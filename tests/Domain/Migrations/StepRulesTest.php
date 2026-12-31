@@ -193,6 +193,11 @@ final class StepRulesTest extends MigrationTestCase
         yield 'half of a new structure' => [['a' => $a], ['q' => self::place(['z' => $a + self::REQUIRED]), 'p' => self::place(['w' => $a, 'x' => $a, 'y' => $a + self::REQUIRED])], [['move' => ['from' => 'a', 'to' => 'p.x']]], [
             '/definition/fields/1/fields/2/required migration.step_missing' => 'The field "p.y" always has a value, and no step gives it one.',
         ]];
+        yield 'null for rows that have a file' => [['r' => ['kind' => 'list', 'max_items' => 3, 'of' => self::place(['x' => $a, 'f' => $file])]], ['r' => ['kind' => 'list', 'max_items' => 2, 'of' => self::place(['x' => $a, 'f' => $file])]], [['cast' => ['field' => 'r', 'on_error' => 'null']]], [
+            '/steps/0/cast/on_error migration.null_not_allowed' => 'A file is not dropped on the way. It can only be "reject".',
+        ]];
+        yield 'a simple field onto a structure' => [['c' => self::place(['x' => $a, 'y' => $a])], ['c' => self::place(['x' => $a]), 'd' => self::place(['x' => $a])], [['move' => ['from' => 'c.y', 'to' => 'd']]], ['/definition/fields/1/kind migration.not_possible' => $never('d')]];
+        yield 'a simple field onto a list of structures' => [['c' => self::place(['x' => $a, 'y' => $a])], ['c' => self::place(['x' => $a]), 'd' => self::rows(['x' => $a])], [['move' => ['from' => 'c.y', 'to' => 'd']]], ['/definition/fields/1/kind migration.not_possible' => $never('d')]];
         yield 'null where a value is always needed' => [['a' => $a, 'f' => $file, 'g' => ['kind' => 'list', 'max_items' => 3, 'of' => $file]], ['a' => $integer + self::REQUIRED, 'f' => $file + ['max_size' => 5], 'g' => ['kind' => 'list', 'max_items' => 2, 'of' => $file]], [['cast' => ['field' => 'a', 'on_error' => 'null']], ['cast' => ['field' => 'f', 'on_error' => 'null']], ['cast' => ['field' => 'g', 'on_error' => 'null']]], [
             '/steps/0/cast/on_error migration.null_not_allowed' => 'The field "a" always has a value, so it can only be "reject".',
             '/steps/1/cast/on_error migration.null_not_allowed' => 'A file is not dropped on the way. It can only be "reject".',

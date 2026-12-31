@@ -25,6 +25,7 @@ final readonly class FieldOrigins
 
         foreach ($new as $path => $field) {
             $part = $field->part === null ? null : $origins[$field->part->path->value] ?? null;
+            $part = $part?->hasFields() === true ? $part : null;
             $same = $field->part === null ? $path : ($part === null ? '' : $part->path->value . '.' . $field->field->name->value);
             $origin = isset($from[$path]) ? $former->at($from[$path]) : ($same === '' || isset($gone[$same]) ? null : $former->at(new FieldPath($same)));
 

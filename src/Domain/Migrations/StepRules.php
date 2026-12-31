@@ -18,6 +18,7 @@ use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\FileField;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\SimpleField;
+use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\TypeDefinition;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
@@ -371,7 +372,9 @@ final class StepRules
 
     private static function isOfFiles(Field $field): bool
     {
-        return ($field instanceof ListField ? $field->of : $field) instanceof FileField;
+        $field = $field instanceof ListField ? $field->of : $field;
+
+        return $field instanceof FileField || ($field instanceof StructureField && array_any(iterator_to_array($field->fields), self::isOfFiles(...)));
     }
 
     private function missing(Difference $difference, string $message): void
