@@ -26,7 +26,7 @@ final readonly class MigrationJson
             'copied' => $migration->copied,
             'failed' => $migration->failed,
             'emptied' => self::emptied($migration->emptied),
-            'obstacle' => $migration->obstacle,
+            'obstacle' => $migration->obstacle ?? $migration->trouble,
         ];
     }
 

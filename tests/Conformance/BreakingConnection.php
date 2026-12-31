@@ -11,6 +11,9 @@ final class BreakingConnection extends Connection
 {
     public ?int $statementsLeft = null;
 
+    /** What it breaks off with. An error is for a process that dies. */
+    public \Throwable $failure;
+
     /** @var (\Closure(): void)|null */
     public ?\Closure $beforeEach = null;
 
@@ -20,7 +23,7 @@ final class BreakingConnection extends Connection
         if ($this->statementsLeft !== null && !str_contains($sql, 'SAVEPOINT') && --$this->statementsLeft < 0) {
             $this->statementsLeft = null;
 
-            throw new \RuntimeException('Interrupted.');
+            throw $this->failure ?? new \RuntimeException('Interrupted.');
         }
 
         if ($this->beforeEach !== null && !$this->isTransactionActive()) {

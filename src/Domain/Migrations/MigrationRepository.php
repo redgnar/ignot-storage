@@ -26,6 +26,13 @@ interface MigrationRepository
     /** All of a type, the newest first. */
     public function ofType(Type $type): Migrations;
 
-    /** Those with something left to do, the oldest first. */
+    /** From here on until goesOn() it is one that a run gets no further with, also when the process dies. */
+    public function begins(Migration $migration): void;
+
+    public function breaksOff(Migration $migration, \Exception $failure): void;
+
+    public function goesOn(Migration $migration): void;
+
+    /** Those with something left to do, the oldest first, and after them those that the last run got no further with. */
     public function open(\DateTimeImmutable $now): Migrations;
 }

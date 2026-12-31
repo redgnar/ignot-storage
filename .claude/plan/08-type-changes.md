@@ -158,6 +158,9 @@ Left for the blocks after it:
 - **An error in the middle of a statement that changes tables cannot be told from success**, so each step asks the database what is there and goes on. Every statement of a job was the last one of a run in a test, on every database, and readers were checked after each.
 - **What is lost is counted while objects are copied**, in the transaction of each portion, so a run that is killed counts nothing twice.
 - **Portions are 500 objects, 2 seconds or as many as fit in memory**, whichever comes first.
+- **A portion was limited by what was read, not by what was written.** 500 objects with a text of 19 000 characters were one statement of 19 MB, which MariaDB does not take, and the type stayed read-only for good. One text copied into many fields did not fit in the memory at all.
+  Now a portion ends when its new contents have 4 MiB, a statement has no more either, and an object that gets larger than one that can be written does not pass. It could not have been sent back, and a much larger one would not go through a packet of MariaDB. Found by the review.
+- **A migration that fails on every run says so itself**, in `obstacle`, and goes after the others. Whether a run died is known only by the next one: it finds that the migration was begun and got no further. Found by the review.
 - Measured with a million objects of four fields, a structure and a list of two entries, and five steps, one of them computed. Somebody else wrote another type and read this one all the time:
 
   | | PostgreSQL | MariaDB | SQLite |

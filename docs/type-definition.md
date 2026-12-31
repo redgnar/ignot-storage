@@ -336,6 +336,7 @@ A field of a structure or a list is written with a dot, such as `address.city`.
 
 - **Every difference needs its step, and a step without a difference is refused.** So no field is lost through a forgotten line. A field that stays the same is copied.
 - **`on_error` can be `null` only for a field that is not required**, and never for a file. When one entry of a list of values does not fit, the whole list is left out. A list of structures is left out only when it has too many entries, because the fields in them have steps of their own.
+- **A value that means something else afterwards needs a field with a new name.** `price` divided by 100 under the same name is taken for the old one by whoever read it before: the revision has not changed, so nothing refuses the old content when it is sent back. As `price_in_euro` it is unknown to them.
 - **What only refers to a field by its name is not changed by a `rename`**: `lookups` are part of the new definition and name the new one there.
 
 ### Kinds that become others
@@ -391,6 +392,7 @@ old.closed_on != null ? 'closed' : 'open'
 - **It is checked before any object is read**: an unknown field, a wrong kind or a missing argument is a finding at the step.
 - **It has a limited size**: 1000 characters, 100 parts, 20 inside each other. All that is computed for one object can go through 40 MB of text.
 - **What cannot be computed**, such as a division by zero, is a finding of that object with the code `migration.not_computed`.
+- **An object can get at most as large as one that is written**, 4 MiB. A larger one does not pass, with the code `object.too_large`.
 - **It makes no structure** for an object that had none, unless everything in the structure is computed or the structure is required.
 
 ### What a dry run says
@@ -458,6 +460,7 @@ The answer is `202`, with the `id` of the migration and its address in `Location
 - **From the `202` until the end nobody writes objects of the type.** A write, a deletion, a restoration, an upload, another change of the type and another migration are refused with `409` and the id of the migration. So is the deletion of an object of another type
   that would delete or change one of these. Reading goes on all the time, by the former definition until the switch.
 - **An object that does not pass stops only the switch.** All others are copied, and the migration is `blocked` when that is done. Look at the failed objects, abandon it, correct the objects or the steps, and start again.
+- **In any other state `obstacle` says why the last run got no further.** The next one tries it again. When the same is said for long, somebody has to look into it, or abandon the migration.
 - **`blocked` has other reasons too**: another type was changed so that the new definition does not fit it any more, or an object was deleted that a computed reference would point at.
 - **`emptied` says what is lost**, as in a dry run, and is counted while objects are copied. Look at it before the switch, or in the dry run, because afterwards there is no way back but another migration.
 - **It changes the content of an object and nothing else about it.** Its revision, who wrote it and when stay, and nothing new is in `/changes`. Whoever keeps copies sees the new `version` of the type.

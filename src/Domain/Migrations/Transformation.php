@@ -50,10 +50,12 @@ final class Transformation
     {
         $transformation = new self($origins, $casts, $formulas);
         $document = $transformation->members($new, '', JsonPointer::root(), new FormerValues($former));
+        $json = self::encode($document);
         $findings = [];
 
         try {
-            $content = ObjectContentParser::parse($new, self::encode($document));
+            $content = ObjectContentParser::parse($new, $json);
+            \strlen($json) <= ObjectContent::MAX_BYTES || throw self::tooLarge();
         } catch (ObjectNotValid $refusal) {
             $content = null;
             // What could not be computed is missing too, and is told once.
@@ -62,7 +64,7 @@ final class Transformation
 
         $findings = ErrorReport::of(...\array_slice([...array_values($transformation->findings), ...$findings], 0, ObjectContentParser::MAX_FINDINGS));
 
-        return new MigratedObject($findings->isEmpty() ? $content : null, $findings, ...$transformation->emptied);
+        return new MigratedObject($findings->isEmpty() ? $content : null, $findings, \strlen($json), ...$transformation->emptied);
     }
 
     private function members(Fields $fields, string $within, JsonPointer $at, FormerValues $values): \stdClass
@@ -202,8 +204,13 @@ final class Transformation
         }
     }
 
+    private static function tooLarge(): ObjectNotValid
+    {
+        return new ObjectNotValid(ErrorReport::of(new MappingError(JsonPointer::root(), 'object.too_large', \sprintf('An object has at most %d bytes.', ObjectContent::MAX_BYTES))));
+    }
+
     private static function encode(\stdClass $document): string
     {
-        return json_encode($document, \JSON_THROW_ON_ERROR);
+        return json_encode($document, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_LINE_TERMINATORS | \JSON_UNESCAPED_SLASHES);
     }
 }

@@ -22,14 +22,17 @@ use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeVersion;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Types\Types;
 use Symfony\Component\Uid\Uuid;
 
-/** @phpstan-type Row array{id: string, name: string, from_major: int|numeric-string, from_minor: int|numeric-string, state: string, total: int|numeric-string|null, copied: int|numeric-string, failed: int|numeric-string, emptied: string, place: string|null, watched: string, obstacle: string|null, has_tables: bool|int, created_at: string, ended_at: string|null} */
+/** @phpstan-type Row array{id: string, name: string, from_major: int|numeric-string, from_minor: int|numeric-string, state: string, total: int|numeric-string|null, copied: int|numeric-string, failed: int|numeric-string, emptied: string, place: string|null, watched: string, obstacle: string|null, has_tables: bool|int, created_at: string, ended_at: string|null, trouble: string|null} */
 final readonly class DbalMigrationRepository implements MigrationRepository
 {
-    private const string SELECT = 'SELECT m.id, t.name, m.from_major, m.from_minor, m.state, m.total, m.copied, m.failed, m.emptied, m.place, m.watched, m.obstacle, m.has_tables, m.created_at, m.ended_at FROM migration_jobs m JOIN types t ON t.id = m.type_id WHERE ';
+    private const string SELECT = 'SELECT m.id, t.name, m.from_major, m.from_minor, m.state, m.total, m.copied, m.failed, m.emptied, m.place, m.watched, m.obstacle, m.has_tables, m.created_at, m.ended_at, m.trouble FROM migration_jobs m JOIN types t ON t.id = m.type_id WHERE ';
+
+    private const string DIED = 'The last run ended here without a word, as one does that is killed or needs more memory than it may use.';
 
     public function __construct(private Connection $connection, private MigrationDocuments $documents) {}
 
@@ -85,10 +88,38 @@ final readonly class DbalMigrationRepository implements MigrationRepository
         return new Migrations(...array_map(self::read(...), $rows));
     }
 
+    public function begins(Migration $migration): void
+    {
+        $this->connection->executeStatement('UPDATE migration_jobs SET trouble = CASE WHEN is_begun THEN COALESCE(trouble, ?) ELSE NULL END WHERE id = ?', [self::DIED, $migration->id->value]);
+        $this->connection->update('migration_jobs', ['is_begun' => true], ['id' => $migration->id->value], ['is_begun' => Types::BOOLEAN]);
+    }
+
+    public function breaksOff(Migration $migration, \Exception $failure): void
+    {
+        // A message of the database can have values of objects in it.
+        $why = $failure instanceof DriverException
+            ? \sprintf('The database refused a statement with the error %d (SQLSTATE %s).', $failure->getCode(), $failure->getSQLState() ?? 'unknown')
+            : $failure->getMessage();
+        $this->connection->update('migration_jobs', ['trouble' => $why, 'is_begun' => true], ['id' => $migration->id->value], ['is_begun' => Types::BOOLEAN]);
+    }
+
+    public function goesOn(Migration $migration): void
+    {
+        $this->connection->update('migration_jobs', ['trouble' => null, 'is_begun' => false], ['id' => $migration->id->value], ['is_begun' => Types::BOOLEAN]);
+    }
+
     public function open(\DateTimeImmutable $now): Migrations
     {
-        /** @var list<Row> $rows */
-        $rows = $this->connection->fetchAllAssociative(self::SELECT . 'm.has_tables ORDER BY m.id');
+        try {
+            /** @var list<Row> $rows */
+            $rows = $this->connection->fetchAllAssociative(self::SELECT . 'm.has_tables ORDER BY m.is_begun, m.id');
+        } catch (DriverException $exception) {
+            // Whoever looks again gets a new connection.
+            $this->connection->close();
+
+            throw $exception;
+        }
+
         $open = array_filter(array_map(self::read(...), $rows), static fn(Migration $one): bool => $one->isOpen($now));
 
         return new Migrations(...array_values($open));
@@ -149,6 +180,7 @@ final readonly class DbalMigrationRepository implements MigrationRepository
             $row['obstacle'],
             $row['ended_at'] === null ? null : new \DateTimeImmutable($row['ended_at'], $utc),
             (bool) $row['has_tables'],
+            $row['trouble'],
         );
     }
 }

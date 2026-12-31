@@ -71,7 +71,7 @@ names the implementation of a port.
 
 1. `POST …/migrations` takes the type over in one transaction: writes that have begun end first, and those that come later are refused.
 2. The tables of the next version are made, without indexes and foreign keys.
-3. **Objects are copied by their ids, up to 500 in a transaction** that also moves the place the job has got to. The place is looked at again inside it, so no portion is written twice.
+3. **Objects are copied by their ids, in portions**: up to 500 in a transaction, or fewer when their new contents reach 4 MiB or 2 seconds are over. Each transaction also moves the place the job has got to. The place is looked at again inside it, so no portion is written twice.
 4. Indexes and foreign keys are built, one after another, and the objects of both versions are counted.
 5. **The type is switched** in one transaction, which waits for writes that have begun, at most half a second at a time.
 6. The former tables are dropped after 7 days.
@@ -79,7 +79,8 @@ names the implementation of a port.
 - **Start `bin/console app:migrations:run` from cron every minute, or keep it running with `--watch`**, as the database user of the service. Without it every migration stays `waiting`, and its type cannot be written.
   Several can run at once: each type is worked on by one of them, held by a lock that is free again when the process dies.
 - **It can be stopped at any moment.** `SIGTERM` ends it after what it is doing, a portion of objects or one index, and with `0`. Killed, it loses the portion it was at. The next run goes on from there.
-- **One that breaks off is tried again by the next run**, and the others go on meanwhile. The command writes why to its error output and ends with `1`.
+- **One that breaks off is tried again by the next run**, after those that did not. The command writes why to its error output and ends with `1`, and `obstacle` of the migration says it too until the next step works. So it does when the process died without a word.
+- **The command gives itself 256 MB**, as a worker has, when PHP would give it less. With `--watch` it goes on after a lost connection.
 - **`--objects-per-second=2000` leaves the database time for others.** The type stays read-only for longer.
 - **It also drops the former tables**, and needs no other job for that. `app:tables:refresh` would be the nightly one, but it changes no data, and only whoever holds the lock of a type may touch its tables.
 - **Plan twice the space of the type for a week.**

@@ -14,8 +14,11 @@ final readonly class MigratedObject
     /** @var list<FieldPath> of the new definition, that have no value, although there was one that did not fit or that they are computed from */
     public array $emptied;
 
-    /** @param ObjectContent|null $content null when it does not pass */
-    public function __construct(public ?ObjectContent $content, public ErrorReport $findings, FieldPath ...$emptied)
+    /**
+     * @param ObjectContent|null $content null when it does not pass
+     * @param int $bytes how long its document is
+     */
+    public function __construct(public ?ObjectContent $content, public ErrorReport $findings, public int $bytes, FieldPath ...$emptied)
     {
         $this->emptied = array_values($emptied);
     }

@@ -16,14 +16,15 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand('app:migrations:run', 'Runs the migrations of the types that are waiting, and goes on with those that were interrupted')]
 final class RunMigrationsCommand implements SignalableCommandInterface
 {
-    private const int SECONDS_BETWEEN_LOOKS = 5;
+    /** As much as a worker has. */
+    private const string MEMORY = '256M';
 
     private bool $isStopped = false;
 
     /** @var array<string, string> what was said last, by the ids of the migrations */
     private array $said = [];
 
-    public function __construct(private readonly RunMigrations $runMigrations) {}
+    public function __construct(private readonly RunMigrations $runMigrations, private readonly int $secondsBetweenLooks = 5) {}
 
     /** @return list<int> */
     public function getSubscribedSignals(): array
@@ -51,9 +52,15 @@ final class RunMigrationsCommand implements SignalableCommandInterface
             return Command::INVALID;
         }
 
+        $memory = ini_parse_quantity(\ini_get('memory_limit'));
+
+        if ($memory > 0 && $memory < ini_parse_quantity(self::MEMORY)) {
+            ini_set('memory_limit', self::MEMORY);
+        }
+
         do {
             $hasFailed = $this->run($io, $objectsPerSecond);
-            $this->pause($watch ? self::SECONDS_BETWEEN_LOOKS : 0.0);
+            $this->pause($watch ? $this->secondsBetweenLooks : 0);
         } while ($watch && !$this->isStopped);
 
         return $hasFailed ? Command::FAILURE : Command::SUCCESS;
@@ -65,19 +72,26 @@ final class RunMigrationsCommand implements SignalableCommandInterface
         $hasFailed = false;
         $since = microtime(true);
 
-        foreach (($this->runMigrations)() as $progress) {
-            $this->say($io, $progress);
-            $hasFailed = $hasFailed || $progress->failure !== null;
+        try {
+            foreach (($this->runMigrations)() as $progress) {
+                $this->say($io, $progress);
+                $hasFailed = $hasFailed || $progress->failure !== null;
 
-            if ($objectsPerSecond > 0) {
-                $this->pause($progress->objects / $objectsPerSecond - microtime(true) + $since);
+                if ($objectsPerSecond > 0) {
+                    $this->pause($progress->objects / $objectsPerSecond - microtime(true) + $since);
+                }
+
+                if ($this->isStopped) {
+                    break;
+                }
+
+                $since = microtime(true);
             }
+        } catch (\Exception $failure) {
+            // The connection can be lost between two migrations too.
+            $io->getErrorStyle()->writeln(\sprintf('The run broke off, and the next one goes on: %s', $failure->getMessage()));
 
-            if ($this->isStopped) {
-                break;
-            }
-
-            $since = microtime(true);
+            return true;
         }
 
         return $hasFailed;

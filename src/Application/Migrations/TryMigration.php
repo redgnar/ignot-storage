@@ -19,6 +19,7 @@ use App\Application\Types\GetType;
 use App\Domain\Migrations\Exception\MigrationNotValid;
 use App\Domain\Migrations\MigrationPlan;
 use App\Domain\Migrations\MigrationRequest;
+use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
@@ -76,14 +77,16 @@ final readonly class TryMigration
                 $views = $snapshot->read(ObjectQuery::page(VisibleType::everything($type), $type->definition->fields, null, new ObjectSort(), new PageSize($size), $after === null ? null : new PagePosition(null, $after)));
                 $byId = $views->byId();
                 $migrated = [];
+                $bytes = 0;
                 $last = $after;
 
                 foreach ($byId as $id => $view) {
-                    if ($this->clock->now() >= $until) {
+                    if ($bytes >= ObjectContent::MAX_BYTES || $this->clock->now() >= $until) {
                         break;
                     }
 
                     $migrated[$id] = $plan->apply($view->content);
+                    $bytes += $migrated[$id]->bytes;
                     $last = $view->id;
                 }
 

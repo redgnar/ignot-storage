@@ -25,6 +25,9 @@ final readonly class ObjectRows
     /** SQLite takes the fewest in one statement. */
     private const int MAX_PARAMETERS = 32_000;
 
+    /** One object has no more, and escaped it is still less than the 16 MB of a packet of MariaDB. */
+    private const int MAX_BYTES = ObjectContent::MAX_BYTES;
+
     public function __construct(private Connection $connection) {}
 
     /** @return array<string, list<array<string, string|int|bool|null>>> by the tables, each after the one it points at */
@@ -55,13 +58,41 @@ final readonly class ObjectRows
         $columns = array_map($this->connection->quoteSingleIdentifier(...), array_keys($rows[0]));
         $places = '(' . implode(', ', array_fill(0, \count($columns), '?')) . ')';
 
-        foreach (array_chunk($rows, max(1, intdiv(self::MAX_PARAMETERS, \count($columns)))) as $some) {
+        foreach (self::portions($rows, max(1, intdiv(self::MAX_PARAMETERS, \count($columns)))) as $some) {
             $values = array_merge(...array_map(array_values(...), $some));
             $this->connection->executeStatement(
                 \sprintf('INSERT INTO %s (%s) VALUES %s', $table, implode(', ', $columns), implode(', ', array_fill(0, \count($some), $places))),
                 $values,
                 array_map(StoredValue::type(...), $values),
             );
+        }
+    }
+
+    /**
+     * @param array<array<string, string|int|bool|null>> $rows
+     *
+     * @return \Generator<int, non-empty-list<array<string, string|int|bool|null>>>
+     */
+    private static function portions(array $rows, int $most): \Generator
+    {
+        $some = [];
+        $bytes = 0;
+
+        foreach ($rows as $row) {
+            $size = array_sum(array_map(static fn(string|int|bool|null $value): int => \is_string($value) ? \strlen($value) : 0, $row));
+
+            if ($some !== [] && (\count($some) === $most || $bytes + $size > self::MAX_BYTES)) {
+                yield $some;
+                $some = [];
+                $bytes = 0;
+            }
+
+            $some[] = $row;
+            $bytes += $size;
+        }
+
+        if ($some !== []) {
+            yield $some;
         }
     }
 

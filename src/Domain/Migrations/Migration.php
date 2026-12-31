@@ -20,6 +20,7 @@ final class Migration
      * @param int|null $total how many objects there are to copy, null until somebody counted them
      * @param ObjectId|null $place the last object that was looked at
      * @param string|null $obstacle why it is blocked
+     * @param string|null $trouble why the last run got no further, when there was one that did not
      * @param \DateTimeImmutable|null $ended when it switched or was abandoned
      * @param bool $hasTables whether tables may be there that nobody needs when it is over
      */
@@ -38,6 +39,7 @@ final class Migration
         public private(set) ?string $obstacle,
         public private(set) ?\DateTimeImmutable $ended,
         public private(set) bool $hasTables,
+        public readonly ?string $trouble = null,
     ) {}
 
     public static function of(MigrationId $id, TypeName $type, TypeVersion $from, \DateTimeImmutable $now): self

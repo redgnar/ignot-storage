@@ -17,6 +17,7 @@ use App\Domain\Migrations\EmptiedFields;
 use App\Domain\Migrations\Migration;
 use App\Domain\Migrations\MigrationPlan;
 use App\Domain\Migrations\MigrationRepository;
+use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Types\Type;
 use Ingot\Error\ErrorReport;
@@ -26,6 +27,9 @@ use Psr\Clock\ClockInterface;
 final readonly class CopyObjects
 {
     private const int AT_ONCE = 500;
+
+    /** Their new contents are in the memory together, and are written by few statements. */
+    private const int MAX_BYTES = ObjectContent::MAX_BYTES;
 
     /** Whoever abandons the migration waits for the end of a portion. */
     private const int MAX_SECONDS = 2;
@@ -83,13 +87,15 @@ final readonly class CopyObjects
         $views = $snapshot->read(\count($ids) === 1 ? ObjectQuery::one(VisibleType::everything($type), $last) : ObjectQuery::named(VisibleType::everything($type), $type->definition->fields, $ids))->byId();
         $migrated = $passed = $failed = [];
         $emptied = EmptiedFields::none();
+        $bytes = 0;
 
         foreach ($views as $id => $view) {
-            if ($migrated !== [] && $this->clock->now() >= $until) {
+            if ($bytes >= self::MAX_BYTES || ($migrated !== [] && $this->clock->now() >= $until)) {
                 break;
             }
 
             $migrated[$id] = $plan->apply($view->content);
+            $bytes += $migrated[$id]->bytes;
             $last = $view->id;
         }
 

@@ -171,7 +171,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
             'copied' => ['type' => 'integer', 'description' => 'How many objects have their new content.'],
             'failed' => ['type' => 'integer', 'description' => 'How many objects do not pass.'],
             'emptied' => self::emptied(),
-            'obstacle' => ['type' => ['string', 'null'], 'description' => 'Why it is blocked.'],
+            'obstacle' => ['type' => ['string', 'null'], 'description' => 'Why it is blocked. Of one that is not, why the last run got no further: the next one tries it again.'],
         ];
         // The list of the migrations leaves it out.
         $profiles = ['profiles' => ['$ref' => '#/components/schemas/AffectedProfiles']];

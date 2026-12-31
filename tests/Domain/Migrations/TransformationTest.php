@@ -39,6 +39,22 @@ final class TransformationTest extends MigrationTestCase
         }
     }
 
+    #[TestWith([0, true])]
+    #[TestWith([1, false])]
+    public function testAnObjectIsNotLargerThanOneThatCanBeWritten(int $over, bool $passes): void
+    {
+        // GIVEN
+        $plan = self::plan(['a' => self::TEXT, 'b' => self::TEXT], ['c' => self::TEXT, 'b' => self::TEXT], [['rename' => ['from' => 'a', 'to' => 'c']]]);
+        $before = \sprintf('{"a":"%s","b":"/%s"}', str_repeat('😀', 1_000_000), str_repeat('a', 4 * 1024 * 1024 - 4_000_016 + $over));
+
+        // WHEN
+        $made = self::apply($plan, $before);
+
+        // THEN
+        self::assertSame([$passes, 4 * 1024 * 1024 + $over], [$made->content !== null, $made->bytes]);
+        self::assertSame($passes ? [] : [' object.too_large' => 'An object has at most 4194304 bytes.'], self::findings($made->findings));
+    }
+
     /** @return iterable<string, array{array<string, Described>, array<string, Described>, list<array<string, array<string, string>>>, array<string, string>}> */
     public static function made(): iterable
     {

@@ -26,11 +26,24 @@ final readonly class RunMigrations
                 continue;
             }
 
+            $isFirst = true;
+
             try {
                 for ($migration = $this->find($open); $migration->isOpen($this->clock->now()); $migration = $this->find($open)) {
                     try {
+                        if ($isFirst) {
+                            $this->migrations->begins($migration);
+                        }
+
                         ($this->advance)($migration);
+
+                        if ($isFirst) {
+                            $this->migrations->goesOn($migration);
+                            $isFirst = false;
+                        }
                     } catch (\Exception $failure) {
+                        $this->keep($migration, $failure);
+
                         // The others do not wait for this one.
                         yield new MigrationProgress($migration, 0, $failure);
 
@@ -44,6 +57,15 @@ final readonly class RunMigrations
             } finally {
                 $this->lock->release($open->type);
             }
+        }
+    }
+
+    private function keep(Migration $migration, \Exception $failure): void
+    {
+        try {
+            $this->migrations->breaksOff($migration, $failure);
+        } catch (\Exception) {
+            // Whatever it was, the first failure is the one to tell.
         }
     }
 
