@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Domain\Access;
 
+use App\Domain\Access\CheckedVersions;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\Document\AccessTokenRequestDocument;
 use App\Domain\Access\Document\ProfileDocument;
@@ -13,6 +14,8 @@ use App\Domain\Access\GivenValue;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\ProfileRules;
 use App\Domain\Types\Exception\ValueNotValid;
+use App\Domain\Types\MajorVersion;
+use App\Domain\Types\TypeName;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,6 +24,18 @@ use PHPUnit\Framework\TestCase;
 
 final class AccessDocumentsTest extends TestCase
 {
+    public function testARuleKnowsTheVersionItWasCheckedAgainst(): void
+    {
+        // GIVEN
+        $document = new AccessDocuments()->profile('{"description": "A.", "types": {"contract": {}, "unit": {}}}');
+
+        // WHEN
+        $types = $document->named(new ProfileName('reader'), new CheckedVersions(['contract' => new MajorVersion(3)]))->types;
+
+        // THEN
+        self::assertSame([3, 1], [$types->of(new TypeName('contract'))?->checked->value, $types->of(new TypeName('unit'))?->checked->value]);
+    }
+
     #[DataProvider('profiles')]
     public function testAProfileIsWrittenAsItCanBeReadAgain(string $sent, string $written): void
     {

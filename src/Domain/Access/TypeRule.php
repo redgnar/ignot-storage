@@ -26,7 +26,7 @@ final readonly class TypeRule
         public ?RowFilter $filter,
         public ClassificationRules $classifications,
         public FieldRules $fields,
-        public MajorVersion $checked = new MajorVersion(1),
+        public MajorVersion $checked,
     ) {}
 
     /**

@@ -24,6 +24,7 @@ use App\Domain\Access\WidenedFields;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Classification;
 use App\Domain\Types\Field\FieldPath;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeName;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -84,6 +85,6 @@ final class AccessRulesTest extends TestCase
 
     private static function rule(string $type): TypeRule
     {
-        return new TypeRule(new TypeName($type), null, new ClassificationRules(), new FieldRules());
+        return new TypeRule(new TypeName($type), null, new ClassificationRules(), new FieldRules(), new MajorVersion(1));
     }
 }
