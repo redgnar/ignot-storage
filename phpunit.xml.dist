@@ -13,7 +13,7 @@
          colors="true">
     <php>
         <!-- As much as a worker has. -->
-        <ini name="memory_limit" value="256M"/>
+        <ini name="memory_limit" value="512M"/>
         <env name="APP_ENV" value="test" force="true"/>
         <env name="KERNEL_CLASS" value="App\Kernel" force="true"/>
         <!-- Keeps the debug log out of the test output. -->

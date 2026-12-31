@@ -196,4 +196,7 @@ Left for the block after it:
 Left for the block after it:
 
 - The example has not changed a type yet.
-- An object that is erased within 7 days after a switch stays in the former tables until they are dropped. Whether that is soon enough is for the owner to say.
+
+### Block 5
+
+- **Erasing reaches the former tables and the objects that did not pass**, in the same transaction. They were left to the seven days at first, and "erased" must not mean "in a week". While a type is migrated none of its objects can be erased, as nothing of it can be written.

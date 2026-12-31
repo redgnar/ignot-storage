@@ -78,7 +78,7 @@ How they are read: [`reading-objects.md`](reading-objects.md#revisions).
 - **The id is never used again.** From then on a read and a write of the object answer `410`.
 - **Restoring a revision brings the object back**, but not what was deleted with it or the references that were cleared. Only a versioned type has any, so in another type a deletion is final.
 
-**`DELETE …?erase=true` erases**: the content of every revision goes too, also of what is deleted with the object, and nothing brings them back. It also works on an object that was deleted
+**`DELETE …?erase=true` erases**: the content of every revision goes too, and what a [migration](type-definition.md#migrating-a-type) keeps of it for a while, also of what is deleted with the object. Nothing brings them back. It also works on an object that was deleted
 before. The type has to be `erasable`, otherwise the answer is `409`. What stays is when the object changed and who changed it, and in
 an audited type the names of the fields.
 

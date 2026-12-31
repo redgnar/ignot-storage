@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence;
 
 use App\Application\Access\VisibleType;
 use App\Application\Objects\ChangeOperation;
+use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\Port\ObjectReader;
 use App\Domain\Objects\DataObject;
@@ -29,6 +30,7 @@ use App\Domain\Types\Type;
 use App\Domain\Types\Value\ReferenceValue;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
@@ -140,6 +142,19 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
         if (TypeTableNames::hasMigrated($type->definition, $type->version->major)) {
             $this->connection->delete(TypeTableNames::migrated($type->definition->name), ['object_id' => $object->id->value]);
+        }
+
+        try {
+            foreach (new TypeSchema($this->connection)->ofOtherVersions($type->definition->name, $type->version->major) as $table => $key) {
+                $this->connection->delete($table, [$key => $object->id->value]);
+            }
+        } catch (TableNotFoundException $exception) {
+            // The former tables are dropped at this moment.
+            throw new WriteInterrupted($exception);
+        }
+
+        if ($this->connection->createSchemaManager()->tableExists(TypeTableNames::rejected($type->definition->name))) {
+            $this->connection->delete(TypeTableNames::rejected($type->definition->name), ['object_id' => $object->id->value]);
         }
     }
 

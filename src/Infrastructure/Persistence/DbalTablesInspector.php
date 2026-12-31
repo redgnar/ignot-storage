@@ -10,7 +10,6 @@ use App\Application\Types\TablesFindings;
 use App\Application\Types\TablesProblem;
 use App\Application\Types\TypeNames;
 use App\Domain\Migrations\Migrations;
-use App\Domain\Types\Exception\NameNotValid;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
@@ -26,8 +25,6 @@ final readonly class DbalTablesInspector implements TablesInspector
 {
     private const array TEXTS = ['string', 'text'];
 
-    private const array SHARED = ['objects', 'changes', 'revisions', 'migrated', 'files', 'rejected'];
-
     private TypeSchema $schema;
 
     public function __construct(private Connection $connection)
@@ -41,7 +38,7 @@ final readonly class DbalTablesInspector implements TablesInspector
         $names = $this->connection->fetchFirstColumn('SELECT name FROM types');
 
         foreach ($this->tables() as $table) {
-            $names[] = self::typeOf($table)[0] ?? '';
+            $names[] = TypeTableNames::parse($table)[0] ?? '';
         }
 
         $names = array_unique(array_filter($names, static fn(string $name): bool => $name !== ''));
@@ -52,7 +49,7 @@ final readonly class DbalTablesInspector implements TablesInspector
 
     public function inspect(TypeName $name, ?Type $type, Migrations $migrations): TablesFindings
     {
-        $present = array_values(array_filter($this->tables(), static fn(string $table): bool => (self::typeOf($table)[0] ?? null) === $name->value));
+        $present = array_values(array_filter($this->tables(), static fn(string $table): bool => (TypeTableNames::parse($table)[0] ?? null) === $name->value));
 
         if ($type === null) {
             return new TablesFindings(...array_map(static fn(string $table): TablesFinding => new TablesFinding(TablesProblem::Left, 'table ' . $table), $present));
@@ -75,7 +72,7 @@ final readonly class DbalTablesInspector implements TablesInspector
         }
 
         foreach (array_diff($present, $wanted) as $tableName) {
-            if (!self::isKept(self::typeOf($tableName)[1] ?? '', $beside, \count($migrations) > 0)) {
+            if (!self::isKept(TypeTableNames::parse($tableName)[1] ?? '', $beside, \count($migrations) > 0)) {
                 $findings[] = new TablesFinding(TablesProblem::Left, 'table ' . $tableName);
             }
         }
@@ -221,23 +218,9 @@ final readonly class DbalTablesInspector implements TablesInspector
     {
         return match (true) {
             $part === 'rejected' => $wasMigrated,
-            \in_array($part, self::SHARED, true) => $beside !== [],
+            \in_array($part, TypeTableNames::SHARED, true) => $beside !== [],
             default => \in_array((int) $part, $beside, true),
         };
-    }
-
-    /** @return array{string, string}|null the type a table is of, and which it is: the number of a version, or what all versions share */
-    private static function typeOf(string $table): ?array
-    {
-        if (preg_match('/^data_(.+?)_v(\d+)(_.+)?$/D', $table, $found) !== 1 && preg_match('/^data_(.+)_(' . implode('|', self::SHARED) . ')$/D', $table, $found) !== 1) {
-            return null;
-        }
-
-        try {
-            return [new TypeName($found[1])->value, $found[2]];
-        } catch (NameNotValid) {
-            return null;
-        }
     }
 
     private static function column(string $table, Column $column): string

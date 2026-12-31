@@ -156,6 +156,29 @@ final readonly class TypeSchema
         return array_values(array_intersect([...$parts, $data, TypeTableNames::files($type), TypeTableNames::changes($type), TypeTableNames::migrated($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)], $all));
     }
 
+    /** @return array<string, string> the tables with the content of every other version, none before those that point at it, and the column with the id of the object */
+    public function ofOtherVersions(TypeName $type, MajorVersion $major): array
+    {
+        $data = $parts = [];
+
+        foreach ($this->connection->createSchemaManager()->introspectTableNames() as $name) {
+            $table = $name->getUnqualifiedName()->getValue();
+            [$of, $version] = TypeTableNames::parse($table) ?? ['', ''];
+
+            if ($of !== $type->value || \in_array($version, [(string) $major->value, ...TypeTableNames::SHARED], true)) {
+                continue;
+            }
+
+            if ($table === TypeTableNames::data($type, new MajorVersion((int) $version))) {
+                $data[$table] = 'id';
+            } else {
+                $parts[$table] = 'parent_id';
+            }
+        }
+
+        return $parts + $data;
+    }
+
     /**
      * @param bool $required false when a row may be without any value
      * @param ListField|null $list whose entries the rows are

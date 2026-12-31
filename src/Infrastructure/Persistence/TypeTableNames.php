@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Domain\Types\Exception\NameNotValid;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Lookup;
 use App\Domain\Types\MajorVersion;
@@ -14,6 +15,9 @@ final class TypeTableNames
 {
     /** The column with the place of an entry in its list, counted from 0. No field can have such a name. */
     public const string POSITION = '_position';
+
+    /** What the tables of all versions of a type end with. */
+    public const array SHARED = ['objects', 'changes', 'revisions', 'migrated', 'files', 'rejected'];
 
     /** One row for each object, whatever version its type is in. */
     public static function objects(TypeName $type): string
@@ -99,5 +103,19 @@ final class TypeTableNames
     public static function foreignKey(string $table): string
     {
         return 'fk_' . $table;
+    }
+
+    /** @return array{string, string}|null the type a table is of, and which it is: the number of a version, or what all versions share */
+    public static function parse(string $table): ?array
+    {
+        if (preg_match('/^data_(.+?)_v(\d+)(_.+)?$/D', $table, $found) !== 1 && preg_match('/^data_(.+)_(' . implode('|', self::SHARED) . ')$/D', $table, $found) !== 1) {
+            return null;
+        }
+
+        try {
+            return [new TypeName($found[1])->value, $found[2]];
+        } catch (NameNotValid) {
+            return null;
+        }
     }
 }

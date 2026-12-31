@@ -84,7 +84,7 @@ names the implementation of a port.
 3. **Objects are copied by their ids, in portions**: up to 500 in a transaction, or fewer when their new contents reach 4 MiB or 2 seconds are over. Each transaction also moves the place the job has got to. The place is looked at again inside it, so no portion is written twice.
 4. Indexes and foreign keys are built, one after another, and the objects of both versions are counted.
 5. **The type is switched** in one transaction, which waits for writes that have begun, at most half a second at a time.
-6. The former tables are dropped after 7 days. Until then they still have the content of objects that are deleted or erased meanwhile, and nobody can read it through the store.
+6. The former tables are dropped after 7 days. Until then they still have the content of objects that are deleted meanwhile, and nobody can read it through the store. An object that is erased goes from them at once.
 
 - **Start `bin/console app:migrations:run` from cron every minute, or keep it running with `--watch`**, as the database user of the service. Without it every migration stays `waiting`, and its type cannot be written.
   Several can run at once: each type is worked on by one of them, held by a lock that is free again when the process dies.

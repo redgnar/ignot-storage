@@ -21,6 +21,7 @@ use App\Domain\Migrations\MigrationState;
 use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\TypeDefinitionParser;
@@ -208,6 +209,69 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame([self::id(2)], $this->connection->fetchFirstColumn('SELECT DISTINCT object_id FROM data_contract_revisions WHERE content IS NOT NULL'));
+    }
+
+    /** Of every version, also when it was deleted before the switch. */
+    public function testNothingIsLeftOfAnErasedObjectInTheFormerTables(): void
+    {
+        // GIVEN
+        $place = ['name' => 'place', 'kind' => 'structure', 'fields' => [self::described(['name' => 'town', 'kind' => 'text'])]];
+        $tags = ['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 20]];
+        $this->define('contract', [self::TITLE, $place, $tags], versioned: true, erasable: true);
+        $this->define('contract_note', [self::TITLE], erasable: true);
+        $this->write($this->connection, 'contract_note', 1, '{"title":"kept"}');
+
+        foreach ([1, 2, 3] as $number) {
+            $this->write($this->connection, 'contract', $number, '{"title":"secret","place":{"town":"secret"},"tags":["secret"]}');
+        }
+
+        $migrator = new Migrator($this->connection);
+
+        foreach (['name', 'label'] as $step => $name) {
+            $migrator->start(['name' => 'contract', 'description' => 'A type.', 'fields' => array_map(self::described(...), [['name' => $name, 'kind' => 'text', 'max_length' => 50], $place, $tags]), 'versioned' => true, 'erasable' => true], [['rename' => ['from' => ['title', 'name'][$step], 'to' => $name]]]);
+            $migrator->run();
+        }
+
+        // One that does not pass is named beside its findings.
+        $blocked = $migrator->start(['name' => 'contract', 'description' => 'A type.', 'fields' => array_map(self::described(...), [['kind' => 'integer'] + ['name' => 'label'], $place, $tags]), 'versioned' => true, 'erasable' => true], [['cast' => ['field' => 'label']]]);
+        $migrator->run();
+
+        try {
+            $this->delete($this->connection, 'contract', 1, erase: true);
+            self::fail('Its type is being migrated.');
+        } catch (TypeIsMigrating) {
+        }
+
+        $migrator->abandon('contract', $blocked);
+
+        $left = function (): array {
+            $left = [];
+
+            foreach (['v1', 'v1_place', 'v1_tags', 'v2', 'v2_place', 'v2_tags', 'v3', 'v3_place', 'v3_tags', 'rejected'] as $table) {
+                $key = match (true) {
+                    $table === 'rejected' => 'object_id',
+                    str_contains($table, '_') => 'parent_id',
+                    default => 'id',
+                };
+                $left[$table] = array_map(static fn(mixed $id): int => (int) substr(\is_string($id) ? $id : '', -12), $this->connection->fetchFirstColumn(\sprintf('SELECT %1$s FROM data_contract_%2$s ORDER BY %1$s', $key, $table)));
+            }
+
+            return $left;
+        };
+
+        // WHEN
+        $this->delete($this->connection, 'contract', 2);
+
+        // THEN
+        self::assertSame(array_fill_keys(['v1', 'v1_place', 'v1_tags', 'v2', 'v2_place', 'v2_tags'], [1, 2, 3]) + array_fill_keys(['v3', 'v3_place', 'v3_tags'], [1, 3]) + ['rejected' => [1, 2, 3]], $left());
+
+        // WHEN
+        $this->delete($this->connection, 'contract', 1, erase: true);
+        $this->delete($this->connection, 'contract', 2, erase: true);
+
+        // THEN
+        self::assertEquals(array_fill_keys(array_keys($left()), [3]), $left());
+        self::assertSame('{"title":"kept"}', $this->contentOf('contract_note', 1));
     }
 
     public function testRevisionsBeginWithTheVersionThatKeepsThem(): void
