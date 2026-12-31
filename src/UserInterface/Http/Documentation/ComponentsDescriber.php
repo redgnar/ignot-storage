@@ -124,7 +124,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
             'more' => ['type' => 'boolean', 'description' => 'Whether there are objects it did not look at.'],
             'passed' => ['type' => 'integer'],
             'failed' => ['type' => 'integer'],
-            'emptied' => $list(['field' => ['type' => 'string'], 'objects' => $objects], 'The values that do not fit and are left out, because a step says "null". Only objects that pass count.'),
+            'emptied' => $list(['field' => ['type' => 'string'], 'objects' => $objects], 'Fields left without a value although there was one: it does not fit and a step says "null", or nothing comes of what they are computed from. Only objects that pass count.'),
             'findings' => $list(['field' => ['type' => ['string', 'null'], 'description' => 'Its path in the new definition, null for the object as a whole.'], 'code' => ['type' => 'string'], 'objects' => $objects], 'What is wrong, the most frequent first.'),
             'failed_objects' => $list([
                 'id' => ['type' => 'string', 'format' => 'uuid'],

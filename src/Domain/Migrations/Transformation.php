@@ -86,7 +86,15 @@ final class Transformation
 
     private function structure(StructureField $field, FieldPath $path, JsonPointer $at, FormerValues $values): ?\stdClass
     {
-        return $this->isThere($field, $path, $values) ? $this->members($field->fields, $path->value . '.', $at, $values) : null;
+        if ($this->isThere($field, $path, $values)) {
+            return $this->members($field->fields, $path->value . '.', $at, $values);
+        }
+
+        foreach ($field->fields as $inner) {
+            $this->cameToNothing(new FieldPath($path->value . '.' . $inner->name->value), $values);
+        }
+
+        return null;
     }
 
     /** What is computed alone makes no structure for an object that had none, unless nothing else ever gives it a value. */
@@ -109,7 +117,7 @@ final class Transformation
     private function value(Field $field, FieldPath $path, JsonPointer $at, FormerValues $values): mixed
     {
         if ($field instanceof SimpleField && isset($this->formulas[$path->value])) {
-            return $this->computed($this->formulas[$path->value], $at, $values);
+            return $this->computed($this->formulas[$path->value], $path, $at, $values);
         }
 
         $origin = $this->origins->of($path);
@@ -151,19 +159,40 @@ final class Transformation
         return KindCast::convert($former, $field);
     }
 
-    private function computed(Formula $formula, JsonPointer $at, FormerValues $values): string|int|float|bool|null
+    /** Otherwise it would not be seen that values are lost in it. */
+    private function cameToNothing(FieldPath $path, FormerValues $values): void
+    {
+        if (isset($this->formulas[$path->value]) && $this->formulas[$path->value]->hasSource($values)) {
+            $this->emptied[$path->value] = $path;
+        }
+    }
+
+    private function computed(Formula $formula, FieldPath $path, JsonPointer $at, FormerValues $values): string|int|float|bool|null
     {
         try {
-            return $formula->compute($values)?->value;
+            $computed = $formula->compute($values);
         } catch (ValueNotValid $refusal) {
             $this->findings[$at->toString()] = new MappingError($at, 'migration.not_computed', $refusal->getMessage());
 
             return null;
         }
+
+        if ($computed === null) {
+            $this->cameToNothing($path, $values);
+
+            return null;
+        }
+
+        return $computed->value;
     }
 
     private static function fits(mixed $value, Field $field): bool
     {
+        // What is in its entries has steps of its own, so only their number is left.
+        if ($field instanceof ListField && $field->of instanceof StructureField) {
+            return \is_array($value) && \count($value) <= $field->maxItems->value;
+        }
+
         try {
             ObjectContentParser::parse(new Fields($field), self::encode((object) [$field->name->value => $value]));
 

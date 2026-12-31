@@ -56,6 +56,9 @@ final class FormulaCheck
     /** @var array<string, MappingError> each complaint once */
     private array $findings = [];
 
+    /** @var array<string, PlacedField> the fields it names */
+    private array $sources = [];
+
     private int $parts = 0;
 
     private function __construct(private readonly PlacedFields $former, private readonly ?PlacedField $list) {}
@@ -78,7 +81,7 @@ final class FormulaCheck
             $check->refuse('migration.formula_not_valid', \sprintf('It makes %s, and the field takes %s.', $operand->kind->value, $wanted->value));
         }
 
-        return $operand !== null && $check->findings === [] ? new CheckedFormula($operand) : throw new FormulaNotValid(ErrorReport::of(...array_values($check->findings)));
+        return $operand !== null && $check->findings === [] ? new CheckedFormula($operand, ...array_values($check->sources)) : throw new FormulaNotValid(ErrorReport::of(...array_values($check->findings)));
     }
 
     private function operand(Node $node, int $depth): ?Operand
@@ -142,6 +145,7 @@ final class FormulaCheck
             return $this->refuse('migration.formula_not_valid', \sprintf('"%s" has a value in every entry of its list. Only a field of the same list can be computed from it.', $path));
         }
 
+        $this->sources[$path] = $field;
         $value = static function (FormerValues $values) use ($field): ?SimpleValue {
             $value = $values->of($field);
 

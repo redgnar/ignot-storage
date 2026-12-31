@@ -11,7 +11,7 @@ use Ingot\Error\ErrorReport;
 /** What a migration makes of one object: its new content, or everything that is wrong with it. */
 final readonly class MigratedObject
 {
-    /** @var list<FieldPath> of the new definition, whose values did not fit and were left out */
+    /** @var list<FieldPath> of the new definition, that have no value, although there was one that did not fit or that they are computed from */
     public array $emptied;
 
     /** @param ObjectContent|null $content null when it does not pass */

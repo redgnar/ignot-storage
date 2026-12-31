@@ -335,7 +335,7 @@ A field of a structure or a list is written with a dot, such as `address.city`.
 | everything that is possible in place | none. `set` can give a value to a new field that is not required |
 
 - **Every difference needs its step, and a step without a difference is refused.** So no field is lost through a forgotten line. A field that stays the same is copied.
-- **`on_error` can be `null` only for a field that is not required**, and never for a file. When one entry of a list does not fit, the whole list is left out.
+- **`on_error` can be `null` only for a field that is not required**, and never for a file. When one entry of a list of values does not fit, the whole list is left out. A list of structures is left out only when it has too many entries, because the fields in them have steps of their own.
 - **What only refers to a field by its name is not changed by a `rename`**: `lookups` are part of the new definition and name the new one there.
 
 ### Kinds that become others
@@ -414,7 +414,7 @@ old.closed_on != null ? 'closed' : 'open'
 
 - **It changes nothing.** It makes the steps with the first objects by their ids and holds each to the new definition, as a write would.
 - **It looks at 10 000 objects at most, and stops after 10 seconds**, so that nobody else waits for it. `more` says that there are others it did not look at.
-- **`emptied` counts what is lost by `"on_error": "null"`** in the objects that pass. `findings` counts the objects with each finding, the most frequent first.
+- **`emptied` counts the objects that pass with a field left empty although there was a value**: one that did not fit and a step said `"on_error": "null"`, or one it is computed from, such as the last name in `old.first_name ~ old.last_name` when there is no first name. `findings` counts the objects with each finding, the most frequent first.
 - **The first 20 objects that do not pass are named**, each with its first 10 findings. Their pointers lead into the new document of the object.
 - **A reference that is new has to lead to an object**, and a file has to be within narrower limits. Nothing is locked, so an answer can be old by the time it is read.
 - **It reads every object without an access profile**, because it answers only on the management door. No finding repeats a value, but it names objects and says which field is wrong.

@@ -7,6 +7,7 @@ namespace App\Tests\Domain\Migrations;
 use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Types\Field\FieldPath;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /** @phpstan-import-type Described from MigrationTestCase */
 final class TransformationTest extends MigrationTestCase
@@ -53,6 +54,7 @@ final class TransformationTest extends MigrationTestCase
             '{"z":"x"}' => '{}',
         ]];
         yield 'names that change places' => [['a' => $a, 'b' => $a], ['a' => $a, 'b' => $a], [['rename' => ['from' => 'a', 'to' => 'b']], ['rename' => ['from' => 'b', 'to' => 'a']]], ['{"a":"1","b":"2"}' => '{"a":"2","b":"1"}', '{"a":"1"}' => '{"b":"1"}']];
+        yield 'a new field under the name of one that got another' => [['a' => $a], ['a' => $a, 'b' => $a], [['rename' => ['from' => 'a', 'to' => 'b']]], ['{"a":"1"}' => '{"b":"1"}']];
         yield 'in a structure that has another name' => [['address' => self::ADDRESS], ['place' => ['kind' => 'structure', 'fields' => ['street' => $a, 'city' => $a]]], [['rename' => ['from' => 'address', 'to' => 'place']], ['rename' => ['from' => 'address.town', 'to' => 'place.city']]], ['{"address":{"street":"s","town":"t"}}' => '{"place":{"street":"s","city":"t"}}', '{}' => '{}']];
         yield 'in a list that has another name' => [['rows' => self::ROWS], ['lines' => ['kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => ['name' => $a, 'size' => ['kind' => 'integer']]]]], [['rename' => ['from' => 'rows', 'to' => 'lines']], ['rename' => ['from' => 'rows.title', 'to' => 'lines.name']], ['cast' => ['field' => 'lines.size']]], ['{"rows":[{"title":"x","size":"1"},{"size":"2"}]}' => '{"lines":[{"name":"x","size":1},{"size":2}]}', '{}' => '{}']];
         yield 'into a new structure and out of one' => [['a' => $a, 'address' => self::ADDRESS], ['p' => ['kind' => 'structure', 'fields' => ['a' => $a]], 'town' => $a], [['move' => ['from' => 'a', 'to' => 'p.a']], ['move' => ['from' => 'address.town', 'to' => 'town']], ['remove' => ['field' => 'address']]], ['{"a":"1","address":{"street":"s","town":"t"}}' => '{"p":{"a":"1"},"town":"t"}', '{"address":{"street":"s"}}' => '{}']];
@@ -62,7 +64,7 @@ final class TransformationTest extends MigrationTestCase
         yield 'nor beside what is moved there' => [['a' => $a], ['p' => ['kind' => 'structure', 'fields' => ['a' => $a + self::REQUIRED, 'b' => $a + self::REQUIRED]]], [['move' => ['from' => 'a', 'to' => 'p.a']], ['cast' => ['field' => 'p.a']], ['set' => ['field' => 'p.b', 'value' => '"x"']]], ['{}' => '{}', '{"a":"1"}' => '{"p":{"a":"1","b":"x"}}']];
         yield 'but a new one, when everything in it is computed' => [['a' => $a], ['a' => $a, 'p' => ['kind' => 'structure', 'fields' => ['b' => $a, 'c' => $a]]], [['set' => ['field' => 'p.b', 'value' => '"x"']], ['set' => ['field' => 'p.c', 'value' => 'old.a']]], ['{}' => '{"p":{"b":"x"}}']];
         yield 'and one that is required' => [['address' => self::ADDRESS], ['address' => ['fields' => ['country' => $a, 'street' => $a, 'town' => $a]] + self::REQUIRED + self::ADDRESS], [['cast' => ['field' => 'address']], ['set' => ['field' => 'address.country', 'value' => '"PL"']]], ['{}' => '{"address":{"country":"PL"}}']];
-        yield 'values computed in every entry' => [['b' => $a, 'rows' => self::ROWS], ['b' => $a, 'rows' => ['kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => ['title' => $a, 'size' => $a, 'both' => $a]]]], [['set' => ['field' => 'rows.both', 'value' => 'old.rows.title ~ old.b']]], ['{"b":"!","rows":[{"title":"x"},{"title":"y"},{"size":"1"}]}' => '{"b":"!","rows":[{"title":"x","both":"x!"},{"title":"y","both":"y!"},{"size":"1"}]}']];
+        yield 'values computed in every entry' => [['b' => $a, 'rows' => self::ROWS], ['b' => $a, 'rows' => ['kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => ['title' => $a, 'size' => $a, 'both' => $a]]]], [['set' => ['field' => 'rows.both', 'value' => 'old.rows.title ~ old.b']]], ['{"b":"!","rows":[{"title":"x"},{"title":"y"}]}' => '{"b":"!","rows":[{"title":"x","both":"x!"},{"title":"y","both":"y!"}]}', '{"rows":[{"size":"1"}]}' => '{"rows":[{"size":"1"}]}']];
         yield 'a list of one, for those that had a value' => [['a' => $a], ['b' => ['kind' => 'list', 'of' => $a]], [['rename' => ['from' => 'a', 'to' => 'b']], ['cast' => ['field' => 'b']]], ['{"a":"x"}' => '{"b":["x"]}', '{}' => '{}']];
         yield 'numbers as the field takes them' => [['a' => ['kind' => 'integer']], ['a' => ['kind' => 'integer'], 'half' => ['kind' => 'integer'], 'd' => ['kind' => 'decimal', 'precision' => 15, 'scale' => 0], 'x' => $a], [['set' => ['field' => 'half', 'value' => 'old.a * 0.5']], ['set' => ['field' => 'd', 'value' => 'old.a']], ['set' => ['field' => 'x', 'value' => '"x"']]], ['{"a":8}' => '{"a":8,"half":4,"d":8,"x":"x"}', '{"a":-199999999999998}' => '{"a":-199999999999998,"half":-99999999999999,"d":-199999999999998,"x":"x"}']];
     }
@@ -129,6 +131,55 @@ final class TransformationTest extends MigrationTestCase
         self::assertSame(['{"a":1,"l":["x"],"z":"x"}', []], [$none->content?->toJson(), $none->emptied]);
         // An entry is never dropped without a word.
         self::assertSame(['/rows/0 object.empty_entry' => 'An entry has to have a value.'], self::findings($entry->findings));
+    }
+
+    /**
+     * @param list<array<string, array<string, string>>> $steps
+     * @param array<string, string> $expected the content or the findings by what the object was
+     */
+    #[TestWith([[['cast' => ['field' => 'rows', 'on_error' => 'null']], ['cast' => ['field' => 'rows.size']]], ['[{"size":"12"},{"size":"x"}]' => '/rows/1/size mapping.type', '[{"size":"1"},{"size":"2"}]' => '{"z":"z","rows":[{"size":1},{"size":2}]}', '[{"size":"1"},{"size":"2"},{"size":"3"}]' => '{"z":"z"} rows']])]
+    #[TestWith([[['cast' => ['field' => 'rows', 'on_error' => 'null']], ['cast' => ['field' => 'rows.size', 'on_error' => 'null']]], ['[{"title":"t","size":"12"},{"title":"t","size":"x"}]' => '{"z":"z","rows":[{"title":"t","size":12},{"title":"t"}]} rows.size']])]
+    public function testAListIsLeftOutForItsOwnLimitsOnly(array $steps, array $expected): void
+    {
+        // GIVEN
+        /** @param array<string, mixed> $size */
+        $rows = static fn(array $size, int $most): array => ['max_items' => $most] + self::rows(['title' => self::TEXT, 'size' => $size]);
+        $plan = self::plan(['z' => self::TEXT, 'rows' => $rows(self::TEXT, 3)], ['z' => self::TEXT, 'rows' => $rows(['kind' => 'integer'], 2)], $steps);
+
+        foreach ($expected as $before => $after) {
+            // WHEN
+            $made = self::apply($plan, \sprintf('{"z":"z","rows":%s}', $before));
+
+            // THEN
+            self::assertSame($after, implode(' ', [$made->content?->toJson() ?? implode(' ', array_keys(self::findings($made->findings))), ...array_map(static fn(FieldPath $path): string => $path->value, $made->emptied)]));
+        }
+    }
+
+    /**
+     * @param array<string, Described> $new
+     * @param list<string> $emptied
+     */
+    #[TestWith([['made' => self::TEXT], 'old.first ~ " " ~ old.last', '{"last":"Nowak"}', '{}', ['made']])]
+    #[TestWith([['made' => self::TEXT], 'old.first == "x" ? "seven" : old.last', '{"last":"Nowak"}', '{}', ['made']])]
+    #[TestWith([['made' => self::TEXT], 'old.first ~ " " ~ old.last', '{}', '{}', []])]
+    #[TestWith([['made' => self::TEXT], 'null', '{"last":"Nowak"}', '{}', []])]
+    #[TestWith([['made' => self::TEXT], 'old.rest.town', '{"last":"Nowak"}', '{}', []])]
+    #[TestWith([['made' => self::TEXT], 'old.rest.town ?? old.last', '{"last":"Nowak"}', '{"made":"Nowak"}', []])]
+    #[TestWith([['rest' => ['kind' => 'structure', 'fields' => ['town' => self::TEXT, 'made' => self::TEXT]]], 'old.last', '{"last":"Nowak"}', '{}', ['rest.made']])]
+    #[TestWith([['rest' => ['kind' => 'structure', 'fields' => ['town' => self::TEXT, 'made' => self::TEXT]]], '"PL"', '{"last":"Nowak"}', '{}', []])]
+    public function testAComputedValueThatComesToNothingIsCounted(array $new, string $formula, string $before, string $after, array $emptied): void
+    {
+        // GIVEN
+        $rest = ['rest' => self::place(['town' => self::TEXT])];
+        $isInside = isset($new['rest']);
+        $plan = self::plan(['first' => self::TEXT, 'last' => self::TEXT] + $rest, $new + $rest, [['remove' => ['field' => 'first']], ['remove' => ['field' => 'last']], ['set' => ['field' => $isInside ? 'rest.made' : 'made', 'value' => $formula]]]);
+
+        // WHEN
+        $made = self::apply($plan, $before);
+
+        // THEN
+        self::assertSame($after, $made->content?->toJson());
+        self::assertSame($emptied, array_map(static fn(FieldPath $path): string => $path->value, $made->emptied));
     }
 
     public function testThereIsAMostOfFindings(): void

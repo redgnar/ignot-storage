@@ -2214,7 +2214,7 @@ components:
         failed:
           type: integer
         emptied:
-          description: 'The values that do not fit and are left out, because a step says "null". Only objects that pass count.'
+          description: 'Fields left without a value although there was one: it does not fit and a step says "null", or nothing comes of what they are computed from. Only objects that pass count.'
           type: array
           items:
             required:

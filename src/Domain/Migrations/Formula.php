@@ -15,4 +15,7 @@ interface Formula
      * @throws ValueNotValid when nothing can be computed from these values
      */
     public function compute(FormerValues $values): ?ComputedValue;
+
+    /** Whether a field it names has a value, also when nothing comes of it. */
+    public function hasSource(FormerValues $values): bool;
 }

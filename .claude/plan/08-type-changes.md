@@ -127,6 +127,8 @@ Left for the blocks after it:
 - **A new list or file cannot be required.** No step makes one, so it is added first and becomes required with a later migration.
 - **A computed value makes no structure for an object that had none**, unless nothing else is in it. Otherwise a new required field in an optional address would have given everybody an address.
 - **`on_error: null` is never for a file.** Bytes that nobody names any more would be purged after a while.
+- **`null` of a list says nothing about what is in its entries.** One price that did not fit left out the whole list, although the step of the price said `reject`. For a list of structures it is about the number of entries only now. A file inside an entry was dropped the same way, so `null` is refused for such a list too. Both found by the review.
+- **A computed value that comes to nothing is counted.** `old.first ~ ' ' ~ old.last` without a first name is empty, and the last name was lost without a word when both fields go. The meaning stays, and `emptied` says how many objects lost something. So it does when the structure of the field is not made for an object. Found by the review.
 - **A new object goes through the same reading as one that somebody sent**, as JSON. So the two never disagree about what passes, and the digits and the time zones are those of PHP on every database.
 - **An option that goes needs somebody to decide about its values**: `null`, an object that does not pass, or `set` with a condition.
 - **A limit on one formula was not enough.** A list with 1000 entries computes it 1000 times, and the texts of one object could fill the memory. All formulas share one limit for each object.
