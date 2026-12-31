@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{% endblock %} · Register of contracts</title>
+    <style>
+        :root { color-scheme: light dark; --line: light-dark(#d8dde3, #3a4149); --soft: light-dark(#f4f6f8, #22272d); --link: light-dark(#0b5cad, #7db7f5); --mute: light-dark(#5a6572, #9aa5b1); }
+        body { font: 15px/1.5 system-ui, sans-serif; margin: 0; }
+        header { border-bottom: 1px solid var(--line); padding: .75rem 1.5rem; display: flex; gap: 1.5rem; align-items: baseline; }
+        header a { text-decoration: none; }
+        header a[aria-current] { font-weight: 600; color: inherit; }
+        main { padding: 1rem 1.5rem 3rem; max-width: 78rem; }
+        a { color: var(--link); }
+        h1 { font-size: 1.5rem; margin: .5rem 0 1rem; }
+        h2 { font-size: 1.1rem; margin: 2rem 0 .5rem; }
+        form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin-bottom: 1rem; }
+        label { display: grid; font-size: .85rem; color: var(--mute); }
+        input, select, button { font: inherit; padding: .3rem .5rem; }
+        .table { overflow-x: auto; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { text-align: left; padding: .4rem .75rem .4rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+        th { font-size: .85rem; color: var(--mute); font-weight: 500; }
+        .number { text-align: right; font-variant-numeric: tabular-nums; }
+        dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1.5rem; margin: 0; }
+        dt { color: var(--mute); }
+        dd { margin: 0; }
+        .tag { background: var(--soft); border: 1px solid var(--line); border-radius: 1rem; padding: 0 .5rem; font-size: .85rem; white-space: nowrap; }
+        .empty { color: var(--mute); }
+    </style>
+</head>
+<body>
+<header>
+    {% set route = app.current_route %}
+    {% for name, title in {counterparties: 'Counterparties', contracts: 'Contracts', addresses: 'Addresses'} %}
+        <a href="{{ path(name) }}"{{ route == name ? ' aria-current="page"' }}>{{ title }}</a>
+    {% endfor %}
+</header>
+<main>{% block main %}{% endblock %}</main>
+</body>
+</html>

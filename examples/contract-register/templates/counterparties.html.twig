@@ -1,0 +1,32 @@
+{% extends 'base.html.twig' %}
+{% import 'macros.html.twig' as show %}
+{% block title %}Counterparties{% endblock %}
+{% block main %}
+    {% set sort = parameters.get('sort', 'name') %}
+    <h1>Counterparties</h1>
+    <form>
+        {% if parameters.get('sort') %}<input type="hidden" name="sort" value="{{ parameters.get('sort') }}">{% endif %}
+        <label>Name begins with <input name="name" value="{{ parameters.get('name') }}"></label>
+        {{ show.choice('kind', 'Kind', {person: 'person', company: 'company'}, parameters.get('kind')) }}
+        {{ show.choice('unit', 'Unit', units, parameters.get('unit')) }}
+        <label>Tag <input name="tag" value="{{ parameters.get('tag') }}"></label>
+        <button>Show</button>
+    </form>
+    <div class="table"><table>
+        <thead><tr><th>{{ show.order('counterparties', parameters, 'name', 'Name', sort) }}</th><th>Kind</th><th>Unit</th><th>{{ show.order('counterparties', parameters, 'known_since', 'Known since', sort) }}</th><th>Tags</th></tr></thead>
+        <tbody>
+        {% for one in page.objects %}
+            <tr>
+                <td><a href="{{ path('counterparty', {id: one.id}) }}">{{ show.name(one.content) }}</a></td>
+                <td>{{ one.content.kind }}</td>
+                <td>{{ one.content.unit.name }}</td>
+                <td>{{ one.content.known_since }}</td>
+                <td>{% for tag in one.content.tags %}<span class="tag">{{ tag }}</span> {% endfor %}</td>
+            </tr>
+        {% else %}
+            <tr><td colspan="5" class="empty">None. The letters have to be in the same case: “Now” finds Nowak, “now” does not.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    {{ show.next('counterparties', parameters, page) }}
+{% endblock %}

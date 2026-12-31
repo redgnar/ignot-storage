@@ -1,0 +1,30 @@
+{% extends 'base.html.twig' %}
+{% import 'macros.html.twig' as show %}
+{% block title %}Addresses{% endblock %}
+{% block main %}
+    {% set sort = parameters.get('sort', 'city') %}
+    <h1>Addresses</h1>
+    <form>
+        {% if parameters.get('sort') %}<input type="hidden" name="sort" value="{{ parameters.get('sort') }}">{% endif %}
+        <label>City begins with <input name="city" value="{{ parameters.get('city') }}"></label>
+        <label>Postal code begins with <input name="postal_code" value="{{ parameters.get('postal_code') }}"></label>
+        <button>Show</button>
+    </form>
+    <div class="table"><table>
+        <thead><tr><th>{{ show.order('addresses', parameters, 'city', 'City', sort) }}</th><th>{{ show.order('addresses', parameters, 'postal_code', 'Postal code', sort) }}</th><th>Street</th><th>Kind</th><th>Counterparty</th></tr></thead>
+        <tbody>
+        {% for one in page.objects %}
+            <tr>
+                <td>{{ one.content.city }}</td>
+                <td>{{ one.content.postal_code }}</td>
+                <td>{{ one.content.street }}</td>
+                <td>{{ one.content.kind }}</td>
+                <td><a href="{{ path('counterparty', {id: one.content.counterparty.id}) }}">{{ show.name(one.content.counterparty) }}</a></td>
+            </tr>
+        {% else %}
+            <tr><td colspan="5" class="empty">None.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    {{ show.next('addresses', parameters, page) }}
+{% endblock %}

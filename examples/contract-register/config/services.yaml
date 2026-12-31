@@ -11,4 +11,8 @@ services:
     ContractRegister\Command\:
         resource: ../src/Command/
 
+    ContractRegister\Page\:
+        resource: ../src/Page/
+
     ContractRegister\Store\StoreClient: ~
+    ContractRegister\Store\StoreReader: ~

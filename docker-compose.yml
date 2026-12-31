@@ -48,6 +48,23 @@ services:
       postgresql:
         condition: service_healthy
 
+  # The pages of the example, for this machine only: make example
+  example:
+    image: ignot-storage-dev:${PHP_VERSION:-8.5}
+    working_dir: /app/examples/contract-register
+    command: php -S 0.0.0.0:8000 -t public public/index.php
+    environment:
+      APP_ENV: prod
+      PHP_CLI_SERVER_WORKERS: 4
+    init: true
+    ports:
+      - "127.0.0.1:${EXAMPLE_PORT:-8002}:8000"
+    volumes:
+      - .:/app
+    depends_on:
+      example-store:
+        condition: service_healthy
+
   postgresql:
     image: postgres:18-alpine
     environment:

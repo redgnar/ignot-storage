@@ -5,7 +5,7 @@ access to its database. The people, companies and contracts are made up.
 
 ```sh
 make install                       # once; all of them in the root of the repository
-make example                       # a store of its own on http://localhost:8001, filled with 2000 counterparties
+make example                       # pages on http://localhost:8002, and their store on http://localhost:8001 with 2000 counterparties
 make example COUNTERPARTIES=200    # a smaller register
 make example-clean                 # start over, for example after a change in types/ of more than the lookups
 ```
@@ -18,6 +18,14 @@ A counterparty with their addresses and the names of who looks after them:
 curl -G http://localhost:8001/objects/counterparty -d limit=1 \
   --data-urlencode 'select=name,unit{name},contact{last_name},counterparty_address{kind,city}'
 ```
+
+## The pages
+
+There is no login, and they are served to this machine only.
+
+- **Counterparties** by the beginning of the name, kind, unit and tag, and a card for each with addresses, contracts and issues.
+- **Contracts** by unit, status and end.
+- **Addresses** by city and postal code, because a filter of the store does not reach them from their counterparty.
 
 ## The types
 
