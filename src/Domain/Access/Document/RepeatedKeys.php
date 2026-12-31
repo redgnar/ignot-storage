@@ -23,8 +23,6 @@ final class RepeatedKeys
         $findings = $path = $seen = [];
 
         foreach ($tokens as $token) {
-            $last = \count($seen) - 1;
-
             if ($token[0] === '{' || $token[0] === '[') {
                 $path[] = 0;
                 $seen[] = [];
@@ -39,12 +37,14 @@ final class RepeatedKeys
                 $key = json_decode($token[0], flags: \JSON_THROW_ON_ERROR);
                 array_pop($path);
                 $path[] = $key;
+                $before = array_pop($seen);
 
-                if (isset($seen[$last][$key])) {
+                if (isset($before[$key])) {
                     $findings[] = new MappingError(JsonPointer::fromSegments($path), 'source.repeated_key', 'It is there more than once.', $key);
                 }
 
-                $seen[$last][$key] = $key;
+                $before[$key] = $key;
+                $seen[] = $before;
             }
         }
 
