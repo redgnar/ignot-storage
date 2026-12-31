@@ -42,6 +42,7 @@ final class AccessDocumentsTest extends TestCase
         $whole = '{"description":"Żółć / ok.","types":{"contract":{"filter":"unit == given.unit","classifications":{"internal":"show","pii":"mask"},"fields":{"name":"hide","place.city":"show"}},"unit":{}},"parameters":["unit"]}';
 
         yield 'everything' => [$whole, $whole];
+        yield 'the same rule for two types' => ['{"description":"Two.","types":{"contract":{"fields":{"name":"hide"}},"unit":{"fields":{"name":"hide"}}}}', '{"description":"Two.","types":{"contract":{"fields":{"name":"hide"}},"unit":{"fields":{"name":"hide"}}}}'];
         yield 'members that say nothing' => [
             '{"parameters": [], "types": {"unit": {"classifications": {}, "fields": {}}}, "description": "Units."}',
             '{"description":"Units.","types":{"unit":{}}}',
