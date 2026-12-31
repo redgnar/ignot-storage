@@ -108,8 +108,9 @@ whose name or description contains every word.
 | `versioned` | default `false` | [revisions](writing-objects.md#revisions) of its objects are kept |
 | `audited` | default `false` | it is kept [who changed which fields](reading-objects.md#audit) of its objects |
 | `erasable` | default `false` | its objects can be [erased](writing-objects.md#deleting), revisions included |
+| `lookups` | default none | up to 8 [lists that stay fast](#lookups) |
 
-`versioned`, `audited` and `erasable` cannot be switched on later, because a type cannot be changed yet.
+None of them can be changed later, because a type cannot be changed yet.
 
 ## Every field
 
@@ -201,6 +202,25 @@ A file field holds the id of a file that was [uploaded](writing-objects.md#files
 - It can stand in a structure and in a list, and be the whole entry of a list: `"of": {"kind": "file"}`.
 - **`media_types` helps against mistakes, and is no protection.** For many formats the store has to believe what the caller says.
 - What somebody searches files by, such as a date or a number, belongs in a field beside the file.
+
+## Lookups
+
+A filter on one field, or the order of one, stays fast however many objects there are. A list that needs **several fields at once** can get slower with every object, unless the type says that it is needed:
+
+```json
+"lookups": [
+  {"equal": ["unit", "status"], "sort": "ends_on"}
+]
+```
+
+This keeps the active contracts of a unit in the order of their end fast: `GET /objects/contract?filter=unit == '0195…' and status == 'active'&sort=ends_on`.
+
+- `equal` has 1 to 3 fields that are compared with one value each, `sort` the field of the order. Without `sort` it is the order of the ids, and `equal` needs two fields.
+- **The same lookup serves the other direction** (`sort=-ends_on`), **a range of the last field** (`ends_on < '2031-01-01'`), and a list that uses only its first fields.
+  So put first what most lists compare.
+- **It changes the speed and nothing else.** Every filter and order is allowed without it too, and no request names it.
+- The fields are `filterable` ones of the type itself, not of a `structure` or a `list`. Counted as for `filterable`, they can have 700 characters together.
+- Each lookup takes space and makes every write a little slower, so name the lists somebody waits for.
 
 ## Refusals
 

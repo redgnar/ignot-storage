@@ -59,11 +59,14 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
         parent::tearDown();
     }
 
-    /** @param list<array<string, mixed>> $fields */
-    protected function define(string $name, array $fields, bool $versioned = false, bool $audited = false, bool $erasable = false): Type
+    /**
+     * @param list<array<string, mixed>> $fields
+     * @param list<array{equal: list<string>, sort?: string}> $lookups
+     */
+    protected function define(string $name, array $fields, bool $versioned = false, bool $audited = false, bool $erasable = false, array $lookups = []): Type
     {
         $fields = array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'], $fields);
-        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited, 'erasable' => $erasable], \JSON_THROW_ON_ERROR));
+        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited, 'erasable' => $erasable, 'lookups' => $lookups], \JSON_THROW_ON_ERROR));
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
         $this->defined[] = $definition->name;
         new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new ReferencedTypes($types), new MockClock())($definition);

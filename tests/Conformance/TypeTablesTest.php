@@ -13,6 +13,7 @@ use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\NotNullConstraintViolationException;
 use Doctrine\DBAL\Exception\TableExistsException;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Schema\Index;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class TypeTablesTest extends ConformanceTestCase
@@ -163,6 +164,37 @@ final class TypeTablesTest extends ConformanceTestCase
         self::assertCount(0, $manager->introspectTableIndexesByUnquotedName('data_order_revisions'));
     }
 
+    public function testALookupHasAnIndexOfItsFieldsInTheirOrder(): void
+    {
+        // GIVEN
+        $fields = array_map(static fn(string $name): array => ['name' => $name, 'kind' => 'integer', 'filterable' => true], ['a', 'group', 'c']);
+        $this->create(self::definition('order', $fields, lookups: [['equal' => ['group', 'a'], 'sort' => 'c'], ['equal' => ['c', 'a']]]));
+
+        // WHEN
+        $indexes = $this->connection->createSchemaManager()->introspectTable('data_order_v1')->getIndexes();
+
+        // THEN
+        $columns = array_values(array_map(static fn(Index $index): array => $index->getUnquotedColumns(), array_filter($indexes, static fn(Index $index): bool => str_starts_with($index->getName(), 'lk'))));
+        self::assertEqualsCanonicalizing([['group', 'a', 'c', 'id'], ['c', 'a', 'id']], $columns);
+        self::assertCount(6, $indexes);
+    }
+
+    public function testTheLongestKeyOfALookupFits(): void
+    {
+        // GIVEN
+        $fields = [
+            ...array_map(static fn(int $length): array => ['name' => 'f' . $length, 'kind' => 'text', 'max_length' => $length, 'filterable' => true], [255, 254, 191]),
+            ['name' => 'n', 'kind' => 'integer', 'filterable' => true],
+        ];
+        $this->create(self::definition('order', $fields, lookups: [['equal' => ['f255', 'f254', 'f191'], 'sort' => 'n']]));
+
+        // WHEN
+        $this->insert('data_order_v1', ['id' => $this->plantObject(1), 'n' => 1] + array_combine(['f255', 'f254', 'f191'], array_map(static fn(int $length): string => str_repeat('😀', $length), [255, 254, 191])));
+
+        // THEN
+        self::assertSame(1, (int) $this->connection->executeStatement("UPDATE data_order_v1 SET n = 2 WHERE f191 <> ''"));
+    }
+
     public function testNamesMayBeWordsOfSqlAndAsLongAsAllowed(): void
     {
         // GIVEN
@@ -199,7 +231,11 @@ final class TypeTablesTest extends ConformanceTestCase
             $lengths['f' . $number] = $characters ?? $length;
         }
 
-        $this->create(self::definition('order', $fields));
+        $places = min(8, \count($filterable));
+        // Two of the long texts are as much as one lookup takes.
+        $lookups = array_map(static fn(int $number): array => ['equal' => array_map(static fn(int $next): string => 'f' . ($number + $next) % $places, range(0, $places === 8 ? 3 : 1))], range(0, $places - 1));
+        $lookups = array_map(static fn(array $lookup): array => \count($lookup['equal']) === 4 ? ['equal' => \array_slice($lookup['equal'], 0, 3), 'sort' => $lookup['equal'][3]] : $lookup, $lookups);
+        $this->create(self::definition('order', $fields, lookups: $lookups));
         $values = static fn(string $character): array => array_map(static fn(int $length): string => str_repeat($character, $length), $lengths);
         $id = $this->plantObject(1);
         $this->insert('data_order_v1', ['id' => $id] + $values('😀'));
@@ -424,10 +460,13 @@ final class TypeTablesTest extends ConformanceTestCase
         $this->connection->insert($table, array_combine(array_map($this->connection->quoteSingleIdentifier(...), array_keys($values)), $values));
     }
 
-    /** @param list<array<string, mixed>> $fields */
-    private static function definition(string $name, array $fields, bool $versioned = false): TypeDefinition
+    /**
+     * @param list<array<string, mixed>> $fields
+     * @param list<array{equal: list<string>, sort?: string}> $lookups
+     */
+    private static function definition(string $name, array $fields, bool $versioned = false, array $lookups = []): TypeDefinition
     {
-        return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => self::fields($fields), 'versioned' => $versioned], \JSON_THROW_ON_ERROR));
+        return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => self::fields($fields), 'versioned' => $versioned, 'lookups' => $lookups], \JSON_THROW_ON_ERROR));
     }
 
     /**

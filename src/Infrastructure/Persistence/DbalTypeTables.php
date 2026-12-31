@@ -15,6 +15,7 @@ use App\Domain\Types\Field\DateField;
 use App\Domain\Types\Field\DateTimeField;
 use App\Domain\Types\Field\DecimalField;
 use App\Domain\Types\Field\ExternalAddressField;
+use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\FileField;
@@ -123,6 +124,11 @@ final readonly class DbalTypeTables implements TypeTables
 
         $name = TypeTableNames::data($definition->name, $major);
         $this->addFields($schema, $name, 'id', $objects, $definition->fields);
+
+        foreach ($definition->lookups as $lookup) {
+            $columns = array_map(static fn(FieldName $field): string => self::quoted($field->value), iterator_to_array($lookup->fields(), false));
+            $schema->getTable($name)->addIndex([...$columns, self::quoted('id')], TypeTableNames::lookup($name, $lookup));
+        }
 
         foreach ($definition->fields as $field) {
             if ($field instanceof StructureField) {
