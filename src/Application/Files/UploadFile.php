@@ -87,7 +87,7 @@ final readonly class UploadFile
 
         if ($file->isStored()) {
             if (!$this->storage->has($typeName, $id)) {
-                $this->bringBack($type, $id, $upload->content);
+                $this->bringBack($type, $file, $upload->content);
             }
 
             return false;
@@ -105,12 +105,13 @@ final readonly class UploadFile
     }
 
     /** While its row is locked, a file uploaded long ago cannot be purged before its bytes are there. */
-    private function bringBack(Type $type, FileId $id, LocalFile $content): void
+    private function bringBack(Type $type, StoredFile $sent, LocalFile $content): void
     {
-        $this->transaction->run(function () use ($type, $id, $content): void {
-            $file = $this->files->find($type, $id) ?? throw FileIsRemoved::of($id);
-            $file->complete();
-            $this->storage->put($type->definition->name, $id, $content);
+        $this->transaction->run(function () use ($type, $sent, $content): void {
+            // Another file can have the id by now.
+            $file = $this->files->find($type, $sent->id) ?? throw FileIsRemoved::of($sent->id);
+            $file->uploadAgain($sent->field, $sent->facts, $sent->uploaded);
+            $this->storage->put($type->definition->name, $sent->id, $content);
         });
     }
 }
