@@ -83,7 +83,10 @@ final class FileCommandsTest extends ApiTestCase
         self::assertSame(1, $status);
         self::assertStringContainsString('Not removed: contract/' . self::ID . ': ', $output);
         self::assertStringEndsWith("Files removed: 1\n", $output);
-        self::assertSame([0, "Files removed: 1\n"], $this->execute('app:files:purge'));
+        self::assertStringNotContainsString('No object has named contract/' . self::ID, $output);
+        [$status, $output] = $this->execute('app:files:purge');
+        self::assertSame(0, $status);
+        self::assertStringStartsWith('No object has named contract/' . self::ID, $output);
     }
 
     private function age(string $id): void

@@ -9,6 +9,7 @@ use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Port\WriteTransaction;
 use App\Domain\Files\FileId;
 use App\Domain\Files\FileRepository;
+use App\Domain\Files\StoredFile;
 use App\Domain\Types\Type;
 use Psr\Clock\ClockInterface;
 
