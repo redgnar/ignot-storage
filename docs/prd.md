@@ -526,6 +526,8 @@ Rules refer to field classifications rather than field names where possible. A r
 - Filters and masks are injected into the generated SQL, not applied to the result. Pagination and sorting stay correct. A revision is one JSON document, so its fields are hidden and masked where it is read, before anything else gets them.
 - A masked or hidden field cannot be used for filtering, sorting or aggregation by that profile. Otherwise values can be recovered by repeated queries.
 - When a reference is expanded, the target’s own profile rules apply. A target the profile cannot see is returned as a bare id and nothing else.
+- When a type changes, the store names the profiles that no longer fit it or begin to show more of it. One that no longer fits closes the type until it is corrected.
+- What was written by a former version of a type is shown by the stricter of the rules of then and now, and a field that is gone only by a profile that shows the whole type.
 - A profile with no rule for a type has no access to it: for whoever reads with it, the type does not exist.
 - An object outside the row filter does not exist either. Its history goes with it, and so does that of a deleted object when there is a row filter.
 - Every read needs a token. A write needs none, because only applications write.

@@ -270,6 +270,7 @@ Content-Type: application/json
 - **One difference that needs a migration refuses all of them.** Nothing is changed, and the answer is `409` with a finding at each, of the code `definition.needs_migration`. What to send then is in [Migrating a type](#migrating-a-type).
 - **What was written before has no value in a new field**, and shows `null`, or `[]` for a list. So do its revisions.
 - **A text without a `max_length`, or with one too long to be filtered by, needs a shorter one first**, so it cannot become `filterable` in place.
+- **The answer is `204`, or `200` with the [access profiles](access.md#when-a-type-changes) that do not fit the type any more or show more of it.** The change is made in both cases.
 - Each change is a minor version, such as `1.1` after `1.0`. Other lookups alone are none. A revision is always read by the definition it was written with.
 - **It takes longer the more objects there are** when a field becomes `filterable`, a structure is added, or a text gets longer that is `filterable`. Objects are read and written meanwhile, by the former definition until the end.
 - **Sending the same again is always safe**, and finishes what was interrupted. `503` says that somebody is changing a type at the moment, or that something long is running on its objects. Send it again later.
@@ -419,6 +420,7 @@ old.closed_on != null ? 'closed' : 'open'
 - **`emptied` counts the objects that pass with a field left empty although there was a value**: one that did not fit and a step said `"on_error": "null"`, or one it is computed from, such as the last name in `old.first_name ~ old.last_name` when there is no first name. `findings` counts the objects with each finding, the most frequent first.
 - **The first 20 objects that do not pass are named**, each with its first 10 findings. Their pointers lead into the new document of the object.
 - **A reference that is new has to lead to an object**, and a file has to be within narrower limits. Nothing is locked, so an answer can be old by the time it is read.
+- **`profiles` names the [access profiles](access.md#when-a-type-changes)** that would not fit the new definition, or would show more of the type. They stop nothing. `GET …/migrations/{id}` names them too.
 - **It reads every object without an access profile**, because it answers only on the management door. No finding repeats a value, but it names objects and says which field is wrong.
 
 ### The job
@@ -429,7 +431,7 @@ The answer is `202`, with the `id` of the migration and its address in `Location
 |---|---|
 | `GET /types/counterparty/migrations` | all migrations of the type, the newest first |
 | `GET /types/counterparty/migrations/{id}` | how far one is |
-| `GET /types/counterparty/migrations/{id}/failed_objects` | the objects that do not pass, by their ids, with `limit` and `cursor` |
+| `GET /types/counterparty/migrations/{id}/failed_objects` | the objects that do not pass, by their ids, with `limit` and `cursor`. It takes an [access token](access.md), and is `404` for one whose profile does not show the whole type |
 | `DELETE /types/counterparty/migrations/{id}` | abandons it. The type stays as it was |
 
 ```json

@@ -160,6 +160,26 @@ The object says beside its content which values are not the real ones, with a JS
 - In the definition it has `"masked": true`, and is not `filterable`.
 - **Never write back what was read with a mask**: it would be stored as the value. Read with a profile that shows everything first.
 
+### When a type changes
+
+- **A profile that does not fit the type any more closes it**: whoever reads with it gets `403` from every way to the type, until somebody corrects the profile. Its tokens stay, and work again then.
+- **A new field, and one with another classification, is judged by its classification** like any other. So a profile can begin to show what nobody chose it for.
+- **The answer to a change names the profiles it affects**, and refuses nothing for them. So do a dry run and a migration:
+
+```json
+{"profiles": [
+  {"name": "reader", "findings": [{"pointer": "/types/contract/fields/note", "code": "profile.unknown_field", "message": "…"}], "shows_more": []},
+  {"name": "unit_worker", "findings": [], "shows_more": [{"field": "phone", "from": "mask", "to": "show"}]}
+]}
+```
+
+- `findings` are the places in the profile that do not fit, and `shows_more` the fields it would show, or show more of, than before.
+- **What was written before a change is shown by the stricter rule of then and now.** A field of an older revision, its name in the audit and its file are shown only as far as its classification then and that of the field it has become allow, through every
+  migration. A rule for a field counts for its former names too.
+- **A field that is gone is shown only by a profile that hides and masks nothing of the type.** Nobody can say any more what it would be judged by.
+- **A mask of another kind leaves `null`**: the year of a date that has become a text, together with the end of that text, would say too much.
+- The filter of the profile is about the object as it is now, whatever its revisions have.
+
 ### When it is refused
 
 | Status | What helps |

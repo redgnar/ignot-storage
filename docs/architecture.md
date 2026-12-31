@@ -17,7 +17,7 @@ names the implementation of a port.
 
 ## How data is stored
 
-`types` and `type_versions` hold the definitions, `type_references` says which field of which type points at which type, and `migration_jobs` how far each migration is. Everything that grows with objects is generated for each type:
+`types` and `type_versions` hold the definitions, each version with the changes that were made before it and what became of the fields of the one before, `type_references` says which field of which type points at which type, and `migration_jobs` how far each migration is. Everything that grows with objects is generated for each type:
 
 | Table of a type `book` | One row for |
 |---|---|
@@ -65,6 +65,15 @@ names the implementation of a port.
 | a column that has to allow `NULL` | at once | the table is written again while objects are written | the column is copied |
 | a text that becomes `filterable` | nothing but the index | the table is copied while objects are written, which takes MariaDB 11.2 | nothing but the index |
 | who writes objects meanwhile | goes on | goes on | waits for the whole change, and is refused with `503` after 5 seconds |
+
+### Checking the tables
+
+**Run `bin/console app:types:check` once a day.** It compares the tables, columns, indexes and foreign keys of every type with its definition, changes nothing, writes a line for each difference, and ends with `1` when there is one.
+
+- **It knows what may be there**: a column that takes more than it has to, the tables of a migration that runs, and those of the former version until they are dropped. Tables and indexes of others are passed over, when their names are not of this kind.
+- **What an interrupted change left is a difference**, and goes away when the change is sent again. So is a type whose creation was interrupted.
+- Any other one was made by somebody else. A column that is missing, or refuses values, breaks writes: bring it back from a copy, or by hand as a new type of the same definition would have it.
+- A type that is being changed at the moment is not checked, and that is no error. While one is checked, no type can be changed; with SQLite nobody writes either.
 
 ### Migrating a type
 

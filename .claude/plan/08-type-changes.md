@@ -174,7 +174,24 @@ Left for the blocks after it:
   | the same during the rest | 30 | 15 | 1037, refused |
   | the longest page of this type, in ms | 48 | 38 | 29 |
 
-Left for the blocks after it:
+Left for the block after it:
 
-- Which access profiles a migration breaks is still said by nobody. That is block 4.
+- Which access profiles a migration breaks is still said by nobody.
 - `app:types:check` has to know `owner_v<n>_id`, `data_<type>_rejected`, and the tables of a version that is copied or kept for a week.
+
+### Block 4
+
+- **What a field became has to outlive the job.** `type_versions` keeps, with each version, what the fields of the one before became, and the number of the last change made by it. The first follows a field from an old revision to the present one, the second says in which version an entry of the audit was made.
+- **Former fields are cut by two rules at once**, that of their time and that of the field they are now, and the stricter of both classifications counts. Where two masks of different kinds meet, nothing is left: a year and the end of a text would say more together than either.
+- **A field that is gone is shown only by a profile that shows the whole type.** Its classification is known, but not what it would be today, so no weaker rule is safe. A structure counts as gone when it is no field any more, also when some of its fields moved.
+- **`PUT /types/{name}` answers `200` with the profiles it affects**, and `204` when there are none. A `204` cannot carry them, and a second request to ask would come too late.
+- **The failed objects of a migration are read with a token now**, because their findings name fields and objects. A profile that does not show the whole type gets the `404` of a migration that is not there.
+- **A read that meets a type that has just changed is asked for again**, with `503`. It judges each revision by the versions it knows, and a newer one has rules it does not know.
+- **`SaveProfile` can stay as it is.** A type that changes between its check and its write leaves a profile that does not fit, and that is judged with every read. It closes the type instead of opening it, which a test holds.
+- **`app:types:check` takes the lock on definitions for one type at a time**, so what it compares cannot be half changed. The conformance suite runs it after every test that defines a type, on every database, so it is held to every kind of change there is. A column that takes more than it has to is
+  no difference, and an index with a name of somebody else is not looked at.
+- **Restoring an older revision over a changed type** needed only a better answer. It was a write like any other already.
+
+Left for the block after it:
+
+- The example has not changed a type yet.

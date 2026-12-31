@@ -144,6 +144,7 @@ For a `versioned` type, the content after each change is a [revision](writing-ob
 `restored_from`, `has_migrated` and `content`. How to restore one: [`writing-objects.md`](writing-objects.md#restoring).
 
 - The numbers have no gaps, and the newest revision is the current state.
+- **It has the fields the type had when it was written**, by their names of then, also after a [migration](type-definition.md#migrating-a-type), and `select` takes those names. A field that was added in place later is `null`.
 - `restored_from` is the revision whose content was restored, and `null` for any other change.
 - **A revision can be without content**, `"content": null`: it is a deletion, or the object was erased. In the list `has_content` says so.
 - **`has_migrated` says that the revision has a second content**: what a [migration](type-definition.md#migrating-a-type) of the type made of the first, kept since somebody changed the object afterwards. `?content=migrated` gives it, and `404` when there is none. Restoring takes it.
@@ -153,7 +154,7 @@ For a `versioned` type, the content after each change is a [revision](writing-ob
 
 `GET /files/{type}/{id}` gives back the bytes of a file, as a whole, with its media type and its name. [`select`](#what-to-show) says what is known about it without them.
 
-- **It serves every file an object has**: in a `versioned` type also one that only an earlier revision names, and those of an object that was deleted. A file no object has named yet is `404`.
+- **It serves every file an object has**: in a `versioned` type also one that only an earlier revision names, and those of an object that was deleted. A field that has another name, or is gone, changes nothing about that. A file no object has named yet is `404`.
 - **A file that was [removed](writing-objects.md#files) is `410`, and later `404`.**
 - `ETag` is the SHA-256 of the bytes in quotes. Sent back in `If-None-Match`, it gets `304` and no bytes.
 - **Nothing says what is in a file, so a browser is told to save it and never to show it.** The media type is what the uploader said, without a character set.
@@ -167,6 +168,7 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 - `operation` is `create`, `update`, `restore`, `delete` or `erase`.
 - **`fields` are those that got another value, or lost it**, without the [hidden](access.md#hidden-fields) ones. The values are not here, but in the
   [revisions](#revisions), if the type is `versioned`.
+- A field has the name it had at the time of the change, also when it is gone.
 - `change` is the number of the change among those of the whole type.
 - Every change has an entry. A write that changed nothing, a refused one and a read have none.
 - It takes `limit` and `cursor` like a list of objects.
