@@ -309,16 +309,17 @@ final class WorkingTest extends TestCase
     {
         // GIVEN
         [$first, $second, $id] = [self::counterparty(), self::counterparty(), self::counterparty()];
+        self::store('PUT', '/objects/counterparty/' . $first, ['name' => 'Looked for'] + self::content($first));
         self::store('PUT', '/objects/counterparty/' . $id, ['relations' => [['kind' => 'owner', 'other' => $first], ['kind' => 'guarantor', 'other' => $second]]] + self::content($id));
         $browser = self::somebody();
         $browser->request('GET', \sprintf('/counterparties/%s/edit', $id));
 
         // WHEN
-        $page = $browser->submitForm('Save', ['object[relations][0][kind]' => '', 'object[relations][0][other]' => '', 'object[relations][0][find]' => "O'Neil"]);
+        $page = $browser->submitForm('Save', ['object[relations][0][kind]' => '', 'object[relations][0][other]' => '', 'object[relations][0][find]' => 'Looked']);
 
         // THEN
         self::assertStringContainsString('Choose one', $page->filter('[id="relations/0/other"] .finding')->text());
-        self::assertGreaterThan(2, $page->filter('[id="relations/0/other"] option')->count());
+        self::assertCount(2, $page->filter('[id="relations/0/other"] option'));
         self::assertCount(0, $page->filter('[id="relations/1/other"] .finding'));
         self::assertSame($second, $page->filter('[id="relations/1/other"] option[selected]')->attr('value'));
 
