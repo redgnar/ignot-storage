@@ -89,6 +89,8 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         ['', 'placed_on', "tags == 'word 00103'"],
         ["tags == 'common'", 'id', "address.city != 'nowhere'"],
         ["status == 'closed'", 'placed_on', "buyer == '0195c1a2-7b3e-7f10-9c44-100000000001'"],
+        ['', 'placed_on', "tags == 'other'"],
+        ["status == 'lost'", '-total', "tags == 'other'"],
     ];
 
     public function testAPageIsReadThroughAnIndex(): void
@@ -108,7 +110,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
             ['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 20, 'filterable' => true]],
         ], lookups: [['equal' => ['buyer', 'status'], 'sort' => 'placed_on']]);
         $this->fill();
-        $reader = new class (self::reader($this->connection)) implements ObjectReader {
+        $reader = new class (self::reader($this->connection, 60)) implements ObjectReader {
             public ?ObjectQuery $asked = null;
 
             public function __construct(private readonly DbalObjectReader $reader) {}
@@ -173,6 +175,19 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
             $start = microtime(true);
             $this->listObjects($reader)($this->everybody(), new TypeName($name), new ListParameters($select, '', '', '', new PageSize(100)));
             fwrite(\STDERR, \sprintf("\n100 of %s with %s %.1f ms\n", $name, $select, (microtime(true) - $start) * 1000));
+        }
+
+        foreach (['shown' => [], 'masked' => ['buyer' => 'mask', 'total' => 'mask', 'note' => 'mask', 'address' => 'mask', 'tags' => 'mask']] as $how => $fields) {
+            $times = [];
+
+            foreach (range(1, 20) as $_) {
+                $start = microtime(true);
+                $this->listObjects($reader)(Readers::with(['sale' => $fields === [] ? [] : ['fields' => $fields]]), new TypeName('sale'), new ListParameters('', '', 'placed_on', '', new PageSize(50)));
+                $times[] = (microtime(true) - $start) * 1000;
+            }
+
+            sort($times);
+            fwrite(\STDERR, \sprintf("\n50 sales with everything %s: %.1f ms\n", $how, $times[10]));
         }
 
         $compiler = new ObjectQueryCompiler($this->connection);
