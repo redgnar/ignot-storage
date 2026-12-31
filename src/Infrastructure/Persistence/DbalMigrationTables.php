@@ -171,6 +171,7 @@ final readonly class DbalMigrationTables implements MigrationTables
             ...$this->dataTables($name, $major),
             // The new version alone has them, so they are empty or hold what was made for it.
             ...$type->definition->versioned ? [] : [TypeTableNames::revisions($name)],
+            ...TypeTableNames::hasMigrated($type->definition, $type->version->major) ? [] : [TypeTableNames::migrated($name)],
             ...$type->keepsFiles() ? [] : [TypeTableNames::files($name)],
         ];
 

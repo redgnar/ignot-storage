@@ -239,7 +239,61 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
         self::assertEquals([1, 1], $this->connection->fetchFirstColumn('SELECT type_major FROM data_contract_revisions ORDER BY rev'));
         self::assertSame(2, $this->restore('contract', 1, 2, 'anna', '15:00:00'));
         $this->expectException(RevisionNotRestorable::class);
+        $this->expectExceptionMessage('Revision 1 cannot be restored: its content cannot be written as it is. Read it, change what is named here, and write it as the content of the object.');
         $this->restore('contract', 1, 1, 'anna', '15:00:00');
+    }
+
+    /** What the migration made of an object is in no revision until somebody changes the object. */
+    public function testWhatAMigrationMadeOfAnObjectCanBeBroughtBack(): void
+    {
+        // GIVEN
+        $this->define('contract', [self::TITLE], versioned: true, erasable: true);
+
+        foreach ([1 => '{"title":"a"}', 2 => '{"title":"b"}', 3 => '{"title":"c"}', 4 => '{"title":"d"}'] as $number => $content) {
+            $this->write($this->connection, 'contract', $number, $content);
+        }
+
+        $this->delete($this->connection, 'contract', 4);
+        $this->startOf(['name' => 'name', 'kind' => 'text', 'max_length' => 50], [['rename' => ['from' => 'title', 'to' => 'name']]]);
+        new Migrator($this->connection)->run();
+        $kept = fn(): array => $this->connection->fetchAllNumeric('SELECT object_id, rev, type_major, content FROM data_contract_migrated ORDER BY object_id, rev');
+
+        // THEN
+        self::assertSame([], $kept());
+        self::assertSame(1, $this->restore('contract', 1, 1, 'anna', '15:00:00'));
+
+        // WHEN
+        $this->delete($this->connection, 'contract', 1);
+        $this->write($this->connection, 'contract', 2, '{"name":"new"}');
+        $this->write($this->connection, 'contract', 2, '{"name":"newer"}');
+        $restored = [$this->restore('contract', 1, 1, 'anna', '15:00:00'), $this->restore('contract', 2, 1, 'anna', '15:00:00')];
+
+        // THEN
+        self::assertEquals([3, 4], $restored);
+        self::assertSame(['{"name":"a"}', '{"name":"b"}', '{"name":"c"}'], array_map(fn(int $number): ?string => $this->contentOf('contract', $number), [1, 2, 3]));
+        self::assertEquals([[self::id(1), 1, 2, '{"name":"a"}'], [self::id(2), 1, 2, '{"name":"b"}']], $kept());
+        self::assertEquals([[1, '{"title":"a"}'], [2, null], [3, '{"name":"a"}']], $this->connection->fetchAllNumeric('SELECT rev, content FROM data_contract_revisions WHERE object_id = ? ORDER BY rev', [self::id(1)]));
+
+        // WHEN
+        $this->delete($this->connection, 'contract', 1, erase: true);
+        $this->startOf(['name' => 'label', 'kind' => 'text', 'max_length' => 50], [['rename' => ['from' => 'name', 'to' => 'label']]]);
+        new Migrator($this->connection)->run();
+        $this->delete($this->connection, 'contract', 3);
+
+        // THEN
+        self::assertEquals([[self::id(2), 1, 2, '{"name":"b"}'], [self::id(3), 1, 3, '{"label":"c"}']], $kept());
+        self::assertSame(3, $this->restore('contract', 3, 1, 'anna', '15:00:00'));
+        $this->expectException(RevisionNotRestorable::class);
+        $this->restore('contract', 2, 1, 'anna', '15:00:00');
+    }
+
+    /**
+     * @param array<string, mixed> $field
+     * @param list<array<string, array<string, string>>> $steps
+     */
+    private function startOf(array $field, array $steps): MigrationId
+    {
+        return new Migrator($this->connection)->start(['name' => 'contract', 'description' => 'A type.', 'fields' => [self::described($field)], 'versioned' => true, 'erasable' => true], $steps);
     }
 
     /**

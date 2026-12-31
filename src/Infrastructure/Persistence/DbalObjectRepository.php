@@ -72,6 +72,10 @@ final readonly class DbalObjectRepository implements ObjectRepository
     public function save(Type $type, DataObject $object): void
     {
         foreach ($object->releaseEvents() as $event) {
+            if (!$event instanceof ObjectCreated && TypeTableNames::hasMigrated($type->definition, $type->version->major)) {
+                $this->keepMigrated($type, $object->id);
+            }
+
             match (true) {
                 $event instanceof ObjectCreated => $this->create($type, $object),
                 $event instanceof ObjectChanged, $event instanceof ObjectRestored && !$event->wasDeleted => $this->change($type, $object, $event->fields),
@@ -133,6 +137,10 @@ final readonly class DbalObjectRepository implements ObjectRepository
         if ($type->definition->versioned) {
             $this->connection->update(TypeTableNames::revisions($type->definition->name), ['content' => null], ['object_id' => $object->id->value]);
         }
+
+        if (TypeTableNames::hasMigrated($type->definition, $type->version->major)) {
+            $this->connection->delete(TypeTableNames::migrated($type->definition->name), ['object_id' => $object->id->value]);
+        }
     }
 
     private function updateRegistry(Type $type, DataObject $object): void
@@ -193,6 +201,30 @@ final readonly class DbalObjectRepository implements ObjectRepository
     {
         $row = $this->quoted($row);
         $this->connection->update($table, $row, $key, self::types($row));
+    }
+
+    /** The newest revision is as it was written, and what a migration made of it would be lost with this change. */
+    private function keepMigrated(Type $type, ObjectId $id): void
+    {
+        /** @var array{rev: int|numeric-string, type_major: int|numeric-string}|false $newest */
+        $newest = $this->connection->fetchAssociative(\sprintf('SELECT rev, type_major FROM %s WHERE object_id = ? ORDER BY rev DESC LIMIT 1', TypeTableNames::revisions($type->definition->name)), [$id->value]);
+
+        if ($newest === false || (int) $newest['type_major'] === $type->version->major->value) {
+            return;
+        }
+
+        $content = $this->objects->read(ObjectQuery::one(VisibleType::everything($type), $id))->last()?->content;
+
+        // Of a deleted object there is none.
+        if ($content !== null) {
+            $this->connection->insert(TypeTableNames::migrated($type->definition->name), [
+                'object_id' => $id->value,
+                'rev' => $newest['rev'],
+                'type_major' => $type->version->major->value,
+                'type_minor' => $type->version->minor->value,
+                'content' => $content->toJson(),
+            ]);
+        }
     }
 
     private function keepRevision(Type $type, DataObject $object, ?RevisionNumber $restoredFrom): void

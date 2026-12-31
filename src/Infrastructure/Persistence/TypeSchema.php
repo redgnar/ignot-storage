@@ -86,6 +86,17 @@ final readonly class TypeSchema
             self::addRevisions($schema, TypeTableNames::revisions($definition->name), $objects);
         }
 
+        if (TypeTableNames::hasMigrated($definition, $major)) {
+            $table = $schema->createTable(TypeTableNames::migrated($definition->name));
+            $table->addColumn('object_id', 'guid');
+            $table->addColumn('rev', 'integer');
+            $table->addColumn('type_major', 'integer');
+            $table->addColumn('type_minor', 'integer');
+            $table->addColumn('content', 'text');
+            $table->setPrimaryKey(['object_id', 'rev']);
+            self::addReference($table, $objects);
+        }
+
         if ($keepsFiles || $definition->fields->haveFiles()) {
             self::addFiles($schema, TypeTableNames::files($definition->name), $objects);
         }
@@ -126,7 +137,7 @@ final readonly class TypeSchema
         // A creation that was interrupted may have been one of another definition.
         $parts = array_filter($all, static fn(string $table): bool => str_starts_with($table, $data . '_'));
 
-        return array_values(array_intersect([...$parts, $data, TypeTableNames::files($type), TypeTableNames::changes($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)], $all));
+        return array_values(array_intersect([...$parts, $data, TypeTableNames::files($type), TypeTableNames::changes($type), TypeTableNames::migrated($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)], $all));
     }
 
     /**

@@ -135,7 +135,9 @@ final class MigratedFieldsTest extends ObjectsConformanceTestCase
         $this->write($this->connection, 'paper', 1, '{"number": 2}');
 
         // THEN
-        self::assertSame(404, $this->ask($token, '/files/paper/' . self::SHARED)[0]);
+        self::assertEquals(['number' => 1, 'seat' => ['level' => 5], 'count' => 7, 'later' => 'opened-5555', 'share' => self::SHARED], $this->document($token, $object . '/revisions/1?content=migrated')['content']);
+        self::assertEquals(['number' => 1, 'seat' => ['level' => 5], 'tally' => 7], $this->document($token, $object . '/revisions/1')['content']);
+        self::assertSame(200, $this->ask($token, '/files/paper/' . self::SHARED)[0]);
         self::assertSame([['number', 'seat', 'tally'], ['count', 'later', 'number', 'seat', 'share']], $this->audited($token));
     }
 
@@ -291,10 +293,10 @@ final class MigratedFieldsTest extends ObjectsConformanceTestCase
     {
         $object = '/objects/paper/' . self::id(1);
         $names = ['alpha', 'beta', 'hint', 'seat{hint}', 'early', 'lost', 'day', 'year', 'plan', 'drawing', 'photo', 'draft'];
-        $selected = array_map(static fn(string $name): array => [$object . '?select=' . $name, $object . '/revisions/1?select=' . $name, $object . '/revisions/2?select=' . $name], $names);
+        $selected = array_map(static fn(string $name): array => [$object . '?select=' . $name, $object . '/revisions/1?select=' . $name, $object . '/revisions/2?select=' . $name, $object . '/revisions/1?content=migrated&select=' . $name], $names);
 
         return [
-            '/types/paper', '/objects/paper', $object, $object . '/revisions', $object . '/revisions/1', $object . '/revisions/1?select=*', $object . '/revisions/2', $object . '/audit', '/changes/paper',
+            '/types/paper', '/objects/paper', $object, $object . '/revisions', $object . '/revisions/1', $object . '/revisions/1?select=*', $object . '/revisions/1?content=migrated', $object . '/revisions/2', $object . '/audit', '/changes/paper',
             ...array_map(static fn(string $id): string => '/files/paper/' . $id, [self::PLAN, self::PHOTO, self::DRAFT, self::SHARED]),
             ...array_merge(...$selected),
         ];

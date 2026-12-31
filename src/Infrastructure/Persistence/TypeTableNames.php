@@ -7,6 +7,7 @@ namespace App\Infrastructure\Persistence;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Lookup;
 use App\Domain\Types\MajorVersion;
+use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeName;
 
 final class TypeTableNames
@@ -28,6 +29,17 @@ final class TypeTableNames
     public static function revisions(TypeName $type): string
     {
         return \sprintf('data_%s_revisions', $type->value);
+    }
+
+    /** What a migration made of the content of a revision, when the object was changed after it. Only a type with revisions that was migrated has it. */
+    public static function migrated(TypeName $type): string
+    {
+        return \sprintf('data_%s_migrated', $type->value);
+    }
+
+    public static function hasMigrated(TypeDefinition $definition, MajorVersion $major): bool
+    {
+        return $definition->versioned && $major->value > 1;
     }
 
     /** Kept when the version of the type changes. */

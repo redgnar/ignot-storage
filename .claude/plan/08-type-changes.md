@@ -161,6 +161,8 @@ Left for the blocks after it:
 - **A portion was limited by what was read, not by what was written.** 500 objects with a text of 19 000 characters were one statement of 19 MB, which MariaDB does not take, and the type stayed read-only for good. One text copied into many fields did not fit in the memory at all.
   Now a portion ends when its new contents have 4 MiB, a statement has no more either, and an object that gets larger than one that can be written does not pass. It could not have been sent back, and a much larger one would not go through a packet of MariaDB. Found by the review.
 - **A migration that fails on every run says so itself**, in `obstacle`, and goes after the others. Whether a run died is known only by the next one: it finds that the migration was begun and got no further. Found by the review.
+- **What a migration made of an object was in no revision**, so the next change lost it, and a deleted object could not come back when its revisions did not fit the type any more.
+  Now the first change after a migration keeps it, in a table of its own beside the revisions and under the number of the newest one. A revision of its own would be a change nobody made. A column would have to be added to a table that is already large, and be empty in nearly every row. Found by the review.
 - Measured with a million objects of four fields, a structure and a list of two entries, and five steps, one of them computed. Somebody else wrote another type and read this one all the time:
 
   | | PostgreSQL | MariaDB | SQLite |

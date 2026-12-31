@@ -233,7 +233,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     private static function revision(bool $withContent): array
     {
         $number = ['revision' => ['type' => 'integer'], 'changed' => self::authorship(), 'restored_from' => ['type' => ['integer', 'null'], 'description' => 'The revision whose content was restored.']];
-        $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['content' => ['type' => ['object', 'null'], 'description' => 'As in an object. Null when the change deleted the object, or when it was erased.'], 'masked' => self::masked()] : $number + ['has_content' => ['type' => 'boolean', 'description' => 'Whether it still has its content.']];
+        $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['has_migrated' => ['type' => 'boolean', 'description' => 'Whether "content=migrated" gives what a migration of the type made of this content.'], 'content' => ['type' => ['object', 'null'], 'description' => 'As in an object. Null when the change deleted the object, or when it was erased.'], 'masked' => self::masked()] : $number + ['has_content' => ['type' => 'boolean', 'description' => 'Whether it still has its content.']];
 
         return ['type' => 'object', 'required' => array_values(array_diff(array_keys($properties), ['masked'])), 'properties' => $properties];
     }

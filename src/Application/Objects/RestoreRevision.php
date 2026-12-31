@@ -61,8 +61,16 @@ final readonly class RestoreRevision
             $type = ($this->getType)($typeName);
             $type->refuseWhileMigrating();
             $object = $this->objects->find($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
-            $revision = $this->revisions->find(VisibleType::everything($type), $id, $number)->revision ?? throw RevisionNotFound::of($id, $number);
+            $everything = VisibleType::everything($type);
+            // What a migration made of it fits the type better than what was written.
+            $revision = ($this->revisions->find($everything, $id, $number, RevisionContent::Migrated) ?? $this->revisions->find($everything, $id, $number))->revision ?? throw RevisionNotFound::of($id, $number);
             $before = $object->revision;
+
+            // It holds that already, though a migration may have made something else of it than what was written.
+            if ($object->content !== null && $before->value === $number->value) {
+                return $before;
+            }
+
             $object->restore(self::now($type, $revision), new Authorship($caller, $this->clock->now()), $expected);
 
             if ($object->revision === $before) {

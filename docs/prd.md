@@ -293,7 +293,7 @@ The steps run 1 to 3 along the top row and 4 to 6 back along the bottom row. Eve
 - A job is resumable, idempotent and rate limited.
 - An object that fails the transformation goes to `data_<type>_rejected` and blocks the cutover. Nothing is skipped silently.
 - A rollback without data loss is possible until the cutover. After it, a rollback needs a reverse transformation.
-- Historical revisions are not rewritten. They stay in the type version they were created in.
+- Historical revisions are not rewritten. They stay in the type version they were created in. What a migration made of the newest one is kept beside it before the object is changed again, so that it can be read and restored too.
 - In the first version a type is read-only for the duration of its migration. Writes during a migration are a later extension, with a step that catches up on them by the change number of the type.
 
 ## Objects, revisions and audit

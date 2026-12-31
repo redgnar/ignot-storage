@@ -63,12 +63,18 @@ final readonly class DbalFileReader implements FileReader
     /** Whether a revision names it, as somebody sees it. */
     private function isNamedOnce(VisibleType $type, StoredFile $file, ObjectId $object): bool
     {
-        $revisions = TypeTableNames::revisions($type->type->definition->name);
-        /** @var list<array{type_major: int|numeric-string, type_minor: int|numeric-string, content: string}> $rows */
-        $rows = $this->connection->fetchAllAssociative(
-            \sprintf('SELECT r.type_major, r.type_minor, r.content FROM %1$s r JOIN (SELECT MAX(rev) AS rev FROM %1$s WHERE object_id = ? AND content LIKE ? GROUP BY type_major, type_minor) n ON n.rev = r.rev WHERE r.object_id = ?', $revisions),
-            [$object->value, '%"' . $file->id->value . '"%', $object->value],
-        );
+        $name = $type->type->definition->name;
+        $rows = [];
+
+        foreach ([TypeTableNames::revisions($name), ...TypeTableNames::hasMigrated($type->type->definition, $type->type->version->major) ? [TypeTableNames::migrated($name)] : []] as $table) {
+            /** @var list<array{type_major: int|numeric-string, type_minor: int|numeric-string, content: string}> $found */
+            $found = $this->connection->fetchAllAssociative(
+                \sprintf('SELECT r.type_major, r.type_minor, r.content FROM %1$s r JOIN (SELECT MAX(rev) AS rev FROM %1$s WHERE object_id = ? AND content LIKE ? GROUP BY type_major, type_minor) n ON n.rev = r.rev WHERE r.object_id = ?', $table),
+                [$object->value, '%"' . $file->id->value . '"%', $object->value],
+            );
+            array_push($rows, ...$found);
+        }
+
         $seen = new SeenVersions($this->types, $type);
 
         foreach ($rows as $row) {

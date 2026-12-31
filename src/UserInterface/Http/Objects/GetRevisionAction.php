@@ -39,8 +39,8 @@ final readonly class GetRevisionAction
         ObjectId $id,
         RevisionNumber $revision,
         #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
-        SelectQuery $query = new SelectQuery(),
+        RevisionQuery $query = new RevisionQuery(),
     ): JsonResponse {
-        return ObjectJson::response(ObjectJson::ofRevision(($this->getRevision)($reader, $type, $id, $revision, $query->select)));
+        return ObjectJson::response(ObjectJson::ofRevision(($this->getRevision)($reader, $type, $id, $revision, $query->select, $query->content)));
     }
 }

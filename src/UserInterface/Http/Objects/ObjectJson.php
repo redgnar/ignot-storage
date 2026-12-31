@@ -53,6 +53,7 @@ final class ObjectJson
     {
         return ['id' => $view->id->value]
             + self::revision($view->revision->number, $view->revision->authorship, $view->revision->restoredFrom)
+            + ['has_migrated' => $view->hasMigrated]
             + ($view->revision->content === null ? ['content' => null] : ($view->shown->areNone() ? ['content' => new \stdClass()] : self::withMasks(self::content($view->revision->content->values, $view->shown))));
     }
 

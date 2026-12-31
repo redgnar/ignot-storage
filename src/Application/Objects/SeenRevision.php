@@ -10,6 +10,9 @@ use App\Domain\Types\Field\Fields;
 /** A revision as somebody sees it. */
 final readonly class SeenRevision
 {
-    /** @param Fields|null $fields what they see of the version that wrote it, null when that is nothing */
-    public function __construct(public ObjectRevision $revision, public ?Fields $fields) {}
+    /**
+     * @param Fields|null $fields what they see of the version its content is of, null when that is nothing
+     * @param bool $hasMigrated whether there is also what a migration made of the content
+     */
+    public function __construct(public ObjectRevision $revision, public ?Fields $fields, public bool $hasMigrated) {}
 }

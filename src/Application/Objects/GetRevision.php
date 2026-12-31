@@ -37,17 +37,17 @@ final readonly class GetRevision
      * @throws RevisionNotFound
      * @throws TypeChangedMeanwhile
      */
-    public function __invoke(Reader $reader, TypeName $typeName, ObjectId $id, RevisionNumber $number, string $select = ''): RevisionView
+    public function __invoke(Reader $reader, TypeName $typeName, ObjectId $id, RevisionNumber $number, string $select = '', RevisionContent $content = RevisionContent::AsWritten): RevisionView
     {
         $type = $this->types->versioned($reader, $typeName);
 
-        $found = $this->revisions->find($type, $id, $number) ?? throw RevisionNotFound::of($id, $number);
+        $found = $this->revisions->find($type, $id, $number, $content) ?? throw RevisionNotFound::of($id, $number);
         $selection = $this->selections->parse($reader, $select, $found->fields === null ? $type : $type->withFieldsOf($found->fields));
 
         if ($selection->opensAny()) {
             throw new QueryNotValid(new QueryFinding('select', 'query.not_valid', 'A revision shows its own fields only.'));
         }
 
-        return new RevisionView($id, $found->fields === null ? new SelectedFields() : $selection->fields, $found->revision);
+        return new RevisionView($id, $found->fields === null ? new SelectedFields() : $selection->fields, $found->revision, $found->hasMigrated);
     }
 }

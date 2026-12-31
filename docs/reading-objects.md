@@ -141,11 +141,12 @@ For a `versioned` type, the content after each change is a [revision](writing-ob
 `{"revisions": [{"revision": 3, "changed": {…}, "restored_from": null, "has_content": true}, …], "next": 3}`. It takes `limit` and `cursor` like a list of objects.
 
 `GET /objects/{type}/{id}/revisions/{revision}` answers with one of them: `id`, `revision`, `changed`,
-`restored_from` and `content`. How to restore one: [`writing-objects.md`](writing-objects.md#restoring).
+`restored_from`, `has_migrated` and `content`. How to restore one: [`writing-objects.md`](writing-objects.md#restoring).
 
 - The numbers have no gaps, and the newest revision is the current state.
 - `restored_from` is the revision whose content was restored, and `null` for any other change.
 - **A revision can be without content**, `"content": null`: it is a deletion, or the object was erased. In the list `has_content` says so.
+- **`has_migrated` says that the revision has a second content**: what a [migration](type-definition.md#migrating-a-type) of the type made of the first, kept since somebody changed the object afterwards. `?content=migrated` gives it, and `404` when there is none. Restoring takes it.
 - The revisions of a deleted object can still be read, unless the profile has a filter on the type.
 
 ## Files

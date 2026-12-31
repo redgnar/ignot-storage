@@ -44,13 +44,16 @@ final class RevisionsTest extends ApiTestCase
         $revision = self::json($response);
 
         // THEN
-        self::assertSame(['id', 'revision', 'changed', 'restored_from', 'content'], array_keys($revision));
+        self::assertSame(['id', 'revision', 'changed', 'restored_from', 'has_migrated', 'content'], array_keys($revision));
         self::assertSame(['0195c1a2-7b3e-7f10-9c44-000000000001', 1], [$revision['id'], $revision['revision']]);
         self::assertIsArray($revision['changed']);
         self::assertSame('anna', $revision['changed']['by']);
         self::assertSame(['title' => 'a', 'note' => '<ż>'], $revision['content']);
         self::assertStringContainsString('<ż>', (string) $response->getContent());
         self::assertSame(['title' => 'c', 'note' => null], self::json($this->send('GET', self::PAGE . '/revisions/3'))['content']);
+        self::assertFalse($revision['has_migrated']);
+        self::assertProblem(404, [], $this->send('GET', self::PAGE . '/revisions/1?content=migrated'));
+        self::assertSame(400, $this->send('GET', self::PAGE . '/revisions/1?content=other')->getStatusCode());
     }
 
     public function testARevisionThatPointsAtNothingIsNotRestored(): void

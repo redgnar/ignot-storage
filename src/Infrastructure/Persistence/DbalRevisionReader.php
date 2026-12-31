@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence;
 
 use App\Application\Access\VisibleType;
 use App\Application\Objects\Port\RevisionReader;
+use App\Application\Objects\RevisionContent;
 use App\Application\Objects\RevisionSummaries;
 use App\Application\Objects\RevisionSummary;
 use App\Application\Objects\SeenRevision;
@@ -27,15 +28,33 @@ final readonly class DbalRevisionReader implements RevisionReader
 {
     public function __construct(private Connection $connection, private ObjectQueryCompiler $compiler, private TypeRepository $types) {}
 
-    public function find(VisibleType $type, ObjectId $id, RevisionNumber $number): ?SeenRevision
+    public function find(VisibleType $type, ObjectId $id, RevisionNumber $number, RevisionContent $content = RevisionContent::AsWritten): ?SeenRevision
     {
+        $name = $type->type->definition->name;
+        $isMigrated = $content === RevisionContent::Migrated;
+        $canBe = TypeTableNames::hasMigrated($type->type->definition, $type->type->version->major);
+
+        if ($isMigrated && !$canBe) {
+            return null;
+        }
+
+        $from = $isMigrated ? 'm' : 'r';
         $select = $this->connection->createQueryBuilder()
-            ->select('r.type_major', 'r.type_minor', 'r.content', 'r.created_at', 'r.created_by', 'r.restored_rev')
-            ->from(TypeTableNames::revisions($type->type->definition->name), 'r')
+            ->select($from . '.type_major', $from . '.type_minor', $from . '.content', 'r.created_at', 'r.created_by', 'r.restored_rev', ($canBe ? 'm.rev' : 'NULL') . ' AS migrated_rev')
+            ->from(TypeTableNames::revisions($name), 'r')
             ->where('r.object_id = :id AND r.rev = :number')
             ->setParameter('id', $id->value)
             ->setParameter('number', $number->value);
-        /** @var array{type_major: int|numeric-string, type_minor: int|numeric-string, content: string|null, created_at: string, created_by: string, restored_rev: int|numeric-string|null}|false $row */
+
+        if ($canBe) {
+            $select->leftJoin('r', TypeTableNames::migrated($name), 'm', 'm.object_id = r.object_id AND m.rev = r.rev');
+        }
+
+        if ($isMigrated) {
+            $select->andWhere('m.rev IS NOT NULL');
+        }
+
+        /** @var array{type_major: int|numeric-string, type_minor: int|numeric-string, content: string|null, created_at: string, created_by: string, restored_rev: int|numeric-string|null, migrated_rev: int|numeric-string|null}|false $row */
         $row = $this->compiler->within($select, $type, 'r.object_id')->fetchAssociative();
 
         if ($row === false) {
@@ -49,7 +68,7 @@ final readonly class DbalRevisionReader implements RevisionReader
             $row['content'] === null ? null : self::content($type, $seen, $row['content']),
             RegistryRow::authorship($row['created_by'], $row['created_at']),
             self::number($row['restored_rev']),
-        ), $seen);
+        ), $seen, $row['migrated_rev'] !== null);
     }
 
     public function list(VisibleType $type, ObjectId $id, PageSize $size, ?RevisionNumber $before): RevisionSummaries

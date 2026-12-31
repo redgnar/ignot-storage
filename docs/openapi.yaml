@@ -834,6 +834,13 @@ paths:
           schema:
             type: string
             default: ''
+        -
+          name: content
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/RevisionContent'
+            default: written
       responses:
         '200':
           description: 'The revision.'
@@ -2373,6 +2380,7 @@ components:
         - revision
         - changed
         - restored_from
+        - has_migrated
         - content
       properties:
         id:
@@ -2396,6 +2404,9 @@ components:
           type:
             - integer
             - 'null'
+        has_migrated:
+          description: 'Whether "content=migrated" gives what a migration of the type made of this content.'
+          type: boolean
         content:
           description: 'As in an object. Null when the change deleted the object, or when it was erased.'
           type:
@@ -2670,7 +2681,7 @@ components:
                 type: integer
             type: object
         obstacle:
-          description: 'Why it is blocked.'
+          description: 'Why it is blocked. Of one that is not, why the last run got no further: the next one tries it again.'
           type:
             - string
             - 'null'
@@ -2801,6 +2812,20 @@ components:
           default: ''
       type: object
     EmptyQuery:
+      type: object
+    RevisionContent:
+      type: string
+      enum:
+        - written
+        - migrated
+    RevisionQuery:
+      properties:
+        select:
+          type: string
+          default: ''
+        content:
+          $ref: '#/components/schemas/RevisionContent'
+          default: written
       type: object
     ListAuditQuery:
       properties:

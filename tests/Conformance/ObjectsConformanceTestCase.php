@@ -92,7 +92,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     {
         $names = array_map(static fn(OptionallyQualifiedName $name): string => $name->getUnqualifiedName()->getValue(), $this->connection->createSchemaManager()->introspectTableNames());
 
-        foreach (['v\d+_.+', 'v\d+', 'files', 'changes', 'revisions', 'rejected', 'objects'] as $kind) {
+        foreach (['v\d+_.+', 'v\d+', 'files', 'changes', 'migrated', 'revisions', 'rejected', 'objects'] as $kind) {
             foreach (array_filter($names, static fn(string $name): bool => preg_match(\sprintf('/^data_%s_%s$/D', $type->value, $kind), $name) === 1) as $table) {
                 $this->connection->executeStatement('DROP TABLE ' . $table);
             }

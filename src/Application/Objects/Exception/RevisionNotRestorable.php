@@ -7,7 +7,7 @@ namespace App\Application\Objects\Exception;
 use App\Domain\Objects\RevisionNumber;
 use Ingot\Error\ErrorReport;
 
-/** Its content points at objects that are no longer there. */
+/** Its content points at objects that are no longer there, or does not fit the type any more. */
 final class RevisionNotRestorable extends \RuntimeException
 {
     private function __construct(string $message, public readonly ErrorReport $findings)
@@ -18,6 +18,6 @@ final class RevisionNotRestorable extends \RuntimeException
     /** @param ErrorReport $findings each at its place in the content of the revision */
     public static function for(RevisionNumber $revision, ErrorReport $findings): self
     {
-        return new self(\sprintf('Revision %d cannot be restored: it points at objects that are not there.', $revision->value), $findings);
+        return new self(\sprintf('Revision %d cannot be restored: its content cannot be written as it is. Read it, change what is named here, and write it as the content of the object.', $revision->value), $findings);
     }
 }
