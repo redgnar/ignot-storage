@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
+use App\Application\Access\VisibleTypes;
 use App\Application\Objects\DeleteObject;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\ObjectReferenced;
@@ -20,6 +21,7 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Tests\Application\Access\Readers;
 use App\Tests\Application\Files\Fake\InMemoryFiles;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
@@ -56,7 +58,7 @@ final class DeleteObjectTest extends DefinitionTestCase
         self::assertSame([2, 2], $revisions);
         self::assertSame(['create customer 1', 'delete customer 2'], $this->objects->changes);
         $this->expectException(ObjectIsDeleted::class);
-        new GetObject(new GetType($this->types), new SelectionParser(new GetType($this->types), $this->objects), new ReadSelection($this->objects), $this->objects)(new TypeName('customer'), new ObjectId(self::ID));
+        new GetObject(new VisibleTypes(new GetType($this->types)), new SelectionParser(new VisibleTypes(new GetType($this->types)), $this->objects), new ReadSelection($this->objects), $this->objects)(Readers::ofAll('customer'), new TypeName('customer'), new ObjectId(self::ID));
     }
 
     public function testWhatIsPointedAtIsNotDeleted(): void

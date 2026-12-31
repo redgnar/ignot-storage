@@ -67,10 +67,10 @@ final class DoorsTest extends WebTestCase
         }
     }
 
-    #[TestWith(['HEAD', '/types', 200])]
+    #[TestWith(['HEAD', '/types', 401])]
     #[TestWith(['HEAD', '/health', 200])]
     #[TestWith(['GET', '/types/', 301])]
-    #[TestWith(['GET', '/types/order', 404])]
+    #[TestWith(['GET', '/types/order', 401])]
     public function testThePublicDoorReads(string $method, string $path, int $status): void
     {
         // WHEN
@@ -113,7 +113,7 @@ final class DoorsTest extends WebTestCase
 
     public function testThePublicDoorNeedsNoSettingForCallers(): void
     {
-        self::assertSame(200, self::ask(self::at(['DOOR' => 'public', 'TRUSTED_CALLERS' => '']), 'GET', '/types')->getStatusCode());
+        self::assertSame(401, self::ask(self::at(['DOOR' => 'public', 'TRUSTED_CALLERS' => '']), 'GET', '/types')->getStatusCode());
     }
 
     #[TestWith(['both'])]
@@ -143,7 +143,7 @@ final class DoorsTest extends WebTestCase
     #[TestWith(['GET', '/types', 'wrong', 401])]
     #[TestWith(['GET', '/nowhere', 'wrong', 401])]
     #[TestWith(['POST', '/types', 'wrong', 401])]
-    #[TestWith(['GET', '/types', 'right', 200])]
+    #[TestWith(['GET', '/profiles', 'right', 200])]
     #[TestWith(['GET', '/health', null, 200])]
     public function testAnApplicationShowsItsKey(string $method, string $path, ?string $key, int $status): void
     {

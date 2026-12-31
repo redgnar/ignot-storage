@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Files\Fake;
 
+use App\Application\Access\VisibleType;
 use App\Application\Files\Port\FileReader;
+use App\Application\Objects\ObjectPresence;
 use App\Domain\Files\FileId;
 use App\Domain\Files\FileIds;
 use App\Domain\Files\FileRepository;
@@ -14,15 +16,23 @@ use App\Domain\Files\StoredFiles;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Types\Type;
+use App\Tests\Application\Objects\Fake\InMemoryObjects;
 
 final class InMemoryFiles implements FileReader, FileRepository
 {
+    /** Without them no file of only some objects can be looked for. */
+    public ?InMemoryObjects $objects = null;
+
     /** @var array<string, StoredFile> */
     private array $files = [];
 
-    public function find(Type $type, FileId $id): ?StoredFile
+    public function find(Type|VisibleType $type, FileId $id): ?StoredFile
     {
-        $file = $this->files[self::key($type, $id)] ?? null;
+        $file = $this->files[self::key($type instanceof VisibleType ? $type->type : $type, $id)] ?? null;
+
+        if ($type instanceof VisibleType && $type->rows !== null && ($file?->object === null || ($this->objects ?? throw new \LogicException('Nothing says which objects there are.'))->presence($type, $file->object) !== ObjectPresence::There)) {
+            return null;
+        }
 
         return $file === null ? null : clone $file;
     }

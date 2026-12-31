@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Types;
 
+use App\Application\Access\Reader;
 use App\Application\PageSize;
 use App\Application\Types\SearchTypes;
 use App\Application\Types\SearchWords;
 use App\Application\Types\TypeSummary;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Access\ReaderResolver;
 use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -26,6 +28,7 @@ final readonly class SearchTypesAction
     #[OA\Get(
         summary: 'Types, by name.',
         description: 'With "search", those whose name or description contains every one of its words, in any case. The "next" of a page is the "cursor" of the one after it.',
+        security: ReaderResolver::SECURITY,
     )]
     #[OA\Response(
         response: 200,
@@ -46,11 +49,14 @@ final readonly class SearchTypesAction
         ),
     )]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 401, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 403, ref: '#/components/responses/Problem')]
     public function __invoke(
+        Reader $reader,
         #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         SearchTypesQuery $query = new SearchTypesQuery(),
     ): JsonResponse {
-        $page = ($this->searchTypes)(SearchWords::in($query->search), new PageSize($query->limit), ($query->cursor ?? '') === '' ? null : new TypeName($query->cursor));
+        $page = ($this->searchTypes)($reader, SearchWords::in($query->search), new PageSize($query->limit), ($query->cursor ?? '') === '' ? null : new TypeName($query->cursor));
 
         return new JsonResponse([
             'types' => array_map(

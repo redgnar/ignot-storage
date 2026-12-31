@@ -4,31 +4,38 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
+use App\Application\Access\Exception\AccessTokenRefused;
+use App\Application\Access\Exception\TokenForOneFile;
+use App\Application\Access\Exception\TypeNotReadable;
+use App\Application\Access\Reader;
+use App\Application\Access\VisibleTypes;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\TypeNotAudited;
 use App\Application\Objects\Port\AuditReader;
 use App\Application\Objects\Port\ObjectRegistry;
 use App\Application\PageSize;
 use App\Application\Types\Exception\TypeNotFound;
-use App\Application\Types\GetType;
 use App\Domain\Objects\ChangeNumber;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\TypeName;
 
 final readonly class ListAudit
 {
-    public function __construct(private GetType $getType, private AuditReader $audit, private ObjectRegistry $registry) {}
+    public function __construct(private VisibleTypes $types, private AuditReader $audit, private ObjectRegistry $registry) {}
 
     /**
      * @throws TypeNotFound
+     * @throws TypeNotReadable
+     * @throws TokenForOneFile
+     * @throws AccessTokenRefused
      * @throws TypeNotAudited
      * @throws ObjectNotFound
      */
-    public function __invoke(TypeName $typeName, ObjectId $id, PageSize $size, ?ChangeNumber $cursor): AuditPage
+    public function __invoke(Reader $reader, TypeName $typeName, ObjectId $id, PageSize $size, ?ChangeNumber $cursor): AuditPage
     {
-        $type = ($this->getType)($typeName);
+        $type = $this->types->find($reader, $typeName);
 
-        if (!$type->definition->audited) {
+        if (!$type->type->definition->audited) {
             throw TypeNotAudited::named($typeName);
         }
 

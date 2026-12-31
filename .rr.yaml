@@ -19,3 +19,6 @@ logs:
     server:
       # What a worker writes, as it wrote it.
       mode: raw
+    http:
+      # The access log has whole addresses, and a token for a file can be in one.
+      level: error

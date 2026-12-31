@@ -43,12 +43,16 @@ final readonly class ComponentsDescriber implements DescriberInterface
         $kinds = array_map(static fn(string $class): array => ['$ref' => '#/components/schemas/' . self::nameOf($class)], array_values(Field::SIMPLE_KINDS));
 
         // The generated schema would allow any field inside another.
-        return array_replace_recursive($schemas, [
+        $schemas = array_replace_recursive($schemas, [
             'StructureField' => ['properties' => ['fields' => ['$ref' => '#/components/schemas/SimpleFields']]],
             'SimpleFields' => ['type' => 'array', 'items' => ['anyOf' => $kinds], 'maxItems' => Fields::MAX, 'minItems' => 1],
             'ListField' => ['properties' => ['of' => ['$ref' => '#/components/schemas/ListEntry']]],
-            'ListEntry' => ['anyOf' => self::entries($schemas)],
+            'ReferenceField' => ['properties' => ['to' => ['description' => 'Mandatory when a type is defined. Left out of an answer when that type does not exist for who reads.']]],
         ]);
+        /** @var array{ReferenceField: array{required: list<string>}} $schemas */
+        $schemas['ReferenceField']['required'] = array_values(array_diff($schemas['ReferenceField']['required'], ['to']));
+
+        return $schemas + ['ListEntry' => ['anyOf' => self::entries($schemas)]];
     }
 
     /**

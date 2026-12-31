@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Application\Objects\Port;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\AuditEntries;
 use App\Application\PageSize;
 use App\Domain\Objects\ChangeNumber;
 use App\Domain\Objects\ObjectId;
-use App\Domain\Types\Type;
 
 /** The audit of the objects of an audited type. */
 interface AuditReader
@@ -18,5 +18,5 @@ interface AuditReader
      *
      * @param ChangeNumber|null $before null to start from the newest
      */
-    public function list(Type $type, ObjectId $id, PageSize $size, ?ChangeNumber $before): AuditEntries;
+    public function list(VisibleType $type, ObjectId $id, PageSize $size, ?ChangeNumber $before): AuditEntries;
 }

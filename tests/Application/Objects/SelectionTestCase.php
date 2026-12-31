@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
+use App\Application\Access\Reader;
+use App\Application\Access\VisibleTypes;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Objects\WriteObject;
@@ -13,6 +15,7 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Tests\Application\Access\Readers;
 use App\Tests\Application\Files\Fake\InMemoryFiles;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
@@ -56,7 +59,17 @@ abstract class SelectionTestCase extends DefinitionTestCase
 
     protected function parser(): SelectionParser
     {
-        return new SelectionParser(new GetType($this->types), $this->objects);
+        return new SelectionParser($this->visible(), $this->objects);
+    }
+
+    protected function visible(): VisibleTypes
+    {
+        return new VisibleTypes(new GetType($this->types));
+    }
+
+    protected static function reader(): Reader
+    {
+        return Readers::ofAll('customer', 'address', 'node', 'order', 'link', 'paper', 'folder');
     }
 
     protected function type(string $name): Type

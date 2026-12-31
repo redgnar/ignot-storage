@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Conformance;
 
 use App\Domain\Types\Field\FileMaxSize;
+use App\Tests\StoredAccess;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 
@@ -39,15 +40,16 @@ final class WorkerTest extends ObjectsConformanceTestCase
             ['GET', '/objects/ticket/' . self::id(9)],
             ['GET', '/types/ticket'],
         ];
+        $token = $this->token('ticket', 'broken');
         $this->server = new RunningServer('http.pool.debug=true');
-        $fresh = array_map(fn(array $request): array => $this->server->answer(...$request), $requests);
+        $fresh = $this->answers($requests, $token);
         $this->server->stop();
 
         // WHEN
         $this->server = new RunningServer('http.pool.num_workers=1');
         $worker = $this->server->workers();
-        $forwards = array_map(fn(array $request): array => $this->server->answer(...$request), $requests);
-        $backwards = array_map(fn(array $request): array => $this->server->answer(...$request), array_reverse($requests));
+        $forwards = $this->answers($requests, $token);
+        $backwards = $this->answers(array_reverse($requests), $token);
 
         // THEN
         self::assertSame([200, 200, 400, 500, 422, 200, 404, 200], array_column($fresh, 0));
@@ -97,7 +99,7 @@ final class WorkerTest extends ObjectsConformanceTestCase
             $second = $this->server->upload($address, $path, 'żółć.pdf', 'application/pdf');
             $hash = hash_file('sha256', $path);
             $named = $this->server->answer('PUT', '/objects/ticket/' . self::id(1), \sprintf('{"scan": "%s"}', self::id(1)))[0];
-            $download = $this->server->download('/files/ticket/' . self::id(1));
+            $download = $this->server->download('/files/ticket/' . self::id(1), $this->token('ticket'));
             $file->fwrite('x');
             $file->ftruncate(FileMaxSize::MAX + 1);
             $larger = $this->server->upload('/files/ticket/' . self::id(2) . '?field=scan', $path, 'a.pdf', 'application/pdf');
@@ -114,13 +116,43 @@ final class WorkerTest extends ObjectsConformanceTestCase
         self::assertSame(FileMaxSize::MAX, filesize('/tmp/files/ticket/' . self::id(1)));
     }
 
+    public function testAWorkerNeverMixesUpWhoReadsNorWritesDownWithWhat(): void
+    {
+        // GIVEN
+        $this->define('ticket', [['name' => 'points', 'kind' => 'integer', 'filterable' => true]]);
+
+        foreach ([1, 2] as $number) {
+            $this->write($this->connection, 'ticket', $number, \sprintf('{"points": %d}', $number));
+        }
+
+        $tokens = array_map(fn(int $points): string => $this->access()->token('reader', ['ticket' => ['filter' => 'points == given.points', 'classifications' => ['public' => 'show']]], ['points' => $points]), [1 => 1, 2 => 2]);
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $statuses = [];
+
+        // WHEN
+        foreach ([1, 2, null, 1, 2] as $who) {
+            foreach ([1, 2] as $number) {
+                $statuses[] = $this->server->answer('GET', '/objects/ticket/' . self::id($number), token: $who === null ? null : $tokens[$who])[0];
+            }
+        }
+
+        $statuses[] = $this->server->answer('GET', '/files/ticket/' . self::id(1) . '?access_token=' . $tokens[1])[0];
+        $this->server->stop();
+
+        // THEN
+        self::assertSame([200, 404, 404, 200, 401, 401, 200, 404, 404, 200, 401], $statuses);
+        self::assertStringNotContainsString($tokens[1], $this->server->log());
+        self::assertStringNotContainsString('access_token', $this->server->log());
+    }
+
     /** SQLite has no connection to lose, and answers all the same. */
     public function testAWorkerOutlivesItsConnectionToTheDatabase(): void
     {
         // GIVEN
         $this->server = new RunningServer('http.pool.num_workers=1');
         $worker = $this->server->workers();
-        $before = $this->server->answer('GET', '/types');
+        $token = $this->token('nothing');
+        $before = $this->server->answer('GET', '/types', token: $token);
         $platform = $this->connection->getDatabasePlatform();
 
         // WHEN
@@ -137,7 +169,30 @@ final class WorkerTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame(200, $before[0]);
-        self::assertSame($before, $this->server->answer('GET', '/types'));
+        self::assertSame($before, $this->server->answer('GET', '/types', token: $token));
         self::assertSame($worker, $this->server->workers());
+    }
+
+    /**
+     * @param list<array{0: string, 1: string, 2?: string}> $requests
+     *
+     * @return list<array{int, string}>
+     */
+    private function answers(array $requests, string $token): array
+    {
+        $server = $this->server ?? self::fail('There is no server.');
+
+        return array_map(static fn(array $request): array => $server->answer($request[0], $request[1], $request[2] ?? null, token: $token), $requests);
+    }
+
+    /** @return string a token that shows everything of these types */
+    private function token(string ...$types): string
+    {
+        return $this->access()->token('everything', array_fill_keys($types, ['classifications' => ['public' => 'show']]));
+    }
+
+    private function access(): StoredAccess
+    {
+        return StoredAccess::in(self::getContainer());
     }
 }

@@ -4,34 +4,41 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
+use App\Application\Access\Exception\AccessTokenRefused;
+use App\Application\Access\Exception\TokenForOneFile;
+use App\Application\Access\Exception\TypeNotReadable;
+use App\Application\Access\Reader;
+use App\Application\Access\VisibleTypes;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\Port\ObjectRegistry;
 use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Types\Exception\TypeNotFound;
-use App\Application\Types\GetType;
 use App\Domain\Objects\Exception\ObjectIsDeleted;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\TypeName;
 
 final readonly class GetObject
 {
-    public function __construct(private GetType $getType, private SelectionParser $selections, private ReadSelection $read, private ObjectRegistry $registry) {}
+    public function __construct(private VisibleTypes $types, private SelectionParser $selections, private ReadSelection $read, private ObjectRegistry $registry) {}
 
     /**
      * @param string $select an empty one asks for every field
      *
      * @throws TypeNotFound
+     * @throws TypeNotReadable
+     * @throws TokenForOneFile
+     * @throws AccessTokenRefused
      * @throws QueryNotValid
      * @throws ObjectNotFound
      * @throws ObjectIsDeleted
      * @throws ReadInterrupted
      */
-    public function __invoke(TypeName $typeName, ObjectId $id, string $select = ''): ShownObject
+    public function __invoke(Reader $reader, TypeName $typeName, ObjectId $id, string $select = ''): ShownObject
     {
-        $type = ($this->getType)($typeName);
-        $selection = $this->selections->parse($select, $type);
+        $type = $this->types->find($reader, $typeName);
+        $selection = $this->selections->parse($reader, $select, $type);
         $query = ObjectQuery::one($type, $id, $selection->fieldsToRead());
         $object = ($this->read)($query, $selection)->last();
 

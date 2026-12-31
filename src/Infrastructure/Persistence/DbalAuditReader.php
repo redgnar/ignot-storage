@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\AuditEntries;
 use App\Application\Objects\AuditEntry;
 use App\Application\Objects\ChangeOperation;
@@ -14,19 +15,18 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\FieldNames;
-use App\Domain\Types\Type;
 use Doctrine\DBAL\Connection;
 
 final readonly class DbalAuditReader implements AuditReader
 {
-    public function __construct(private Connection $connection) {}
+    public function __construct(private Connection $connection, private ObjectQueryCompiler $compiler) {}
 
-    public function list(Type $type, ObjectId $id, PageSize $size, ?ChangeNumber $before): AuditEntries
+    public function list(VisibleType $type, ObjectId $id, PageSize $size, ?ChangeNumber $before): AuditEntries
     {
         $query = $this->connection->createQueryBuilder()
             ->select('seq', 'operation', 'rev', 'fields', 'created_at', 'created_by')
-            ->from(TypeTableNames::changes($type->definition->name))
-            ->where('object_id = :id')
+            ->from(TypeTableNames::changes($type->type->definition->name), 'c')
+            ->where('c.object_id = :id')
             ->setParameter('id', $id->value)
             ->orderBy('seq', 'DESC')
             ->setMaxResults($size->value + 1);
@@ -36,7 +36,7 @@ final readonly class DbalAuditReader implements AuditReader
         }
 
         /** @var list<array{seq: int|numeric-string, operation: string, rev: int|numeric-string, fields: string, created_at: string, created_by: string}> $rows */
-        $rows = $query->fetchAllAssociative();
+        $rows = $this->compiler->within($query, $type, 'c.object_id')->fetchAllAssociative();
 
         return new AuditEntries(...array_map(
             static fn(array $row): AuditEntry => new AuditEntry(

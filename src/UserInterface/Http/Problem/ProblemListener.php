@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Problem;
 
+use App\Application\Access\Exception\AccessTokenRefused;
+use App\Application\Access\Exception\ChangesNotReadable;
 use App\Application\Access\Exception\ProfileNotFound;
+use App\Application\Access\Exception\TokenForOneFile;
+use App\Application\Access\Exception\TypeNotReadable;
 use App\Application\Files\Exception\FileNotFound;
 use App\Application\Objects\Exception\ChangeNotReached;
 use App\Application\Objects\Exception\DeletionTooLarge;
@@ -53,6 +57,8 @@ final class ProblemListener
         $exception = $event->getThrowable();
         $response = match (true) {
             $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid, $exception instanceof ProfileNotValid, $exception instanceof AccessTokenRequestNotValid => self::bodyNotValid($exception)->toResponse(),
+            $exception instanceof AccessTokenRefused => new Problem(Response::HTTP_UNAUTHORIZED, $exception->getMessage())->toResponse(['WWW-Authenticate' => 'Bearer']),
+            $exception instanceof TokenForOneFile, $exception instanceof TypeNotReadable, $exception instanceof ChangesNotReadable => new Problem(Response::HTTP_FORBIDDEN, $exception->getMessage())->toResponse(),
             $exception instanceof RevisionNotRestorable => new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), self::errors($exception->findings))->toResponse(),
             $exception instanceof ObjectReferenced => self::referenced($exception)->toResponse(),
             $exception instanceof QueryNotValid => self::queryNotValid($exception)->toResponse(),

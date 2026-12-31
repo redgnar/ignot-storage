@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Files;
 
+use App\Application\Access\Reader;
 use App\Application\Files\DownloadFile;
 use App\Domain\Files\FileId;
 use App\Domain\Files\FileName;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Access\ReaderResolver;
 use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -27,8 +29,9 @@ final readonly class DownloadFileAction
     public function __construct(private DownloadFile $downloadFile) {}
 
     #[Route('/files/{type}/{id}', name: self::ROUTE, requirements: ['type' => TypeName::PATTERN], defaults: Door::BOTH, methods: ['GET'])]
-    #[OA\Get(summary: 'The bytes of a file that an object has, or had in an earlier revision.')]
+    #[OA\Get(summary: 'The bytes of a file that an object has, or had in an earlier revision.', security: ReaderResolver::SECURITY)]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))]
+    #[OA\Parameter(name: ReaderResolver::PARAMETER, in: 'query', required: false, description: 'In place of the header, a token that is "only" for this file.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'If-None-Match', in: 'header', required: false, description: 'The "ETag" of an earlier answer.', schema: new OA\Schema(type: 'string'))]
     #[OA\Response(
         response: 200,
@@ -41,11 +44,13 @@ final readonly class DownloadFileAction
     )]
     #[OA\Response(response: 304, description: 'The caller has these bytes already.')]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 401, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 403, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 410, ref: '#/components/responses/Problem')]
-    public function __invoke(TypeName $type, FileId $id, Request $request): Response
+    public function __invoke(Reader $reader, TypeName $type, FileId $id, Request $request): Response
     {
-        $download = ($this->downloadFile)($type, $id);
+        $download = ($this->downloadFile)($reader, $type, $id);
         // A subclass of it would not be streamed by the worker.
         $response = new StreamedResponse(headers: [
             'Content-Type' => $download->facts->mediaType->value,

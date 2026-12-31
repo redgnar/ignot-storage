@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Files;
 
+use App\Application\Access\VisibleTypes;
 use App\Application\Files\CheckFiles;
 use App\Application\Files\DownloadFile;
 use App\Application\Files\FileFinding;
@@ -29,6 +30,7 @@ use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Tests\Application\Access\Readers;
 use App\Tests\Application\Files\Fake\InMemoryFiles;
 use App\Tests\Application\Files\Fake\InMemoryStorage;
 use App\Tests\Application\Files\Fake\PathInspector;
@@ -416,11 +418,11 @@ final class FilesGoingAwayTest extends DefinitionTestCase
     /** @return list<int> the files that can be downloaded */
     private function available(string $type): array
     {
-        $download = new DownloadFile(new GetType($this->types), $this->files, $this->storage);
+        $download = new DownloadFile(new VisibleTypes(new GetType($this->types)), $this->objects, $this->files, $this->storage);
 
         return array_values(array_filter([1, 2], static function (int $number) use ($download, $type): bool {
             try {
-                $download(new TypeName($type), new FileId(self::id($number)));
+                $download(Readers::ofAll($type), new TypeName($type), new FileId(self::id($number)));
 
                 return true;
             } catch (\RuntimeException|FileIsRemoved) {

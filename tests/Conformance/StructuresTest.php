@@ -127,7 +127,7 @@ final class StructuresTest extends ObjectsConformanceTestCase
 
         foreach (['address.city == null' => 2, 'address.city != null' => 5] as $filter => $count) {
             // WHEN
-            $page = $this->listOf()(new TypeName('customer'), new ListParameters('name', $filter, '', '', new PageSize(10)));
+            $page = $this->listOf()($this->everybody(), new TypeName('customer'), new ListParameters('name', $filter, '', '', new PageSize(10)));
 
             // THEN
             self::assertCount($count, $page->objects, $filter);
@@ -168,7 +168,7 @@ final class StructuresTest extends ObjectsConformanceTestCase
         $this->customers();
 
         // WHEN
-        $page = $this->listOf()(new TypeName('customer'), new ListParameters('other', "address.city == 'Kraków'", '-address.city', '', new PageSize(1)));
+        $page = $this->listOf()($this->everybody(), new TypeName('customer'), new ListParameters('other', "address.city == 'Kraków'", '-address.city', '', new PageSize(1)));
 
         // THEN
         $object = $page->objects->last()?->view;
@@ -215,7 +215,7 @@ final class StructuresTest extends ObjectsConformanceTestCase
         $cursor = '';
 
         do {
-            $page = $this->listOf()(new TypeName('customer'), new ListParameters('', $filter, $sort, $cursor, new PageSize($size)));
+            $page = $this->listOf()($this->everybody(), new TypeName('customer'), new ListParameters('', $filter, $sort, $cursor, new PageSize($size)));
 
             foreach ($page->objects as $object) {
                 $numbers[] = (int) substr($object->view->id->value, -12);

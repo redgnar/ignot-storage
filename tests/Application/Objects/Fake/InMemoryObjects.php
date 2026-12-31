@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects\Fake;
 
+use App\Application\Access\VisibleType;
 use App\Application\Files\ClaimFiles;
 use App\Application\Objects\CheckReferences;
 use App\Application\Objects\DependentIds;
@@ -107,9 +108,13 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         return new ObjectIds(...array_filter(iterator_to_array($ids), fn(ObjectId $id): bool => ($this->objects[$type->value . ' ' . $id->value] ?? null)?->content !== null));
     }
 
-    public function presence(Type $type, ObjectId $id): ObjectPresence
+    public function presence(VisibleType $type, ObjectId $id): ObjectPresence
     {
-        $object = $this->objects[self::key($type, $id)] ?? null;
+        $object = $this->objects[self::key($type->type, $id)] ?? null;
+
+        if ($type->rows !== null && ($object?->content === null || !self::meets($type->rows, $object->content))) {
+            return ObjectPresence::Never;
+        }
 
         return $object === null ? ObjectPresence::Never : ($object->content === null ? ObjectPresence::Deleted : ObjectPresence::There);
     }
@@ -117,6 +122,7 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
     public function saving(InMemoryFiles $files = new InMemoryFiles()): SaveObject
     {
         $this->files = $files;
+        $files->objects = $this;
 
         return new SaveObject($this, new CheckReferences($this), new ClaimFiles($files), $files);
     }
@@ -189,6 +195,7 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
             $value = $sorted === null ? null : $sorted->valueIn($object->content);
 
             return ($query->filter === null || self::meets($query->filter, $object->content))
+                && ($query->rows === null || self::meets($query->rows, $object->content))
                 && ($query->ids === null || $query->ids->has($object->id))
                 && ($query->after === null || self::compare($query, [$value, $object->id], [$query->after->value, $query->after->id]) > 0);
         });
@@ -209,7 +216,12 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         return $work($this);
     }
 
-    public function firstDependents(Type $type, ObjectIds $owners, int $each): DependentIds
+    public function ids(ObjectQuery $query): ObjectIds
+    {
+        return new ObjectIds(...array_map(static fn(ObjectView $object): ObjectId => $object->id, iterator_to_array($this->read($query), false)));
+    }
+
+    public function firstDependents(VisibleType $type, ObjectIds $owners, int $each): DependentIds
     {
         $dependents = new DependentIds();
 
@@ -217,7 +229,7 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
             $ids = [];
 
             foreach ($this->objects as $key => $object) {
-                if ($this->types[$key]->id->value === $type->id->value && ($this->owners[$key] ?? null)?->value === $owner->value && $object->content !== null) {
+                if ($this->types[$key]->id->value === $type->type->id->value && ($this->owners[$key] ?? null)?->value === $owner->value && $object->content !== null && ($type->rows === null || self::meets($type->rows, $object->content))) {
                     $ids[] = $object->id;
                 }
             }

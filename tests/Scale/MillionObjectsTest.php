@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Scale;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\ListParameters;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectQuery;
@@ -121,7 +122,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
             foreach (['first', 'second'] as $page) {
                 // WHEN
                 $start = microtime(true);
-                $answer = $list(new TypeName('sale'), new ListParameters('', $filter, $sort, $cursor, new PageSize(50)));
+                $answer = $list($this->everybody(), new TypeName('sale'), new ListParameters('', $filter, $sort, $cursor, new PageSize(50)));
                 $milliseconds = (microtime(true) - $start) * 1000;
                 $cursor = $answer->next ?? '';
                 fwrite(\STDERR, \sprintf("\n%-50s by %-10s %-6s %3d objects %7.1f ms\n", $filter, $sort, $page, \count($answer->objects), $milliseconds));
@@ -153,13 +154,13 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
     {
         foreach (['sale' => 'buyer{name}', 'buyer' => 'name,sale{total,status,tags}'] as $name => $select) {
             $start = microtime(true);
-            $this->listObjects($reader)(new TypeName($name), new ListParameters($select, '', '', '', new PageSize(100)));
+            $this->listObjects($reader)($this->everybody(), new TypeName($name), new ListParameters($select, '', '', '', new PageSize(100)));
             fwrite(\STDERR, \sprintf("\n100 of %s with %s %.1f ms\n", $name, $select, (microtime(true) - $start) * 1000));
         }
 
         $compiler = new ObjectQueryCompiler($this->connection);
         $owner = $type->definition->fields->owner() ?? self::fail('It has no owner.');
-        $dependents = $compiler->dependents($type, $owner, 21, ...array_map(static fn(int $number): ObjectId => new ObjectId('0195c1a2-7b3e-7f10-9c44-' . (100_000_000_000 + $number)), range(1, 100)));
+        $dependents = $compiler->dependents(VisibleType::everything($type), $owner, 21, ...array_map(static fn(int $number): ObjectId => new ObjectId('0195c1a2-7b3e-7f10-9c44-' . (100_000_000_000 + $number)), range(1, 100)));
         $plan = $this->plan($dependents->getSQL(), $dependents->getParameters());
         fwrite(\STDERR, "\nwhat depends on the objects of a page\n    " . substr($plan, 0, 500) . "\n");
         self::assertTrue($this->usesAnIndex($plan), $plan);
@@ -213,7 +214,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         foreach ([false, true] as $descending) {
             foreach ([null, new PagePosition(new TextValue('city 103000', new TextMinLength(0), new TextMaxLength(50)), new ObjectId('0195c1a2-7b3e-7f10-9c44-100000500000'))] as $after) {
                 // WHEN
-                $query = ObjectQuery::page($type, $type->definition->fields, null, new ObjectSort(new LocatedField($city, $structure), $descending), new PageSize(50), $after);
+                $query = ObjectQuery::page(VisibleType::everything($type), $type->definition->fields, null, new ObjectSort(new LocatedField($city, $structure), $descending), new PageSize(50), $after);
 
                 foreach (new ObjectQueryCompiler($this->connection)->compile($query) as $part) {
                     $plan = $this->plan($part->setMaxResults(51)->getSQL(), $part->getParameters());

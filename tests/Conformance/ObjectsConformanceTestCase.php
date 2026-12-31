@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\Reader;
+use App\Application\Access\VisibleTypes;
 use App\Application\Files\ClaimFiles;
 use App\Application\Objects\CheckReferences;
 use App\Application\Objects\DeleteObject;
@@ -40,6 +42,7 @@ use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
+use App\Tests\Application\Access\Readers;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Psr\Clock\ClockInterface;
@@ -108,7 +111,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new GetVersionedType(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()))),
             new DbalWriteTransaction($this->connection, 1),
             self::repository($this->connection),
-            new DbalRevisionReader($this->connection),
+            new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection)),
             self::saveObject($this->connection),
             new MockClock('2026-12-29 ' . $time . ' +01:00'),
         )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;
@@ -134,14 +137,25 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
 
     protected function listObjects(?ObjectReader $objects = null): ListObjects
     {
-        return new ListObjects(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser())), $this->selections(), new ReadSelection($objects ?? self::reader($this->connection)));
+        return new ListObjects($this->visible(), $this->selections(), new ReadSelection($objects ?? self::reader($this->connection)));
     }
 
     protected function selections(): SelectionParser
     {
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
 
-        return new SelectionParser(new GetType($types), new DbalReferrerReader($this->connection, $types));
+        return new SelectionParser($this->visible(), new DbalReferrerReader($this->connection, $types));
+    }
+
+    protected function visible(): VisibleTypes
+    {
+        return new VisibleTypes(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser())));
+    }
+
+    /** Of every type a test has defined. */
+    protected function everybody(): Reader
+    {
+        return Readers::ofAll(...array_map(static fn(TypeName $name): string => $name->value, $this->defined));
     }
 
     protected static function id(int $number): string

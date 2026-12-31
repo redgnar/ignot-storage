@@ -15,7 +15,7 @@ nelmio_api_doc:
                 token:
                     type: http
                     scheme: bearer
-                    description: An access token.
+                    description: An access token. Everything that shows a type, an object or a file needs one.
         security:
             - {}
             - application: []

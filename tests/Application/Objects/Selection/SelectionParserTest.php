@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects\Selection;
 
+use App\Application\Access\Exception\TypeNotReadable;
+use App\Application\Access\VisibleType;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\QueryFinding;
 use App\Application\Objects\Selection\SelectedFields;
@@ -13,6 +15,7 @@ use App\Domain\Files\FileHash;
 use App\Domain\Files\FileName;
 use App\Domain\Files\FileSize;
 use App\Domain\Types\Field\MediaType;
+use App\Tests\Application\Access\Readers;
 use App\Tests\Application\Objects\SelectionTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -21,7 +24,7 @@ final class SelectionParserTest extends SelectionTestCase
     #[DataProvider('selections')]
     public function testItSaysWhatToShow(string $select, string $expected, string $type = 'order'): void
     {
-        self::assertSame($expected, self::text($this->parser()->parse($select, $this->type($type))));
+        self::assertSame($expected, self::text($this->parser()->parse(self::reader(), $select, VisibleType::everything($this->type($type)))));
     }
 
     /** @return iterable<string, array{0: string, 1: string, 2?: string}> */
@@ -50,7 +53,7 @@ final class SelectionParserTest extends SelectionTestCase
     {
         try {
             // WHEN
-            $this->parser()->parse($select, $this->type($type));
+            $this->parser()->parse(self::reader(), $select, VisibleType::everything($this->type($type)));
             self::fail('The selection was accepted.');
         } catch (QueryNotValid $refusal) {
             // THEN
@@ -89,6 +92,37 @@ final class SelectionParserTest extends SelectionTestCase
         yield 'braces after braces' => ['customer{name}{name}', $syntax('Unexpected "{" after 14 characters.')];
         yield 'more characters than a selection has' => [str_repeat('ą', 4001), $syntax('A selection has at most 4000 characters.')];
         yield 'as many characters as a selection has' => [str_repeat('ą', 4000), [\sprintf('select query.unknown_field The type "order" has no field "%s", and no type of this name depends on it.', str_repeat('ą', 4000))]];
+    }
+
+    public function testATypeThatDoesNotExistForWhoReadsIsNotOpened(): void
+    {
+        // GIVEN
+        $order = VisibleType::everything($this->type('order'));
+        $customer = VisibleType::everything($this->type('customer'));
+
+        // THEN
+        // The same request works for whoever sees more, so nothing is said about what is inside the braces.
+        self::assertSame('order(customer,others)', self::text($this->parser()->parse(Readers::ofAll('order'), 'customer{name,nothing},others{address{city}}', $order)));
+
+        foreach (['address{city}', 'nothing{city}'] as $select) {
+            try {
+                // WHEN
+                $this->parser()->parse(Readers::ofAll('customer'), $select, $customer);
+                self::fail('The selection was accepted.');
+            } catch (QueryNotValid $refusal) {
+                // THEN
+                self::assertSame(\sprintf('The type "customer" has no field "%s", and no type of this name depends on it.', strtok($select, '{')), $refusal->findings[0]->message);
+            }
+        }
+    }
+
+    public function testATypeThatIsShownInPartOnlyIsNotOpened(): void
+    {
+        // THEN
+        $this->expectException(TypeNotReadable::class);
+
+        // WHEN
+        $this->parser()->parse(Readers::with(['order' => [], 'customer' => ['fields' => ['name' => 'hide']]]), 'customer{parent}', VisibleType::everything($this->type('order')));
     }
 
     private static function facts(): FileFacts

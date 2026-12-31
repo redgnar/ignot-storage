@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Access\VisibleType;
 use App\Application\Files\Port\FileReader;
 use App\Domain\Files\FileId;
 use App\Domain\Files\StoredFile;
@@ -14,12 +15,14 @@ use Doctrine\DBAL\Connection;
 /** @phpstan-import-type Row from FileRow */
 final readonly class DbalFileReader implements FileReader
 {
-    public function __construct(private Connection $connection) {}
+    public function __construct(private Connection $connection, private ObjectQueryCompiler $compiler) {}
 
-    public function find(Type $type, FileId $id): ?StoredFile
+    public function find(VisibleType $type, FileId $id): ?StoredFile
     {
+        $select = $this->connection->createQueryBuilder()->select('f.*')->from(TypeTableNames::files($type->type->definition->name), 'f');
+        $select->where('f.id = ' . $select->createNamedParameter($id->value));
         /** @var Row|false $row */
-        $row = $this->connection->fetchAssociative(\sprintf('SELECT * FROM %s WHERE id = ?', TypeTableNames::files($type->definition->name)), [$id->value]);
+        $row = $this->compiler->within($select, $type, 'f.object_id')->fetchAssociative();
 
         return $row === false ? null : FileRow::read($row);
     }

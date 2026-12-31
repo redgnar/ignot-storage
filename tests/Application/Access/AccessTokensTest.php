@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Application\Access;
 
 use App\Application\Access\Exception\AccessTokenRefused;
-use App\Application\Access\FindAccessToken;
+use App\Application\Access\FindReader;
 use App\Application\Access\IssuedToken;
+use App\Application\Access\Reader;
 use App\Application\Access\RemoveEndedTokens;
 use App\Application\Access\WithdrawAccessToken;
-use App\Domain\Access\AccessToken;
 use App\Domain\Access\AccessTokenText;
 use App\Domain\Access\GivenValue;
+use App\Domain\Types\TypeName;
+use App\Tests\Application\Access\Fake\InMemoryAccess;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -31,7 +33,7 @@ final class AccessTokensTest extends AccessTestCase
         $issued = $this->issue(\sprintf('{"profile": "worker", "actor": "u-17", "values": {"unit": "/objects/unit/%s", "city": "a"}}', self::UNIT));
 
         // THEN
-        $token = $this->find($issued->text);
+        $token = $this->tokens->find($issued->text->hash()) ?? self::fail('There is no token.');
         self::assertSame('2026-12-31 12:15:00', $issued->endsAt->format('Y-m-d H:i:s'));
         self::assertEquals($issued->endsAt, $token->endsAt);
         self::assertSame(['worker', 'u-17', null], [$token->grant->profile->value, $token->grant->actor->value, $token->grant->only]);
@@ -45,7 +47,7 @@ final class AccessTokensTest extends AccessTestCase
         $issued = $this->issue(self::forFile('contract', $file));
 
         // THEN
-        self::assertSame($file, $this->find($issued->text)->grant->only?->file->value);
+        self::assertSame($file, $this->find($issued->text)->only?->file->value);
         self::assertSame('2026-12-31 12:01:00', $issued->endsAt->format('Y-m-d H:i:s'));
     }
 
@@ -122,8 +124,8 @@ final class AccessTokensTest extends AccessTestCase
             }
         }
 
-        self::assertSame(array_fill(0, 3, 'The access token is not valid.'), $messages);
-        self::assertSame('auditor', $this->find($valid)->grant->profile->value);
+        self::assertSame(array_fill(0, 3, 'Reading needs a valid access token.'), $messages);
+        self::assertNotNull($this->find($valid)->ruleOf(new TypeName('contract')));
     }
 
     public function testOnlyTokensThatHaveEndedAreRemoved(): void
@@ -139,9 +141,39 @@ final class AccessTokensTest extends AccessTestCase
         self::assertNotNull($this->tokens->find($valid->hash()));
     }
 
-    private function find(AccessTokenText $text): AccessToken
+    public function testOnlyATokenForAFileIsTakenFromAnAddress(): void
     {
-        return new FindAccessToken($this->tokens, $this->clock)($text);
+        // GIVEN
+        $file = $this->issue(self::forFile('contract', 'scan'))->text;
+        $usual = $this->issue('{"profile": "auditor", "actor": "u-17"}')->text;
+
+        // THEN
+        self::assertSame('scan', $this->find($file, true)->only?->file->value);
+        self::assertSame('scan', $this->find($file)->only?->file->value);
+        $this->expectException(AccessTokenRefused::class);
+
+        // WHEN
+        $this->find($usual, true);
+    }
+
+    public function testATokenWithoutAValueItsProfileAsksForNowIsRefused(): void
+    {
+        // GIVEN
+        $token = $this->issue('{"profile": "auditor", "actor": "u-17"}')->text;
+        $this->save('auditor', '{"description": "B.", "types": {"contract": {}, "unit": {}}}');
+        self::assertNotNull($this->find($token)->ruleOf(new TypeName('unit')));
+        $this->save('auditor', '{"description": "B.", "parameters": ["n"], "types": {"contract": {"filter": "number == given.n"}, "unit": {}}}');
+
+        // THEN
+        $this->expectException(AccessTokenRefused::class);
+
+        // WHEN
+        $this->find($token);
+    }
+
+    private function find(AccessTokenText $text, bool $inAddress = false): Reader
+    {
+        return new FindReader(new InMemoryAccess($this->tokens, $this->profiles), $this->clock)($text, $inAddress);
     }
 
     private static function forFile(string $type, string $file, int $seconds = 0): string

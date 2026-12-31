@@ -15,7 +15,6 @@ use App\Application\Objects\ReadSelection;
 use App\Application\Objects\ShownObject;
 use App\Application\Objects\ShownSize;
 use App\Application\PageSize;
-use App\Application\Types\GetType;
 use App\Domain\Files\FileFacts;
 use App\Domain\Files\FileHash;
 use App\Domain\Files\FileId;
@@ -84,10 +83,10 @@ final class ReadSelectionTest extends SelectionTestCase
             $this->write('address', $number + 100, $number === 100 ? '{"customer": "1"}' : '{"customer": "2"}');
         }
 
-        $list = new ListObjects(new GetType($this->types), $this->parser(), new ReadSelection($this->objects));
+        $list = new ListObjects($this->visible(), $this->parser(), new ReadSelection($this->objects));
 
         // WHEN
-        $page = $list(new TypeName('customer'), new ListParameters('address{city}', '', '-id', '', new PageSize(3)));
+        $page = $list(self::reader(), new TypeName('customer'), new ListParameters('address{city}', '', '-id', '', new PageSize(3)));
 
         // THEN
         $found = [];
@@ -100,7 +99,7 @@ final class ReadSelectionTest extends SelectionTestCase
 
         // WHEN
         $next = $page->objects->last()?->dependents()['address']->next;
-        $rest = $list(new TypeName('address'), new ListParameters('', \sprintf("customer == '%s'", self::id(1)), '', $next ?? '', new PageSize(10)));
+        $rest = $list(self::reader(), new TypeName('address'), new ListParameters('', \sprintf("customer == '%s'", self::id(1)), '', $next ?? '', new PageSize(10)));
 
         // THEN
         self::assertSame([120, 200], array_map(self::number(...), iterator_to_array($rest->objects)));
@@ -133,7 +132,7 @@ final class ReadSelectionTest extends SelectionTestCase
             $this->write('order', $number, $document(OpeningBudget::MAX_OBJECTS / 10));
         }
 
-        $list = fn(): ObjectPage => new ListObjects(new GetType($this->types), $this->parser(), new ReadSelection($this->objects))(new TypeName('order'), new ListParameters('others{name}', '', '', '', new PageSize(100)));
+        $list = fn(): ObjectPage => new ListObjects($this->visible(), $this->parser(), new ReadSelection($this->objects))(self::reader(), new TypeName('order'), new ListParameters('others{name}', '', '', '', new PageSize(100)));
 
         // THEN
         self::assertCount(10, $list()->objects);
@@ -339,7 +338,7 @@ final class ReadSelectionTest extends SelectionTestCase
 
     private function get(string $type, int $number, string $select): ShownObject
     {
-        return new GetObject(new GetType($this->types), $this->parser(), new ReadSelection($this->objects), $this->objects)(new TypeName($type), new ObjectId(self::id($number)), $select);
+        return new GetObject($this->visible(), $this->parser(), new ReadSelection($this->objects), $this->objects)(self::reader(), new TypeName($type), new ObjectId(self::id($number)), $select);
     }
 
     private function file(int $number, string $field, ?string $name = null): void

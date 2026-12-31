@@ -14,9 +14,17 @@ use App\Application\Objects\Filter\FilterParser;
 use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Objects\Filter\ParameterUse;
 use App\Application\Objects\QueryFinding;
+use App\Application\Types\TypeNames;
+use App\Domain\Access\GivenValue;
+use App\Domain\Access\GivenValues;
+use App\Domain\Access\ParameterName;
+use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\TypeDefinitionParser;
+use App\Domain\Types\TypeName;
 use App\Tests\Domain\Types\DefinitionTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class FilterParserTest extends DefinitionTestCase
 {
@@ -208,6 +216,55 @@ final class FilterParserTest extends DefinitionTestCase
         yield 'that may be missing' => ['total == given?.a', ['query.not_allowed']];
         yield 'another field' => ['total == address.floor', ['query.not_allowed']];
         yield 'too many of them' => [implode(' or ', array_fill(0, 101, 'total == given.a')), ['query.not_valid']];
+    }
+
+    public function testAProfileIsFilledWithTheValuesOfAToken(): void
+    {
+        // GIVEN
+        $values = new GivenValues(new GivenValue(new ParameterName('a'), 7), new GivenValue(new ParameterName('b'), 'x'));
+
+        // THEN
+        self::assertSame(
+            '((total == 7 or address.city == x) or some tags(tags == x))',
+            self::written(FilterParser::filled('total == given.a or address.city == given.b or tags == given.b', self::fields(), $values)),
+        );
+    }
+
+    #[TestWith(['total == given.b'])]
+    #[TestWith(['total == given.c'])]
+    #[TestWith(['total == 1 or total in [2, given.c]'])]
+    public function testAValueThatIsMissingOrDoesNotFitLeavesNoFilter(string $expression): void
+    {
+        // THEN
+        $this->expectException(ValueNotValid::class);
+
+        // WHEN
+        FilterParser::filled($expression, self::fields(), new GivenValues(new GivenValue(new ParameterName('b'), 'x')));
+    }
+
+    public function testAReferenceToAnUnknownTypeNeverSaysItsName(): void
+    {
+        // GIVEN
+        $fields = new TypeDefinitionParser()->parse('{"name": "a", "description": "A.", "fields": [{"name": "to", "kind": "reference", "to": "secret", "classification": "public", "description": "A."}]}')->fields;
+        $id = '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11';
+        $refusal = static function (string $value, TypeNames $known) use ($fields): ?string {
+            try {
+                FilterParser::parse(\sprintf('to == %s', $value), $fields, $known);
+
+                return null;
+            } catch (QueryNotValid $refusal) {
+                return $refusal->findings[0]->message;
+            }
+        };
+
+        // WHEN
+        $messages = array_map(static fn(string $value): ?string => $refusal($value, new TypeNames(new TypeName('a'))), ["'/objects/secret/{$id}'", "'/objects/other/{$id}'", "'x'", '1']);
+
+        // THEN
+        self::assertSame(array_fill(0, 4, 'The field "to" cannot have this value. The id of an object is a UUID of version 7.'), $messages);
+        self::assertNull($refusal("'{$id}'", new TypeNames(new TypeName('a'))));
+        self::assertNull($refusal("'/objects/secret/{$id}'", new TypeNames(new TypeName('secret'))));
+        self::assertStringContainsString('"secret"', (string) $refusal("'x'", new TypeNames(new TypeName('secret'))));
     }
 
     public function testTheLimitsAreAllowed(): void

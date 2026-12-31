@@ -51,6 +51,7 @@ services:
 
     App\Domain\Access\AccessTokenRepository: '@App\Infrastructure\Persistence\DbalAccessTokenRepository'
     App\Domain\Access\ProfileRepository: '@App\Infrastructure\Persistence\DbalProfileRepository'
+    App\Application\Access\Port\AccessReader: '@App\Infrastructure\Persistence\DbalAccessReader'
     App\Application\Access\Port\ProfileCatalogue: '@App\Infrastructure\Persistence\DbalProfileCatalogue'
 
     App\Application\Access\Port\TrustedCallers:

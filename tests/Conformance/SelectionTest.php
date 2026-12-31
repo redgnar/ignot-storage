@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\ListParameters;
@@ -172,7 +173,7 @@ final class SelectionTest extends ObjectsConformanceTestCase
             $type = new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()))(new TypeName('customer'));
             $fields = array_filter(iterator_to_array($type->definition->fields), static fn(Field $field): bool => $field->name->value === $select);
 
-            return $snapshot->read(ObjectQuery::named($type, new Fields(...array_values($fields)), new ObjectIds(...array_map(static fn(int $number): ObjectId => new ObjectId(self::id($number)), range(1, 11)))));
+            return $snapshot->read(ObjectQuery::named(VisibleType::everything($type), new Fields(...array_values($fields)), new ObjectIds(...array_map(static fn(int $number): ObjectId => new ObjectId(self::id($number)), range(1, 11)))));
         });
 
         try {
@@ -217,7 +218,7 @@ final class SelectionTest extends ObjectsConformanceTestCase
 
             foreach (['customer', 'address'] as $name) {
                 $type = $types(new TypeName($name));
-                $snapshot->read(ObjectQuery::named($type, $type->definition->fields, $ids));
+                $snapshot->read(ObjectQuery::named(VisibleType::everything($type), $type->definition->fields, $ids));
             }
         });
     }
@@ -296,7 +297,7 @@ final class SelectionTest extends ObjectsConformanceTestCase
 
     private function page(string $type, string $select, int $size, ?ObjectReader $reader = null): ObjectPage
     {
-        return $this->listObjects($reader)(new TypeName($type), new ListParameters($select, '', '', '', new PageSize($size)));
+        return $this->listObjects($reader)($this->everybody(), new TypeName($type), new ListParameters($select, '', '', '', new PageSize($size)));
     }
 
     private static function number(ShownObject|ObjectId $object): int
