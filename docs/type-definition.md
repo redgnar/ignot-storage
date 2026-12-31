@@ -222,6 +222,20 @@ This keeps the active contracts of a unit in the order of their end fast: `GET /
 - The fields are `filterable` ones of the type itself, not of a `structure` or a `list`. Counted as for `filterable`, they can have 650 characters together.
 - Each lookup takes space and makes every write a little slower, so name the lists somebody waits for.
 
+They are the one part of a definition that can change while the type has objects:
+
+```http
+PUT /types/contract/lookups
+Content-Type: application/json
+
+{"lookups": [{"equal": ["unit", "status"], "sort": "ends_on"}]}
+```
+
+- **Send all of them.** One that is left out goes, and an empty list removes every one.
+- `204` answers when they can be used. That takes longer the more objects there are: seconds for a million. **Sending the same again is always safe**, and finishes what was interrupted.
+- `503` says that somebody is changing a type at the moment, maybe still this one. Send it again later.
+- The version of the type stays, because no object is read or written differently. Defining the type again with the lookups it had before is `409`.
+
 ## Refusals
 
 A refused definition comes back with a list of findings. Each has a JSON Pointer to what is wrong,

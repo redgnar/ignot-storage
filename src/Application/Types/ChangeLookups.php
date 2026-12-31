@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Types;
+
+use App\Application\Types\Exception\DefinitionLockTaken;
+use App\Application\Types\Exception\TypeNotFound;
+use App\Application\Types\Port\DefinitionLock;
+use App\Application\Types\Port\LookupIndexes;
+use App\Domain\Types\Exception\DefinitionNotValid;
+use App\Domain\Types\TypeDefinitionParser;
+use App\Domain\Types\TypeName;
+use App\Domain\Types\TypeRepository;
+
+final readonly class ChangeLookups
+{
+    public function __construct(
+        private GetType $getType,
+        private TypeDefinitionParser $parser,
+        private DefinitionLock $lock,
+        private TypeRepository $types,
+        private LookupIndexes $indexes,
+    ) {}
+
+    /**
+     * Repeating it changes nothing, or finishes what was interrupted.
+     *
+     * @throws TypeNotFound
+     * @throws DefinitionNotValid
+     * @throws DefinitionLockTaken
+     */
+    public function __invoke(TypeName $name, SentLookups $sent): void
+    {
+        $lookups = $this->parser->parseLookups(($this->getType)($name)->definition, $sent->json);
+
+        $this->lock->holdForLong(function () use ($name, $lookups): void {
+            $type = ($this->getType)($name);
+            $type->useLookups($lookups);
+            // In this order the definition never names a lookup that has no index.
+            $this->indexes->build($type->definition, $type->version->major);
+            $this->types->save($type);
+            $this->indexes->dropOthers($type->definition, $type->version->major);
+        });
+    }
+}

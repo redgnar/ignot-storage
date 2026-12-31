@@ -12,4 +12,9 @@ final class FreeLock implements DefinitionLock
     {
         $work();
     }
+
+    public function holdForLong(callable $work): void
+    {
+        $work();
+    }
 }

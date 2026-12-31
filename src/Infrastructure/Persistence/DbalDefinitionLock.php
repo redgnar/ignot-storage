@@ -23,6 +23,9 @@ final readonly class DbalDefinitionLock implements DefinitionLock
 
     private const string POSTGRESQL_LOCK_NOT_AVAILABLE = '55P03';
 
+    /** In seconds. */
+    private const int LONGEST_WAIT = 60;
+
     public function __construct(private Connection $connection, private int $seconds = 5) {}
 
     public function hold(callable $work): void
@@ -37,6 +40,45 @@ final readonly class DbalDefinitionLock implements DefinitionLock
             $this->lockUntilTheTransactionEnds();
             $work();
         });
+    }
+
+    public function holdForLong(callable $work): void
+    {
+        if ($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            $this->holdForTheSession($work);
+
+            return;
+        }
+
+        $this->hold($work);
+    }
+
+    /** PostgreSQL builds an index beside the writes only outside a transaction. */
+    private function holdForTheSession(callable $work): void
+    {
+        $taken = false;
+
+        try {
+            $this->connection->executeStatement(\sprintf("SET lock_timeout = '%ds'", $this->seconds));
+            $this->connection->fetchOne(\sprintf('SELECT pg_advisory_lock(%d)', self::POSTGRESQL_KEY));
+            $taken = true;
+            // The build of an index waits for every transaction that is older. It holds nobody up meanwhile.
+            $this->connection->executeStatement(\sprintf("SET lock_timeout = '%ds'", self::LONGEST_WAIT));
+            $work();
+        } catch (DriverException $exception) {
+            throw self::isTaken($exception) ? new DefinitionLockTaken($exception) : $exception;
+        } finally {
+            if ($taken) {
+                $this->connection->fetchOne(\sprintf('SELECT pg_advisory_unlock(%d)', self::POSTGRESQL_KEY));
+            }
+
+            $this->connection->executeStatement('RESET lock_timeout');
+        }
+    }
+
+    private static function isTaken(DriverException $exception): bool
+    {
+        return $exception instanceof DeadlockException || $exception instanceof LockWaitTimeoutException || $exception->getSQLState() === self::POSTGRESQL_LOCK_NOT_AVAILABLE;
     }
 
     /** MariaDB commits a transaction when a table is created. */
@@ -73,11 +115,7 @@ final readonly class DbalDefinitionLock implements DefinitionLock
             $this->connection->executeStatement(\sprintf('PRAGMA busy_timeout = %d', $this->seconds * 1000));
             $this->connection->executeStatement('UPDATE types SET id = id WHERE 1 = 0');
         } catch (DriverException $exception) {
-            if ($exception instanceof LockWaitTimeoutException || $exception->getSQLState() === self::POSTGRESQL_LOCK_NOT_AVAILABLE) {
-                throw new DefinitionLockTaken($exception);
-            }
-
-            throw $exception;
+            throw self::isTaken($exception) ? new DefinitionLockTaken($exception) : $exception;
         }
     }
 }

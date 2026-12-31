@@ -61,6 +61,11 @@ final class TypeTableNames
         return \sprintf('lk%s_%s', hash('xxh64', implode(',', $names)), $table);
     }
 
+    public static function isOfALookup(string $index): bool
+    {
+        return str_starts_with($index, 'lk');
+    }
+
     public static function foreignKey(string $table): string
     {
         return 'fk_' . $table;
