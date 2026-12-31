@@ -191,12 +191,6 @@ final class DbalObjectSnapshot implements ObjectSnapshot
 
             foreach ($rows as $row) {
                 $values = self::values($list->fields(), $row, 'f');
-
-                // What it holds is hidden, and it would say that there is something.
-                if ($values === []) {
-                    continue;
-                }
-
                 $entries[(string) $row['parent_id']][] = $list->of instanceof StructureField ? new StructureValue(new FieldValues($list->of->fields, ...$values)) : $values[0]->value;
             }
 

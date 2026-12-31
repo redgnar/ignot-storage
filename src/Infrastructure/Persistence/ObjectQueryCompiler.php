@@ -83,7 +83,8 @@ final readonly class ObjectQueryCompiler
             ->orderBy('parent_id')
             ->addOrderBy(TypeTableNames::POSITION);
 
-        return $select->where($select->expr()->in('parent_id', array_map(static fn(ObjectId $id): string => $select->createNamedParameter($id->value), $objects)));
+        // One of which every field is hidden would say that it is there, also to whoever only counts them.
+        return $select->where($this->anyOf($list->fields(), 'e.'))->andWhere($select->expr()->in('parent_id', array_map(static fn(ObjectId $id): string => $select->createNamedParameter($id->value), $objects)));
     }
 
     /** The ids of the first visible objects that depend on each of the owners, with that of the owner. */

@@ -112,9 +112,44 @@ final class FieldsTest extends ObjectsConformanceTestCase
             self::assertEquals($object['content'], isset($read['content']['to_paper']) && \is_array($read['content']['to_paper']) ? array_diff_key($read['content']['to_paper'], ['id' => true]) : $read['content']);
         }
 
-        self::assertStringContainsString('"masked":true', $this->ask($token, '/types/paper')['body']);
+        $definition = $this->ask($token, '/types/paper')['body'];
+        self::assertStringContainsString('"masked":true', $definition);
+        // As many as without the masked fields.
+        self::assertSame(substr_count($this->ask($token, '/types/other')['body'], '"filterable":true'), substr_count($definition, '"filterable":true'));
         self::assertArrayNotHasKey('masked', $this->document($token, '/objects/paper/' . self::id(2)));
         self::assertArrayNotHasKey('masked', $this->document($token, '/objects/paper/' . self::id(1) . '?select=number'));
+    }
+
+    /** The limit of what one answer holds would say that they are there. */
+    public function testEntriesOfHiddenValuesAloneDoNotCount(): void
+    {
+        // GIVEN
+        $shown = array_map(static fn(int $number): array => self::field('part_' . $number, ['kind' => 'integer']), range(1, 10));
+        $secret = self::field('secret_text', ['kind' => 'integer'], 'secret');
+
+        foreach (['paper' => [...$shown, $secret], 'other' => $shown] as $type => $fields) {
+            $this->define($type, [self::field('parts', ['kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => $fields]])]);
+        }
+
+        $this->define('holder', array_map(static fn(string $name): array => self::field('to_' . $name, ['kind' => 'reference', 'to' => $name]), ['paper', 'other']));
+
+        foreach (range(1, 11) as $number) {
+            $this->write($this->connection, 'paper', $number, json_encode(['parts' => array_fill(0, 1000, ['secret_text' => 1])], \JSON_THROW_ON_ERROR));
+            $this->write($this->connection, 'other', $number, '{}');
+            $this->write($this->connection, 'holder', $number, \sprintf('{"to_paper": "%1$s", "to_other": "%1$s"}', self::id($number)));
+        }
+
+        $rule = ['classifications' => self::SHOW];
+        $token = StoredAccess::in(self::getContainer())->token('reader', ['paper' => $rule, 'other' => $rule, 'holder' => $rule]);
+
+        foreach (['/objects/paper?limit=11', '/objects/holder?limit=11&select=to_paper{*}'] as $path) {
+            // WHEN
+            $paper = $this->ask($token, $path);
+
+            // THEN
+            self::assertSame(200, $paper['status'], $paper['body']);
+            self::assertSame($this->ask($token, strtr($path, ['paper' => 'other'])), self::other($paper));
+        }
     }
 
     /** The current state is masked by the database, and a revision where it is read. */

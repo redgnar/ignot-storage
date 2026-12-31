@@ -201,3 +201,6 @@ Left for block 2:
 - **`GET /types` still does not read the definitions**, so it names a type with a rule that shows none of its fields.
 - **Masks cost nothing that can be measured**: a page of 50 with a text, a number, a reference, a structure and a list masked took 25 ms on PostgreSQL and 28 ms on MariaDB, and 26 and 29 ms with everything shown.
 - **The number of characters is that of code points**, which all three databases and PHP count alike. An accent that is a character of its own counts, so at least a half of what is seen stays hidden, but not always four letters.
+- **Entries of which every field is hidden are left out by the query, and not after it.** Skipped afterwards they still counted against the 100 000 values of an answer, so a refusal said that they were there. Found by the review.
+- **The cut of a revision relies on one definition, the present one.** `DbalRevisionReader` gives `ObjectContentParser::shown()` the fields of the `VisibleType`, and `DbalAuditReader` compares the names of an entry with them.
+  When stage 5 reads a revision with the definition of its own version, the rule of the profile has to be applied to that one with `TypeRule::shown()`. Its plan has to say which classification counts when a field has got another one since.
