@@ -6,6 +6,7 @@ namespace App\Tests\Conformance;
 
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 
 final class SystemTablesTest extends ConformanceTestCase
 {
@@ -37,6 +38,19 @@ final class SystemTablesTest extends ConformanceTestCase
 
         // WHEN
         $this->connection->insert('type_versions', ['type_id' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b12', 'major' => 1, 'minor' => 0, 'definition' => '{}', 'state' => 'active', 'created_at' => '2026-12-28 12:00:00']);
+    }
+
+    public function testAMigrationReadsTheSchemaWhateverTheDatabaseCounted(): void
+    {
+        // GIVEN
+        $this->connection->executeQuery($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform ? 'ANALYZE TABLE types' : 'ANALYZE types')->free();
+
+        // WHEN
+        $schema = $this->connection->createSchemaManager()->introspectSchema();
+
+        // THEN
+        self::assertTrue($schema->hasTable('types'));
+        self::assertFalse($schema->hasTable('sqlite_stat1'));
     }
 
     private function plantType(string $id): void
