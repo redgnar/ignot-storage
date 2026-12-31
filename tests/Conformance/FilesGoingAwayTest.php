@@ -13,6 +13,7 @@ use App\Application\Files\PurgeFiles;
 use App\Application\Files\TypesWithFiles;
 use App\Application\Files\UploadFile;
 use App\Application\Objects\Exception\WriteInterrupted;
+use App\Application\Types\ActiveTypes;
 use App\Application\Types\GetType;
 use App\Domain\Files\Exception\FileIsRemoved;
 use App\Domain\Files\FileId;
@@ -275,7 +276,7 @@ final class FilesGoingAwayTest extends ObjectsConformanceTestCase
 
     private function typesWithFiles(): TypesWithFiles
     {
-        return new TypesWithFiles(new DbalTypeCatalogue($this->connection), $this->getType($this->connection));
+        return new TypesWithFiles(new ActiveTypes(new DbalTypeCatalogue($this->connection), $this->getType($this->connection)));
     }
 
     private function getType(Connection $connection): GetType

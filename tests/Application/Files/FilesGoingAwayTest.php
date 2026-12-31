@@ -18,6 +18,7 @@ use App\Application\Objects\DeleteObject;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\Port\WriteTransaction;
 use App\Application\Objects\WriteObject;
+use App\Application\Types\ActiveTypes;
 use App\Application\Types\GetType;
 use App\Domain\Files\Exception\FileIsRemoved;
 use App\Domain\Files\FileId;
@@ -297,7 +298,7 @@ final class FilesGoingAwayTest extends DefinitionTestCase
         }
 
         // WHEN
-        $found = array_map(static fn(Type $type): string => $type->definition->name->value, iterator_to_array(new TypesWithFiles(new InMemoryCatalogue($names), new GetType($this->types)), false));
+        $found = array_map(static fn(Type $type): string => $type->definition->name->value, iterator_to_array(new TypesWithFiles(new ActiveTypes(new InMemoryCatalogue($names), new GetType($this->types))), false));
 
         // THEN
         self::assertSame($names, $found);
@@ -409,7 +410,7 @@ final class FilesGoingAwayTest extends DefinitionTestCase
 
     private function typesWithFiles(): TypesWithFiles
     {
-        return new TypesWithFiles(new InMemoryCatalogue(['kept', 'note', 'plain']), new GetType($this->types));
+        return new TypesWithFiles(new ActiveTypes(new InMemoryCatalogue(['kept', 'note', 'plain']), new GetType($this->types)));
     }
 
     /** @return list<int> the files that can be downloaded */

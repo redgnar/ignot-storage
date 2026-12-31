@@ -19,6 +19,7 @@ services:
     App\Application\Types\Port\DefinitionLock: '@App\Infrastructure\Persistence\DbalDefinitionLock'
     App\Application\Types\Port\LookupIndexes: '@App\Infrastructure\Persistence\DbalLookupIndexes'
     App\Application\Types\Port\TypeCatalogue: '@App\Infrastructure\Persistence\DbalTypeCatalogue'
+    App\Application\Types\Port\TypeStatistics: '@App\Infrastructure\Persistence\DbalTypeTables'
     App\Application\Types\Port\TypeTables: '@App\Infrastructure\Persistence\DbalTypeTables'
 
     App\Domain\Objects\ObjectRepository: '@App\Infrastructure\Persistence\DbalObjectRepository'

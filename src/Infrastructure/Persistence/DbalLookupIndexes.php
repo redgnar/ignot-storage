@@ -36,7 +36,7 @@ final readonly class DbalLookupIndexes implements LookupIndexes
         }
 
         if ($missing !== []) {
-            $this->connection->executeQuery(\sprintf('ANALYZE %s %s', $this->isMariaDb() ? 'TABLE' : '', $this->connection->quoteSingleIdentifier($table)))->free();
+            TableStatistics::renew($this->connection, $table);
         }
     }
 
