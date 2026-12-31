@@ -98,29 +98,27 @@ final class ChangeLookupsTest extends ObjectsConformanceTestCase
 
     public function testAnIndexThatWasLeftHalfBuiltIsBuiltAgain(): void
     {
-        if (!$this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
-            self::markTestSkipped('Only PostgreSQL leaves one behind.');
-        }
-
         // GIVEN
         $lookup = new TypeDefinitionParser()->parseLookups($this->definition(), self::json(self::FIRST));
         $name = TypeTableNames::lookup('data_sale_v1', array_first(iterator_to_array($lookup)) ?? self::fail('There is no lookup.'));
 
-        try {
-            // Three objects have the same values, so it breaks off.
-            $this->connection->executeStatement(\sprintf('CREATE UNIQUE INDEX CONCURRENTLY %s ON data_sale_v1 (unit, "group")', $name));
-            self::fail('Nothing interrupted it.');
-        } catch (UniqueConstraintViolationException) {
+        // Only PostgreSQL leaves one behind.
+        if ($this->isPostgreSql()) {
+            try {
+                // Three objects have the same values, so it breaks off.
+                $this->connection->executeStatement(\sprintf('CREATE UNIQUE INDEX CONCURRENTLY %s ON data_sale_v1 (unit, "group")', $name));
+                self::fail('Nothing interrupted it.');
+            } catch (UniqueConstraintViolationException) {
+                self::assertFalse($this->isValid($name));
+            }
         }
-
-        $left = $this->connection->fetchOne('SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass(?)', [$name]);
 
         // WHEN
         $this->change(self::FIRST);
 
         // THEN
-        self::assertSame([false, true], [$left, $this->connection->fetchOne('SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass(?)', [$name])]);
         self::assertSame(['unit,group,id'], $this->indexed());
+        self::assertTrue($this->isValid($name));
     }
 
     public function testObjectsAreWrittenMeanwhileAndNoTypeIsChanged(): void
@@ -154,15 +152,15 @@ final class ChangeLookupsTest extends ObjectsConformanceTestCase
 
     public function testWhoeverWaitsDoesNotBreakTheBuild(): void
     {
-        if (!$this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
-            self::markTestSkipped('Only on PostgreSQL does a build wait for other queries.');
+        // GIVEN
+
+        if ($this->isPostgreSql()) {
+            $this->connection->executeStatement("CREATE FUNCTION slow(uuid) RETURNS boolean IMMUTABLE LANGUAGE plpgsql AS 'BEGIN PERFORM pg_sleep(0.5); RETURN true; END'");
         }
 
-        // GIVEN
-        $this->connection->executeStatement("CREATE FUNCTION slow(uuid) RETURNS boolean IMMUTABLE LANGUAGE plpgsql AS 'BEGIN PERFORM pg_sleep(0.5); RETURN true; END'");
         $waiting = new Process(['php', '-r', <<<'PHP'
             require 'vendor/autoload.php';
-            $connection = Doctrine\DBAL\DriverManager::getConnection((new Doctrine\DBAL\Tools\DsnParser(['postgresql' => 'pdo_pgsql']))->parse($argv[1]));
+            $connection = Doctrine\DBAL\DriverManager::getConnection((new Doctrine\DBAL\Tools\DsnParser(['postgresql' => 'pdo_pgsql', 'mysql' => 'pdo_mysql', 'sqlite' => 'pdo_sqlite']))->parse($argv[1]));
             $connection->fetchOne('SELECT 1');
             echo 'ready';
             new App\Infrastructure\Persistence\DbalDefinitionLock($connection)->hold(static function (): void { echo ', held'; });
@@ -173,42 +171,46 @@ final class ChangeLookupsTest extends ObjectsConformanceTestCase
             $waiting->start();
             $waiting->waitUntil(static fn(string $type, string $output): bool => str_contains($output, 'ready'));
             usleep(300_000);
+
             // Longer than the second after which PostgreSQL looks for queries that wait for each other.
-            $this->connection->executeStatement('CREATE INDEX CONCURRENTLY lk_slow ON data_sale_v1 (slow(id))');
+            if ($this->isPostgreSql()) {
+                $this->connection->executeStatement('CREATE INDEX CONCURRENTLY lk_slow ON data_sale_v1 (slow(id))');
+            }
         });
         $waiting->wait();
 
         // THEN
         self::assertSame('ready, held', $waiting->getOutput(), $waiting->getErrorOutput());
-        self::assertTrue($this->connection->fetchOne("SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass('lk_slow')"));
-        $this->connection->executeStatement('DROP FUNCTION slow(uuid) CASCADE');
+        self::assertTrue($this->isValid('lk_slow'));
+
+        if ($this->isPostgreSql()) {
+            $this->connection->executeStatement('DROP FUNCTION slow(uuid) CASCADE');
+        }
     }
 
-    public function testTheConnectionIsLeftAsItWas(): void
+    public function testARefusedChangeLeavesTheConnectionAsItWas(): void
     {
-        if (!$this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
-            self::markTestSkipped('Only PostgreSQL locks for the session.');
-        }
-
         // GIVEN
-        $before = $this->connection->fetchOne('SHOW lock_timeout');
-
+        $settings = fn(): mixed => $this->isPostgreSql() ? $this->connection->fetchOne('SHOW lock_timeout') : null;
+        $before = $settings();
         $other = $this->otherConnection();
 
         // WHEN
-        $this->change(self::FIRST);
         new DbalDefinitionLock($other)->hold(function (): void {
             try {
-                $this->change([], seconds: 0);
+                $this->change(self::FIRST, seconds: 0);
                 self::fail('Both hold the lock.');
             } catch (DefinitionLockTaken) {
             }
         });
-        $other->close();
 
         // THEN
-        self::assertSame($before, $this->connection->fetchOne('SHOW lock_timeout'));
-        self::assertSame(0, $this->connection->fetchOne("SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()"));
+        self::assertSame([], $this->indexed());
+        $this->change(self::FIRST);
+        self::assertSame(['unit,group,id'], $this->indexed());
+        self::assertSame($before, $settings());
+        new DbalDefinitionLock($other, 0)->hold(static function (): void {});
+        $other->close();
     }
 
     /** @param list<array{equal: list<string>, sort?: string}> $lookups */
@@ -233,6 +235,17 @@ final class ChangeLookupsTest extends ObjectsConformanceTestCase
     private function named(): array
     {
         return array_values(array_map(static fn(Lookup $lookup): string => implode(',', array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($lookup->fields()))), iterator_to_array($this->definition()->lookups)));
+    }
+
+    private function isPostgreSql(): bool
+    {
+        return $this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform;
+    }
+
+    /** Only PostgreSQL has indexes that are not. */
+    private function isValid(string $index): bool
+    {
+        return !$this->isPostgreSql() || $this->connection->fetchOne('SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass(?)', [$index]) === true;
     }
 
     private function definition(): TypeDefinition
