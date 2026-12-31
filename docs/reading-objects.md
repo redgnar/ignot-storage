@@ -34,8 +34,8 @@ How they are written: [`writing-objects.md`](writing-objects.md).
 - A field without a value is `null`, and a list without entries is `[]`. An entry of a list shows only the fields that have a value.
 - **An object is shown as it was at one moment**, with its structures and lists, whatever is written meanwhile.
 - Every moment is in UTC, whatever offset it was written with.
-- **When the answer has a [`masked`](access.md#masked-fields), some values are not the real ones**: never send that content back.
-- Any other `content` can be sent back with `PUT` as it is, unless its `null`s take a very large one over the limits of a document.
+- **Send a `content` back only when it was read with a profile that shows everything of the type.** Otherwise what is [hidden](access.md#hidden-fields) gets lost, and a [mask](access.md#masked-fields) becomes the value.
+- Such a `content` can be sent back with `PUT` as it is, unless its `null`s take a very large one over the limits of a document.
 
 ## A list
 

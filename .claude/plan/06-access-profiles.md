@@ -1,6 +1,6 @@
 # 06 — access profiles: who sees which objects and which fields
 
-**Status: changed to access tokens on 2026-12-31, as the owner described them, with two doors, and approved the same day.** Requirements: [`docs/prd.md`](../../docs/prd.md), "Profiles". How a block is executed is in `CLAUDE.md`, "Executing a plan".
+**Status: built.** Changed to access tokens on 2026-12-31, as the owner described them, with two doors, and approved the same day. Requirements: [`docs/prd.md`](../../docs/prd.md), "Profiles". How a block is executed is in `CLAUDE.md`, "Executing a plan".
 
 Done when two callers with different profiles send the same request and get different objects and differently masked fields, and when a test that walks every endpoint finds no way to learn what a
 profile keeps back.
@@ -204,3 +204,54 @@ Left for block 2:
 - **Entries of which every field is hidden are left out by the query, and not after it.** Skipped afterwards they still counted against the 100 000 values of an answer, so a refusal said that they were there. Found by the review.
 - **The cut of a revision relies on one definition, the present one.** `DbalRevisionReader` gives `ObjectContentParser::shown()` the fields of the `VisibleType`, and `DbalAuditReader` compares the names of an entry with them.
   When stage 5 reads a revision with the definition of its own version, the rule of the profile has to be applied to that one with `TypeRule::shown()`. Its plan has to say which classification counts when a field has got another one since.
+
+### Block 4
+
+- **One list says what each route shows**: `tests/EveryRoute.php`. The tests of the use cases and of single ways stay beside it, because a comparison of whole answers does not say what went wrong.
+- **A route that answers without a token is held to something too**: it may only name what it was sent. Before, a `POST` that reads would have passed at the management door.
+- **Two things differ between the two worlds, and are left out of the comparison**: a visible reference to a hidden object still shows its id, and a change of hidden fields alone still adds a revision. Both are documented.
+- **The example has three profiles and not two.** Forms are open only to whoever sees everything they write, and neither the staff of a unit nor an auditor does. So the profile for everything stays, and is the one that edits.
+- **The staff of a unit see no addresses, terms and issues.** Those have no unit of their own, and a rule through a reference is left out of this stage on purpose. A real register would repeat the unit in them.
+- **A mask is an object in the example, and cannot be encoded.** So writing one back is an error in the program, and not a matter of remembering.
+- **The example has no field with a file**, and its store has the management door only. That an address opens one file at the public door is shown by `EveryRouteTest`.
+
+**Measured** through HTTP on a copy of the example's register, on PostgreSQL: 1.5 million contracts and 0.6 million counterparties, 4.5 million objects in all. The units were made uneven for this: a large one with 728 000 contracts, a
+middle one with 30 000, a small one with 200. Pages of 50, 100 requests each, the variants in turn, while other programs used the machine. Median and 95th percentile in milliseconds; "before" is the
+code of `main` before this stage, on the same data:
+
+| | before | everything shown | masks | large unit | middle unit | small unit |
+|---|---|---|---|---|---|---|
+| contracts by end, three references opened | 43 / 64 | 49 / 65 | | 54 / 77 | 62 / 210 | 40 / 48 |
+| counterparties by name | 27 / 34 | 30 / 36 | 30 / 39 | 30 / 38 | 36 / 46 | 28 / 34 |
+| contracts from a yearly value, by start | 46 / 54 | 48 / 58 | | 48 / 57 | 57 / 70 | 45 / 53 |
+| persons by birth date, by first contact | 34 / 41 | 37 / 43 | | 39 / 45 | | 27 / 33 |
+| one contract, three references opened | 36 / 43 | 39 / 49 | | 39 / 54 | | |
+| one counterparty | 21 / 40 | 23 / 35 | 23 / 34 | 24 / 45 | | |
+| list of revisions | 13 / 15 | 15 / 18 | 15 / 18 | 15 / 18 | | |
+| one revision | 12 / 15 | 14 / 17 | 14 / 17 | 15 / 17 | | |
+
+- **A token and its profile cost one statement and 2 to 6 ms**: 24 statements instead of 23 for that page of contracts, 4 instead of 3 for a revision. A filter and masks add none.
+- **The filter on an entry of a list**: a tag that 180 000 of the 600 000 counterparties have, and one that 50 have. By name 35 / 43 and 28 / 34, by first contact among persons 50 / 77 and 26 / 30, against 37 / 43 with everything shown.
+- **The slow one is the first page of active contracts by their end**, as it was before this stage: the contracts that ended long ago come first in that order. The later pages take 40 to 60 ms.
+
+| First page of active contracts by end | before | everything shown | large unit | middle unit | small unit |
+|---|---|---|---|---|---|
+| no lookup | 424 / 550 | 439 / 573 | 444 / 575 | 457 / 554 | 42 / 49 |
+| a lookup of unit, status and end | 438 / 528 | 459 / 560 | 43 / 50 | 43 / 50 | 39 / 45 |
+
+- **A lookup that begins with the unit helps whoever has a filter on the unit, and nobody else.** It is needed where the condition of the reader and that of the profile are rare together at the beginning of the order.
+  Lookups of the unit and the end, and of the unit and the name, changed the time of all statements for a page of the middle unit only from 10 to 9 ms and from 7 to 4 ms, and took 84 and 42 MB.
+- **Not measured at this size**: MariaDB and SQLite, many requests at once, and the first read after a start with nothing in memory.
+
+## The stage as a whole
+
+- **What the PRD asks of the stage holds**: two profiles get different rows and fields from the same query, and a masked field cannot be filtered on.
+- **The best decision was to cut the type and not the answers.** Whatever takes a `VisibleType` needs no check of its own.
+- **What the reviews found was seldom a value and mostly a sign that there is one**: a refusal, a count, a limit, an empty list. The comparison of two worlds looks for exactly that, and would have been worth having in block 2.
+- **One sentence had become wrong on the way**: `docs/reading-objects.md` said that any content without masks can be sent back, which was true until fields could be hidden.
+
+What stays open:
+
+- Whoever writes an object back that was read with hidden or masked fields loses them, and the store does not notice. Only the documentation says so.
+- On MariaDB a filter on an entry most objects have can still be refused with `503`, as [above](#what-it-gives-up).
+- Rules through a reference are the first thing the example missed.

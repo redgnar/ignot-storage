@@ -4,7 +4,7 @@ An access profile says which objects can be reached and what is seen of them. An
 reads, and an application gets one before that person does.
 
 **Everything that shows a type, an object or a file needs a token**, at both [doors](architecture.md#two-doors). Writing needs none: only applications write, at the management door,
-and decide themselves what each of their users may change. Read an object with a profile without a filter before writing it back.
+and decide themselves what each of their users may change. Before writing an object back, read it with a profile that shows everything of its type.
 
 Profiles and tokens are set up at the management door only.
 

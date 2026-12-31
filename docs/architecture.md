@@ -110,8 +110,10 @@ The same image is started twice, each time with a port of its own, and the setti
   `MaskedField` has the rule for both, and refuses a part that is longer.
 - **The ports that read an object, its revisions, its audit or its files ask for a `VisibleType`, not for a type**, so none of it can be read without that decision. `/changes` gets its type from `VisibleTypes` too. `ObjectQueryCompiler` is the only place that turns the condition into SQL.
 - `VisibleType::everything()` is for writes and for the upkeep of files.
-- `ReadingNeedsATokenTest` walks every route and `EveryReadingUseCaseTest` every use case, so a new one that forgets who reads fails there. `RowsTest` holds every way to an object to the same rows, on every database.
-- `FieldsTest` has a type with a field of every kind that is hidden or masked, and the same type without them. It sends every request to both and compares the answers. **A new way of reading belongs in its lists.**
+- **`tests/EveryRoute.php` says what each route shows, and a new endpoint fails the tests until it is there**: as one that reads with a token, whatever its method is, or as one that needs none, with what it answers.
+  `EveryRouteTest` asks those that read in a store with hidden types, fields, objects and files and in the same store without them, at both doors, and compares status, headers and body.
+  `ReadingNeedsATokenTest` holds the list to the code: only an action that gets a `Reader` reads.
+- `EveryReadingUseCaseTest` walks the use cases the same way. `RowsTest` tries every form of a filter on every way to an object, and `FieldsTest` a field of every kind, hidden and masked, in every place.
 
 ## Where files are kept
 
@@ -155,6 +157,8 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 - **On MariaDB, a value that very many entries of a list have is slow to find in the order of another field.** Among a million objects, a page of
   a tag that a hundred thousand have took 1.1 s, and 0.06 s on PostgreSQL. In the order of the ids it took 0.01 s on both.
   One that nine hundred thousand have took 5.2 s, more than a list may take. So do not make such a condition the filter of a [profile](access.md): give the object a field of its own for it.
+- **The filter of a profile is a condition of every list**, so think of it when you choose [lookups](type-definition.md#lookups). Among 1.5 million contracts on PostgreSQL, the first page of the active ones of a unit, by
+  their end, took 0.44 s, and 0.04 s with a lookup of unit, status and end. Lists without a further condition took 0.03 to 0.06 s, whatever the size of the unit. The token itself costs one small query.
 - **On MariaDB, `or` between conditions on lists takes longer with each of them**, when few entries meet them: two took up to 3 s, ten over
   five. `in` asks for several values of one field at once.
 - SQLite has one writer at a time for the whole file. Reading does not hold it up, because a migration sets the journal to `WAL`;
