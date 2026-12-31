@@ -170,3 +170,5 @@ Left for block 2:
 - **The referrers of a request are read as a list is**, with its limit of time and in one snapshot. So they can be refused with `503`, which they could not before.
 - **The access log had to go.** RoadRunner writes whole addresses, and a token for a file stands in one.
 - **`GET /types` names types that are shown in part**, although `GET /types/{name}` refuses them. The rule about fields needs every definition, and block 3 makes the refusal go away.
+- **A condition on a list has two forms.** In a list of objects it starts from the entries that match. Where the objects are known already it looks at their entries only: SQLite collected all that match again for
+  every owner, 13 seconds for the dependents of 100 of them in a million, and now 0.1.

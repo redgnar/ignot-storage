@@ -87,7 +87,7 @@ final readonly class ObjectQueryCompiler
     public function dependents(VisibleType $type, ReferenceField $owner, int $each, ObjectId ...$owners): QueryBuilder
     {
         $select = $this->connection->createQueryBuilder()->select('id', 'owner_id');
-        $visible = $type->rows === null ? '' : \sprintf(' AND (%s)', $this->condition($select, $type->type, $type->rows));
+        $visible = $type->rows === null ? '' : \sprintf(' AND (%s)', $this->condition($select, $type->type, $type->rows, true));
         $column = 'd.' . $this->connection->quoteSingleIdentifier($owner->name->value);
         $every = array_map(fn(ObjectId $id): string => \sprintf(
             'SELECT id, owner_id FROM (SELECT d.id, %1$s AS owner_id FROM %2$s WHERE %1$s = %3$s%4$s ORDER BY d.id LIMIT %5$d) few',
@@ -110,7 +110,7 @@ final readonly class ObjectQueryCompiler
     {
         return $type->rows === null
             ? $select
-            : $select->andWhere(\sprintf('EXISTS (SELECT 1 FROM %s WHERE d.id = %s AND (%s))', $this->tables($type), $id, $this->condition($select, $type->type, $type->rows)));
+            : $select->andWhere(\sprintf('EXISTS (SELECT 1 FROM %s WHERE d.id = %s AND (%s))', $this->tables($type), $id, $this->condition($select, $type->type, $type->rows, true)));
     }
 
     /** The table of the objects, as "d", and those the condition of a profile needs beside it. */
@@ -152,11 +152,11 @@ final readonly class ObjectQueryCompiler
         }
 
         if ($query->filter !== null) {
-            $select->andWhere($this->condition($select, $type, $query->filter));
+            $select->andWhere($this->condition($select, $type, $query->filter, $query->ids !== null));
         }
 
         if ($query->rows !== null) {
-            $select->andWhere($this->condition($select, $type, $query->rows));
+            $select->andWhere($this->condition($select, $type, $query->rows, $query->ids !== null));
         }
 
         // MariaDB sorts the whole table unless the id is of the table that the index is on.
@@ -196,12 +196,13 @@ final readonly class ObjectQueryCompiler
         return $select;
     }
 
-    private function condition(QueryBuilder $part, Type $type, ObjectFilter $filter): string
+    /** @param bool $ofFew whether the rest of the query leaves few objects, so that their entries are looked up and not those that match */
+    private function condition(QueryBuilder $part, Type $type, ObjectFilter $filter, bool $ofFew): string
     {
         return match (true) {
-            $filter instanceof EveryFilter => $this->joined($part, $type, ' AND ', $filter->filters),
-            $filter instanceof AnyFilter => $this->joined($part, $type, ' OR ', $filter->filters),
-            $filter instanceof EntryFilter => $this->entry($part, $type, $filter),
+            $filter instanceof EveryFilter => $this->joined($part, $type, ' AND ', $filter->filters, $ofFew),
+            $filter instanceof AnyFilter => $this->joined($part, $type, ' OR ', $filter->filters, $ofFew),
+            $filter instanceof EntryFilter => $this->entry($part, $type, $filter, $ofFew),
             $filter instanceof FieldPresence => $this->column($filter->field) . ($filter->present ? ' IS NOT NULL' : ' IS NULL'),
             $filter instanceof FieldComparison => \sprintf('%s %s %s', $this->column($filter->field), match ($filter->operator) {
                 ComparisonOperator::Equal => '=',
@@ -212,21 +213,23 @@ final readonly class ObjectQueryCompiler
         };
     }
 
-    private function entry(QueryBuilder $part, Type $type, EntryFilter $filter): string
+    private function entry(QueryBuilder $part, Type $type, EntryFilter $filter, bool $ofFew): string
     {
         $entries = TypeTableNames::part($type->definition->name, $type->version->major, $filter->list->name) . ' e';
-        $condition = $this->condition($part, $type, $filter->condition);
+        $condition = $this->condition($part, $type, $filter->condition, $ofFew);
 
         // Each database starts from the index of the entries for the first, and MariaDB collects every entry for NOT EXISTS.
-        return $filter->some
-            ? \sprintf('d.id IN (SELECT e.parent_id FROM %s WHERE %s)', $entries, $condition)
-            : \sprintf('(SELECT 1 FROM %s WHERE e.parent_id = d.id AND %s LIMIT 1) IS NULL', $entries, $condition);
+        return match (true) {
+            !$filter->some => \sprintf('(SELECT 1 FROM %s WHERE e.parent_id = d.id AND %s LIMIT 1) IS NULL', $entries, $condition),
+            $ofFew => \sprintf('EXISTS (SELECT 1 FROM %s WHERE e.parent_id = d.id AND %s)', $entries, $condition),
+            default => \sprintf('d.id IN (SELECT e.parent_id FROM %s WHERE %s)', $entries, $condition),
+        };
     }
 
     /** @param list<ObjectFilter> $filters */
-    private function joined(QueryBuilder $part, Type $type, string $with, array $filters): string
+    private function joined(QueryBuilder $part, Type $type, string $with, array $filters, bool $ofFew): string
     {
-        return '(' . implode($with, array_map(fn(ObjectFilter $filter): string => $this->condition($part, $type, $filter), $filters)) . ')';
+        return '(' . implode($with, array_map(fn(ObjectFilter $filter): string => $this->condition($part, $type, $filter, $ofFew), $filters)) . ')';
     }
 
     private function after(QueryBuilder $part, ObjectQuery $query): QueryBuilder

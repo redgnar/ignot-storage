@@ -186,7 +186,9 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         $dependents = $compiler->dependents($visible, $owner, 21, ...array_map(static fn(int $number): ObjectId => new ObjectId('0195c1a2-7b3e-7f10-9c44-' . (100_000_000_000 + $number)), range(1, 100)));
         $start = microtime(true);
         $dependents->fetchAllAssociative();
-        fwrite(\STDERR, \sprintf("\nwhat depends on them, with a filter of the profile %.1f ms\n", (microtime(true) - $start) * 1000));
+        $milliseconds = (microtime(true) - $start) * 1000;
+        fwrite(\STDERR, \sprintf("\nwhat depends on them, with a filter of the profile %.1f ms\n", $milliseconds));
+        self::assertLessThan(2000, $milliseconds, 'The entries of a list are collected again for every owner.');
         $plan = $this->plan($dependents->getSQL(), $dependents->getParameters());
         self::assertTrue($this->usesAnIndex($plan), $plan);
 
