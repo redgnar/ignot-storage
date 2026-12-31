@@ -21,14 +21,26 @@ curl -G http://localhost:8001/objects/counterparty -H "Authorization: Bearer $TO
   --data-urlencode 'select=name,unit{name},contact{last_name},counterparty_address{kind,city}'
 ```
 
-**To see what a mask does**, ask for a token of the profile [`register_clerk`](profiles/register_clerk.json) and send the same request without `select`: it masks or hides the personal data.
+## Who sees what
+
+There is no login, and the pages are served to this machine only. Whoever opens them chooses an employee and one of three [profiles](profiles) first. Nothing proves either choice.
+
+| Profile | What is seen | Forms |
+|---|---|---|
+| [`register_reader`](profiles/register_reader.json) | the whole register | yes |
+| [`unit_staff`](profiles/unit_staff.json) | the employees, counterparties and contracts of the employee's own unit. An e-mail address, a birth date, a phone number and a tax number are masked, and relations are hidden | no |
+| [`auditor`](profiles/auditor.json) | the contracts of every unit with their terms and issues, and of a counterparty or an employee nothing that is personal | no |
+
+- **The pages ask for a token for each employee**, and look up the unit for it themselves. It is kept in their cache until shortly before it ends, and replaced when the store does not take it any more.
+- **What can be asked for is read from the definitions**, because the store gives each profile its own: a page leaves out a column, a filter or a list that is not in them.
+- **A mask is an object of its own on the way through the pages**, shown as `….org (masked)`. It cannot be encoded, so it is never written back.
+- **Forms, deleting and restoring are there only for the profile that shows everything.** What another one hides or masks would be lost with the first change.
+- **A filter reaches only the fields of its own type.** Addresses, terms and issues do not say which unit they belong to, so `unit_staff` has no rule for them, and does not see them. A field with the unit in each of them would change that.
+- A contract can be with a counterparty of another unit. Its staff see that there is one, and not who.
 
 ## The pages
 
-There is no login, and they are served to this machine only. Whoever changes something chooses an employee first, who becomes the `Caller-Identity`.
-
-They read with one token for everybody, of a [profile](profiles/register_reader.json) that shows everything. It is kept in their cache until shortly before it ends, and replaced when the store does not take it any more.
-Writes need none.
+Whoever changes something becomes the `Caller-Identity`. Writes need no token.
 
 - **Counterparties** by the beginning of the name, kind, unit and tag, and a card for each with addresses, contracts and issues.
 - **Contracts** by unit, status and end.

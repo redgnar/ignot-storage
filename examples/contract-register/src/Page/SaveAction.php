@@ -32,12 +32,12 @@ final readonly class SaveAction
         private UrlGeneratorInterface $urls,
     ) {}
 
-    #[Route('/{section}/{id}/edit', name: 'save', requirements: ['section' => Section::PATTERN, 'id' => Requirement::UUID_V7], methods: ['POST'])]
+    #[Route('/{section}/{id}/edit', name: 'save', requirements: ['section' => Section::PATTERN, 'id' => Requirement::UUID_V7], defaults: ChosenReader::FOR_THE_PAGES, methods: ['POST'])]
     public function __invoke(Section $section, string $id, Request $request): Response
     {
+        $caller = Writer::of($request);
         $values = FormValues::typed($request);
         $revision = $request->request->getInt('revision');
-        $caller = Writer::of($request);
 
         if ($caller === null) {
             return $this->page->show($section, $id, $revision, $values, notice: 'nobody', status: Response::HTTP_FORBIDDEN);

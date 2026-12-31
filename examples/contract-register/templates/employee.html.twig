@@ -2,13 +2,18 @@
 {% block title %}Who are you?{% endblock %}
 {% block main %}
     <h1>Who are you?</h1>
-    <p>Whatever you change is kept under this name. There is no password: these pages are for this machine only.</p>
+    <p>Whatever you change is kept under this name, and your unit is the one you work in. There is no password: these pages are for this machine only.</p>
     <form method="post" action="{{ path('choose_employee') }}">
         <input type="hidden" name="back" value="{{ back }}">
         <label>Employee
             <select name="employee" required>
                 <option value=""></option>
                 {% for id, name in employees %}<option value="{{ id }}"{{ id == app.request.cookies.get('employee') ? ' selected' }}>{{ name }}</option>{% endfor %}
+            </select>
+        </label>
+        <label>What you want to see
+            <select name="profile">
+                {% for profile in profiles %}<option value="{{ profile.value }}"{{ profile == reader.chosen.profile ?? null ? ' selected' }}>{{ profile.label }}</option>{% endfor %}
             </select>
         </label>
         <button>That is me</button>

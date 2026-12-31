@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace ContractRegister\Tests;
 
 use ContractRegister\Store\ObjectType;
+use ContractRegister\Store\Reading;
+use ContractRegister\Store\ReadingProfile;
 use ContractRegister\Store\StoreAccess;
 use ContractRegister\Store\StoreReader;
 use ContractRegister\Store\StoreRefused;
@@ -17,6 +19,9 @@ final class StoreReaderTest extends TestCase
 {
     /** @var list<string> */
     private array $asked = [];
+
+    /** @var list<string> */
+    private array $sent = [];
 
     public function testATokenIsUsedUntilShortlyBeforeItsEnd(): void
     {
@@ -77,9 +82,31 @@ final class StoreReaderTest extends TestCase
         $this->store(new MockResponse('{}', ['http_code' => 422]))->page(ObjectType::Unit, 'name');
     }
 
+    public function testTheUnitOfATokenIsTheOneTheStoreHasForTheEmployee(): void
+    {
+        // GIVEN
+        $employee = '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11';
+        $found = new MockResponse(\sprintf('{"id": "%s", "revision": 1, "changed": {"at": "2026-12-31T00:00:00Z", "by": "a"}, "content": {"unit": "u-5"}}', $employee));
+        $store = $this->storeFor(new Reading(ReadingProfile::UnitStaff, $employee), self::token('a'), $found, self::token('b'), self::page());
+
+        // WHEN
+        $store->page(ObjectType::Unit, 'name');
+
+        // THEN
+        self::assertSame(['POST', 'GET Bearer a', 'POST', 'GET Bearer b'], $this->asked);
+        self::assertSame('{"profile":"register_reader","actor":"contract-register"}', $this->sent[0]);
+        self::assertSame(\sprintf('{"profile":"unit_staff","actor":"employee\/%s","values":{"unit":"u-5"}}', $employee), $this->sent[2]);
+    }
+
     private function store(MockResponse ...$answers): StoreReader
     {
+        return $this->storeFor(new Reading(ReadingProfile::Everything), ...$answers);
+    }
+
+    private function storeFor(Reading $reading, MockResponse ...$answers): StoreReader
+    {
         $http = new MockHttpClient(function (string $method, string $url, array $options) use (&$answers): MockResponse {
+            $this->sent[] = \is_string($options['body'] ?? null) ? $options['body'] : '';
             /** @var array<string, list<string>> $headers */
             $headers = $options['normalized_headers'];
             $this->asked[] = trim($method . ' ' . substr($headers['authorization'][0] ?? '', \strlen('Authorization: ')));
@@ -87,7 +114,7 @@ final class StoreReaderTest extends TestCase
             return array_shift($answers) ?? self::fail('There is no answer left.');
         }, 'http://store');
 
-        return new StoreReader($http, new StoreAccess($http, new ArrayAdapter()));
+        return new StoreReader($http, new StoreAccess($http, new ArrayAdapter(), new ReadsAs($reading)));
     }
 
     private static function token(string $token, int $seconds = 900): MockResponse

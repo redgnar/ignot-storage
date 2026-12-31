@@ -26,7 +26,7 @@ final readonly class RevisionPage
 
         foreach (array_keys(($revision->content ?? []) + $now->fields) as $field) {
             $values = [$then->document()[$field] ?? null, $now->document()[$field] ?? null];
-            $rows[$field] = ['then' => $values[0], 'now' => $values[1], 'differs' => $values[0] !== $values[1]];
+            $rows[$field] = ['then' => $values[0], 'now' => $values[1], 'differs' => serialize($values[0]) !== serialize($values[1])];
         }
 
         // A revision opens no reference, so the names are asked for beside it.

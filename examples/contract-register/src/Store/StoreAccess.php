@@ -8,14 +8,11 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
-/** Holds the token the pages read with, and asks for another one before it ends. */
+/** Holds a token for each reader, and asks for another one before it ends. */
 final readonly class StoreAccess
 {
-    public const string PROFILE = 'register_reader';
-
-    private const string KEY = 'store_access_token';
-
     /** So that no request leaves with a token that ends on its way. */
     private const int SECONDS_BEFORE_THE_END = 60;
 
@@ -23,29 +20,59 @@ final readonly class StoreAccess
         #[Target('store.client')]
         private HttpClientInterface $http,
         private CacheInterface $cache,
+        private WhoReads $who,
     ) {}
 
     public function token(): string
     {
-        return $this->cache->get(self::KEY, function (ItemInterface $item): string {
-            $response = $this->http->request('POST', '/access-tokens', ['body' => json_encode(['profile' => self::PROFILE, 'actor' => 'contract-register'], \JSON_THROW_ON_ERROR)]);
+        $reading = $this->who->current();
 
-            if ($response->getStatusCode() !== 201) {
-                throw new StoreRefused('POST /access-tokens', $response->getStatusCode(), $response->getContent(false));
-            }
+        return $this->cache->get(self::key($reading), function (ItemInterface $item) use ($reading): string {
+            [$token, $end] = $this->issue($reading, $reading->profile === ReadingProfile::UnitStaff ? ['unit' => $this->unitOf($reading->employee)] : []);
+            $item->expiresAt($end->modify(\sprintf('-%d seconds', self::SECONDS_BEFORE_THE_END)));
 
-            $issued = json_decode($response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
-            \assert(\is_array($issued) && \is_string($issued['token'] ?? null) && \is_string($issued['ends_at'] ?? null));
-            $item->expiresAt(new \DateTimeImmutable($issued['ends_at'])->modify(\sprintf('-%d seconds', self::SECONDS_BEFORE_THE_END)));
-
-            return $issued['token'];
+            return $token;
         });
     }
 
     public function newToken(): string
     {
-        $this->cache->delete(self::KEY);
+        $this->cache->delete(self::key($this->who->current()));
 
         return $this->token();
+    }
+
+    private static function key(Reading $reading): string
+    {
+        return \sprintf('store_access_token.%s.%s', $reading->profile->value, $reading->employee);
+    }
+
+    /**
+     * @param array<string, string> $values
+     *
+     * @return array{string, \DateTimeImmutable} the token and its end
+     */
+    private function issue(Reading $reading, array $values): array
+    {
+        $request = ['profile' => $reading->profile->value, 'actor' => $reading->actor()] + ($values === [] ? [] : ['values' => $values]);
+        $issued = Answer::read(self::answer($this->http->request('POST', '/access-tokens', ['body' => json_encode($request, \JSON_THROW_ON_ERROR)]), 201, 'POST /access-tokens'));
+
+        return [$issued->text('token'), new \DateTimeImmutable($issued->text('ends_at'))];
+    }
+
+    /** Never taken from the browser: it decides what is seen. */
+    private function unitOf(string $employee): string
+    {
+        [$token] = $this->issue(new Reading(ReadingProfile::Everything), []);
+        $path = '/objects/employee/' . $employee;
+
+        return StoredObject::read(self::answer($this->http->request('GET', $path, ['query' => ['select' => 'unit'], 'auth_bearer' => $token]), 200, $path))->text('unit');
+    }
+
+    private static function answer(ResponseInterface $response, int $expected, string $request): mixed
+    {
+        return $response->getStatusCode() === $expected
+            ? json_decode($response->getContent(), true, flags: \JSON_THROW_ON_ERROR)
+            : throw new StoreRefused($request, $response->getStatusCode(), $response->getContent(false));
     }
 }

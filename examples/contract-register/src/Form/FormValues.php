@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace ContractRegister\Form;
 
+use ContractRegister\Store\Mask;
 use Symfony\Component\HttpFoundation\Exception\BadRequestException;
 use Symfony\Component\HttpFoundation\Request;
 
-/** The fields of an object as texts, without the empty ones. A row left empty is gone, so that the others have the numbers the store knows them by. */
+/** The fields of an object as texts, without the empty ones, and with masks where only a page shows them. A row left empty is gone, so that the others have the numbers the store knows them by. */
 final readonly class FormValues
 {
     /** @param array<string, mixed> $fields */
@@ -89,11 +90,12 @@ final readonly class FormValues
         foreach ($values as $name => $value) {
             $value = match (true) {
                 \is_array($value) => self::filled($value),
+                $value instanceof Mask => $value,
                 \is_scalar($value) => str_replace("\r\n", "\n", (string) $value),
                 default => '',
             };
 
-            if ($value !== [] && (\is_array($value) || trim($value) !== '')) {
+            if ($value !== [] && (!\is_string($value) || trim($value) !== '')) {
                 $filled[$name] = $value;
             }
         }

@@ -44,17 +44,24 @@ final readonly class Answer
         return ($this->members[$name] ?? null) === true;
     }
 
+    public function part(string $name): self
+    {
+        return self::read($this->members[$name] ?? null);
+    }
+
     public function change(string $name): Change
     {
-        $change = self::read($this->members[$name] ?? null);
+        $change = $this->part($name);
 
         return new Change(new \DateTimeImmutable($change->text('at')), $change->text('by'));
     }
 
-    /** @return array<string, mixed>|null */
+    /** @return array<string, mixed>|null with a Mask in the place of each value that is masked */
     public function content(): ?array
     {
-        return ($this->members['content'] ?? null) === null ? null : self::read($this->members['content'])->members;
+        $masked = \array_key_exists('masked', $this->members) ? $this->texts('masked') : [];
+
+        return ($this->members['content'] ?? null) === null ? null : self::read(Mask::in(self::read($this->members['content'])->members, $masked))->members;
     }
 
     /** @return list<self> */

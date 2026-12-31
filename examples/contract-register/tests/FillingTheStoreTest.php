@@ -7,7 +7,7 @@ namespace ContractRegister\Tests;
 use ContractRegister\Kernel;
 use ContractRegister\Register\GeneratedRegister;
 use ContractRegister\Store\ObjectType;
-use ContractRegister\Store\StoreAccess;
+use ContractRegister\Store\ReadingProfile;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\ApplicationTester;
@@ -68,7 +68,7 @@ final class FillingTheStoreTest extends TestCase
 
         // GIVEN somebody who may not see personal data
         $whole = $this->content($changed);
-        $this->token = $this->request('POST', '/access-tokens', ['profile' => 'register_clerk', 'actor' => 'test'])->toArray()['token'] ?? null;
+        $this->token = $this->request('POST', '/access-tokens', ['profile' => 'unit_staff', 'actor' => 'test', 'values' => ['unit' => $whole['unit']]])->toArray()['token'] ?? null;
 
         // WHEN
         $seen = $this->content($changed);
@@ -112,7 +112,7 @@ final class FillingTheStoreTest extends TestCase
     private function request(string $method, string $path, ?array $content = null): ResponseInterface
     {
         if ($method === 'GET') {
-            $this->token ??= $this->request('POST', '/access-tokens', ['profile' => StoreAccess::PROFILE, 'actor' => 'test'])->toArray()['token'] ?? null;
+            $this->token ??= $this->request('POST', '/access-tokens', ['profile' => ReadingProfile::Everything->value, 'actor' => 'test'])->toArray()['token'] ?? null;
             self::assertIsString($this->token);
         }
 

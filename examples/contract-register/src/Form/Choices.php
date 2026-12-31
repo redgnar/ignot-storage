@@ -7,13 +7,14 @@ namespace ContractRegister\Form;
 use ContractRegister\Page\UnitTree;
 use ContractRegister\Store\Filter;
 use ContractRegister\Store\ObjectType;
+use ContractRegister\Store\ShownTypes;
 use ContractRegister\Store\StoredObject;
 use ContractRegister\Store\StoreReader;
 
 /** What the references of a counterparty or a contract can be chosen from, and the names of those that are chosen. */
 final readonly class Choices
 {
-    public function __construct(private StoreReader $store, private UnitTree $units, private Names $names) {}
+    public function __construct(private StoreReader $store, private ShownTypes $shown, private UnitTree $units, private Names $names) {}
 
     /** @return array{units: array<string, string>, employees: array<string, string>, categories: array<string, string>, counterparties: array<string, string>} */
     public function of(ObjectType $type, FormValues ...$contents): array
@@ -29,7 +30,7 @@ final readonly class Choices
             }
         }
 
-        $employees = $type === ObjectType::Counterparty ? $this->employees() : [];
+        $employees = $type === ObjectType::Counterparty && $this->shown->of(ObjectType::Employee)->has('last_name') ? $this->employees() : [];
 
         return [
             'units' => $this->units->choices(),

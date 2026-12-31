@@ -42,11 +42,12 @@
 <body>
 <header>
     {% set route = app.current_route %}
-    {% for name, title in {counterparties: 'Counterparties', contracts: 'Contracts', addresses: 'Addresses'} %}
+    {% set chosen = reader.chosen %}
+    {% for name, title in {counterparties: 'Counterparties', contracts: 'Contracts'}|merge(chosen and not chosen.profile.showsEverything ? {} : {addresses: 'Addresses'}) %}
         <a href="{{ path(name) }}"{{ route == name ? ' aria-current="page"' }}>{{ title }}</a>
     {% endfor %}
     {% set who = app.request.cookies.get('employee_name') %}
-    <span class="who">{{ who ? 'You are ' ~ who ~ '.' }} <a href="{{ path('employee', app.request.methodSafe and route != 'employee' ? {back: app.request.requestUri} : {}) }}">{{ who ? 'Somebody else?' : 'Say who you are' }}</a></span>
+    <span class="who">{{ who ? 'You are ' ~ who ~ '.' }} {{ chosen ? 'You see ' ~ chosen.profile.label ~ '.' }} <a href="{{ path('employee', app.request.methodSafe and route != 'employee' ? {back: app.request.requestUri} : {}) }}">{{ who ? 'Choose again' : 'Say who you are' }}</a></span>
 </header>
 <main>{% block main %}{% endblock %}</main>
 </body>

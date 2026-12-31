@@ -21,6 +21,15 @@ final readonly class StoreReader
         return StoredObject::read($this->get(\sprintf('/objects/%s/%s', $type->value, $id), ['select' => $select]));
     }
 
+    /** Which fields can be asked for. */
+    public function shown(ObjectType $type): ShownType
+    {
+        $path = '/types/' . $type->value;
+        $response = $this->ask([$path], [])[0];
+
+        return $response->getStatusCode() === 404 ? ShownType::none() : ShownType::read(self::json($response, $path));
+    }
+
     public function page(ObjectType $type, string $select, Filter $filter = new Filter(), string $sort = 'id', string $cursor = '', int $limit = 50): ObjectPage
     {
         $query = ['select' => $select, 'filter' => $filter->toString(), 'sort' => $sort, 'cursor' => $cursor, 'limit' => (string) $limit];

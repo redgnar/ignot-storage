@@ -21,7 +21,7 @@
             {% endfor %}
             </tbody>
         </table></div>
-        {% if revision.revision != subject.revision %}
+        {% if revision.revision != subject.revision and reader.chosen.profile.showsEverything %}
             <form method="post">
                 <input type="hidden" name="revision" value="{{ subject.revision }}">
                 <button>Restore this revision</button>

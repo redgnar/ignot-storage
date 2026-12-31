@@ -1,0 +1,13 @@
+{
+  "description": "Checks the contracts of every unit, and sees no personal data.",
+  "types": {
+    "unit": {"classifications": {"public": "show", "internal": "show"}},
+    "contract_category": {"classifications": {"public": "show"}},
+    "employee": {"classifications": {"internal": "show"}},
+    "counterparty": {"classifications": {"internal": "show"}},
+    "contract": {"classifications": {"internal": "show"}},
+    "lease_terms": {"classifications": {"internal": "show"}},
+    "supply_terms": {"classifications": {"internal": "show"}},
+    "issue": {"classifications": {"internal": "show"}}
+  }
+}

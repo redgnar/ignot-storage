@@ -19,7 +19,7 @@
                 <td>{{ one.content.postal_code }}</td>
                 <td>{{ one.content.street }}</td>
                 <td>{{ one.content.kind }}</td>
-                <td><a href="{{ path('counterparty', {id: one.content.counterparty.id}) }}">{{ show.name(one.content.counterparty) }}</a></td>
+                <td>{{ show.counterparty(one.content.counterparty) }}</td>
             </tr>
         {% else %}
             <tr><td colspan="5" class="empty">None.</td></tr>

@@ -8,6 +8,7 @@ use ContractRegister\Kernel;
 use ContractRegister\Store\Filter;
 use ContractRegister\Store\ObjectId;
 use ContractRegister\Store\ObjectType;
+use ContractRegister\Store\ReadingProfile;
 use ContractRegister\Store\StoreAccess;
 use ContractRegister\Store\StoredObject;
 use ContractRegister\Store\StoreReader;
@@ -31,7 +32,7 @@ final class WorkingTest extends TestCase
     public static function setUpBeforeClass(): void
     {
         self::$store = RunningStore::filled();
-        self::$access = new StoreAccess(HttpClient::createForBaseUri(RunningStore::URL, ['headers' => ['Content-Type' => 'application/json']]), new ArrayAdapter());
+        self::$access = new StoreAccess(HttpClient::createForBaseUri(RunningStore::URL, ['headers' => ['Content-Type' => 'application/json']]), new ArrayAdapter(), new ReadsAs());
     }
 
     public static function tearDownAfterClass(): void
@@ -103,7 +104,7 @@ final class WorkingTest extends TestCase
         $browser->followRedirects(false);
 
         // WHEN
-        $browser->request('POST', '/employee', ['employee' => $employee, 'back' => $back]);
+        $browser->request('POST', '/employee', ['employee' => $employee, 'profile' => ReadingProfile::Auditor->value, 'back' => $back]);
 
         // THEN
         self::assertSame('/', $browser->getResponse()->headers->get('Location'));
@@ -509,7 +510,7 @@ final class WorkingTest extends TestCase
     public function testADashInANameIsShownAsItIs(): void
     {
         // GIVEN
-        $browser = self::browser();
+        $browser = self::somebody();
         $id = self::counterparty();
         $before = self::content($id);
         self::store('PUT', '/objects/counterparty/' . $id, ['name' => 'Office – 2nd floor'] + $before);
@@ -531,7 +532,7 @@ final class WorkingTest extends TestCase
             self::store('PUT', '/objects/counterparty/' . $id, ['email' => $number . '@example.com'] + self::content($id));
         }
 
-        $browser = self::browser();
+        $browser = self::somebody();
         $first = $browser->request('GET', \sprintf('/counterparties/%s/history', $id));
 
         // WHEN
@@ -691,11 +692,11 @@ final class WorkingTest extends TestCase
     private static function withdrawTokens(): void
     {
         $old = self::$access->token();
-        self::assertSame(204, self::store('DELETE', '/profiles/' . StoreAccess::PROFILE)->getStatusCode());
-        $profile = json_decode((string) file_get_contents(\dirname(__DIR__) . '/profiles/' . StoreAccess::PROFILE . '.json'), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame(204, self::store('DELETE', '/profiles/' . ReadingProfile::Everything->value)->getStatusCode());
+        $profile = json_decode((string) file_get_contents(\dirname(__DIR__) . '/profiles/' . ReadingProfile::Everything->value . '.json'), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($profile);
         /** @var array<string, mixed> $profile */
-        self::assertSame(201, self::store('PUT', '/profiles/' . StoreAccess::PROFILE, $profile)->getStatusCode());
+        self::assertSame(201, self::store('PUT', '/profiles/' . ReadingProfile::Everything->value, $profile)->getStatusCode());
         self::assertSame(401, self::store('GET', '/types')->getStatusCode());
         self::assertNotSame($old, self::$access->newToken());
     }

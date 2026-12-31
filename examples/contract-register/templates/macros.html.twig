@@ -1,4 +1,9 @@
-{% macro name(counterparty) %}{{ [counterparty.first_name ?? null, counterparty.name]|filter(part => part)|join(' ') }}{% endmacro %}
+{% macro name(counterparty) %}{{ [counterparty.first_name ?? null, counterparty.name ?? null]|filter(part => part)|join(' ') ?: 'A ' ~ (counterparty.kind ?? 'counterparty') ~ ' whose name is not shown' }}{% endmacro %}
+
+{# A reference that was not opened is an id: what it points at is not shown to whoever reads. #}
+{% macro counterparty(one) %}{% if one is iterable %}<a href="{{ path('counterparty', {id: one.id}) }}">{{ _self.name(one) }}</a>{% else %}<span class="empty">of another unit</span>{% endif %}{% endmacro %}
+
+{% macro employee(one) %}{% if one is iterable %}{{ [one.first_name ?? null, one.last_name ?? null]|filter(part => part)|join(' ') ?: 'A ' ~ one.role }}{% elseif one %}<span class="empty">of another unit</span>{% endif %}{% endmacro %}
 
 {% macro words(value) %}{{ value|replace({'_': ' '}) }}{% endmacro %}
 
@@ -10,7 +15,8 @@
 {% macro value(value, names = {}) %}{% if value is iterable %}{% for name, one in value %}{{ loop.first ? '' : name matches '/^\\d+$/' ? '; ' : ', ' }}{{ name matches '/^\\d+$/' ? '' : _self.words(name) ~ ': ' }}{{ _self.value(one, names) }}{% endfor %}{% else %}{{ names[value ~ ''] ?? value ?? '—' }}{% endif %}{% endmacro %}
 
 {% macro actions(section, id) %}
-    <p><a href="{{ path('edit', {section: section, id: id}) }}">Change</a> · <a href="{{ path('history', {section: section, id: id}) }}">History</a> · <a href="{{ path('removal', {section: section, id: id, removal: 'delete'}) }}">Delete</a> · <a href="{{ path('removal', {section: section, id: id, removal: 'erase'}) }}">Erase for good</a></p>
+    {% set writes = reader.chosen.profile.showsEverything %}
+    <p>{% if writes %}<a href="{{ path('edit', {section: section, id: id}) }}">Change</a> · {% endif %}<a href="{{ path('history', {section: section, id: id}) }}">History</a>{% if writes %} · <a href="{{ path('removal', {section: section, id: id, removal: 'delete'}) }}">Delete</a> · <a href="{{ path('removal', {section: section, id: id, removal: 'erase'}) }}">Erase for good</a>{% endif %}</p>
 {% endmacro %}
 
 {% macro choice(name, label, options, chosen) %}
