@@ -96,16 +96,17 @@ Nothing here is changed in passing.
 
 - **The model fits.** Trees, a person or a company in one type, relations between counterparties, and terms of their own for each sort of contract needed no way around.
 - **Writing does not slow down as the tables grow**: 1.48 million new objects took 91 minutes, 270 a second on average, and none was refused.
-  The next 1.67 million went in at 278 a second.
+  The next 1.67 million went in at 278 a second. From 3.5 to 4.0 million it was 126 a second, while the same machine ran test suites, and 251 again once those were over.
+- **Data was added up to 4.5 million objects**, 600 000 counterparties and 1.5 million contracts, 7 GB. The owner ended it there: more of it would show nothing new.
 - **A run can be interrupted and repeated.** The machine slept for 8 hours in the middle of one, and it went on by itself.
-- **Reading by an id, by one reference, or in the order of one field stays level**: medians of 11 to 23 ms with 150 000 objects, 13 to 23 ms with 1.5 million.
+- **Reading by an id, by one reference, or in the order of one field stays level**: medians of 11 to 23 ms with 150 000 objects, 13 to 23 ms with 1.5 million, 12 to 23 ms with 4.5 million.
 - **An object costs about 1.6 KB** of the database, with its indexes, revisions and changes.
 
 **What does not, in the order proposed for building:**
 
 | # | What | What it costs | What would help |
 |---|---|---|---|
-| 1 | **A list filtered by one field and sorted by another gets slower with the data.** Every filterable field has an index of its own, so the active contracts of a unit by their end are found by walking the contracts of all units. | About 50 ms with 150 000 objects, 94 ms with 1.5 million, 379 ms with 3.2 million while others were being written | An index of several fields, named in the definition. On a copy of 1.06 million contracts the query went from 328 ms to 0.1 ms, for an index of 69 MB beside 41 MB for one field |
+| 1 | **A list filtered by one field and sorted by another gets slower with the data.** Every filterable field has an index of its own, so the active contracts of a unit by their end are found by walking the contracts of all units. | About 50 ms with 150 000 objects, 94 ms with 1.5 million, 554 ms with 4.5 million | An index of several fields, named in the definition. On a copy of 1.06 million contracts the query went from 328 ms to 0.1 ms, for an index of 69 MB beside 41 MB for one field |
 | 2 | **No search by a part of a text.** `contains` and `like` are refused. | A counterparty is found only by the whole name, in the same case of letters | A filter for it, or the copy for searching of block 4 |
 | 3 | **One object in one request**, also when nothing changes. | 15 million objects take about 15 hours; going again over 1.5 million that are already there took about an hour | A write of many objects |
 | 4 | **No number of the objects found**, and no sums. | A list cannot say "1 of 340" | A count, perhaps with a limit |
