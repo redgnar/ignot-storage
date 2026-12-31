@@ -195,3 +195,4 @@ Left for the block after it:
 Left for the block after it:
 
 - The example has not changed a type yet.
+- An object that is erased within 7 days after a switch stays in the former tables until they are dropped. Whether that is soon enough is for the owner to say.
