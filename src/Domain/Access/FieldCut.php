@@ -41,14 +41,20 @@ final readonly class FieldCut
     /** @return Field|null null when nothing inside is seen */
     private function part(Field $field): ?Field
     {
-        $structure = $field instanceof ListField ? $field->of : $field;
+        $within = $field->name->value . '.';
 
-        if (!$structure instanceof StructureField || !($field instanceof ListField || $field instanceof StructureField)) {
-            return $field;
+        if ($field instanceof StructureField) {
+            $inside = $this->inside($field->fields, $within);
+
+            return $inside === null ? null : $field->showing($inside);
         }
 
-        $inside = $this->inside($structure->fields, $field->name->value . '.');
+        if ($field instanceof ListField && $field->of instanceof StructureField) {
+            $inside = $this->inside($field->of->fields, $within);
 
-        return $inside === null ? null : $field->showing($inside);
+            return $inside === null ? null : $field->showing($inside);
+        }
+
+        return $field;
     }
 }

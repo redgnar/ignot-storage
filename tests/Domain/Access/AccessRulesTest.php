@@ -6,16 +6,21 @@ namespace App\Tests\Domain\Access;
 
 use App\Domain\Access\ClassificationRule;
 use App\Domain\Access\ClassificationRules;
+use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\FieldRule;
 use App\Domain\Access\FieldRules;
 use App\Domain\Access\GivenValue;
 use App\Domain\Access\GivenValues;
 use App\Domain\Access\ParameterName;
 use App\Domain\Access\ParameterNames;
+use App\Domain\Access\ProfileName;
+use App\Domain\Access\Profiles;
 use App\Domain\Access\RowFilter;
 use App\Domain\Access\TypeRule;
 use App\Domain\Access\TypeRules;
 use App\Domain\Access\Visibility;
+use App\Domain\Access\WidenedField;
+use App\Domain\Access\WidenedFields;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Classification;
 use App\Domain\Types\Field\FieldPath;
@@ -59,6 +64,8 @@ final class AccessRulesTest extends TestCase
     public static function collections(): iterable
     {
         yield 'parameters' => [static fn(): ParameterNames => new ParameterNames(...['x' => new ParameterName('a')])];
+        yield 'profiles' => [static fn(): Profiles => new Profiles(...['x' => new AccessDocuments()->profile('{"description": "A.", "types": {"unit": {}}}')->named(new ProfileName('a'))])];
+        yield 'widened fields' => [static fn(): WidenedFields => new WidenedFields(...['x' => new WidenedField(new FieldPath('a'), Visibility::Hide, Visibility::Show)])];
         yield 'values' => [static fn(): GivenValues => new GivenValues(...['x' => new GivenValue(new ParameterName('a'), 1)])];
         yield 'classifications' => [static fn(): ClassificationRules => new ClassificationRules(...['x' => new ClassificationRule(new Classification('a'), Visibility::Show)])];
         yield 'fields' => [static fn(): FieldRules => new FieldRules(...['x' => new FieldRule(new FieldPath('a'), Visibility::Show)])];

@@ -31,15 +31,13 @@ final readonly class TypeHistory implements \IteratorAggregate
     /** The one that an object was written by. */
     public function at(ChangeNumber $change): TypeVersion
     {
-        $version = $this->versions[0]->version;
-
-        foreach ($this->versions as $one) {
-            if (($one->after->value ?? 0) < $change->value) {
-                $version = $one->version;
+        foreach (array_reverse($this->versions) as $one) {
+            if ($one->after === null || $one->after->value < $change->value) {
+                return $one->version;
             }
         }
 
-        return $version;
+        throw new \LogicException('No change was made before the first version.');
     }
 
     /** What has become of the fields of a version until now. Within a major version all of them stay where they are. */

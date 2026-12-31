@@ -55,7 +55,10 @@ final class Transformation
 
         try {
             $content = ObjectContentParser::parse($new, $json);
-            \strlen($json) <= ObjectContent::MAX_BYTES || throw self::tooLarge();
+
+            if (\strlen($json) > ObjectContent::MAX_BYTES) {
+                throw self::tooLarge();
+            }
         } catch (ObjectNotValid $refusal) {
             $content = null;
             // What could not be computed is missing too, and is told once.

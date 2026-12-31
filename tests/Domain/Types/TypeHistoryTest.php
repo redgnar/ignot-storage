@@ -34,6 +34,22 @@ final class TypeHistoryTest extends TestCase
         self::assertSame('1.0', self::history([[1, 0, null], [1, 1, 1]])->at(new ChangeNumber(1))->toString());
     }
 
+    public function testNoChangeIsOlderThanTheFirstVersion(): void
+    {
+        // THEN
+        $this->expectException(\LogicException::class);
+        self::history([[1, 0, 5]])->at(new ChangeNumber(5));
+    }
+
+    public function testTheVersionsAreAListHoweverTheyAreGiven(): void
+    {
+        // WHEN
+        $history = new TypeHistory(first: self::beginning(1, 0), second: self::beginning(1, 1));
+
+        // THEN
+        self::assertSame('1.1', $history->newest()->toString());
+    }
+
     public function testAFieldIsFollowedThroughEveryLaterMajorVersion(): void
     {
         // GIVEN
