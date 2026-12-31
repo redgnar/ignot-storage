@@ -25,6 +25,7 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Schema\Index;
+use Symfony\Component\Process\Process;
 
 final class ChangeLookupsTest extends ObjectsConformanceTestCase
 {
@@ -151,7 +152,39 @@ final class ChangeLookupsTest extends ObjectsConformanceTestCase
         $other->close();
     }
 
-    public function testALockThatWasRefusedLeavesTheConnectionAsItWas(): void
+    public function testWhoeverWaitsDoesNotBreakTheBuild(): void
+    {
+        if (!$this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            self::markTestSkipped('Only on PostgreSQL does a build wait for other queries.');
+        }
+
+        // GIVEN
+        $this->connection->executeStatement("CREATE FUNCTION slow(uuid) RETURNS boolean IMMUTABLE LANGUAGE plpgsql AS 'BEGIN PERFORM pg_sleep(0.5); RETURN true; END'");
+        $waiting = new Process(['php', '-r', <<<'PHP'
+            require 'vendor/autoload.php';
+            $connection = Doctrine\DBAL\DriverManager::getConnection((new Doctrine\DBAL\Tools\DsnParser(['postgresql' => 'pdo_pgsql']))->parse($argv[1]));
+            $connection->fetchOne('SELECT 1');
+            echo 'ready';
+            new App\Infrastructure\Persistence\DbalDefinitionLock($connection)->hold(static function (): void { echo ', held'; });
+            PHP, (string) getenv('DATABASE_URL')]);
+
+        // WHEN
+        new DbalDefinitionLock($this->connection)->holdForLong(function () use ($waiting): void {
+            $waiting->start();
+            $waiting->waitUntil(static fn(string $type, string $output): bool => str_contains($output, 'ready'));
+            usleep(300_000);
+            // Longer than the second after which PostgreSQL looks for queries that wait for each other.
+            $this->connection->executeStatement('CREATE INDEX CONCURRENTLY lk_slow ON data_sale_v1 (slow(id))');
+        });
+        $waiting->wait();
+
+        // THEN
+        self::assertSame('ready, held', $waiting->getOutput(), $waiting->getErrorOutput());
+        self::assertTrue($this->connection->fetchOne("SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass('lk_slow')"));
+        $this->connection->executeStatement('DROP FUNCTION slow(uuid) CASCADE');
+    }
+
+    public function testTheConnectionIsLeftAsItWas(): void
     {
         if (!$this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
             self::markTestSkipped('Only PostgreSQL locks for the session.');
@@ -160,8 +193,18 @@ final class ChangeLookupsTest extends ObjectsConformanceTestCase
         // GIVEN
         $before = $this->connection->fetchOne('SHOW lock_timeout');
 
+        $other = $this->otherConnection();
+
         // WHEN
         $this->change(self::FIRST);
+        new DbalDefinitionLock($other)->hold(function (): void {
+            try {
+                $this->change([], seconds: 0);
+                self::fail('Both hold the lock.');
+            } catch (DefinitionLockTaken) {
+            }
+        });
+        $other->close();
 
         // THEN
         self::assertSame($before, $this->connection->fetchOne('SHOW lock_timeout'));

@@ -1,8 +1,8 @@
 # Defining a type
 
 `POST /types` with one JSON document. Sent again unchanged, it gets the same answer, so a request
-that failed on the way can simply be repeated. A type cannot be changed yet: a different definition
-under the name of an existing type is refused with `409`.
+that failed on the way can simply be repeated. Only the [lookups](#lookups) of a type can be changed yet: a different
+definition under the name of an existing type is refused with `409`.
 
 Before defining a type, look for one that exists: `GET /types?search=invoice customer` finds those
 whose name or description contains every word.
@@ -110,7 +110,7 @@ whose name or description contains every word.
 | `erasable` | default `false` | its objects can be [erased](writing-objects.md#deleting), revisions included |
 | `lookups` | default none | up to 8 [lists that stay fast](#lookups) |
 
-None of them can be changed later, because a type cannot be changed yet.
+Only the `lookups` can be changed later.
 
 ## Every field
 
