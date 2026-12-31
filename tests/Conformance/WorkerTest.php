@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Conformance;
 
 use App\Domain\Types\Field\FileMaxSize;
+use App\Domain\Types\TypeDefinition;
+use App\Domain\Types\TypeDefinitionParser;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 
@@ -114,6 +116,54 @@ final class WorkerTest extends ObjectsConformanceTestCase
         self::assertSame(FileMaxSize::MAX, filesize('/tmp/files/ticket/' . self::id(1)));
     }
 
+    public function testAWorkerGoesOnWithWhatOthersMadeOfAType(): void
+    {
+        // GIVEN
+        $a = ['name' => 'a', 'kind' => 'text', 'max_length' => 5];
+        $this->define('ticket', [$a], versioned: true);
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $worker = $this->server->workers();
+        $object = '/objects/ticket/' . self::id(1);
+        $before = [$this->server->answer('PUT', $object, '{"a":"old"}')[0], $this->server->answer('PUT', $object, '{"a":"longer","b":1}')[0], $this->server->answer('GET', '/objects/ticket?filter=b%3E0')[0]];
+
+        // WHEN
+        $this->changeType(self::definitionOf('ticket', [['max_length' => 10] + $a, ['name' => 'b', 'kind' => 'integer', 'filterable' => true]], versioned: true));
+        $written = $this->server->answer('PUT', $object, '{"a":"longer","b":1}')[0];
+        [$found, $list] = $this->server->answer('GET', '/objects/ticket?filter=b%3E0');
+        [, $revision] = $this->server->answer('GET', $object . '/revisions/1');
+
+        // THEN
+        self::assertSame([201, 422, 400], $before);
+        self::assertSame([204, 200], [$written, $found]);
+        self::assertStringContainsString('"content":{"a":"longer","b":1}', $list);
+        self::assertStringContainsString('"content":{"a":"old","b":null}', $revision);
+        self::assertSame($worker, $this->server->workers());
+    }
+
+    public function testNoWriteIsLostOrRefusedBesideAChange(): void
+    {
+        // GIVEN
+        $a = ['name' => 'a', 'kind' => 'text', 'max_length' => 60, 'required' => true];
+        $this->define('ticket', [$a]);
+        $this->server = new RunningServer('http.pool.num_workers=4');
+        $new = self::json(self::definitionOf('ticket', [['required' => false, 'filterable' => true] + $a, ['name' => 'b', 'kind' => 'integer', 'filterable' => true], ['name' => 'place', 'kind' => 'structure', 'fields' => [['name' => 'city', 'kind' => 'text']]]]));
+        $writes = array_map(static fn(int $number): array => ['/objects/ticket/' . self::id($number), \sprintf('{"a":"%d"}', $number)], range(1, 600));
+        array_splice($writes, 50, 0, [['/types/ticket', $new]]);
+
+        // WHEN
+        $statuses = $this->server->writeAtOnce($writes, static function (): void {});
+
+        // THEN
+        self::assertSame([201 => 600, 204 => 1], array_count_values($statuses));
+        self::assertSame([204], array_values(array_unique([$statuses[50], $this->server->answer('PUT', '/types/ticket', $new)[0]])));
+
+        foreach (['data_ticket_v1', 'data_ticket_v1_place'] as $table) {
+            self::assertEquals(600, $this->connection->fetchOne('SELECT COUNT(*) FROM ' . $table));
+        }
+
+        self::assertStringContainsString('"version":"1.1"', $this->server->answer('GET', '/types/ticket')[1]);
+    }
+
     /** SQLite has no connection to lose, and answers all the same. */
     public function testAWorkerOutlivesItsConnectionToTheDatabase(): void
     {
@@ -139,5 +189,10 @@ final class WorkerTest extends ObjectsConformanceTestCase
         self::assertSame(200, $before[0]);
         self::assertSame($before, $this->server->answer('GET', '/types'));
         self::assertSame($worker, $this->server->workers());
+    }
+
+    private static function json(TypeDefinition $definition): string
+    {
+        return new TypeDefinitionParser()->write($definition);
     }
 }

@@ -86,10 +86,19 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
      */
     protected static function definitionOf(string $name, array $fields, bool $versioned = false, bool $audited = false, bool $erasable = false, array $lookups = [], string $description = 'A type.'): TypeDefinition
     {
-        $described = static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'];
-        $fields = array_map(static fn(array $field): array => $described(\is_array($field['fields'] ?? null) ? ['fields' => array_map($described, $field['fields'])] + $field : $field), $fields);
+        $fields = array_map(static fn(array $field): array => self::described(\is_array($field['fields'] ?? null) ? ['fields' => array_map(static fn(mixed $inner): array => self::described((array) $inner), $field['fields'])] + $field : $field), $fields);
 
         return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => $description, 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited, 'erasable' => $erasable, 'lookups' => $lookups], \JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @param array<mixed> $field
+     *
+     * @return array<mixed>
+     */
+    protected static function described(array $field): array
+    {
+        return $field + ['classification' => 'public', 'description' => 'A field.'];
     }
 
     protected function changeType(TypeDefinition $definition, ?Connection $connection = null, int $seconds = 5, ?GrowingTables $tables = null, ?TypeIndexes $indexes = null): Type

@@ -67,13 +67,13 @@ test-unit: ## Domain and application: no kernel, no database
 test-integration: ## Adapters and endpoints
 	$(RUN) $(PHPUNIT) --testsuite integration
 
-test-conformance: ## One database: make test-conformance DB=postgresql|mariadb|sqlite
+test-conformance: ## One database: make test-conformance DB=postgresql|mariadb|sqlite [FILTER=ReadObjectsTest]
 	@[ -n "$(filter $(DB),$(DATABASES))" ] || { echo 'Set DB to one of: $(DATABASES)'; exit 1; }
 	@[ "$(DB)" = sqlite ] || docker compose up -d --wait $(DB)
 	@[ "$(DB)" != postgresql ] || docker compose exec -T postgresql sh -c \
 		"psql -U app -d storage -tAc \"SELECT 1 FROM pg_database WHERE datname = 'storage_test'\" | grep -q 1 || createdb -U app storage_test"
 	docker compose run --rm --no-deps -T -e DATABASE_URL='$(URL_$(DB))' -e CONFORMANCE_DATABASE=$(DB) php \
-		$(PHPUNIT) --testsuite $(SUITE) --cache-directory .cache/phpunit-$(DB)
+		$(PHPUNIT) --testsuite $(SUITE) --cache-directory .cache/phpunit-$(DB) $(if $(FILTER),--filter '$(FILTER)')
 
 test-storage: ## Files in a directory and on an S3 server
 	docker compose up -d --wait minio
