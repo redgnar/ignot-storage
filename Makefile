@@ -19,7 +19,7 @@ INFECTION_THREADS ?= 4
 
 .DEFAULT_GOAL := help
 .PHONY: help image install update require up down shell console migrate databases \
-	test test-unit test-integration test-conformance test-conformance-all test-scale test-filter test-file \
+	test test-unit test-integration test-storage test-conformance test-conformance-all test-scale test-filter test-file \
 	example example-clean example-check mutation docs openapi stan cs cs-fix deptrac validate audit check ci
 
 help: ## List the targets
@@ -59,7 +59,7 @@ migrate: databases ## Bring the development database up to date
 databases: ## Start the database servers and wait for them
 	docker compose up -d --wait postgresql mariadb
 
-test: test-unit test-integration test-conformance-all ## Every suite
+test: test-unit test-integration test-storage test-conformance-all ## Every suite
 
 test-unit: ## Domain and application: no kernel, no database
 	$(RUN) $(PHPUNIT) --testsuite unit
@@ -74,6 +74,10 @@ test-conformance: ## One database: make test-conformance DB=postgresql|mariadb|s
 		"psql -U app -d storage -tAc \"SELECT 1 FROM pg_database WHERE datname = 'storage_test'\" | grep -q 1 || createdb -U app storage_test"
 	docker compose run --rm --no-deps -T -e DATABASE_URL='$(URL_$(DB))' -e CONFORMANCE_DATABASE=$(DB) php \
 		$(PHPUNIT) --testsuite $(SUITE) --cache-directory .cache/phpunit-$(DB)
+
+test-storage: ## Files in a directory and on an S3 server
+	docker compose up -d --wait minio
+	$(RUN) $(PHPUNIT) --testsuite storage
 
 test-conformance-all: databases ## Every database, side by side
 	@$(MAKE) --no-print-directory -j --output-sync=target $(DATABASES:%=conformance-%)

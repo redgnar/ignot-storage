@@ -29,6 +29,12 @@ final class TypeTableNames
         return \sprintf('data_%s_revisions', $type->value);
     }
 
+    /** Kept when the version of the type changes. */
+    public static function files(TypeName $type): string
+    {
+        return \sprintf('data_%s_files', $type->value);
+    }
+
     public static function data(TypeName $type, MajorVersion $major): string
     {
         return \sprintf('data_%s_v%d', $type->value, $major->value);

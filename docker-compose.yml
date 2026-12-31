@@ -75,5 +75,20 @@ services:
     tmpfs:
       - /var/lib/mysql
 
+  # An S3 server for the tests of the storage.
+  minio:
+    image: ghcr.io/redgnar/minio:RELEASE.2025-09-07T16-13-09Z
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: app
+      MINIO_ROOT_PASSWORD: app/secret
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+    tmpfs:
+      - /data
+
 volumes:
   postgresql:

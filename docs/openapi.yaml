@@ -4,6 +4,83 @@ info:
   description: 'A store whose data types are defined at runtime.'
   version: 0.1.0
 paths:
+  '/files/{type}/{id}':
+    put:
+      summary: 'Uploads a file for a field of a type.'
+      description: 'The same file can be sent again, and changes nothing. Its id is then the value of the field.'
+      operationId: put_upload_file
+      parameters:
+        -
+          name: id
+          in: path
+          description: 'A UUID of version 7, chosen by the caller.'
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: field
+          in: query
+          description: 'The file field it is for, such as "scan", or "items.photo" inside a structure or a list.'
+          required: true
+          schema:
+            type: string
+        -
+          name: Caller-Identity
+          in: header
+          description: 'Who uploads. It is kept with the file and not checked.'
+          required: true
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      requestBody:
+        description: 'One file, with its name and media type.'
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+              type: object
+      responses:
+        '201':
+          description: 'The file is stored.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - id
+                properties:
+                  id: { type: string, format: uuid }
+                type: object
+        '204':
+          description: 'The same file was stored before.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /health:
     get:
       summary: 'The process answers requests. Says nothing about the database.'
@@ -766,6 +843,8 @@ components:
         -
           $ref: '#/components/schemas/ReferenceField'
         -
+          $ref: '#/components/schemas/FileField'
+        -
           $ref: '#/components/schemas/StructureField'
         -
           $ref: '#/components/schemas/ListField'
@@ -1067,6 +1146,45 @@ components:
             - cascade
       type: object
       additionalProperties: false
+    FileField:
+      required:
+        - kind
+        - name
+        - classification
+        - description
+      properties:
+        kind:
+          const: file
+        name:
+          $ref: '#/components/schemas/FieldName'
+        classification:
+          $ref: '#/components/schemas/Classification'
+        description:
+          $ref: '#/components/schemas/Description'
+        required:
+          type: boolean
+        filterable:
+          type: boolean
+        media_types:
+          $ref: '#/components/schemas/MediaTypes'
+        max_size:
+          $ref: '#/components/schemas/FileMaxSize'
+      type: object
+      additionalProperties: false
+    MediaTypes:
+      type: array
+      items:
+        $ref: '#/components/schemas/MediaType'
+      maxItems: 20
+      minItems: 1
+    MediaType:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$'
+      maxLength: 127
+    FileMaxSize:
+      type: integer
+      maximum: 67108864
+      minimum: 1
     StructureField:
       required:
         - kind
@@ -1139,6 +1257,8 @@ components:
             $ref: '#/components/schemas/ExternalAddressField'
           -
             $ref: '#/components/schemas/ReferenceField'
+          -
+            $ref: '#/components/schemas/FileField'
       maxItems: 100
       minItems: 1
     ListEntry:
@@ -1300,6 +1420,20 @@ components:
                 - refuse
                 - clear
                 - cascade
+          type: object
+          additionalProperties: false
+        -
+          required:
+            - kind
+          properties:
+            kind:
+              const: file
+            filterable:
+              type: boolean
+            media_types:
+              $ref: '#/components/schemas/MediaTypes'
+            max_size:
+              $ref: '#/components/schemas/FileMaxSize'
           type: object
           additionalProperties: false
         -
@@ -1484,6 +1618,9 @@ components:
               header:
                 description: 'The header that is wrong.'
                 type: string
+              part:
+                description: 'The part of the form that is wrong.'
+                type: string
               type:
                 description: 'The type of the objects that are in the way.'
                 type: string
@@ -1501,6 +1638,13 @@ components:
               message:
                 type: string
             type: object
+      type: object
+    UploadFileQuery:
+      required:
+        - field
+      properties:
+        field:
+          type: string
       type: object
     DeleteObjectQuery:
       properties:

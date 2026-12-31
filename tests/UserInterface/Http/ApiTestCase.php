@@ -35,8 +35,9 @@ abstract class ApiTestCase extends WebTestCase
      * Every answer of an endpoint but a failure is checked against docs/openapi.yaml.
      *
      * @param array<string, string> $headers
+     * @param array<string, mixed> $files
      */
-    protected function send(string $method, string $uri, ?string $body = null, string $type = 'application/json', ?string $caller = null, array $headers = []): Response
+    protected function send(string $method, string $uri, ?string $body = null, string $type = 'application/json', ?string $caller = null, array $headers = [], array $files = []): Response
     {
         $server = ['CONTENT_TYPE' => $type] + ($caller === null ? [] : ['HTTP_CALLER_IDENTITY' => $caller]);
 
@@ -44,7 +45,7 @@ abstract class ApiTestCase extends WebTestCase
             $server['HTTP_' . strtr(strtoupper($name), '-', '_')] = $value;
         }
 
-        $this->client->request($method, $uri, server: $server, content: $body);
+        $this->client->request($method, $uri, files: $files, server: $server, content: $body);
         $response = $this->client->getResponse();
         $route = $this->client->getRequest()->attributes->get('_route');
 

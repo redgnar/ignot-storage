@@ -7,8 +7,8 @@ server:
 
 http:
   address: 0.0.0.0:8000
-  # In MB, above the largest document the service accepts itself.
-  max_request_size: 5
+  # In MB, above the largest file the service accepts itself.
+  max_request_size: 65
   pool:
     num_workers: 4
 

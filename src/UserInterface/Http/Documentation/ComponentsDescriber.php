@@ -157,6 +157,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
                         'pointer' => $text + ['description' => 'A JSON Pointer to what is wrong in the body, or in the content of the revision to restore.'],
                         'parameter' => $text + ['description' => 'The parameter of the path or of the query that is wrong.'],
                         'header' => $text + ['description' => 'The header that is wrong.'],
+                        'part' => $text + ['description' => 'The part of the form that is wrong.'],
                         'type' => $text + ['description' => 'The type of the objects that are in the way.'],
                         'field' => $text + ['description' => 'The field with which they point at the object.'],
                         'ids' => ['type' => 'array', 'items' => $text + ['format' => 'uuid'], 'description' => 'The first ' . ObjectReferrers::NAMED . ' of them.'],

@@ -58,6 +58,21 @@ final readonly class RunningServer
         return [(int) $matches[1], $answer];
     }
 
+    /** @return int the status */
+    public function upload(string $uri, string $path, string $name, string $mediaType): int
+    {
+        $request = curl_init(\sprintf('http://127.0.0.1:%d%s', self::PORT, $uri));
+        curl_setopt_array($request, [
+            \CURLOPT_CUSTOMREQUEST => 'PUT',
+            \CURLOPT_HTTPHEADER => ['Caller-Identity: somebody'],
+            \CURLOPT_POSTFIELDS => ['file' => new \CURLFile($path, $mediaType, $name)],
+            \CURLOPT_RETURNTRANSFER => true,
+        ]);
+        curl_exec($request);
+
+        return curl_getinfo($request, \CURLINFO_RESPONSE_CODE);
+    }
+
     /**
      * Sends all of them at the same time.
      *

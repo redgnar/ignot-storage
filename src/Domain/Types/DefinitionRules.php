@@ -150,6 +150,7 @@ final class DefinitionRules
         }
 
         $this->options($field->options, $at);
+        $this->mediaTypes($field->mediaTypes, $at);
         $this->fields($field->fields, $at . '/fields');
 
         if ($field->of !== null) {
@@ -175,8 +176,8 @@ final class DefinitionRules
     /** @return int how many characters it adds to the limit of them all */
     private function filterable(FieldDocument $field, string $at): int
     {
-        if ($field->kind === 'external_address') {
-            $this->add($at . '/filterable', 'definition.not_filterable', 'An external address cannot be filterable.', true);
+        if (\in_array($field->kind, ['external_address', 'file'], true)) {
+            $this->add($at . '/filterable', 'definition.not_filterable', \sprintf('A field of the kind "%s" cannot be filterable.', $field->kind), true);
         }
 
         if ($field->kind !== 'text') {
@@ -233,6 +234,20 @@ final class DefinitionRules
             if (!ChoiceOption::isValid($option)) {
                 $this->add($at . '/options/' . $index, 'definition.option_not_valid', \sprintf('An option has 1 to %d characters and no control characters.', ChoiceOption::MAX_LENGTH), $option);
             }
+        }
+    }
+
+    /** @param list<string> $types */
+    private function mediaTypes(array $types, string $at): void
+    {
+        $seen = [];
+
+        foreach ($types as $index => $type) {
+            if (isset($seen[$type])) {
+                $this->add($at . '/media_types/' . $index, 'definition.duplicate_media_type', \sprintf('It is the same as media type %d.', $seen[$type]), $type);
+            }
+
+            $seen[$type] ??= $index;
         }
     }
 

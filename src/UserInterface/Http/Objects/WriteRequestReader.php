@@ -4,22 +4,30 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Objects;
 
+use App\Application\Files\FileUpload;
+use App\Application\Files\LocalFile;
+use App\Domain\Files\FileId;
+use App\Domain\Files\FileName;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Exception\ValueNotValid;
+use App\Domain\Types\Field\MediaType;
 use App\UserInterface\Http\Problem\RequestNotValid;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 
-/** Reads the path and the headers of a write. What it cannot read it remembers, so that everything wrong is refused at once. */
+/** Reads what a write has besides its document. What it cannot read it remembers, so that everything wrong is refused at once. */
 final class WriteRequestReader
 {
     public const string CALLER = 'Caller-Identity';
 
     public const string EXPECTED_REVISION = 'Expected-Revision';
 
-    /** @var list<array{parameter?: string, header?: string, code: string, message: string}> */
+    public const string FILE = 'file';
+
+    /** @var list<array{parameter?: string, header?: string, part?: string, code: string, message: string}> */
     private array $errors = [];
 
     public function __construct(private readonly Request $request) {}
@@ -27,6 +35,37 @@ final class WriteRequestReader
     public function id(): ?ObjectId
     {
         return $this->path('id', static fn(string $value): ObjectId => new ObjectId($value));
+    }
+
+    public function fileId(): ?FileId
+    {
+        return $this->path('id', static fn(string $value): FileId => new FileId($value));
+    }
+
+    /** The one part of the form that is read. */
+    public function file(): ?FileUpload
+    {
+        $file = $this->request->files->all()[self::FILE] ?? null;
+
+        try {
+            if (!$file instanceof UploadedFile || $file->getError() === \UPLOAD_ERR_NO_FILE) {
+                throw new ValueNotValid('The form has one file, in the part "file".');
+            }
+
+            if (!$file->isValid()) {
+                throw new \RuntimeException('The upload was not received: ' . $file->getErrorMessage());
+            }
+
+            return new FileUpload(
+                new FileName($file->getClientOriginalName()),
+                new MediaType(strtolower(trim(explode(';', $file->getClientMimeType())[0]))),
+                new LocalFile($file->getPathname()),
+            );
+        } catch (ValueNotValid $refusal) {
+            $this->errors[] = ['part' => self::FILE, 'code' => 'part.not_valid', 'message' => $refusal->getMessage()];
+
+            return null;
+        }
     }
 
     public function revision(): ?RevisionNumber

@@ -139,7 +139,7 @@ Code explains itself: prefer a better name, a smaller method or a value object t
   something was refused.
 - Tests mirror `src/` under `tests/`, layer for layer. Suites: `unit` (Domain, Application — no
   kernel, no DB, in-memory fakes of the ports) and `integration` (Infrastructure, UserInterface —
-  the kernel) and `conformance` (one set of tests run against every supported database). A
+  the kernel), `storage` (one set of tests run against every kind of file storage) and `conformance` (one set of tests run against every supported database). A
   conformance test drops what it creates: MariaDB commits on DDL, so rollback cannot be relied on.
   The suite starts by dropping every table, so it is only ever pointed at a database of its own.
 - **`make test-scale DB=…` is run by hand**, after a change to the queries, the indexes or the tables of a type: it
