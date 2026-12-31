@@ -140,7 +140,8 @@ final class MigrationJobsTest extends ApiTestCase
         self::assertSame(1, $status);
         self::assertSame(['waiting', 'switched'], array_map(fn(string $one): mixed => self::json($this->send('GET', $one))['state'], [$address, $second]));
         self::assertCount(4, $lines);
-        self::assertStringContainsString('broke off and is tried again by the next run', $lines[0]);
+        self::assertStringContainsString('broke off and is tried again by the next run: The database refused a statement with the error', $lines[0]);
+        self::assertStringNotContainsString('data_contract_v1', implode($lines));
     }
 
     public function testASpeedBelowZeroIsRefused(): void

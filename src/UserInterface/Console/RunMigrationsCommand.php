@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\UserInterface\Console;
 
 use App\Application\Migrations\MigrationProgress;
+use App\Application\Migrations\Port\FailureText;
 use App\Application\Migrations\RunMigrations;
 use App\Domain\Migrations\MigrationState;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -24,7 +25,7 @@ final class RunMigrationsCommand implements SignalableCommandInterface
     /** @var array<string, string> what was said last, by the ids of the migrations */
     private array $said = [];
 
-    public function __construct(private readonly RunMigrations $runMigrations, private readonly int $secondsBetweenLooks = 5) {}
+    public function __construct(private readonly RunMigrations $runMigrations, private readonly FailureText $failureText, private readonly int $secondsBetweenLooks = 5) {}
 
     /** @return list<int> */
     public function getSubscribedSignals(): array
@@ -89,7 +90,7 @@ final class RunMigrationsCommand implements SignalableCommandInterface
             }
         } catch (\Exception $failure) {
             // The connection can be lost between two migrations too.
-            $io->getErrorStyle()->writeln(\sprintf('The run broke off, and the next one goes on: %s', $failure->getMessage()));
+            $io->getErrorStyle()->writeln(\sprintf('The run broke off, and the next one goes on: %s', $this->failureText->of($failure)));
 
             return true;
         }
@@ -104,7 +105,7 @@ final class RunMigrationsCommand implements SignalableCommandInterface
         $name = \sprintf('%s %s', $migration->type->value, $migration->id->value);
 
         if ($progress->failure !== null) {
-            $io->getErrorStyle()->writeln(\sprintf('%s broke off and is tried again by the next run: %s', $name, $progress->failure->getMessage()));
+            $io->getErrorStyle()->writeln(\sprintf('%s broke off and is tried again by the next run: %s', $name, $this->failureText->of($progress->failure)));
 
             return;
         }

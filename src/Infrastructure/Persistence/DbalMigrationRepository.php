@@ -96,11 +96,7 @@ final readonly class DbalMigrationRepository implements MigrationRepository
 
     public function breaksOff(Migration $migration, \Exception $failure): void
     {
-        // A message of the database can have values of objects in it.
-        $why = $failure instanceof DriverException
-            ? \sprintf('The database refused a statement with the error %d (SQLSTATE %s).', $failure->getCode(), $failure->getSQLState() ?? 'unknown')
-            : $failure->getMessage();
-        $this->connection->update('migration_jobs', ['trouble' => $why, 'is_begun' => true], ['id' => $migration->id->value], ['is_begun' => Types::BOOLEAN]);
+        $this->connection->update('migration_jobs', ['trouble' => DbalFailureText::told($failure), 'is_begun' => true], ['id' => $migration->id->value], ['is_begun' => Types::BOOLEAN]);
     }
 
     public function goesOn(Migration $migration): void
