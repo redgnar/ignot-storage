@@ -325,10 +325,149 @@ paths:
                 properties:
                   status: { type: string, enum: [ok] }
                 type: object
+  '/types/{name}/migrations/{id}':
+    get:
+      summary: 'How far a migration is.'
+      operationId: get_get_migration
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '200':
+          description: 'The migration.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationJob'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    delete:
+      summary: 'Abandons a migration that has not switched the type yet.'
+      description: 'The type stays as it is, and its objects can be written again at once. It can be sent again, and changes nothing then.'
+      operationId: delete_abandon_migration
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '204':
+          description: 'The migration is abandoned.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  '/types/{name}/migrations/{id}/failed_objects':
+    get:
+      summary: 'The objects that do not pass a migration, by their ids.'
+      description: 'They are kept until the next migration of the type begins. The "next" of a page is the "cursor" of the one after it.'
+      operationId: get_list_failed_objects
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
+            minimum: 1
+        -
+          name: cursor
+          in: query
+          required: false
+          schema:
+            type:
+              - string
+              - 'null'
+            default: null
+      responses:
+        '200':
+          description: 'One page of them.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - failed_objects
+                  - next
+                properties:
+                  failed_objects: { type: array, items: { $ref: '#/components/schemas/FailedObject' } }
+                  next: { description: 'Null on the last page.', type: [string, 'null'] }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
   '/types/{name}/migrations':
+    get:
+      summary: 'All migrations of a type, the newest first.'
+      operationId: get_list_migrations
+      parameters:
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '200':
+          description: 'The migrations, also those that were abandoned.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - migrations
+                properties:
+                  migrations: { type: array, items: { $ref: '#/components/schemas/MigrationJob' } }
+                type: object
+        '404':
+          $ref: '#/components/responses/Problem'
     post:
-      summary: 'Tries to change a type that has objects.'
-      description: 'The new definition, and a step for every difference that would touch the values that are there. Only a dry run is possible so far: it changes nothing, makes the steps with the first objects by their ids, and says how many pass. It looks at 10 000 objects at most, and at fewer when 10 seconds are over.'
+      summary: 'Changes a type that has objects, or tries it.'
+      description: 'The new definition, and a step for every difference that would touch the values that are there. The answer names the job that does it. From then on the objects of the type can only be read, until the job has switched the type to the new version or is abandoned. With "dry_run" nothing is changed: it makes the steps with the first objects by their ids, 10 000 at most and fewer when 10 seconds are over, and says how many pass.'
       operationId: post_migrate_type
       parameters:
         -
@@ -351,9 +490,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DryRunReport'
+        '202':
+          description: 'The migration waits for the command that runs it.'
+          headers:
+            Location:
+              description: 'Where to read how far it is.'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                required:
+                  - id
+                properties:
+                  id: { type: string, format: uuid }
+                type: object
         '400':
           $ref: '#/components/responses/Problem'
         '404':
+          $ref: '#/components/responses/Problem'
+        '409':
           $ref: '#/components/responses/Problem'
         '413':
           $ref: '#/components/responses/Problem'
@@ -970,6 +1126,8 @@ paths:
         '400':
           $ref: '#/components/responses/Problem'
         '404':
+          $ref: '#/components/responses/Problem'
+        '409':
           $ref: '#/components/responses/Problem'
         '413':
           $ref: '#/components/responses/Problem'
@@ -2181,7 +2339,6 @@ components:
       required:
         - definition
         - steps
-        - dry_run
       properties:
         definition:
           $ref: '#/components/schemas/TypeDefinition'
@@ -2251,20 +2408,105 @@ components:
           description: 'The first 20 that do not pass.'
           type: array
           items:
+            $ref: '#/components/schemas/FailedObject'
+      type: object
+    MigrationJob:
+      required:
+        - id
+        - state
+        - from
+        - to
+        - created_at
+        - ended_at
+        - objects
+        - copied
+        - failed
+        - emptied
+        - obstacle
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          description: 'It is "completing" while the indexes are built, and "blocked" when it can only be abandoned.'
+          type: string
+          enum:
+            - waiting
+            - copying
+            - completing
+            - blocked
+            - switched
+            - abandoned
+        from:
+          description: 'The version the type has before it.'
+          type: string
+        to:
+          description: 'The version the type has after it.'
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        ended_at:
+          description: 'When it switched the type, or was abandoned.'
+          type:
+            - string
+            - 'null'
+          format: date-time
+        objects:
+          description: 'How many there are, null before it has begun.'
+          type:
+            - integer
+            - 'null'
+        copied:
+          description: 'How many objects have their new content.'
+          type: integer
+        failed:
+          description: 'How many objects do not pass.'
+          type: integer
+        emptied:
+          description: 'Fields left without a value although there was one: it does not fit and a step says "null", or nothing comes of what they are computed from. Only objects that pass count.'
+          type: array
+          items:
             required:
-              - id
-              - errors
+              - field
+              - objects
             properties:
-              id:
+              field:
                 type: string
-                format: uuid
-              errors:
-                description: 'The first 10 of its findings.'
-                type: array
-                items:
-                  required: [pointer, code, message]
-                  properties: { pointer: { description: 'A JSON Pointer into the new document of the object.', type: string }, code: { type: string }, message: { type: string } }
-                  type: object
+              objects:
+                description: 'How many objects, however often it is in one.'
+                type: integer
+            type: object
+        obstacle:
+          description: 'Why it is blocked.'
+          type:
+            - string
+            - 'null'
+      type: object
+    FailedObject:
+      required:
+        - id
+        - errors
+      properties:
+        id:
+          type: string
+          format: uuid
+        errors:
+          description: 'The first 10 of its findings.'
+          type: array
+          items:
+            required:
+              - pointer
+              - code
+              - message
+            properties:
+              pointer:
+                description: 'A JSON Pointer into the new document of the object.'
+                type: string
+              code:
+                type: string
+              message:
+                type: string
             type: object
       type: object
     ListProfilesQuery:
@@ -2287,6 +2529,19 @@ components:
       properties:
         field:
           type: string
+      type: object
+    ListFailedObjectsQuery:
+      properties:
+        limit:
+          type: integer
+          default: 50
+          maximum: 100
+          minimum: 1
+        cursor:
+          type:
+            - string
+            - 'null'
+          default: null
       type: object
     DeleteObjectQuery:
       properties:

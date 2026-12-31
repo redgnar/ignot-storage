@@ -11,6 +11,7 @@ use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\Document\AccessTokenRequestDocument;
 use App\Domain\Access\Document\ProfileDocument;
 use App\Domain\Migrations\Document\StepsDocument;
+use App\Domain\Migrations\MigrationState;
 use App\Domain\Types\Document\ListEntryNotation;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
@@ -27,10 +28,12 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 #[AutoconfigureTag('nelmio_api_doc.describer', ['priority' => 100])]
 final readonly class ComponentsDescriber implements DescriberInterface
 {
+    private const array NUMBER_OF_OBJECTS = ['type' => 'integer', 'description' => 'How many objects, however often it is in one.'];
+
     public function describe(OpenApi $api): void
     {
         new ExternalDocDescriber(['components' => [
-            'schemas' => self::definition() + self::shapeOf(ProfileDocument::class) + self::shapeOf(AccessTokenRequestDocument::class) + self::steps() + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem(), 'Migration' => self::migration(), 'DryRunReport' => self::dryRunReport()],
+            'schemas' => self::definition() + self::shapeOf(ProfileDocument::class) + self::shapeOf(AccessTokenRequestDocument::class) + self::steps() + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem(), 'Migration' => self::migration(), 'DryRunReport' => self::dryRunReport(), 'MigrationJob' => self::migrationJob(), 'FailedObject' => self::failedObject()],
             'responses' => ['Problem' => [
                 'description' => 'The request was refused, and why.',
                 'content' => ['application/problem+json' => ['schema' => ['$ref' => '#/components/schemas/Problem']]],
@@ -109,7 +112,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
         /** @var array{properties: array<string, mixed>, required: list<string>} $schema */
         $schema = self::shapeOf(StepsDocument::class)['StepsDocument'];
         $schema['properties'] = ['definition' => ['$ref' => '#/components/schemas/TypeDefinition']] + $schema['properties'];
-        $schema['required'] = ['definition', ...$schema['required'], 'dry_run'];
+        $schema['required'] = ['definition', ...$schema['required']];
 
         return $schema;
     }
@@ -117,22 +120,65 @@ final readonly class ComponentsDescriber implements DescriberInterface
     /** @return array<string, mixed> */
     private static function dryRunReport(): array
     {
-        $objects = ['type' => 'integer', 'description' => 'How many objects, however often it is in one.'];
-        $list = static fn(array $properties, string $description): array => ['type' => 'array', 'description' => $description, 'items' => ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties]];
         $properties = [
             'looked_at' => ['type' => 'integer'],
             'more' => ['type' => 'boolean', 'description' => 'Whether there are objects it did not look at.'],
             'passed' => ['type' => 'integer'],
             'failed' => ['type' => 'integer'],
-            'emptied' => $list(['field' => ['type' => 'string'], 'objects' => $objects], 'Fields left without a value although there was one: it does not fit and a step says "null", or nothing comes of what they are computed from. Only objects that pass count.'),
-            'findings' => $list(['field' => ['type' => ['string', 'null'], 'description' => 'Its path in the new definition, null for the object as a whole.'], 'code' => ['type' => 'string'], 'objects' => $objects], 'What is wrong, the most frequent first.'),
-            'failed_objects' => $list([
-                'id' => ['type' => 'string', 'format' => 'uuid'],
-                'errors' => $list(['pointer' => ['type' => 'string', 'description' => 'A JSON Pointer into the new document of the object.'], 'code' => ['type' => 'string'], 'message' => ['type' => 'string']], 'The first ' . DryRunReport::FINDINGS_OF_ONE . ' of its findings.'),
-            ], 'The first ' . DryRunReport::NAMED . ' that do not pass.'),
+            'emptied' => self::emptied(),
+            'findings' => self::listOf(['field' => ['type' => ['string', 'null'], 'description' => 'Its path in the new definition, null for the object as a whole.'], 'code' => ['type' => 'string'], 'objects' => self::NUMBER_OF_OBJECTS], 'What is wrong, the most frequent first.'),
+            'failed_objects' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/FailedObject'], 'description' => 'The first ' . DryRunReport::NAMED . ' that do not pass.'],
         ];
 
         return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
+    }
+
+    /** @return array<string, mixed> */
+    private static function failedObject(): array
+    {
+        $properties = [
+            'id' => ['type' => 'string', 'format' => 'uuid'],
+            'errors' => self::listOf(['pointer' => ['type' => 'string', 'description' => 'A JSON Pointer into the new document of the object.'], 'code' => ['type' => 'string'], 'message' => ['type' => 'string']], 'The first ' . DryRunReport::FINDINGS_OF_ONE . ' of its findings.'),
+        ];
+
+        return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
+    }
+
+    /** @return array<string, mixed> */
+    private static function migrationJob(): array
+    {
+        $moment = ['format' => 'date-time'];
+        $properties = [
+            'id' => ['type' => 'string', 'format' => 'uuid'],
+            'state' => ['type' => 'string', 'enum' => array_column(MigrationState::cases(), 'value'), 'description' => 'It is "completing" while the indexes are built, and "blocked" when it can only be abandoned.'],
+            'from' => ['type' => 'string', 'description' => 'The version the type has before it.'],
+            'to' => ['type' => 'string', 'description' => 'The version the type has after it.'],
+            'created_at' => ['type' => 'string'] + $moment,
+            'ended_at' => ['type' => ['string', 'null'], 'description' => 'When it switched the type, or was abandoned.'] + $moment,
+            'objects' => ['type' => ['integer', 'null'], 'description' => 'How many there are, null before it has begun.'],
+            'copied' => ['type' => 'integer', 'description' => 'How many objects have their new content.'],
+            'failed' => ['type' => 'integer', 'description' => 'How many objects do not pass.'],
+            'emptied' => self::emptied(),
+            'obstacle' => ['type' => ['string', 'null'], 'description' => 'Why it is blocked.'],
+        ];
+
+        return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
+    }
+
+    /** @return array<string, mixed> */
+    private static function emptied(): array
+    {
+        return self::listOf(['field' => ['type' => 'string'], 'objects' => self::NUMBER_OF_OBJECTS], 'Fields left without a value although there was one: it does not fit and a step says "null", or nothing comes of what they are computed from. Only objects that pass count.');
+    }
+
+    /**
+     * @param array<string, mixed> $properties
+     *
+     * @return array<string, mixed>
+     */
+    private static function listOf(array $properties, string $description): array
+    {
+        return ['type' => 'array', 'description' => $description, 'items' => ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties]];
     }
 
     /** @return array<string, mixed> */

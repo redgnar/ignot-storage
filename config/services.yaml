@@ -14,6 +14,12 @@ services:
     App\Domain\Migrations\Document\MigrationDocuments: ~
     App\Domain\Migrations\FormulaReader: '@App\Application\Migrations\Formula\FormulaParser'
 
+    App\Domain\Migrations\MigrationRepository: '@App\Infrastructure\Persistence\DbalMigrationRepository'
+    App\Application\Migrations\Port\DefinitionSwitch: '@App\Infrastructure\Persistence\DbalDefinitionSwitch'
+    App\Application\Migrations\Port\FailedObjectStore: '@App\Infrastructure\Persistence\DbalFailedObjectStore'
+    App\Application\Migrations\Port\MigrationLock: '@App\Infrastructure\Persistence\DbalMigrationLock'
+    App\Application\Migrations\Port\MigrationTables: '@App\Infrastructure\Persistence\DbalMigrationTables'
+
     App\Application\:
         resource: ../src/Application/
         exclude:

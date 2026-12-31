@@ -6,6 +6,7 @@ namespace App\UserInterface\Http\Problem;
 
 use App\Application\Access\Exception\ProfileNotFound;
 use App\Application\Files\Exception\FileNotFound;
+use App\Application\Migrations\Exception\MigrationNotFound;
 use App\Application\Objects\Exception\ChangeNotReached;
 use App\Application\Objects\Exception\DeletionTooLarge;
 use App\Application\Objects\Exception\ObjectNotFound;
@@ -28,6 +29,7 @@ use App\Domain\Files\Exception\FileIdTaken;
 use App\Domain\Files\Exception\FileIsRemoved;
 use App\Domain\Files\Exception\FileNotAccepted;
 use App\Domain\Files\Exception\FileTooLarge;
+use App\Domain\Migrations\Exception\MigrationAlreadySwitched;
 use App\Domain\Migrations\Exception\MigrationNotValid;
 use App\Domain\Objects\Exception\ObjectIsDeleted;
 use App\Domain\Objects\Exception\ObjectNotValid;
@@ -36,6 +38,7 @@ use App\Domain\Objects\Exception\UnexpectedRevision;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
+use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Exception\TypeNeedsMigration;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
@@ -62,8 +65,8 @@ final class ProblemListener
             $exception instanceof RequestNotValid => new Problem(Response::HTTP_BAD_REQUEST, $exception->getMessage(), $exception->errors)->toResponse(),
             $exception instanceof FileTooLarge => new Problem(Response::HTTP_REQUEST_ENTITY_TOO_LARGE, $exception->getMessage())->toResponse(),
             $exception instanceof FileNotAccepted => new Problem(Response::HTTP_UNPROCESSABLE_ENTITY, 'The file is not accepted.', [['part' => 'file', 'code' => $exception->finding, 'message' => $exception->getMessage()]])->toResponse(),
-            $exception instanceof FileIdTaken, $exception instanceof TypeAlreadyDefined, $exception instanceof ChangeNotReached, $exception instanceof TypeNotAudited, $exception instanceof TypeNotVersioned, $exception instanceof TypeNotErasable, $exception instanceof DeletionTooLarge, $exception instanceof RevisionWithoutContent => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
-            $exception instanceof FileNotFound, $exception instanceof ProfileNotFound, $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound, $exception instanceof RevisionNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
+            $exception instanceof FileIdTaken, $exception instanceof TypeIsMigrating, $exception instanceof MigrationAlreadySwitched, $exception instanceof TypeAlreadyDefined, $exception instanceof ChangeNotReached, $exception instanceof TypeNotAudited, $exception instanceof TypeNotVersioned, $exception instanceof TypeNotErasable, $exception instanceof DeletionTooLarge, $exception instanceof RevisionWithoutContent => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
+            $exception instanceof FileNotFound, $exception instanceof MigrationNotFound, $exception instanceof ProfileNotFound, $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound, $exception instanceof RevisionNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
             $exception instanceof ObjectIsDeleted, $exception instanceof FileIsRemoved => new Problem(Response::HTTP_GONE, $exception->getMessage())->toResponse(),
             $exception instanceof UnexpectedRevision => new Problem(Response::HTTP_PRECONDITION_FAILED, $exception->getMessage())->toResponse(),
             $exception instanceof DefinitionLockTaken, $exception instanceof WriteInterrupted, $exception instanceof TypeChangedMeanwhile => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),
