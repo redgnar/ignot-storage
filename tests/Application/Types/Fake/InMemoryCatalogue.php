@@ -19,7 +19,7 @@ final readonly class InMemoryCatalogue implements TypeCatalogue
     /** @param list<string> $names in order */
     public function __construct(private array $names) {}
 
-    public function search(SearchWords $words, PageSize $size, ?TypeName $after, ?TypeNames $among = null): TypeSummaries
+    public function search(SearchWords $words, PageSize $size, ?TypeName $after, ?TypeNames $among): TypeSummaries
     {
         $found = array_filter($this->names, static function (string $name) use ($words, $after, $among): bool {
             foreach ($words as $word) {

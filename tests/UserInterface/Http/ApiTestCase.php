@@ -86,7 +86,7 @@ abstract class ApiTestCase extends WebTestCase
         $catalogue = self::getContainer()->get(TypeCatalogue::class);
         self::assertInstanceOf(TypeCatalogue::class, $catalogue);
         $rule = ['classifications' => ['public' => 'show', 'internal' => 'show', 'pii' => 'show']];
-        $names = array_map(static fn(TypeSummary $type): string => $type->name->value, iterator_to_array($catalogue->search(SearchWords::in(''), new PageSize(PageSize::MAX), null)));
+        $names = array_map(static fn(TypeSummary $type): string => $type->name->value, iterator_to_array($catalogue->search(SearchWords::in(''), new PageSize(PageSize::MAX), null, null)));
 
         return $this->access()->token('everything', array_fill_keys($names === [] ? ['nothing'] : $names, $rule));
     }

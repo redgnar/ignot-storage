@@ -22,7 +22,7 @@ final readonly class DbalTypeCatalogue implements TypeCatalogue
 {
     public function __construct(private Connection $connection) {}
 
-    public function search(SearchWords $words, PageSize $size, ?TypeName $after, ?TypeNames $among = null): TypeSummaries
+    public function search(SearchWords $words, PageSize $size, ?TypeName $after, ?TypeNames $among): TypeSummaries
     {
         $query = $this->connection->createQueryBuilder()
             ->select('name', 'description', 'active_major', 'active_minor')

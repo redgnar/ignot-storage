@@ -9,7 +9,7 @@ use App\Application\Types\TypeNames;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 
-/** A type, and which of its objects are there for who reads. Every port that reads objects asks for it. */
+/** A type, and which of its objects are there for who reads. */
 final readonly class VisibleType
 {
     /**

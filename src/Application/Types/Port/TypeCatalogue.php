@@ -18,5 +18,5 @@ interface TypeCatalogue
      *
      * @param TypeNames|null $among null for all of them
      */
-    public function search(SearchWords $words, PageSize $size, ?TypeName $after, ?TypeNames $among = null): TypeSummaries;
+    public function search(SearchWords $words, PageSize $size, ?TypeName $after, ?TypeNames $among): TypeSummaries;
 }

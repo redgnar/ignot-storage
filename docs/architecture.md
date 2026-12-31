@@ -104,7 +104,7 @@ The same image is started twice, each time with a port of its own, and the setti
 
 - **`VisibleTypes` is the only place that decides what a reader reaches.** Every use case that reads gets its types from there: a `VisibleType` is a type together with the condition its objects have to meet,
   with the values of the token in it.
-- **The ports ask for a `VisibleType`, not for a type**, so nothing can be read without that decision. `ObjectQueryCompiler` is the only place that turns the condition into SQL.
+- **The ports that read an object, its revisions, its audit or its files ask for a `VisibleType`, not for a type**, so none of it can be read without that decision. `/changes` gets its type from `VisibleTypes` too. `ObjectQueryCompiler` is the only place that turns the condition into SQL.
 - `VisibleType::everything()` is for writes and for the upkeep of files.
 - `ReadingNeedsATokenTest` walks every route and `EveryReadingUseCaseTest` every use case, so a new one that forgets who reads fails there. `RowsTest` holds every way to an object to the same rows, on every database.
 

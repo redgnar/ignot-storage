@@ -20,7 +20,7 @@ final readonly class ActiveTypes implements \IteratorAggregate
         $after = null;
 
         do {
-            $found = $this->types->search(SearchWords::in(''), $size, $after);
+            $found = $this->types->search(SearchWords::in(''), $size, $after, null);
 
             foreach ($found->first($size) as $summary) {
                 $after = $summary->name;
