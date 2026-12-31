@@ -134,6 +134,20 @@ final class StoredFileTest extends TestCase
         self::assertSame($now, $file->removed);
     }
 
+    public function testItsBytesStayWhileAnUploadCanStillBeOnItsWay(): void
+    {
+        // GIVEN
+        $file = self::file();
+        $late = new \DateTimeImmutable('2027-01-01');
+        $before = $file->canBePurged($late);
+        $file->abandon($late, $late);
+
+        // THEN
+        self::assertFalse($before);
+        self::assertFalse($file->canBePurged(new \DateTimeImmutable('2026-12-30 02:00:00')));
+        self::assertTrue($file->canBePurged(new \DateTimeImmutable('2026-12-30 02:00:01')));
+    }
+
     public function testAFileOfAnObjectIsNotAbandoned(): void
     {
         // GIVEN

@@ -54,7 +54,7 @@ final readonly class DbalFileRepository implements FileRepository
 
     public function save(Type $type, StoredFile $file): void
     {
-        $this->connection->update(TypeTableNames::files($type->definition->name), array_diff_key(FileRow::write($file), ['id' => true, 'object_id' => true]), ['id' => $file->id->value]);
+        $this->connection->update(TypeTableNames::files($type->definition->name), array_diff_key(FileRow::write($file), ['id' => true]), ['id' => $file->id->value]);
     }
 
     public function give(Type $type, FileIds $ids, ObjectId $object): void

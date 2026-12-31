@@ -80,19 +80,23 @@ The database knows everything else about a file.
 - An exchange with S3 in which nothing moves for 20 seconds is given up, because a worker waits for it. Nothing is tried again. A slow one goes on.
 - Bytes that are missing in the storage are `500` and a line in the log.
 - RoadRunner receives a whole request before a worker gets it, and writes the file to the temporary directory of the system. Plan its space as the number of uploads at once times 64 MB.
+- **With S3 a download is written there too, about twice.** Add 128 MB for each worker. A worker that is killed leaves its files behind, so keep that directory inside the container.
 - `http.max_request_size` in `.rr.yaml` has to stay above the largest file. It holds for every endpoint.
 
 ### Files that go away
 
-A file [nothing can need any more](writing-objects.md#files) is `removing` from that moment: nobody can download it or name it. **Its bytes go with the next purge.**
+A file [nothing can need any more](writing-objects.md#files) is `removing` from that moment: nobody can download it or name it. **Its bytes go with the next purge**, at the earliest 2 hours after the upload,
+because the same file, sent twice, could still be on its way.
 
 - **Run `bin/console app:files:purge` from cron every few minutes, as the user of the service** and with the same storage. It removes the bytes, and then the row. It can be stopped at any moment, and be run twice at once.
+  It ends early, with an error, when failures have taken a minute.
+- With SQLite, every write waits while the purge removes a file, and is refused with `503` after 5 seconds. So prefer a directory there.
 - It also removes files no object has named within 24 hours of their upload. It writes a line about each, because afterwards nobody can tell whose it was.
 - **Run `bin/console app:files:check` once a day.** It changes nothing. It keeps the path of every file in memory: a million took 185 MB, and PHP gives a
   command 128 MB, so start it with `php -d memory_limit=1G bin/console …` where there are many. It finds:
   - files no object has named yet. Many from one caller are a mistake in that system;
   - files that should have been removed over a day ago: the purge does not run, or the storage refuses to delete;
-  - files whose bytes are missing;
+  - files whose bytes are missing. Bring the bytes back from a copy, under `{type}/{id}`: uploading the file again does not store it a second time;
   - bytes the database does not know. They came from outside, or the database was brought back from an older copy. **Those under `.unfinished/` are of an upload whose process was
     killed**, and can be deleted by hand.
 - Both end with an error when something is wrong; files nobody has named are not an error for the check.

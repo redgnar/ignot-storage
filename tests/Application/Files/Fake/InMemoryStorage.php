@@ -19,7 +19,7 @@ final class InMemoryStorage implements FileStorage
 
     public ?\RuntimeException $failure = null;
 
-    /** @var (\Closure(): void)|null what happens while the bytes are on their way */
+    /** @var (\Closure(): void)|null what happens while the bytes are on their way, or being removed */
     public ?\Closure $meanwhile = null;
 
     /** @var array<string, StoragePlace> */
@@ -61,6 +61,10 @@ final class InMemoryStorage implements FileStorage
 
     public function remove(TypeName $type, FileId $id): void
     {
+        if ($this->meanwhile !== null) {
+            ($this->meanwhile)();
+        }
+
         if ($this->failure !== null) {
             throw $this->failure;
         }

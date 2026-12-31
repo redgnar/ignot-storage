@@ -31,7 +31,7 @@ final readonly class PurgeFilesCommand
                 }
             } else {
                 ++$failed;
-                $errors->writeln(\sprintf('Not removed: %s/%s: %s', $purged->type->value, $purged->file->id->value, $purged->failure->getMessage()), OutputInterface::OUTPUT_RAW);
+                $errors->writeln(\sprintf('Not removed: %s/%s: %s', $purged->type->value, $purged->file->id->value, self::reasonOf($purged->failure)), OutputInterface::OUTPUT_RAW);
             }
         }
 
@@ -40,6 +40,12 @@ final readonly class PurgeFilesCommand
         }
 
         return $failed === 0 ? Command::SUCCESS : Command::FAILURE;
+    }
+
+    /** The first message says only that it failed. */
+    private static function reasonOf(\RuntimeException $failure): string
+    {
+        return $failure->getMessage() . ($failure->getPrevious() === null ? '' : ' ' . $failure->getPrevious()->getMessage());
     }
 
     private static function describe(PurgedFile $purged): string

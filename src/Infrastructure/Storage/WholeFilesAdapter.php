@@ -7,6 +7,7 @@ namespace App\Infrastructure\Storage;
 use League\Flysystem\Config;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\UnableToDeleteFile;
+use League\Flysystem\UnableToWriteFile;
 
 /** A directory in which a file is there in whole or not at all, also when a write breaks off. */
 final class WholeFilesAdapter extends LocalFilesystemAdapter
@@ -25,6 +26,7 @@ final class WholeFilesAdapter extends LocalFilesystemAdapter
 
         try {
             parent::writeStream($unfinished, $contents, $config);
+            $this->flush($unfinished);
             $this->move($unfinished, $path, $config);
         } finally {
             parent::delete($unfinished);
@@ -50,6 +52,18 @@ final class WholeFilesAdapter extends LocalFilesystemAdapter
                 parent::delete(self::UNFINISHED . '/' . $file->getFilename());
             }
         }
+    }
+
+    /** After a power failure a renamed file could be empty, and the database would call it stored. */
+    private function flush(string $path): void
+    {
+        $file = fopen($this->root . '/' . $path, 'r');
+
+        if ($file === false || !fsync($file)) {
+            throw UnableToWriteFile::atLocation($path, 'It did not reach the disk.');
+        }
+
+        fclose($file);
     }
 
     private static function unfinished(string $path): string

@@ -43,7 +43,9 @@ final class FileCommandsTest extends ApiTestCase
         // THEN
         self::assertProblem(410, [], $this->send('GET', '/files/contract/' . self::ID));
         self::assertProblem(410, [], $this->send('PUT', '/files/contract/' . self::ID . '?field=scan', type: 'multipart/form-data; boundary=x', caller: 'anna', files: ['file' => self::file()]));
+        self::assertSame([0, ''], $this->execute('app:files:purge'));
         self::assertFileExists('/tmp/files/contract/' . self::ID);
+        $this->age(self::ID);
         self::assertSame([0, "Files removed: 1\n"], $this->execute('app:files:purge'));
         self::assertFileDoesNotExist('/tmp/files/contract/' . self::ID);
         self::assertProblem(404, [], $this->send('GET', '/files/contract/' . self::ID));

@@ -35,6 +35,10 @@ final class FilesystemFactory
             throw new \InvalidArgumentException('FILE_STORAGE_URL is file:///directory or s3://key:secret@bucket?region=…&endpoint=….');
         }
 
+        if (trim($parts['path'] ?? '', '/') !== '' || isset($parts['user']) !== isset($parts['pass'])) {
+            throw new \InvalidArgumentException('FILE_STORAGE_URL of S3 names a whole bucket, and a key only together with its secret.');
+        }
+
         parse_str($parts['query'] ?? '', $options);
         $configuration = [];
 
@@ -59,6 +63,7 @@ final class FilesystemFactory
         $http = new CurlHttpClient([
             // Counted from the last byte that came, it would also cut off a slow upload. So curl watches both directions.
             'timeout' => self::LONGEST_TRANSFER,
+            'max_duration' => self::LONGEST_TRANSFER,
             'max_connect_duration' => $seconds,
             'extra' => ['curl' => [\CURLOPT_LOW_SPEED_LIMIT => self::SLOWEST_TRANSFER, \CURLOPT_LOW_SPEED_TIME => $seconds]],
         ]);

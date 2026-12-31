@@ -196,6 +196,8 @@ level. What it shows counts in the limits of a selection.
 - **Stage 4**: a download has to ask the same questions as a read: is the object in the row filter, and may the profile see the field. That is why the row has the object and the field. A masked file field cannot
   be downloaded, and the name of a file is as sensitive as the file. Whoever may see only the current state must not get a file of an earlier revision.
 - **Stage 5**: `field` is a path, so a migration that renames a field has to change the rows too. A wider `media_types` or `max_size` is compatible, a narrower one is not.
+  **A type that gives up its last file field still has files**: a deletion, a download, the purge and the check ask the active definition today, and then have to ask whether any version had one.
+  Otherwise an erasure would leave them.
 - **Archiving**: the rows of an object move with it, the bytes stay where they are.
 
 ## What the building corrected
@@ -248,3 +250,9 @@ level. What it shows counts in the limits of a selection.
   left the bytes. Now it needs the directory every write makes.
 - **A silent S3 server held every worker for minutes**, because the client waits 60 seconds and tries three more times. Now it is given up when nothing moves for 20.
   A plain limit of silence would have cut off every upload that takes longer than it, because the server only speaks at the end.
+- **A purge waits until no upload of the file can be on its way**, 2 hours from the last one. The same file sent twice, one of them slow, could be named, erased and purged before the slow one ended. Its bytes then
+  stayed for good, or stood under an id that had been used again. An upload is cut off after an hour.
+- **A path in the address of a bucket is refused.** It was ignored, so two installations with a path each shared one place, and the purge of one could remove the files of the other.
+- **A purge ends early when failures have taken a minute.** A silent storage would have cost 20 seconds for each file, and cron would have started the next purges beside it.
+- Reviewed and left: `201` of an upload has no `Location`, because there is nothing to read until an object names the file. A form with a part named `file[name]` ends in `500` inside the
+  RoadRunner bundle, before any code of the service.

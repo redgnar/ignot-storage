@@ -90,15 +90,8 @@ final readonly class UploadFile
 
         $this->storage->put($typeName, $id, $upload->content);
         $this->transaction->run(function () use ($type, $id): void {
-            // Sent twice at once, it can be complete already and belong to an object, or be gone with it.
-            $file = $this->files->find($type, $id);
-
-            if ($file === null) {
-                $this->storage->remove($type->definition->name, $id);
-
-                throw FileIsRemoved::of($id);
-            }
-
+            // Sent twice at once, it can be complete already and belong to an object, or be removed with it.
+            $file = $this->files->find($type, $id) ?? throw FileIsRemoved::of($id);
             $file->complete();
             $this->files->save($type, $file);
         });

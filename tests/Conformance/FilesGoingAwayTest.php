@@ -263,7 +263,7 @@ final class FilesGoingAwayTest extends ObjectsConformanceTestCase
     }
 
     /** @return list<int> the files that are gone */
-    private function purge(string $later = '+0 days'): array
+    private function purge(string $later = '+3 hours'): array
     {
         $purge = new PurgeFiles($this->typesWithFiles(), new DbalWriteTransaction($this->connection, 1), new DbalFileRepository($this->connection), $this->storage, new MockClock(new \DateTimeImmutable('2026-12-29 11:00:00')->modify($later)));
 
