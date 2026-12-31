@@ -839,8 +839,11 @@ paths:
           in: query
           required: false
           schema:
-            $ref: '#/components/schemas/RevisionContent'
+            type: string
             default: written
+            enum:
+              - written
+              - migrated
       responses:
         '200':
           description: 'The revision.'
@@ -2813,19 +2816,17 @@ components:
       type: object
     EmptyQuery:
       type: object
-    RevisionContent:
-      type: string
-      enum:
-        - written
-        - migrated
     RevisionQuery:
       properties:
         select:
           type: string
           default: ''
         content:
-          $ref: '#/components/schemas/RevisionContent'
+          type: string
           default: written
+          enum:
+            - written
+            - migrated
       type: object
     ListAuditQuery:
       properties:
