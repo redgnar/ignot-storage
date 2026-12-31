@@ -42,6 +42,29 @@ final class MigrationDocumentsTest extends MigrationTestCase
         ], iterator_to_array($request->steps));
     }
 
+    #[TestWith([',"dry_run":true', true])]
+    #[TestWith([',"dry_run":false', false])]
+    #[TestWith(['', false])]
+    public function testItIsTriedOnlyWhenItSaysSo(string $member, bool $expected): void
+    {
+        self::assertSame($expected, self::parse(\sprintf('{"definition":%s,"steps":[]%s}', json_encode(self::document(['a' => self::TEXT]), \JSON_THROW_ON_ERROR), $member))->dryRun);
+    }
+
+    public function testWhatIsWrittenIsReadAsTheSameRequest(): void
+    {
+        // GIVEN
+        $documents = new MigrationDocuments(new TypeDefinitionParser());
+        $steps = '[{"rename":{"from":"a","to":"b"}},{"move":{"from":"c","to":"p.c"}},{"set":{"field":"d","value":"\'ż\' ~ old.d"}},{"cast":{"field":"f","on_error":"null"}},{"remove":{"field":"g"}}]';
+        $request = self::parse(self::sent($steps, 'false'));
+
+        // WHEN
+        $json = $documents->write($request);
+
+        // THEN
+        self::assertStringEndsWith(',"steps":' . $steps . '}', $json);
+        self::assertEquals($request, $documents->parse($json));
+    }
+
     public function testALimitWithoutAFractionIsReadAsItIsInADefinition(): void
     {
         // GIVEN
@@ -73,16 +96,13 @@ final class MigrationDocumentsTest extends MigrationTestCase
     public static function refused(): iterable
     {
         $one = 'A step is an object with one member: "rename", "move", "set", "cast" or "remove".';
-        $dry = 'A migration can be tried so far, and not made: "dry_run" has to be true.';
 
         yield 'steps that are none, or two' => [self::sent('[{},{"remove":{"field":"a"}},{"remove":{"field":"a"},"cast":{"field":"b"}}]'), ['/steps/0 migration.not_one_step' => $one, '/steps/2 migration.not_one_step' => $one]];
-        yield 'one that is to be made' => [self::sent('[]', 'false'), ['/dry_run migration.dry_run_only' => $dry]];
-        yield 'one that does not say it is tried' => ['{"definition":{},"steps":[{}]}', [
+        yield 'a definition without anything' => ['{"definition":{},"steps":[{}]}', [
             '/definition/name schema.required' => '"name" is required.',
             '/definition/description schema.required' => '"description" is required.',
             '/definition/fields schema.required' => '"fields" is required.',
             '/steps/0 migration.not_one_step' => $one,
-            '/dry_run migration.dry_run_only' => $dry,
         ]];
         yield 'a definition with a rule broken' => [str_replace('"contract"', '"contract_v1"', self::sent('[]')), ['/definition/name definition.reserved_name' => 'The name of a type cannot contain a version, such as "_v1".']];
         yield 'no definition' => ['{"steps":[],"dry_run":true}', ['/definition schema.required' => 'A migration has the new definition of the type.']];

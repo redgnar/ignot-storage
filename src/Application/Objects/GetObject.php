@@ -7,6 +7,7 @@ namespace App\Application\Objects;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
+use App\Application\Objects\Exception\TypeChangedMeanwhile;
 use App\Application\Objects\Port\ObjectRegistry;
 use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Types\Exception\TypeNotFound;
@@ -24,12 +25,31 @@ final readonly class GetObject
      * @param string $select an empty one asks for every field
      *
      * @throws TypeNotFound
+     * @throws TypeChangedMeanwhile
      * @throws QueryNotValid
      * @throws ObjectNotFound
      * @throws ObjectIsDeleted
      * @throws ReadInterrupted
      */
     public function __invoke(TypeName $typeName, ObjectId $id, string $select = ''): ShownObject
+    {
+        try {
+            return $this->attempt($typeName, $id, $select);
+        } catch (TypeChangedMeanwhile) {
+            // The new version is there already, and the next change is far away.
+            return $this->attempt($typeName, $id, $select);
+        }
+    }
+
+    /**
+     * @throws TypeNotFound
+     * @throws TypeChangedMeanwhile
+     * @throws QueryNotValid
+     * @throws ObjectNotFound
+     * @throws ObjectIsDeleted
+     * @throws ReadInterrupted
+     */
+    private function attempt(TypeName $typeName, ObjectId $id, string $select): ShownObject
     {
         $type = ($this->getType)($typeName);
 

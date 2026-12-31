@@ -76,6 +76,8 @@ final class MigrateTypeTest extends ApiTestCase
     public function testWhatIsWrongIsSaidWhereItIs(array $sent, array $findings): void
     {
         self::assertProblem(422, $findings, $this->send('POST', '/types/contract/migrations', self::encoded($sent)));
+        self::assertProblem(422, $findings, $this->send('POST', '/types/contract/migrations', self::encoded(['dry_run' => false] + $sent)));
+        self::assertSame(['migrations' => []], self::json($this->send('GET', '/types/contract/migrations')));
     }
 
     /** @return iterable<string, array{array<string, mixed>, list<array{pointer: string, code: string}>}> */
@@ -88,14 +90,14 @@ final class MigrateTypeTest extends ApiTestCase
         yield 'a missing step' => [['definition' => $less, 'steps' => [], 'dry_run' => true], [['pointer' => '/definition/fields', 'code' => 'migration.step_missing']]];
         yield 'nothing to do' => [['definition' => $same, 'steps' => [], 'dry_run' => true], [['pointer' => '/definition', 'code' => 'migration.not_needed']]];
         yield 'another type' => [['definition' => ['name' => 'book'] + $same, 'steps' => [], 'dry_run' => true], [['pointer' => '/definition/name', 'code' => 'definition.other_name']]];
-        // Nothing can be made so far, and nobody shall believe that it was.
-        yield 'not a dry run' => [['definition' => $less, 'steps' => [['remove' => ['field' => 'legacy_code']]], 'dry_run' => false], [['pointer' => '/dry_run', 'code' => 'migration.dry_run_only']]];
-        yield 'without a word about it' => [['definition' => $less, 'steps' => [['remove' => ['field' => 'legacy_code']]]], [['pointer' => '/dry_run', 'code' => 'migration.dry_run_only']]];
     }
 
     public function testTheRequestIsHeldToTheRulesOfEveryOther(): void
     {
-        self::assertProblem(404, [], $this->send('POST', '/types/book/migrations', self::encoded(['definition' => ['name' => 'book'] + self::definition([self::field('a')]), 'steps' => [], 'dry_run' => true])));
+        foreach ([true, false] as $dryRun) {
+            self::assertProblem(404, [], $this->send('POST', '/types/book/migrations', self::encoded(['definition' => ['name' => 'book'] + self::definition([self::field('a')]), 'steps' => [], 'dry_run' => $dryRun])));
+        }
+
         self::assertProblem(400, [['pointer' => '', 'code' => 'source.malformed_json']], $this->send('POST', '/types/contract/migrations', '{'));
         self::assertProblem(415, [], $this->send('POST', '/types/contract/migrations', '{}', 'text/plain'));
         self::assertProblem(413, [], $this->send('POST', '/types/contract/migrations', str_repeat(' ', MigrationRequestResolver::MAX_BYTES + 1)));

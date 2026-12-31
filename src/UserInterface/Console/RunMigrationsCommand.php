@@ -64,23 +64,19 @@ final class RunMigrationsCommand implements SignalableCommandInterface
     {
         $hasFailed = false;
         $since = microtime(true);
-        $before = [];
 
         foreach (($this->runMigrations)() as $progress) {
-            $migration = $progress->migration;
-            $done = $migration->copied + $migration->failed;
             $this->say($io, $progress);
             $hasFailed = $hasFailed || $progress->failure !== null;
 
             if ($objectsPerSecond > 0) {
-                $this->pause(($done - ($before[$migration->id->value] ?? $done)) / $objectsPerSecond - microtime(true) + $since);
+                $this->pause($progress->objects / $objectsPerSecond - microtime(true) + $since);
             }
 
             if ($this->isStopped) {
                 break;
             }
 
-            $before[$migration->id->value] = $done;
             $since = microtime(true);
         }
 

@@ -101,8 +101,9 @@ final class RunMigrationsTest extends ObjectsConformanceTestCase
         // GIVEN
         $breaking = DriverManager::getConnection(['wrapperClass' => BreakingConnection::class] + $this->connection->getParams());
         $former = null;
+        $statements = 0;
 
-        for ($statements = 0, $finished = false; !$finished; ++$statements) {
+        for ($finished = false; !$finished; ++$statements) {
             $this->fill();
             $former ??= $this->contents();
             $id = $this->start(new Migrator($this->connection));

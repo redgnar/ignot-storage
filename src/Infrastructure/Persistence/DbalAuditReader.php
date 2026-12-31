@@ -26,7 +26,8 @@ final readonly class DbalAuditReader implements AuditReader
         $query = $this->connection->createQueryBuilder()
             ->select('seq', 'operation', 'rev', 'fields', 'created_at', 'created_by')
             ->from(TypeTableNames::changes($type->definition->name))
-            ->where('object_id = :id')
+            // Of those before the type was audited it is not known who made them.
+            ->where('object_id = :id AND created_by IS NOT NULL')
             ->setParameter('id', $id->value)
             ->orderBy('seq', 'DESC')
             ->setMaxResults($size->value + 1);

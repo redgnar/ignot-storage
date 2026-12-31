@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Domain\Types;
 
+use App\Domain\Migrations\MigrationId;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
+use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Exception\TypeNeedsMigration;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
@@ -134,6 +136,69 @@ final class TypeTest extends DefinitionTestCase
 
         // THEN
         self::assertSame(['/name definition.other_name "customer" book'], array_map(static fn($finding): string => $finding->pointer . ' ' . $finding->code . ' ' . (preg_match('/".+?"/', $finding->message, $name) === 1 ? $name[0] : '') . ' ' . (\is_string($finding->input) ? $finding->input : ''), $refusal->findings->errors));
+    }
+
+    public function testAMigrationKeepsEverybodyElseFromChangingTheType(): void
+    {
+        // GIVEN
+        $type = self::type(['a']);
+        $migration = new MigrationId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b77');
+        $type->refuseWhileMigrating();
+        $before = $type->definition;
+
+        // WHEN
+        $type->beginMigration($migration);
+
+        // THEN
+        foreach ([
+            static fn() => $type->refuseWhileMigrating(),
+            static fn() => $type->beginMigration(new MigrationId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b78')),
+            static fn() => $type->change($before, new \DateTimeImmutable()),
+            static fn() => $type->useLookups($before->lookups),
+        ] as $change) {
+            try {
+                $change();
+                self::fail('It was accepted.');
+            } catch (TypeIsMigrating $refusal) {
+                self::assertSame('The type "customer" is being migrated. Its objects can be read, and be written again after the migration 0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b77.', $refusal->getMessage());
+            }
+        }
+
+        self::assertSame($migration, $type->migration);
+
+        // WHEN
+        $type->abandonMigration();
+
+        // THEN
+        self::assertNull($type->migration);
+        self::assertSame([$before, '1.0'], [$type->definition, $type->version->toString()]);
+        $type->refuseWhileMigrating();
+    }
+
+    public function testAMigrationThatEndsMakesAMajorVersion(): void
+    {
+        // GIVEN
+        $type = self::type(['a']);
+        $type->change(self::parse([self::choice(['a', 'b'])]), new \DateTimeImmutable('2026-12-30'));
+        $type->beginMigration(new MigrationId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b77'));
+        $later = new \DateTimeImmutable('2026-12-31');
+        $new = self::parse([self::field(['name' => 'scan', 'kind' => 'file'])]);
+
+        // THEN
+        self::assertFalse($type->keepsFiles());
+
+        // WHEN
+        $type->migrateTo($new, $later);
+
+        // THEN
+        self::assertSame([$new, '2.0', $later, null], [$type->definition, $type->version->toString(), $type->versionCreatedAt, $type->migration]);
+        self::assertSame([true, false], [$type->keepsFiles(), $type->hadFiles]);
+
+        // WHEN
+        $type->migrateTo(self::parse([self::choice(['a'])]), $later);
+
+        // THEN
+        self::assertSame(['3.0', true, true], [$type->version->toString(), $type->keepsFiles(), $type->hadFiles]);
     }
 
     /** @param list<string> $options */

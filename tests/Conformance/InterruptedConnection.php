@@ -23,6 +23,14 @@ final class InterruptedConnection extends Connection
         return $rows;
     }
 
+    public function fetchAssociative(string $query, array $params = [], array $types = []): array|false
+    {
+        $row = parent::fetchAssociative($query, $params, $types);
+        $this->interrupt();
+
+        return $row;
+    }
+
     public function fetchOne(string $query, array $params = [], array $types = []): mixed
     {
         $value = parent::fetchOne($query, $params, $types);

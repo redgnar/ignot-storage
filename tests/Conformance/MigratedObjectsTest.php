@@ -1,0 +1,254 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Conformance;
+
+use App\Application\Objects\AuditEntry;
+use App\Application\Objects\Exception\ObjectReferenced;
+use App\Application\Objects\Exception\RevisionNotRestorable;
+use App\Application\PageSize;
+use App\Domain\Files\FileFacts;
+use App\Domain\Files\FileHash;
+use App\Domain\Files\FileId;
+use App\Domain\Files\FileName;
+use App\Domain\Files\FileSize;
+use App\Domain\Files\FileState;
+use App\Domain\Files\StoredFile;
+use App\Domain\Migrations\MigrationId;
+use App\Domain\Migrations\MigrationState;
+use App\Domain\Objects\Authorship;
+use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\ObjectId;
+use App\Domain\Types\Field\FieldPath;
+use App\Domain\Types\Field\MediaType;
+use App\Infrastructure\Persistence\DbalAuditReader;
+use App\Infrastructure\Persistence\DbalFileRepository;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\Clock\MockClock;
+
+/** What becomes of everything that belongs to the objects beside their content. */
+final class MigratedObjectsTest extends ObjectsConformanceTestCase
+{
+    private const array TITLE = ['name' => 'title', 'kind' => 'text', 'max_length' => 50];
+
+    /** @param int $moment how often the time is asked for before the object goes, while the version is switched */
+    #[TestWith([0])]
+    #[TestWith([1])]
+    #[TestWith([2])]
+    #[TestWith([3])]
+    public function testNothingPointsAtAnObjectThatWasDeletedMeanwhile(int $moment): void
+    {
+        // GIVEN
+        $this->define('unit', [self::TITLE]);
+        array_map(fn(int $number): bool => $this->write($this->connection, 'unit', $number, '{}'), [1, 2, 3]);
+        $this->define('contract', [self::TITLE]);
+        $this->write($this->connection, 'contract', 1, \sprintf('{"title":"%s"}', self::id(1)));
+        $this->write($this->connection, 'contract', 2, \sprintf('{"title":"%s"}', self::id(2)));
+        $other = $this->otherConnection();
+
+        if ($this->isSqlite()) {
+            $other->executeStatement('PRAGMA busy_timeout = 50');
+        }
+
+        $asked = 0;
+        $isGone = false;
+        /** @var list<MigrationId> $started */
+        $started = [];
+        $clock = self::clock('12:00:00', function () use (&$asked, &$isGone, &$started, $other, $moment): void {
+            $isCompleting = array_any($started, static fn(MigrationId $id): bool => new Migrator($other)->find('contract', $id)->state === MigrationState::Completing);
+
+            if ($moment === 0 || $isGone || !$isCompleting || ++$asked < $moment) {
+                return;
+            }
+
+            try {
+                $this->delete($other, 'unit', 1);
+                $isGone = true;
+            } catch (\Exception) {
+                // The switch holds it already.
+            }
+        });
+        $id = $this->start(['name' => 'unit', 'kind' => 'reference', 'to' => 'unit'], [['set' => ['field' => 'unit', 'value' => 'old.title']], ['remove' => ['field' => 'title']]]);
+        $started = [$id];
+
+        // WHEN
+        foreach (new Migrator($this->connection, $clock)->steps() as $progress) {
+            self::assertNull($progress->failure, (string) $progress->failure);
+
+            if ($moment === 0 && $progress->migration->state === MigrationState::Copying && $progress->migration->copied === 2 && !$isGone) {
+                $isGone = $this->delete($this->connection, 'unit', 1) > 0;
+                // One that comes back is there.
+                $this->delete($this->connection, 'unit', 3);
+            }
+        }
+
+        $other->close();
+        $migrator = new Migrator($this->connection);
+        $job = $migrator->find('contract', $id);
+
+        // THEN
+        if ($isGone) {
+            self::assertSame([MigrationState::Blocked, 1, 1, [1 => ['/unit object.no_such_target']]], [$job->state, $job->copied, $job->failed, $migrator->failures('contract', $id)]);
+            self::assertStringContainsString('deleted', (string) $job->obstacle);
+            self::assertSame('1.0', $this->type('contract')->version->toString());
+        } else {
+            self::assertSame(MigrationState::Switched, $job->state);
+            $this->expectException(ObjectReferenced::class);
+            $this->delete($this->connection, 'unit', 1);
+        }
+
+        self::assertTrue($isGone || $moment > 1 || $this->isSqlite());
+    }
+
+    #[TestWith([false, 'removing'])]
+    #[TestWith([true, 'stored'])]
+    public function testFilesGoWithTheTablesThatNamedThem(bool $versioned, string $after): void
+    {
+        // GIVEN
+        $type = $this->define('contract', [self::TITLE, ['name' => 'scan', 'kind' => 'file'], ['name' => 'photo', 'kind' => 'file']], versioned: $versioned);
+        $files = new DbalFileRepository($this->connection);
+
+        foreach (['scan', 'photo'] as $index => $field) {
+            $file = StoredFile::upload(new FileId(self::id($index + 1)), new FieldPath($field), new FileFacts(new FileName('a.pdf'), new MediaType('application/pdf'), new FileSize(3), new FileHash(str_repeat('a', 64))), new Authorship(new CallerIdentity('anna'), new \DateTimeImmutable('2026-12-31')));
+            $file->complete();
+            $files->add($type, $file);
+        }
+
+        $this->write($this->connection, 'contract', 1, \sprintf('{"scan":"%s","photo":"%s"}', self::id(1), self::id(2)));
+        $id = $this->start(['name' => 'photo', 'kind' => 'file'], [['remove' => ['field' => 'title']], ['remove' => ['field' => 'scan']]], $versioned);
+        $state = fn(int $number): ?FileState => $files->find($this->type('contract'), new FileId(self::id($number)))?->state;
+
+        // WHEN
+        new Migrator($this->connection)->run();
+        new Migrator($this->connection, new MockClock('2027-01-07 09:59:59'))->run();
+
+        // THEN
+        self::assertSame([$versioned ? 'stored' : 'left', 'stored'], [$state(1)?->value, $state(2)?->value]);
+        self::assertArrayHasKey('data_v1', $this->tables('contract'));
+
+        // WHEN
+        new Migrator($this->connection, new MockClock('2027-01-07 10:00:00'))->run();
+
+        // THEN
+        self::assertSame([$after, 'stored'], [$state(1)?->value, $state(2)?->value]);
+        self::assertArrayNotHasKey('data_v1', $this->tables('contract'));
+        self::assertFalse(new Migrator($this->connection)->find('contract', $id)->hasTables);
+        self::assertSame(\sprintf('{"photo":"%s"}', self::id(2)), $this->content('contract', 1));
+    }
+
+    public function testObjectsDependOnTheOneTheNewVersionNames(): void
+    {
+        // GIVEN
+        $this->define('unit', [self::TITLE], versioned: true, erasable: true);
+        $this->define('partner', [self::TITLE], versioned: true, erasable: true);
+
+        foreach ([1, 2] as $number) {
+            $this->write($this->connection, 'unit', $number, '{}');
+            $this->write($this->connection, 'partner', $number, '{}');
+        }
+
+        $unit = ['name' => 'unit', 'kind' => 'reference', 'to' => 'unit', 'on_delete' => 'cascade', 'required' => true];
+        $partner = ['name' => 'partner', 'kind' => 'reference', 'to' => 'partner'];
+        $this->define('contract', [$unit, ['required' => true] + $partner], versioned: true, erasable: true);
+
+        foreach ([1, 2] as $number) {
+            $this->write($this->connection, 'contract', $number, \sprintf('{"unit":"%s","partner":"%s"}', self::id($number), self::id(3 - $number)));
+        }
+
+        $id = new Migrator($this->connection)->start(['name' => 'contract', 'description' => 'A type.', 'fields' => array_map(self::described(...), [['on_delete' => 'refuse'] + $unit, ['on_delete' => 'cascade', 'required' => true] + $partner]), 'versioned' => true, 'erasable' => true], [['cast' => ['field' => 'unit']], ['cast' => ['field' => 'partner']]]);
+
+        // WHEN
+        new Migrator($this->connection)->run();
+
+        // THEN
+        self::assertSame(MigrationState::Switched, new Migrator($this->connection)->find('contract', $id)->state);
+
+        // WHEN
+        $this->delete($this->connection, 'partner', 2);
+
+        // THEN
+        self::assertSame([null, \sprintf('{"unit":"%s","partner":"%s"}', self::id(2), self::id(1))], [$this->content('contract', 1), $this->content('contract', 2)]);
+
+        // WHEN
+        new Migrator($this->connection, new MockClock('2027-02-01'))->run();
+        $this->delete($this->connection, 'partner', 2, erase: true);
+
+        // THEN
+        self::assertEquals(1, $this->connection->fetchOne('SELECT COUNT(DISTINCT object_id) FROM data_contract_revisions WHERE content IS NOT NULL'));
+        $this->expectException(ObjectReferenced::class);
+        $this->delete($this->connection, 'unit', 2);
+    }
+
+    public function testRevisionsBeginWithTheVersionThatKeepsThem(): void
+    {
+        // GIVEN
+        $this->define('contract', [self::TITLE]);
+        $this->write($this->connection, 'contract', 1, '{"title":"a"}', 'anna');
+        $this->write($this->connection, 'contract', 1, '{"title":"b"}', 'jan', '13:00:00');
+        $this->write($this->connection, 'contract', 2, '{"title":"c"}');
+        $this->delete($this->connection, 'contract', 2);
+        $this->start(['name' => 'name', 'kind' => 'text', 'max_length' => 50], [['rename' => ['from' => 'title', 'to' => 'name']]], true);
+
+        // WHEN
+        new Migrator($this->connection)->run();
+        $this->write($this->connection, 'contract', 1, '{"name":"d"}');
+
+        // THEN
+        self::assertEquals(
+            [[self::id(1), 2, 2, '{"name":"b"}', 'jan'], [self::id(1), 3, 2, '{"name":"d"}', 'somebody'], [self::id(2), 2, 2, null, 'jan']],
+            $this->connection->fetchAllNumeric('SELECT object_id, rev, type_major, content, created_by FROM data_contract_revisions ORDER BY object_id, rev'),
+        );
+        self::assertSame(4, $this->restore('contract', 1, 2, 'anna', '15:00:00'));
+        self::assertSame('{"name":"b"}', $this->content('contract', 1));
+    }
+
+    public function testTheAuditBeginsWithTheVersionThatKeepsIt(): void
+    {
+        // GIVEN
+        $this->define('contract', [self::TITLE]);
+        $this->write($this->connection, 'contract', 1, '{"title":"a"}');
+        new Migrator($this->connection)->start(['name' => 'contract', 'description' => 'A type.', 'fields' => [self::described(['name' => 'name', 'kind' => 'text', 'max_length' => 50])], 'audited' => true], [['rename' => ['from' => 'title', 'to' => 'name']]]);
+
+        // WHEN
+        new Migrator($this->connection)->run();
+        $this->write($this->connection, 'contract', 1, '{"name":"b"}', 'anna');
+        $entries = iterator_to_array(new DbalAuditReader($this->connection)->list($this->type('contract'), new ObjectId(self::id(1)), new PageSize(10), null), false);
+
+        // THEN
+        self::assertSame([[2, 'anna']], array_map(static fn(AuditEntry $one): array => [$one->revision->value, $one->authorship->by->value], $entries));
+    }
+
+    public function testARevisionIsReadAsItWasWrittenAndRestoredOnlyWhenItFits(): void
+    {
+        // GIVEN
+        $this->define('contract', [self::TITLE, ['name' => 'size', 'kind' => 'integer']], versioned: true);
+        $this->write($this->connection, 'contract', 1, '{"title":"a","size":3}');
+        $this->write($this->connection, 'contract', 1, '{"size":4}');
+        $this->start(['name' => 'size', 'kind' => 'integer'], [['remove' => ['field' => 'title']]], true);
+
+        // WHEN
+        new Migrator($this->connection)->run();
+
+        // THEN
+        self::assertEquals([1, 1], $this->connection->fetchFirstColumn('SELECT type_major FROM data_contract_revisions ORDER BY rev'));
+        self::assertSame(2, $this->restore('contract', 1, 2, 'anna', '15:00:00'));
+        $this->expectException(RevisionNotRestorable::class);
+        $this->restore('contract', 1, 1, 'anna', '15:00:00');
+    }
+
+    /**
+     * @param array<string, mixed> $field
+     * @param list<array<string, array<string, string>>> $steps
+     */
+    private function start(array $field, array $steps, bool $versioned = false): MigrationId
+    {
+        return new Migrator($this->connection)->start(['name' => 'contract', 'description' => 'A type.', 'fields' => [self::described($field)], 'versioned' => $versioned], $steps);
+    }
+
+    private function isSqlite(): bool
+    {
+        return $this->connection->getDatabasePlatform() instanceof SQLitePlatform;
+    }
+}

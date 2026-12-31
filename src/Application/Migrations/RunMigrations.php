@@ -32,12 +32,14 @@ final readonly class RunMigrations
                         ($this->advance)($migration);
                     } catch (\Exception $failure) {
                         // The others do not wait for this one.
-                        yield new MigrationProgress($migration, $failure);
+                        yield new MigrationProgress($migration, 0, $failure);
 
                         break;
                     }
 
-                    yield new MigrationProgress($this->find($open), null);
+                    $now = $this->find($open);
+
+                    yield new MigrationProgress($now, $now->copied + $now->failed - $migration->copied - $migration->failed);
                 }
             } finally {
                 $this->lock->release($open->type);

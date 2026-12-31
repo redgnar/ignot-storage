@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Domain\Migrations;
 
 use App\Domain\Migrations\Exception\MigrationNotValid;
+use App\Domain\Types\Field\FieldPath;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /** @phpstan-import-type Described from MigrationTestCase */
@@ -239,5 +240,32 @@ final class StepRulesTest extends MigrationTestCase
             '/definition/audited migration.not_possible' => 'It cannot be switched off, because who changed its objects would be lost.',
         ]];
         yield 'another type' => [[], ['name' => 'book'], ['/definition/name definition.other_name' => 'It is the definition of "contract". A type keeps its name.']];
+    }
+
+    public function testFilesFollowTheirFields(): void
+    {
+        // GIVEN
+        $file = ['kind' => 'file'];
+        $files = ['kind' => 'list', 'of' => $file];
+        $former = ['a' => $file, 'b' => $file, 'c' => $files, 'gone' => $file, 'stays' => $file, 'p' => self::place(['x' => $file, 'z' => self::TEXT]), 'title' => self::TEXT];
+
+        // WHEN
+        $plan = self::plan($former, ['b' => $file, 'a' => $file, 'd' => $files, 'stays' => $file, 'q' => self::place(['x' => $file, 'z' => self::TEXT]), 'name' => self::TEXT, 'new' => $file], [
+            ['rename' => ['from' => 'a', 'to' => 'b']], ['rename' => ['from' => 'b', 'to' => 'a']], ['rename' => ['from' => 'c', 'to' => 'd']], ['remove' => ['field' => 'gone']], ['rename' => ['from' => 'p', 'to' => 'q']], ['rename' => ['from' => 'title', 'to' => 'name']],
+        ]);
+        $moves = $plan->fileMoves();
+
+        // THEN
+        self::assertSame(['a' => 'b', 'b' => 'a', 'c' => 'd', 'gone' => null, 'p.x' => 'q.x'], array_map(static fn(?FieldPath $to): ?string => $to?->value, iterator_to_array($moves)));
+        self::assertCount(5, $moves);
+    }
+
+    public function testComputedFieldsAreKnown(): void
+    {
+        // WHEN
+        $plan = self::plan(['a' => self::TEXT], ['a' => self::TEXT, 'b' => self::TEXT], [['set' => ['field' => 'b', 'value' => 'old.a']]]);
+
+        // THEN
+        self::assertSame([false, true], [$plan->computes(new FieldPath('a')), $plan->computes(new FieldPath('b'))]);
     }
 }
