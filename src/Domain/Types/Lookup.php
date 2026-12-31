@@ -36,9 +36,9 @@ final readonly class Lookup
         return $this->names() === $other->names();
     }
 
-    /** @return list<string> */
+    /** @return array<string> */
     private function names(): array
     {
-        return array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($this->fields(), false));
+        return array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($this->fields()));
     }
 }

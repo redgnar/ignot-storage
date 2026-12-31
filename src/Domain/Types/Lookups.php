@@ -48,7 +48,7 @@ final readonly class Lookups implements \Countable, \IteratorAggregate
             $characters = 0;
 
             foreach ($lookup->fields() as $name) {
-                $field = array_find(iterator_to_array($fields, false), static fn(Field $field): bool => $field->name->value === $name->value);
+                $field = array_find(iterator_to_array($fields), static fn(Field $field): bool => $field->name->value === $name->value);
 
                 if (!$field instanceof SimpleField || !$field->filterable) {
                     throw new ValueNotValid(\sprintf('A lookup needs filterable fields of the type itself, and "%s" is none.', $name->value));

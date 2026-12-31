@@ -117,6 +117,16 @@ final class LookupsTest extends DefinitionTestCase
         self::assertSame(range(0, 7), array_keys(iterator_to_array($lookups)));
     }
 
+    public function testBothAreNumberedWhateverTheyWereCalled(): void
+    {
+        // WHEN
+        $compared = new ComparedFields(...['x' => new FieldName('a'), 'y' => new FieldName('b')]);
+        $lookups = new Lookups(...['x' => self::lookup(['a', 'b']), 'y' => self::lookup(['b', 'a'])]);
+
+        // THEN
+        self::assertSame([[0, 1], [0, 1]], [array_keys(iterator_to_array($compared)), array_keys(iterator_to_array($lookups))]);
+    }
+
     /** @param non-empty-list<string> $equal */
     private static function lookup(array $equal, ?string $sort = null): Lookup
     {
