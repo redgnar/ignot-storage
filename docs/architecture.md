@@ -45,7 +45,7 @@ bound parameters, and `DbalObjectReader` runs it within the time a page may take
 in up to three parts, each of them from an index.
 
 What a selection opens is read by `OpenedObjects`, level by level: one query for all objects of a type on a level, one more for each of their lists,
-one for the ids of what depends on up to 100 of them, and one for the length of the texts before those are read. All of it happens in one transaction, within the same time.
+one for the files something is shown of, one for the ids of what depends on up to 100 of them, and one for the length of the texts before those are read. All of it happens in one transaction, within the same time.
 
 ## How it is served
 

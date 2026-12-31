@@ -84,7 +84,7 @@ select=number,customer{name},items{quantity,product{name}}
 - **An answer that would be too large is refused** with `400`, never cut short: with more than 10 000 opened objects and files, or 100 000 values or 10 MB of them, each
   counted as often as it is shown and with its empty fields. The same goes for more than 100 000 values to be read in the lists and in the opened objects together, and for
   opened objects with texts of more than 10 000 000 characters. A structure and a list are read whole, also when a part of them is shown.
-- A [revision](#revisions) takes `select` for its own fields. It opens nothing, and shows a file as its id.
+- A [revision](#revisions) takes `select` for its own fields. It opens nothing, and says nothing about a file but its id.
 
 ## Filters
 
