@@ -679,7 +679,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
                 $this->changeType(self::definitionOf('contract', [$new]));
             }
 
-            return $snapshot->read(ObjectQuery::one(VisibleType::everything($former), new ObjectId(self::id(1))));
+            return $snapshot->read(ObjectQuery::one(VisibleType::everything($tries === 1 ? $former : $this->type('contract')), new ObjectId(self::id(1))));
         });
 
         // THEN
