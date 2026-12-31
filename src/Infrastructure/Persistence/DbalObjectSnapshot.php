@@ -80,7 +80,7 @@ final class DbalObjectSnapshot implements ObjectSnapshot
     {
         $size = $query->size ?? throw new \LogicException('Nothing says how many objects to read.');
 
-        return new ObjectIds(...array_map(static fn(array $row): ObjectId => new ObjectId((string) $row['id']), $this->page($query, $size->value)));
+        return new ObjectIds(...array_map(static fn(array $row): ObjectId => new ObjectId((string) $row['id']), $this->page($query, $size->value, true)));
     }
 
     public function firstDependents(VisibleType $type, ObjectIds $owners, int $each): DependentIds
@@ -108,12 +108,12 @@ final class DbalObjectSnapshot implements ObjectSnapshot
     }
 
     /** @return list<array<string, string|int|float|bool|null>> */
-    private function page(ObjectQuery $query, int $limit): array
+    private function page(ObjectQuery $query, int $limit, bool $idsAlone = false): array
     {
         $rows = [];
 
         foreach ($this->compiler->compile($query) as $part) {
-            array_push($rows, ...$this->fetch($part->setMaxResults($limit - \count($rows))));
+            array_push($rows, ...$this->fetch(($idsAlone ? $part->select('d.id') : $part)->setMaxResults($limit - \count($rows))));
 
             if (\count($rows) >= $limit) {
                 break;
@@ -125,6 +125,7 @@ final class DbalObjectSnapshot implements ObjectSnapshot
 
     private function named(ObjectQuery $query, ObjectIds $ids): ObjectViews
     {
+        $this->charactersLeft = min($this->charactersLeft, $query->characters ?? \PHP_INT_MAX);
         $this->take(\count($ids) * self::columns($query->fields), 'select');
         $rows = [];
 

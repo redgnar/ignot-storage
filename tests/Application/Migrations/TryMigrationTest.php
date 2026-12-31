@@ -166,16 +166,12 @@ final class TryMigrationTest extends MigrationTestCase
 
             public function read(ObjectQuery $query): ObjectViews
             {
-                $first = $query->after === null ? 1 : (int) substr($query->after->id->value, -12) + 1;
-                $size = $query->size->value ?? $this->objects;
                 $by = new Authorship(new CallerIdentity('anna'), new \DateTimeImmutable());
-                $views = [];
 
-                for ($number = $first; $number <= min($this->objects, $first + $size - 1); ++$number) {
-                    $views[] = new ObjectView(new ObjectId(\sprintf('0195c1a2-7b3e-7f10-9c44-%012d', $number)), new RevisionNumber(1), $by, $by, $query->fields, new ObjectContent($query->fields));
-                }
-
-                return new ObjectViews($first + $size <= $this->objects, ...$views);
+                return new ObjectViews(false, ...array_map(
+                    static fn(ObjectId $id): ObjectView => new ObjectView($id, new RevisionNumber(1), $by, $by, $query->fields, new ObjectContent($query->fields)),
+                    iterator_to_array($query->ids ?? new ObjectIds(), false),
+                ));
             }
 
             public function snapshot(\Closure $work): mixed
@@ -185,7 +181,10 @@ final class TryMigrationTest extends MigrationTestCase
 
             public function ids(ObjectQuery $query): ObjectIds
             {
-                return new ObjectIds();
+                $first = $query->after === null ? 1 : (int) substr($query->after->id->value, -12) + 1;
+                $last = min($this->objects, $first + ($query->size->value ?? $this->objects) - 1);
+
+                return new ObjectIds(...array_map(static fn(int $number): ObjectId => new ObjectId(\sprintf('0195c1a2-7b3e-7f10-9c44-%012d', $number)), $first > $last ? [] : range($first, $last)));
             }
 
             public function firstDependents(VisibleType $type, ObjectIds $owners, int $each): DependentIds

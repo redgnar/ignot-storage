@@ -84,7 +84,7 @@ final readonly class CopyObjects
     {
         $until = $this->clock->now()->modify(\sprintf('+%d seconds', self::MAX_SECONDS));
         [$last] = iterator_to_array($ids, false);
-        $views = $snapshot->read(\count($ids) === 1 ? ObjectQuery::one(VisibleType::everything($type), $last) : ObjectQuery::named(VisibleType::everything($type), $type->definition->fields, $ids))->byId();
+        $views = $snapshot->read(\count($ids) === 1 ? ObjectQuery::one(VisibleType::everything($type), $last) : ObjectQuery::named(VisibleType::everything($type), $type->definition->fields, $ids, Portion::MAX_CHARACTERS))->byId();
         $migrated = $passed = $failed = [];
         $emptied = EmptiedFields::none();
         $bytes = 0;

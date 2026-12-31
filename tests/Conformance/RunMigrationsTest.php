@@ -180,6 +180,8 @@ final class RunMigrationsTest extends ObjectsConformanceTestCase
      */
     #[TestWith([500, 19_000, 'ż', ['copy_0'], 3])]
     #[TestWith([12, 1_000_000, 'a', ['copy_0', 'copy_1', 'copy_2'], 6])]
+    #[TestWith([12, 1_000_000, '😀', [], 6])]
+    #[TestWith([500, 19_000, 'a', ['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'], 22])]
     public function testMuchTextIsCopiedInPortions(int $objects, int $characters, string $character, array $copies, int $portions): void
     {
         // GIVEN
@@ -190,7 +192,9 @@ final class RunMigrationsTest extends ObjectsConformanceTestCase
             $this->write($this->connection, 'contract', $number, $document);
         }
 
-        $migrator = new Migrator($this->connection);
+        // The connection of the kernel keeps every statement, to be looked at in a browser.
+        $own = $this->otherConnection();
+        $migrator = new Migrator($own);
         $fields = array_map(static fn(string $name): array => self::described(['name' => $name, 'kind' => 'text']), ['text', ...$copies]);
         $id = $migrator->start(['name' => 'contract', 'description' => 'A type.', 'fields' => $fields, 'versioned' => true], [
             ['rename' => ['from' => 'note', 'to' => 'text']], ...array_map(static fn(string $name): array => ['set' => ['field' => $name, 'value' => 'old.note']], $copies),
@@ -209,8 +213,9 @@ final class RunMigrationsTest extends ObjectsConformanceTestCase
         // THEN
         self::assertSame([MigrationState::Switched, $objects], [$migrator->find('contract', $id)->state, $migrator->find('contract', $id)->copied]);
         self::assertGreaterThanOrEqual($portions, $copied);
-        self::assertLessThan(160_000_000, memory_get_peak_usage() - $before);
+        self::assertLessThan(60_000_000, memory_get_peak_usage() - $before);
         self::assertSame($characters * \strlen($character) * (1 + \count($copies)), substr_count((string) $this->contentOf('contract', $objects), $character) * \strlen($character));
+        $own->close();
     }
 
     /** It could not be sent back as it is read. */

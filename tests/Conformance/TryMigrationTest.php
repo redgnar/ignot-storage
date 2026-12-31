@@ -122,6 +122,27 @@ final class TryMigrationTest extends ObjectsConformanceTestCase
         self::assertSame([12, 12, false], [$report->lookedAt(), $report->passed, $report->more]);
     }
 
+    /** Together they are more than a worker has room for. */
+    public function testObjectsWithLongTextsAreLookedAtInSmallerPortions(): void
+    {
+        // GIVEN
+        $this->define('contract', [['name' => 'a', 'kind' => 'text']]);
+        $json = \sprintf('{"a":"%s"}', str_repeat('😀', 1_000_000));
+        // The connection of the kernel keeps every statement, to be looked at in a browser.
+        $own = $this->otherConnection();
+        array_map(fn(int $number): bool => $this->write($own, 'contract', $number, $json), range(1, 21));
+        $own->close();
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+
+        // WHEN
+        $report = $this->try([['name' => 'b', 'kind' => 'text']], [['rename' => ['from' => 'a', 'to' => 'b']]]);
+
+        // THEN
+        self::assertSame([21, 21, false], [$report->lookedAt(), $report->passed, $report->more]);
+        self::assertLessThan(60_000_000, memory_get_peak_usage() - $before);
+    }
+
     /**
      * @param list<array<string, mixed>> $fields
      * @param list<array<string, array<string, string>>> $steps

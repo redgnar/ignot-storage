@@ -33,7 +33,6 @@ final readonly class TryMigration
     /** A worker answers nobody else meanwhile. */
     public const int MAX_SECONDS = 10;
 
-    /** Objects have up to 4 MB each, and those of one portion are in the memory together. */
     public const int PORTION = 20;
 
     public function __construct(
@@ -74,8 +73,14 @@ final readonly class TryMigration
     {
         try {
             return $this->objects->snapshot(function (ObjectSnapshot $snapshot) use ($type, $plan, $report, $after, $size, $until): Portion {
-                $views = $snapshot->read(ObjectQuery::page(VisibleType::everything($type), $type->definition->fields, null, new ObjectSort(), new PageSize($size), $after === null ? null : new PagePosition(null, $after)));
-                $byId = $views->byId();
+                $all = VisibleType::everything($type);
+                $found = $snapshot->ids(ObjectQuery::page($all, $type->definition->fields, null, new ObjectSort(), new PageSize($size + 1), $after === null ? null : new PagePosition(null, $after)));
+                $ids = $found->first($size);
+                $byId = match (\count($ids)) {
+                    0 => [],
+                    1 => $snapshot->read(ObjectQuery::one($all, iterator_to_array($ids, false)[0]))->byId(),
+                    default => $snapshot->read(ObjectQuery::named($all, $type->definition->fields, $ids, Portion::MAX_CHARACTERS))->byId(),
+                };
                 $migrated = [];
                 $bytes = 0;
                 $last = $after;
@@ -96,10 +101,10 @@ final readonly class TryMigration
                     $report->add($byId[$id]->id, $object, $outside->of($id));
                 }
 
-                return new Portion($last, $views->more || \count($migrated) < \count($byId));
+                return new Portion($last, \count($found) > $size || \count($migrated) < \count($byId));
             });
         } catch (QueryNotValid $refusal) {
-            // The lists of these objects are too long to be read together, but one object can always be read.
+            // These objects are too much to be read together, but one object can always be read.
             return $size === 1 ? throw $refusal : $this->portion($type, $plan, $report, $after, intdiv($size, 2), $until);
         }
     }
