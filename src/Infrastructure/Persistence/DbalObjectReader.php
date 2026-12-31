@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence;
 
 use App\Application\Objects\Exception\ReadInterrupted;
+use App\Application\Objects\Exception\TypeChangedMeanwhile;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectReader;
@@ -75,7 +76,11 @@ final readonly class DbalObjectReader implements ObjectReader
             });
         } catch (DriverException $exception) {
             // MariaDB cannot show a table as it was before it was changed, so the state of now is read.
-            return $again && $exception->getCode() === self::TABLE_CHANGED ? $this->atOnce($read, false) : throw $exception;
+            if ($exception->getCode() !== self::TABLE_CHANGED) {
+                throw $exception;
+            }
+
+            return $again ? $this->atOnce($read, false) : throw new TypeChangedMeanwhile($exception);
         }
     }
 }

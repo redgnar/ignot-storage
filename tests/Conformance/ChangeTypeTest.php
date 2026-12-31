@@ -13,7 +13,10 @@ use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectSnapshot;
 use App\Application\PageSize;
+use App\Application\Types\ChangeLookups;
 use App\Application\Types\Exception\DefinitionLockTaken;
+use App\Application\Types\GetType;
+use App\Application\Types\SentLookups;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Exception\TypeNeedsMigration;
@@ -25,8 +28,10 @@ use App\Domain\Types\TypeVersion;
 use App\Infrastructure\Persistence\DbalAuditReader;
 use App\Infrastructure\Persistence\DbalChangeReader;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
+use App\Infrastructure\Persistence\DbalGrowingTables;
 use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalRevisionReader;
+use App\Infrastructure\Persistence\DbalTypeIndexes;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
 use App\Infrastructure\Persistence\TypeGate;
@@ -128,6 +133,88 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
             '{"a":"x","b":"99","c":1,"place":{"city":"Lublin"},"places":[{"city":"Lublin"}]}',
             '{"places":[{"zip":3}]}',
         ];
+    }
+
+    public function testTwoFieldsOfOneLookupAreChangedAtOnce(): void
+    {
+        // GIVEN
+        $a = ['name' => 'a', 'kind' => 'text', 'max_length' => 60, 'filterable' => true];
+        $b = ['name' => 'b'] + $a;
+        $lookup = [['equal' => ['a', 'b']]];
+        $required = ['required' => true];
+        $this->define('contract', [$required + $a, $required + $b], lookups: $lookup);
+        $this->write($this->connection, 'contract', 1, '{"a":"x","b":"y"}');
+
+        // WHEN
+        $this->changeType(self::definitionOf('contract', [$a, $b], lookups: $lookup));
+
+        // THEN
+        self::assertContains('a,b,id', $this->tables('contract')['data_v1'][1]);
+
+        // WHEN
+        $long = ['filterable' => false, 'max_length' => 5000];
+        $this->changeType(self::definitionOf('contract', [$long + $a, $long + $b]));
+
+        // THEN
+        self::assertSame(['id'], $this->tables('contract')['data_v1'][1]);
+        self::assertSame('{"a":"x","b":"y"}', $this->content('contract', 1));
+    }
+
+    #[DataProvider('ways')]
+    public function testATextThatOutgrowsItsIndexIsNeverRefused(bool $back): void
+    {
+        // GIVEN
+        $a = ['name' => 'a', 'kind' => 'text', 'max_length' => 60, 'filterable' => true];
+        $b = ['name' => 'b'] + $a;
+        $former = self::definitionOf('contract', [$a, $b]);
+        $new = self::definitionOf('contract', [['filterable' => false, 'max_length' => 100_000] + $a, $b, ['name' => 'c'] + $a, ['name' => 'd'] + $a], lookups: [['equal' => ['c', 'd']]]);
+        $breaking = DriverManager::getConnection(['wrapperClass' => BreakingConnection::class] + $this->connection->getParams());
+        // A text that repeats itself would be compressed.
+        mt_srand(1);
+        $long = implode('', array_map(static fn(): string => \sprintf('%08x', mt_rand()), range(1, 5000)));
+
+        for ($statements = 0, $finished = false; !$finished; ++$statements) {
+            $this->define('contract', [$a, $b]);
+            $this->write($this->connection, 'contract', 1, '{"a":"x"}');
+            $breaking->statementsLeft = $statements;
+
+            try {
+                $this->changeType($new, $breaking);
+                $finished = true;
+            } catch (\RuntimeException) {
+            }
+
+            $breaking->close();
+            $breaking->statementsLeft = null;
+
+            if ($this->type('contract')->version->toString() === '1.1') {
+                // THEN
+                self::assertTrue($this->write($this->connection, 'contract', 2, \sprintf('{"a":"%s"}', $long)));
+            } elseif ($back) {
+                // WHEN
+                $this->changeType($former);
+
+                // THEN
+                self::assertSame(['a,id', 'b,id', 'id'], $this->tables('contract')['data_v1'][1], \sprintf('After %d statements.', $statements));
+            } else {
+                // WHEN
+                $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
+                new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($this->connection), $types, new DbalGrowingTables($this->connection), new DbalTypeIndexes($this->connection))(new TypeName('contract'), new SentLookups('{"lookups":[{"equal":["a","b"]}]}'));
+
+                // THEN
+                self::assertSame(['a,b,id', 'a,id', 'b,id', 'id'], $this->tables('contract')['data_v1'][1], \sprintf('After %d statements.', $statements));
+            }
+
+            $this->changeType($new);
+            $this->forget('contract');
+        }
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function ways(): iterable
+    {
+        yield 'the former definition is sent again' => [true];
+        yield 'other lookups are sent' => [false];
     }
 
     /** What was there before goes on as if it had been written after the change. */

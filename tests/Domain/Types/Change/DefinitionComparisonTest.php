@@ -199,6 +199,7 @@ final class DefinitionComparisonTest extends DefinitionTestCase
         yield 'another order and a new one' => [$some(0, 1), $some(1, 2, 0), ['Field /fields/1 c', 'Order /fields']];
         yield 'a lookup' => [self::document($all), $lookups('a', 'b'), ['Lookups /lookups']];
         yield 'another lookup' => [$lookups('a', 'b'), $lookups('b', 'a'), ['Lookups /lookups']];
+        yield 'a lookup of a field that is new too' => [$some(0, 1), $lookups('a', 'c'), ['Field /fields/2 c', 'Lookups /lookups']];
         yield 'the same lookup' => [$lookups('a', 'b'), $lookups('a', 'b'), []];
         yield 'a lookup, and more' => [self::document($all), self::document($all + ['description' => 'Other.', 'lookups' => [['equal' => ['a', 'b']]]]), ['Description /description', 'Lookups /lookups']];
     }

@@ -49,13 +49,20 @@ final readonly class ChangeType
             $major = $type->version->major;
             $type->change($definition, $this->clock->now());
 
-            if (!$former->equals($definition)) {
+            $isAnother = !$former->equals($definition);
+
+            if ($isAnother) {
                 $this->referencedTypes->check($definition);
                 $this->referencedTypes->checkDependents($definition);
-                $growth = new TypeGrowth($former, $definition, $major, $this->changes->newest($type));
-                // In this order the definition never names a column, a table or an index that is not there.
-                $this->tables->prepare($growth);
-                $this->indexes->build($definition, $major);
+            }
+
+            $growth = new TypeGrowth($former, $definition, $major, $this->changes->newest($type));
+            // In this order the definition never names a column or a table that is not there. An interrupted change to
+            // another definition may have taken an index of this one, so all of it is done for the same one too.
+            $this->tables->prepare($growth);
+            $this->indexes->build($definition, $major);
+
+            if ($isAnother) {
                 $this->tables->switch($growth, fn() => $this->types->save($type));
             }
 

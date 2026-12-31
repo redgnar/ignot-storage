@@ -86,7 +86,7 @@ final class ChangeTypeTest extends DefinitionTestCase
         self::assertSame($between, $version);
         self::assertSame('1.1', $this->type()->version->toString());
         self::assertSame(['finish 2', 'drop 2'], \array_slice($this->steps->steps, -2));
-        self::assertCount($between === '1.0' ? 5 : 2, $this->steps->steps);
+        self::assertCount($between === '1.0' ? 5 : 4, $this->steps->steps);
     }
 
     public function testTheSameDefinitionChangesNothing(): void
@@ -96,7 +96,7 @@ final class ChangeTypeTest extends DefinitionTestCase
 
         // THEN
         self::assertSame('1.0', $this->type()->version->toString());
-        self::assertSame(['finish 1', 'drop 1'], $this->steps->steps);
+        self::assertSame(['prepare 1 to 1 since 7', 'build 1', 'finish 1', 'drop 1'], $this->steps->steps);
     }
 
     public function testOneDifferenceThatNeedsAMigrationRefusesAll(): void

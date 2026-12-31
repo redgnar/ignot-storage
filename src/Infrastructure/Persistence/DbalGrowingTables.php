@@ -9,6 +9,7 @@ use App\Application\Types\Port\GrowingTables;
 use App\Application\Types\TypeGrowth;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Field\TextField;
+use App\Domain\Types\Field\TextMaxLength;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use Doctrine\DBAL\Connection;
@@ -114,13 +115,11 @@ final readonly class DbalGrowingTables implements GrowingTables
                 continue;
             }
 
-            $table = $this->table($name);
-
-            foreach ($table->getColumns() as $column) {
+            foreach ($this->table($name)->getColumns() as $column) {
                 $left = self::columnName($column);
 
                 if (!$former->getTable($name)->hasColumn($left)) {
-                    $this->alter($name, [...$this->dropsOfIndexes($table, $left), 'DROP COLUMN ' . $this->quoted($left)]);
+                    $this->alter($name, [...$this->dropsOfIndexes($this->table($name), $left), 'DROP COLUMN ' . $this->quoted($left)]);
                 }
             }
         }
@@ -141,10 +140,10 @@ final readonly class DbalGrowingTables implements GrowingTables
     /** @param array<string, int> $longest how many characters a text can have, by its column */
     private function adapt(string $name, Table $wanted, array $longest): void
     {
-        $present = $this->table($name);
-
         foreach ($wanted->getColumns() as $column) {
             $columnName = self::columnName($column);
+            // Read again for each, because an index that covers two of them goes with the first.
+            $present = $this->table($name);
 
             if (!$present->hasColumn($columnName)) {
                 $this->alter($name, [\sprintf('ADD COLUMN %s %s', $this->quoted($columnName), $this->typeOf($column))]);
@@ -156,9 +155,21 @@ final readonly class DbalGrowingTables implements GrowingTables
             $type = $this->widerType($before, $column, $longest[$columnName] ?? 0);
             $loosened = $before->getNotnull() && !$column->getNotnull();
 
+            if (($longest[$columnName] ?? 0) > TextMaxLength::MAX_FILTERABLE && $this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+                $this->dropIndexesWith($present, $columnName);
+            }
+
             if ($type !== null || $loosened) {
                 $this->change($present, $before, $type, $loosened);
             }
+        }
+    }
+
+    /** A longer text would be refused, because it does not fit into the index. */
+    private function dropIndexesWith(Table $table, string $column): void
+    {
+        foreach ($this->indexesWith($table, $column) as $index) {
+            $this->connection->executeStatement('DROP INDEX CONCURRENTLY ' . $this->quoted($index));
         }
     }
 

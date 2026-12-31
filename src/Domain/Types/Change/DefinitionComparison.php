@@ -48,7 +48,7 @@ final class DefinitionComparison
         $this->differ($former->erasable, $new->erasable, DifferenceKind::Option, $root->append('erasable'));
         $this->fields($former->fields, $new->fields, $root->append('fields'));
 
-        if (!$former->withLookups($new->lookups)->equals($former)) {
+        if (!$former->lookups->equals($new->lookups)) {
             $this->add(DifferenceKind::Lookups, $root->append('lookups'), null);
         }
     }

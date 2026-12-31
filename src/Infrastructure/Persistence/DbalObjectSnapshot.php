@@ -134,7 +134,7 @@ final class DbalObjectSnapshot implements ObjectSnapshot
             $version = $this->connection->fetchNumeric('SELECT active_major, active_minor FROM types WHERE id = ?', [$type->id->value]);
 
             // Somebody wrote a value that only the definition after this one allows.
-            throw [(int) $version[0], (int) $version[1]] === [$type->version->major->value, $type->version->minor->value] ? $refusal : TypeChangedMeanwhile::of($type->definition->name, $refusal);
+            throw [(int) $version[0], (int) $version[1]] === [$type->version->major->value, $type->version->minor->value] ? $refusal : new TypeChangedMeanwhile($refusal);
         }
     }
 

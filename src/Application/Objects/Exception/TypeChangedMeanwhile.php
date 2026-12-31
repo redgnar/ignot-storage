@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Application\Objects\Exception;
 
-use App\Domain\Types\TypeName;
-
 final class TypeChangedMeanwhile extends \RuntimeException
 {
-    public static function of(TypeName $type, \Throwable $previous): self
+    public function __construct(\Throwable $previous)
     {
-        return new self(\sprintf('The type "%s" was changed while its objects were read. Try again.', $type->value), previous: $previous);
+        parent::__construct('A type was changed while its objects were read. Try again.', previous: $previous);
     }
 }

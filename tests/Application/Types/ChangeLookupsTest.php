@@ -16,6 +16,7 @@ use App\Domain\Types\TypeName;
 use App\Tests\Application\Types\Fake\FreeLock;
 use App\Tests\Application\Types\Fake\InMemoryIndexes;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
+use App\Tests\Application\Types\Fake\StepByStep;
 use App\Tests\Domain\Types\DefinitionTestCase;
 
 final class ChangeLookupsTest extends DefinitionTestCase
@@ -32,7 +33,7 @@ final class ChangeLookupsTest extends DefinitionTestCase
     {
         $this->types = new InMemoryTypes();
         $this->indexes = new InMemoryIndexes();
-        $this->changeLookups = new ChangeLookups(new GetType($this->types), new TypeDefinitionParser(), new FreeLock(), $this->types, $this->indexes);
+        $this->changeLookups = new ChangeLookups(new GetType($this->types), new TypeDefinitionParser(), new FreeLock(), $this->types, new StepByStep(), $this->indexes);
         $type = Type::define($this->types->nextId(), self::parse(array_map(static fn(string $name): \stdClass => self::field(['name' => $name, 'kind' => 'integer', 'filterable' => true]), ['a', 'b'])), new \DateTimeImmutable('2026-12-31'));
         $type->activate();
         $this->types->save($type);

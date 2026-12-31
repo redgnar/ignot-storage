@@ -17,6 +17,7 @@ use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
+use App\Infrastructure\Persistence\DbalGrowingTables;
 use App\Infrastructure\Persistence\DbalTypeIndexes;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\TypeTableNames;
@@ -218,7 +219,7 @@ final class ChangeLookupsTest extends ObjectsConformanceTestCase
     {
         $connection ??= $this->connection;
         $types = new DbalTypeRepository($connection, new TypeDefinitionParser());
-        new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($connection, $seconds), $types, $indexes ?? new DbalTypeIndexes($connection))(new TypeName('sale'), new SentLookups(self::json($lookups)));
+        new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($connection, $seconds), $types, new DbalGrowingTables($connection, $seconds), $indexes ?? new DbalTypeIndexes($connection))(new TypeName('sale'), new SentLookups(self::json($lookups)));
     }
 
     /** @return list<string> the columns of each index of a lookup */
