@@ -203,7 +203,7 @@ Left for block 2:
 - **The number of characters is that of code points**, which all three databases and PHP count alike. An accent that is a character of its own counts, so at least a half of what is seen stays hidden, but not always four letters.
 - **Entries of which every field is hidden are left out by the query, and not after it.** Skipped afterwards they still counted against the 100 000 values of an answer, so a refusal said that they were there. Found by the review.
 - **The cut of a revision relies on one definition, the present one.** `DbalRevisionReader` gives `ObjectContentParser::shown()` the fields of the `VisibleType`, and `DbalAuditReader` compares the names of an entry with them.
-  When stage 5 reads a revision with the definition of its own version, the rule of the profile has to be applied to that one with `TypeRule::shown()`. Its plan has to say which classification counts when a field has got another one since.
+  What that means for stage 5 is [below](#for-stage-5).
 
 ### Block 4
 
@@ -243,6 +243,18 @@ code of `main` before this stage, on the same data:
   Lookups of the unit and the end, and of the unit and the name, changed the time of all statements for a page of the middle unit only from 10 to 9 ms and from 7 to 4 ms, and took 84 and 42 MB.
 - **Not measured at this size**: MariaDB and SQLite, many requests at once, and the first read after a start with nothing in memory.
 
+### The review of the whole stage
+
+Three reviewers found no way to see something hidden, and this:
+
+- **A rule for a field that is gone was passed over**, and the classification counted instead. A field with a new name would have become visible as soon as types can change. Now the type is closed, like with a filter that does not fit.
+- **A request for a token could be refused with a finding about a query nobody sent**, when the filter of the profile did not fit any more. The finding is at `/profile` now.
+- **A token for a hidden or masked file was issued and opened nothing.** It is refused in the words for an unknown field.
+- **Nothing held that a token in two places is refused.** A test does now.
+- **Whoever runs the store could not tell why access was refused.** One line in the log says it. It has a logger of its own, because the one of the framework leaves such lines out, and writes whole addresses when it does not.
+- **In the example, two values with the same mask looked unchanged**, and an order by a hidden name was an error after the profile was changed.
+- The documentation did not say what slow downloads do to the public door, what an upgrade needs, that clocks have to agree, and that the last `PUT` of a profile wins.
+
 ## The stage as a whole
 
 - **What the PRD asks of the stage holds**: two profiles get different rows and fields from the same query, and a masked field cannot be filtered on.
@@ -255,3 +267,14 @@ What stays open:
 - Whoever writes an object back that was read with hidden or masked fields loses them, and the store does not notice. Only the documentation says so.
 - On MariaDB a filter on an entry most objects have can still be refused with `503`, as [above](#what-it-gives-up).
 - Rules through a reference are the first thing the example missed.
+
+## For stage 5
+
+- **`DbalRevisionReader` is changed there too.** The cut has to be applied to the definition of the revision's own version.
+- **Even then a field with a new name leaks from old revisions.** A rule for the new name says nothing about the old one, and `CheckProfile` refuses a name the type no longer has. Either rules follow a field to its new name, or a field of an old version is
+  shown only when the present one is.
+- **When a classification is changed in place, the stricter one of then and now counts for an old revision.**
+- `DbalAuditReader` keeps only names the type has now, so old entries lose the old ones. `DbalFileReader` looks for the field a file was uploaded for by its stored name, so a new name makes the file `404`.
+- **One type a profile does not fit also closes others**: a `select` that reaches it, and the `referrers` of what it points at, are `403` too (`VisibleTypes::through()`).
+- `SaveProfile` checks a profile against the types before its transaction, so a type can change in between.
+- Each new route needs an entry in `tests/EveryRoute.php`.
