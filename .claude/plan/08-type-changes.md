@@ -98,6 +98,9 @@ POST /types/counterparty/migrations
   behind a lock that the switch takes alone. A lock on a row was not enough on PostgreSQL: it lets new writers pass one that waits, so the switch might never get it.
 - **A new table gets its foreign key at the end.** With it from the beginning, somebody who knows only the former definition could not delete an object. `ON DELETE CASCADE` would have solved that, but MariaDB refuses to change such a table while it is written.
 - **MariaDB has to be 11.2 or later** for a text that becomes `filterable`: the table is copied while objects are written.
+- **A text that outgrows its index loses it before the switch**, or its first long value would be `500`. When the change breaks off there, the former definition has a field without its index, so the same definition sent again and
+  `PUT …/lookups` prepare the tables too. Found by the review, as was an index over two changed fields that was dropped twice.
+- **A new lookup may name a new field.** The comparison held the new lookups against the former fields at first. Found by a test about something else.
 - **What an interrupted change left goes with the next one**, except for what is only wider than needed: a longer column, or one that allows `NULL`. `app:types:check` of block 4 has to allow for both, and for a text column with an index on PostgreSQL.
 - **No worker kept a definition**: it is read from the database on every request. `WorkerTest` holds it for a change made by somebody else.
 - **A read that began before the switch can fail**, when it meets a value only the new definition allows. It is `503`, and is repeated.
