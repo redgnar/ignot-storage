@@ -87,6 +87,22 @@ fixed at once in a merge request of its own.
 - **An object that points at something deleted since is written without that reference**, unless the reference is required. Otherwise a register that is
   enlarged later would silently lack objects.
 
+### 2. Looking up
+
+**What the building corrected:**
+
+- **The beginning of a name can be asked for after all**: from `Now` up to `Now` with the highest character there is behind it. It reads an index, and the letters have to be in the same case. So 2 in the
+  list below is about the middle of a text and about the case.
+- **Whoever looks for a city gets a list of addresses**, each with its counterparty, instead of a list of counterparties. For looking somebody up that is enough. The contracts of the counterparties of a city
+  would still need a query for each hundred of them, so 5 stays in the list, below the others.
+- **The issues of a counterparty are found through the contracts on the page**, with one more request, for the same reason.
+- **The client must not repeat a list that took too long.** It repeated every `503` five times, so a list given up after 5 seconds would have been asked for 30 seconds. Only writes are repeated now, and a store that does not answer at all is reported at once.
+- **Choosing who one is comes with block 3**, because reading asks for no caller.
+
+Whole pages with 4.5 million objects behind them, in the mode for development, medians of nine: 52 to 131 ms for the lists of counterparties and addresses, 90 ms for all contracts, 205 ms for a card,
+which takes three requests. Without its lookup, the active contracts of a unit took 800 ms. **The active contracts of all units that end soon took 777 ms**, and that lookup does not help them: it begins with the unit. A list
+of its own needs a lookup of its own.
+
 ## What it showed so far
 
 Kept while the blocks are built; block 5 closes it. Measured on 2026-12-30 and 31 with PostgreSQL on a development machine, one read at a time.
@@ -106,11 +122,11 @@ Nothing here is changed in passing.
 
 | # | What | What it costs | What would help |
 |---|---|---|---|
-| 1 | **A list filtered by one field and sorted by another gets slower with the data.** Every filterable field has an index of its own, so the active contracts of a unit by their end are found by walking the contracts of all units. | About 50 ms with 150 000 objects, 94 ms with 1.5 million, 554 ms with 4.5 million | An index of several fields, named in the definition. On a copy of 1.06 million contracts the query went from 328 ms to 0.1 ms, for an index of 69 MB beside 41 MB for one field |
+| 1, **built** as [lookups](05-lookups.md) | **A list filtered by one field and sorted by another gets slower with the data.** Every filterable field has an index of its own, so the active contracts of a unit by their end are found by walking the contracts of all units. | About 50 ms with 150 000 objects, 94 ms with 1.5 million, 554 ms with 4.5 million | An index of several fields, named in the definition. On a copy of 1.06 million contracts the query went from 328 ms to 0.1 ms, for an index of 69 MB beside 41 MB for one field |
 | 2 | **No search by a part of a text.** `contains` and `like` are refused. | A counterparty is found only by the whole name, in the same case of letters | A filter for it, or the copy for searching of block 4 |
 | 3 | **One object in one request**, also when nothing changes. | 15 million objects take about 15 hours; going again over 1.5 million that are already there took about an hour | A write of many objects |
 | 4 | **No number of the objects found**, and no sums. | A list cannot say "1 of 340" | A count, perhaps with a limit |
-| 5 | **A filter does not go through a reference.** `counterparty.name` is an unknown field. | Contracts of the counterparties of one city need two queries, and the client joins them | To be judged in block 2 |
+| 5 | **A filter does not go through a reference.** `counterparty.name` is an unknown field. | Contracts of the counterparties of one city need two queries, and the client joins them | A filter through one reference. Block 2 could do without it |
 | 6 | **A deletion leaves an empty entry in a list**: "a guarantor" of nobody. | Every client has to know and hide it | Removing the entry when its reference is cleared, as a choice in the definition |
 | 7 | **Two types cannot point at each other.** | A unit cannot name its manager among the employees | Changing a type, stage 5 |
 | 8 | **A type cannot require a field only of some objects**, nor a number that no other object has. | The client checks the first; nobody can guarantee the second | To be judged in block 3 |

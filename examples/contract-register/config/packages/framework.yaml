@@ -9,7 +9,8 @@ framework:
                 base_uri: '%env(STORE_URL)%'
                 headers:
                     Content-Type: application/json
-                # The store answers 503 while another write is in the way.
+                # The store answers 503 while another write is in the way, and to a list that takes too long, which would take as long again.
                 retry_failed:
-                    http_codes: [503]
+                    http_codes:
+                        503: [POST, PUT]
                     max_retries: 5

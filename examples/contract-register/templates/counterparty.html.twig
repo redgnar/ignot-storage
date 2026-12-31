@@ -1,0 +1,59 @@
+{% extends 'base.html.twig' %}
+{% import 'macros.html.twig' as show %}
+{% set it = counterparty.content %}
+{% block title %}{{ show.name(it) }}{% endblock %}
+{% block main %}
+    <h1>{{ show.name(it) }}</h1>
+    <dl>
+        <dt>Kind</dt><dd>{{ it.kind }}</dd>
+        {% if it.born_on %}<dt>Born on</dt><dd>{{ it.born_on }}</dd>{% endif %}
+        {% if it.tax_number %}<dt>Tax number</dt><dd>{{ it.tax_number }}</dd>{% endif %}
+        {% if it.email %}<dt>E-mail</dt><dd>{{ it.email }}</dd>{% endif %}
+        {% for phone in it.phones %}<dt>Phone</dt><dd>{{ phone.number }}{{ phone.note is defined ? ' · ' ~ phone.note }}</dd>{% endfor %}
+        <dt>Unit</dt><dd>{{ it.unit.name }}</dd>
+        {% if it.contact %}<dt>Contact</dt><dd>{{ it.contact.first_name }} {{ it.contact.last_name }}</dd>{% endif %}
+        {% if it.known_since %}<dt>Known since</dt><dd>{{ it.known_since }}</dd>{% endif %}
+        {% if it.tags %}<dt>Tags</dt><dd>{% for tag in it.tags %}<span class="tag">{{ tag }}</span> {% endfor %}</dd>{% endif %}
+        {# Whoever a relation was with can be deleted, and the entry stays. One with oneself is a plain id. #}
+        {% for relation in it.relations|filter(relation => relation.other is defined and relation.other is iterable) %}
+            <dt>{{ show.words(relation.kind)|capitalize }}</dt><dd><a href="{{ path('counterparty', {id: relation.other.id}) }}">{{ show.name(relation.other) }}</a>{{ relation.since is defined ? ' since ' ~ relation.since }}</dd>
+        {% endfor %}
+    </dl>
+
+    <h2>Addresses</h2>
+    <dl>
+        {% for address in it.counterparty_address.objects %}<dt>{{ address.kind|capitalize }}</dt><dd>{{ address.street }}, {{ address.postal_code ?? '' }} {{ address.city }}</dd>{% else %}<dd class="empty">None.</dd>{% endfor %}
+    </dl>
+    {% if it.counterparty_address.next is not null %}<p class="empty">There are more.</p>{% endif %}
+
+    <h2>Contracts</h2>
+    <div class="table"><table>
+        <thead><tr><th>Number</th><th>Unit</th><th>Category</th><th>Status</th><th>From</th><th>Until</th><th class="number">Yearly value, €</th></tr></thead>
+        <tbody>
+        {{ include('_contracts.html.twig', {contracts: contracts.objects, with_counterparty: false}, with_context = false) }}
+        {% if contracts.objects is empty %}<tr><td colspan="7" class="empty">None.</td></tr>{% endif %}
+        </tbody>
+    </table></div>
+    {{ show.next('counterparty', parameters, contracts, {id: counterparty.id}) }}
+
+    <h2>Issues with these contracts</h2>
+    <div class="table"><table>
+        <thead><tr><th>Number</th><th>Contract</th><th>Happened on</th><th>Status</th><th>Handled by</th><th class="number">Claimed, €</th><th class="number">Settled, €</th></tr></thead>
+        <tbody>
+        {% for issue in issues.objects %}
+            <tr>
+                <td>{{ issue.content.number }}</td>
+                <td>{{ issue.content.contract.number ?? '—' }}</td>
+                <td>{{ issue.content.happened_on }}</td>
+                <td>{{ issue.content.status }}</td>
+                <td>{% if issue.content.handler %}{{ issue.content.handler.first_name }} {{ issue.content.handler.last_name }}{% endif %}</td>
+                <td class="number">{{ show.money(issue.content.amount_claimed) }}</td>
+                <td class="number">{{ show.money(issue.content.amount_settled) }}</td>
+            </tr>
+        {% else %}
+            <tr><td colspan="7" class="empty">None.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    {% if issues.next is not null %}<p class="empty">There are more. These are the newest.</p>{% endif %}
+{% endblock %}
