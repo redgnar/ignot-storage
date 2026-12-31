@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Objects\Filter;
 
+use App\Application\Expressions\Exception\ExpressionNotReadable;
+use App\Application\Expressions\ExpressionTree;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\QueryFinding;
@@ -16,7 +18,6 @@ use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Value\BooleanValue;
 use App\Domain\Types\Value\SimpleValue;
-use Symfony\Component\ExpressionLanguage\Lexer;
 use Symfony\Component\ExpressionLanguage\Node\ArrayNode;
 use Symfony\Component\ExpressionLanguage\Node\BinaryNode;
 use Symfony\Component\ExpressionLanguage\Node\ConstantNode;
@@ -24,8 +25,6 @@ use Symfony\Component\ExpressionLanguage\Node\GetAttrNode;
 use Symfony\Component\ExpressionLanguage\Node\NameNode;
 use Symfony\Component\ExpressionLanguage\Node\Node;
 use Symfony\Component\ExpressionLanguage\Node\UnaryNode;
-use Symfony\Component\ExpressionLanguage\Parser;
-use Symfony\Component\ExpressionLanguage\SyntaxError;
 
 /** Turns an expression into a filter without "not": the opposite of a condition is one of its own. */
 final class FilterParser
@@ -75,17 +74,10 @@ final class FilterParser
             return $this->refuse('query.not_valid', \sprintf('A filter has at most %d characters.', self::MAX_LENGTH));
         }
 
-        // The lexer would take "\u017c" for "u017c", and a backslash means nothing outside a text.
-        preg_match_all('/\\\\(.?)/s', $expression, $escapes);
-
-        if (array_diff($escapes[1], ['\\', '\'', '"', '/', 'b', 'f', 'n', 'r', 't']) !== []) {
-            return $this->refuse('query.not_valid', 'In a text, "\\" comes before a quote, another "\\", or one of the letters b, f, n, r, t. Any other character is written as it is.');
-        }
-
         try {
-            $tree = new Parser([])->parse(new Lexer()->tokenize($expression), [], Parser::IGNORE_UNKNOWN_VARIABLES | Parser::IGNORE_UNKNOWN_FUNCTIONS);
-        } catch (SyntaxError $error) {
-            return $this->refuse('query.not_valid', $error->getMessage());
+            $tree = ExpressionTree::of($expression);
+        } catch (ExpressionNotReadable $refusal) {
+            return $this->refuse('query.not_valid', $refusal->getMessage());
         }
 
         $filter = $this->condition($tree, false);
