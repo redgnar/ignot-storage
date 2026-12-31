@@ -17,16 +17,17 @@ names the implementation of a port.
 
 ## How data is stored
 
-`types` and `type_versions` hold the definitions, and `type_references` says which field of which type points at which type. Everything that grows with objects is generated for each type:
+`types` and `type_versions` hold the definitions, `type_references` says which field of which type points at which type, and `migration_jobs` how far each migration is. Everything that grows with objects is generated for each type:
 
 | Table of a type `book` | One row for |
 |---|---|
-| `data_book_objects` | each object, also a deleted one: its revision, who wrote it and when, and the `owner_id` of one that is deleted with another |
+| `data_book_objects` | each object, also a deleted one: its revision, who wrote it and when, and the `owner_id` of one that is deleted with another. It is `owner_v2_id` in version 2, and so on |
 | `data_book_v1` | the content of each object, a column for each field |
 | `data_book_v1_cover` | each object: its structure `cover`, a column for each field. All of them are empty when the object has none |
 | `data_book_v1_authors` | each entry of the list `authors`: a column for each field, or `value`. `_position` is its place, counted from 0 |
 | `data_book_changes` | each change, numbered in the order of the commits: the revision it made and, when the type is `audited`, who made it and which fields it touched |
 | `data_book_revisions` | the content after every change, as JSON; only when the type is `versioned` |
+| `data_book_rejected` | each object that did not pass the last migration, and what is wrong with it; only when there was one |
 | `data_book_files` | each uploaded file: the field it is for, its name, media type, size and hash, the object that has it, and who uploaded it; only when the type has a `file` field |
 
 - **A write locks the registry rows of what it points at**, in the order of type and id, after its own object. Whoever deletes an object takes
@@ -63,6 +64,34 @@ names the implementation of a port.
 | a column that has to allow `NULL` | at once | the table is written again while objects are written | the column is copied |
 | a text that becomes `filterable` | nothing but the index | the table is copied while objects are written, which takes MariaDB 11.2 | nothing but the index |
 | who writes objects meanwhile | goes on | goes on | waits for the whole change, and is refused with `503` after 5 seconds |
+
+### Migrating a type
+
+[A migration](type-definition.md#migrating-a-type) is an aggregate (`Migration`) with its row in `migration_jobs`, and `AdvanceMigration` does the next thing its state asks for:
+
+1. `POST …/migrations` takes the type over in one transaction: writes that have begun end first, and those that come later are refused.
+2. The tables of the next version are made, without indexes and foreign keys.
+3. **Objects are copied by their ids, up to 500 in a transaction** that also moves the place the job has got to. The place is looked at again inside it, so no portion is written twice.
+4. Indexes and foreign keys are built, one after another, and the objects of both versions are counted.
+5. **The type is switched** in one transaction, which waits for writes that have begun, at most half a second at a time.
+6. The former tables are dropped after 7 days.
+
+- **Start `bin/console app:migrations:run` from cron every minute, or keep it running with `--watch`**, as the database user of the service. Without it every migration stays `waiting`, and its type cannot be written.
+  Several can run at once: each type is worked on by one of them, held by a lock that is free again when the process dies.
+- **It can be stopped at any moment.** `SIGTERM` ends it after what it is doing, a portion of objects or one index, and with `0`. Killed, it loses the portion it was at. The next run goes on from there.
+- **One that breaks off is tried again by the next run**, and the others go on meanwhile. The command writes why to its error output and ends with `1`.
+- **`--objects-per-second=2000` leaves the database time for others.** The type stays read-only for longer.
+- **It also drops the former tables**, and needs no other job for that. `app:tables:refresh` would be the nightly one, but it changes no data, and only whoever holds the lock of a type may touch its tables.
+- **Plan twice the space of the type for a week.**
+- **An operator who finds a migration `blocked`** reads `obstacle` and `failed_objects`, and abandons it. Nothing is written until then.
+- A long transaction of somebody else holds up neither the copying nor the switch. It holds up dropping the former tables, which is tried again by every run.
+- **A read asks for the active version in the same query as the objects**, and begins again when it is not the one it was made for. So nobody gets the content of one version with the revision of another.
+- A reference has no foreign key to the version of its target: it points at the registry, which stays. So other types notice nothing.
+- With SQLite the lock is a file next to the database, `…-migration-` and the name of the type. It stays, empty.
+
+**A million objects took 4 to 5 minutes** on a developer's machine, with four fields, a structure and a list of two entries each, and the command used about 50 MB.
+Meanwhile no page of the type took longer than 50 ms, the moment of the switch included. A write of another type took up to 220 ms on PostgreSQL and up to 20 ms on MariaDB.
+With SQLite, which has one writer at a time, every write of the store waits while an index is built, and is refused with `503` after 5 seconds.
 
 ## From a request to the database
 
@@ -184,4 +213,4 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 `make test-storage` holds both kinds of storage to the same behaviour, on a directory and on an S3 server in Compose.
 
 `make test-scale DB=postgresql` fills a type with a million objects and another one with a million changes, prints the plan and
-the time of several pages, and fails when one of them does not use an index. It takes minutes, so it is run by hand.
+the time of several pages, and fails when one of them does not use an index. It also migrates a million objects, and prints how long others wait beside it. It takes minutes, so it is run by hand.

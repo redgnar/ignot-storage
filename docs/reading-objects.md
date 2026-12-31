@@ -48,7 +48,7 @@ above.
 | `cursor` | the `next` of the page before |
 
 - **`next` is `null` on the last page.** Take it as it is: what is inside may change.
-- **A cursor belongs to its order.** Repeat `sort` with it; `select` and `limit` may change, and `filter` should not.
+- **A cursor belongs to its order.** Repeat `sort` with it; `select` and `limit` may change, and `filter` should not. One in the order of a field ends with a [migration of the type](type-definition.md#the-job), and is refused with `400` then.
 - Objects with the same value follow by their id, in the same direction.
 - **Objects without a value come last**, in both directions.
 - Texts are compared by their characters' codes, so `Z` comes before `a`, and `ą` after `z`.

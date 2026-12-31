@@ -304,7 +304,7 @@ Content-Type: application/json
 }
 ```
 
-**Only a dry run is possible so far.** Without `"dry_run": true` the answer is `422` with the code `migration.dry_run_only`, and nothing happens.
+**Send it with `"dry_run": true` first.** That changes nothing and says [what would become of the objects](#what-a-dry-run-says). Without it, or with `false`, a [job](#the-job) is made that changes all of them.
 
 The new definition is sent as a whole. The steps say what becomes of the values that are there. Their order means nothing: every step reads the objects as they were.
 
@@ -418,6 +418,53 @@ old.closed_on != null ? 'closed' : 'open'
 - **The first 20 objects that do not pass are named**, each with its first 10 findings. Their pointers lead into the new document of the object.
 - **A reference that is new has to lead to an object**, and a file has to be within narrower limits. Nothing is locked, so an answer can be old by the time it is read.
 - **It reads every object without an access profile**, because it answers only on the management door. No finding repeats a value, but it names objects and says which field is wrong.
+
+### The job
+
+The answer is `202`, with the `id` of the migration and its address in `Location`. The work is done by a command that whoever runs the store [has to start](architecture.md#migrating-a-type).
+
+| Request | What it does |
+|---|---|
+| `GET /types/counterparty/migrations` | all migrations of the type, the newest first |
+| `GET /types/counterparty/migrations/{id}` | how far one is |
+| `GET /types/counterparty/migrations/{id}/failed_objects` | the objects that do not pass, by their ids, with `limit` and `cursor` |
+| `DELETE /types/counterparty/migrations/{id}` | abandons it. The type stays as it was |
+
+```json
+{
+  "id": "0197b3c0-5d1e-7a42-8f0b-3c5d7e9f1a2b",
+  "state": "copying",
+  "from": "1.4",
+  "to": "2.0",
+  "created_at": "2026-12-31T10:00:00Z",
+  "ended_at": null,
+  "objects": 1500000,
+  "copied": 420000,
+  "failed": 0,
+  "emptied": [{"field": "size", "objects": 31}],
+  "obstacle": null
+}
+```
+
+| `state` | What it means |
+|---|---|
+| `waiting` | nobody has begun |
+| `copying` | every object is written again by the new definition |
+| `completing` | the indexes are built |
+| `blocked` | it cannot go on, and `obstacle` says why. It can only be abandoned |
+| `switched` | the type has the new definition |
+| `abandoned` | the type has kept the former one |
+
+- **From the `202` until the end nobody writes objects of the type.** A write, a deletion, a restoration, an upload, another change of the type and another migration are refused with `409` and the id of the migration. So is the deletion of an object of another type
+  that would delete or change one of these. Reading goes on all the time, by the former definition until the switch.
+- **An object that does not pass stops only the switch.** All others are copied, and the migration is `blocked` when that is done. Look at the failed objects, abandon it, correct the objects or the steps, and start again.
+- **`blocked` has other reasons too**: another type was changed so that the new definition does not fit it any more, or an object was deleted that a computed reference would point at.
+- **`emptied` says what is lost**, as in a dry run, and is counted while objects are copied. Look at it before the switch, or in the dry run, because afterwards there is no way back but another migration.
+- **It changes the content of an object and nothing else about it.** Its revision, who wrote it and when stay, and nothing new is in `/changes`. Whoever keeps copies sees the new `version` of the type.
+- **Older revisions stay as they were written**, and are shown by the definition of their time. One that does not fit the new definition cannot be restored.
+- **A list goes on across the switch** in the order of the ids. A `cursor` in the order of a field is refused with `400`, because the field can have other values.
+- **`versioned` switched on begins with the present content** of each object as its first revision. `audited` begins with the first change after the switch.
+- **A file keeps its id** when its field gets another name or place. The files of a field that goes can be neither named nor downloaded after the switch, and are deleted 7 days later. In a `versioned` type they stay, because older revisions name them.
 
 ## Refusals
 

@@ -15,6 +15,7 @@ use App\Domain\Migrations\OnError;
 use App\Domain\Migrations\RemoveStep;
 use App\Domain\Migrations\RenameStep;
 use App\Domain\Migrations\SetStep;
+use App\Domain\Migrations\Step;
 use App\Domain\Migrations\Steps;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\FieldPath;
@@ -63,6 +64,18 @@ final class MigrationDocumentsTest extends MigrationTestCase
         // THEN
         self::assertStringEndsWith(',"steps":' . $steps . '}', $json);
         self::assertEquals($request, $documents->parse($json));
+    }
+
+    public function testAStepWithoutADocumentIsNotLostWithoutAWord(): void
+    {
+        // GIVEN
+        $request = new MigrationRequest(new TypeDefinitionParser()->parse(json_encode(self::document(['a' => self::TEXT]), \JSON_THROW_ON_ERROR)), new Steps(new class implements Step {}), false);
+
+        // THEN
+        $this->expectExceptionMessage('No document for "App\Domain\Migrations\Step@anonymous');
+
+        // WHEN
+        new MigrationDocuments(new TypeDefinitionParser())->write($request);
     }
 
     public function testALimitWithoutAFractionIsReadAsItIsInADefinition(): void

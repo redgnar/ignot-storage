@@ -141,6 +141,35 @@ Left for the blocks after it:
 
 Left for the blocks after it:
 
-- A file field with another name or place needs the same in the row of its files, whose `field` says where the file belongs. Block 3 has to change it with the switch.
 - The dry run does not say which access profiles a migration would break. That is block 4, with the rest about profiles.
 - A cast that empties a field is only counted. Which objects lost what is in the old tables, for as long as they are kept.
+
+### Block 3
+
+- **The migration is an aggregate of its own** (`Migration`), with its row in `migration_jobs`. The type only knows which one has it, and refuses writes by that. Every write asks the type inside its transaction, so there is one place to refuse.
+- **No nightly command drops the former tables.** `app:tables:refresh` changes no data, and `app:files:purge` knows nothing of types. `app:migrations:run` holds the lock of the type already, so it does it too.
+- **An object that does not pass has one way out, abandoning.** Its state is `blocked`. The PRD has no way to correct it in place, because nobody writes the type meanwhile.
+- **There are two more reasons to be blocked.** Another type can be changed while objects are copied, so that the new definition does not fit it any more. And an object can be deleted that a computed reference points at: nothing of the active version points at it, so nobody
+  refuses the deletion. The switch looks for it once more.
+- **What an object is deleted with is a column of the registry**, which stays when the version changes. A migration can make another reference the owner, so each version has a column of its own.
+- **A reader could mix two versions.** It read the definition first and the objects afterwards, and the revision stays the same across a migration. Now the active version is asked for in the same query, and a read that finds another one begins again, once.
+- **A page cursor in the order of the ids goes on, one in the order of a field does not.** The values can be others, or of another kind, and a list would leave out objects without a word. So it carries the major version.
+- **Files of a field that goes can wait for the former tables, except in a versioned type.** There older revisions name them, so they stay. Otherwise they are kept as `left`, open to nobody, and are removed with the tables.
+- **An error in the middle of a statement that changes tables cannot be told from success**, so each step asks the database what is there and goes on. Every statement of a job was the last one of a run in a test, on every database, and readers were checked after each.
+- **What is lost is counted while objects are copied**, in the transaction of each portion, so a run that is killed counts nothing twice.
+- **Portions are 500 objects, 2 seconds or as many as fit in memory**, whichever comes first.
+- Measured with a million objects of four fields, a structure and a list of two entries, and five steps, one of them computed. Somebody else wrote another type and read this one all the time:
+
+  | | PostgreSQL | MariaDB | SQLite |
+  |---|---|---|---|
+  | the whole migration, in seconds | 256 | 260 | 211 |
+  | of that indexes, checks and the switch | 6 | 13 | 8 |
+  | memory of the command, in MB | 48 | 46 | 53 |
+  | the longest write of the other type while copying, in ms | 217 | 19 | 105 |
+  | the same during the rest | 30 | 15 | 1037, refused |
+  | the longest page of this type, in ms | 48 | 38 | 29 |
+
+Left for the blocks after it:
+
+- Which access profiles a migration breaks is still said by nobody. That is block 4.
+- `app:types:check` has to know `owner_v<n>_id`, `data_<type>_rejected`, and the tables of a version that is copied or kept for a week.

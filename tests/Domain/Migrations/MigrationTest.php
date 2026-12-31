@@ -196,6 +196,11 @@ final class MigrationTest extends TestCase
         self::assertCount(1, $migrations);
     }
 
+    public function testObjectsAreCountedByField(): void
+    {
+        self::assertSame(['a' => 6, 'b' => 1], iterator_to_array(EmptiedFields::none()->plus(new FieldPath('b'))->plus(new FieldPath('a'), 5)->plus(new FieldPath('a'))));
+    }
+
     public function testChangesAreWatchedByType(): void
     {
         // GIVEN
