@@ -86,14 +86,25 @@ names the implementation of a port.
 5. **The type is switched** in one transaction, which waits for writes that have begun, at most half a second at a time.
 6. The former tables are dropped after 7 days. Until then they still have the content of objects that are deleted meanwhile, and nobody can read it through the store. An object that is erased goes from them at once.
 
+#### In this order
+
+1. **Room**: as much free space as the tables `data_book_v1…` of the version have, and what the database needs for its log. The objects are there twice for a week; the registry, the revisions and the changes are not. `app:types:check` finds no difference.
+2. **The program that migrates runs**: `app:migrations:run`, from cron every minute or with `--watch`, as the database user of the service. Without it a migration stays `waiting`, and its type cannot be written.
+3. **A dry run.** It looks at the first 10 000 objects at most, so later ones can still be in the way. Look at `emptied`, at the findings, and at `profiles`: what they close stays closed until each of them is saved again after the switch.
+4. **Whoever writes the type is told**: nothing of it can be written from the `202` until the end, and how long that is depends on the number of objects.
+5. `POST …/migrations`, and `GET …/migrations/{id}` until it is `switched`. When it is `blocked`, or `obstacle` says the same for long, read on below.
+6. **The profiles that were named are saved again**, and clients that name the changed fields go on with the new names.
+7. **The former tables are dropped after 7 days** by the same program. Only then is their space free. There is no way back to them through the store, so a backup from before the migration is the only one.
+
+#### What to know about it
+
 - **Start `bin/console app:migrations:run` from cron every minute, or keep it running with `--watch`**, as the database user of the service. Without it every migration stays `waiting`, and its type cannot be written.
   Several can run at once: each type is worked on by one of them, held by a lock that is free again when the process dies.
 - **It can be stopped at any moment.** `SIGTERM` ends it after what it is doing, a portion of objects or one index, and with `0`. Killed, it loses the portion it was at. The next run goes on from there.
-- **One that breaks off is tried again by the next run**, after those that did not. The command writes why to its error output and ends with `1`, and `obstacle` of the migration says it too until the next step works. So it does when the process died without a word.
+- **One that breaks off is tried again by the next run**, after those that did not. The command writes why to its error output, without the messages of the database, which can have values in them, and ends with `1`, and `obstacle` of the migration says it too until the next step works. So it does when the process died without a word.
 - **The command gives itself 256 MB**, as a worker has, when PHP would give it less. With `--watch` it goes on after a lost connection.
 - **`--objects-per-second=2000` leaves the database time for others.** The type stays read-only for longer.
 - **It also drops the former tables**, and needs no other job for that. `app:tables:refresh` would be the nightly one, but it changes no data, and only whoever holds the lock of a type may touch its tables.
-- **Plan twice the space of the type for a week.**
 - **An operator who finds a migration `blocked`** reads `obstacle` and `failed_objects`, and abandons it. Nothing is written until then.
 - A long transaction of somebody else holds up neither the copying nor the switch. It holds up dropping the former tables, which is tried again by every run.
 - **A read asks for the active version in the same query as the objects**, and begins again when it is not the one it was made for. So nobody gets the content of one version with the revision of another.
@@ -102,6 +113,8 @@ names the implementation of a port.
 
 **A million objects took 4 to 5 minutes** on a developer's machine, with four fields, a structure and a list of two entries each, and the command used about 50 MB.
 Meanwhile no page of the type took longer than 50 ms, the moment of the switch included. A write of another type took up to 220 ms on PostgreSQL and up to 20 ms on MariaDB.
+**1.5 million contracts of the [example](../examples/contract-register/README.md#a-type-that-changes) took 14 minutes with PostgreSQL and 13 with MariaDB**, about 2000 in a second, with six readers and two writers of other types at work.
+On PostgreSQL 95 of 100 reads took at most 66 ms while objects were copied and 71 ms before, and the longest 186 ms. A write of another type waited up to 1.4 seconds, once, just after the switch. The database grew from 6.2 to 7.7 GB for the week, and its log took another GB while objects were copied.
 With SQLite, which has one writer at a time, every write of the store waits while an index is built, and is refused with `503` after 5 seconds.
 
 ## From a request to the database

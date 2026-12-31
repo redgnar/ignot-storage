@@ -1,6 +1,6 @@
 # 08 — changing a type that has objects
 
-**Status: approved on 2026-12-31.** Requirements: [`docs/prd.md`](../../docs/prd.md), "Types and migrations". How a block is executed is in `CLAUDE.md`, "Executing a plan".
+**Status: built.** Approved on 2026-12-31. Requirements: [`docs/prd.md`](../../docs/prd.md), "Types and migrations". How a block is executed is in `CLAUDE.md`, "Executing a plan".
 
 Done when a type with 1.5 million objects gets a change that no old document would pass, nothing is lost, everybody can read meanwhile, and a run that is killed anywhere goes on where it was.
 
@@ -196,10 +196,30 @@ Left for the block after it:
   no difference, and an index with a name of somebody else is not looked at.
 - **Restoring an older revision over a changed type** needed only a better answer. It was a write like any other already.
 
-Left for the block after it:
-
-- The example has not changed a type yet.
-
 ### Block 5
 
 - **Erasing reaches the former tables and the objects that did not pass**, in the same transaction. They were left to the seven days at first, and "erased" must not mean "in a week". While a type is migrated none of its objects can be erased, as nothing of it can be written.
+- **The example changes the type of its contracts twice**: a date is added in place, and a migration gives a field another name and turns a text into a number. Its pages ask the definition which names there are, so the same program works before, during and after.
+  A form that was open comes back in the new fields with what was typed, and nobody loses an entry.
+- **A store from before block 3 could not write some objects any more.** A type that depends on two others kept `owner_id` as required in its registry, also after a migration made another reference the owner. `app:types:check` named it on the copy of an old store, which no test had. A schema migration corrects it.
+- **The former content is not kept anywhere once an object is erased**, so the comparison before and after was made with a copy of the whole database.
+- **The definition a page was asked with can be the former one.** The only refusals in 247 000 reads were 12 of the code `400` for a field with its former name, right after the switch. The client asks for the definition again.
+
+Measured with a copy of a register of 1 499 550 contracts, with six readers of three profiles and two writers of other types, on a machine that others used too:
+
+| | PostgreSQL | MariaDB |
+|---|---|---|
+| the whole migration, in seconds | 853 | 770 |
+| of that indexes, checks and the switch | 21 | 48 |
+| 95th percentile of the reads before, while copying, while completing, after, in ms | 71, 66, 64, 52 | 47, 52, 58, 47 |
+| the longest read before, while copying, while completing, after, in ms | 298, 186, 130, 108 | 281, 242, 163, 99 |
+| the longest write of another type before, while copying, from completing on, in ms | 105, 588, 1392 | 358, 85, 857 |
+| memory of the command, in MB | 51 | 50 |
+| the database before, at its largest, after the former tables were dropped, in GB | 6.2, 7.7, 6.2 | 10.1, 11.9, 9.9 |
+| contracts that differ from what was expected, of all of them | 0 | 0 |
+| differences `app:types:check` found before, during and after | 0 | 0 |
+
+- **It was killed in every phase, and always went on where it was.** With PostgreSQL the command, its container and the database server were killed one after another while the tables were made, objects were copied, indexes and foreign keys were built, the type was switched and the former tables were dropped, 18 times in one migration.
+  With MariaDB it was 7 times, while objects were copied and while indexes and one foreign key were built, not at the switch. Nobody could read or write only while the server was down, and each contract was as expected afterwards.
+- **Every contract was compared**, with its registry, its revisions and its changes, by a program that reads the tables itself and shares nothing with the service, and a thousand once more through the service.
+- The change in place took 15 seconds with its dry run, and the longest read meanwhile 1.3 seconds.

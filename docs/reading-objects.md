@@ -143,18 +143,18 @@ For a `versioned` type, the content after each change is a [revision](writing-ob
 `GET /objects/{type}/{id}/revisions/{revision}` answers with one of them: `id`, `revision`, `changed`,
 `restored_from`, `has_migrated` and `content`. How to restore one: [`writing-objects.md`](writing-objects.md#restoring).
 
-- The numbers have no gaps, and the newest revision is the current state.
+- The numbers have no gaps, and the newest revision is the current state, as it was written: a migration changes the object and none of its revisions.
 - **It has the fields the type had when it was written**, by their names of then, also after a [migration](type-definition.md#migrating-a-type), and `select` takes those names. A field that was added in place later is `null`.
 - `restored_from` is the revision whose content was restored, and `null` for any other change.
 - **A revision can be without content**, `"content": null`: it is a deletion, or the object was erased. In the list `has_content` says so.
-- **`has_migrated` says that the revision has a second content**: what a [migration](type-definition.md#migrating-a-type) of the type made of the first, kept since somebody changed the object afterwards. `?content=migrated` gives it, and `404` when there is none. Restoring takes it.
+- **`has_migrated` says that the revision has a second content**: what a [migration](type-definition.md#migrating-a-type) of the type made of the first, kept since somebody changed the object afterwards. `?content=migrated` gives it, and `404` when there is none.
 - The revisions of a deleted object can still be read, unless the profile has a filter on the type.
 
 ## Files
 
 `GET /files/{type}/{id}` gives back the bytes of a file, as a whole, with its media type and its name. [`select`](#what-to-show) says what is known about it without them.
 
-- **It serves every file an object has**: in a `versioned` type also one that only an earlier revision names, and those of an object that was deleted. A field that has another name, or is gone, changes nothing about that. A file no object has named yet is `404`.
+- **It serves every file an object has**: in a `versioned` type also one that only an earlier revision names, and those of an object that was deleted. There a field that has another name, or is gone, changes nothing about that. A file no object has named yet is `404`.
 - **A file that was [removed](writing-objects.md#files) is `410`, and later `404`.**
 - `ETag` is the SHA-256 of the bytes in quotes. Sent back in `If-None-Match`, it gets `304` and no bytes.
 - **Nothing says what is in a file, so a browser is told to save it and never to show it.** The media type is what the uploader said, without a character set.
