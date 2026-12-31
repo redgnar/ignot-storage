@@ -143,6 +143,14 @@ For a `versioned` type, the content after each change is a [revision](writing-ob
 - **A revision can be without content**, `"content": null`: it is a deletion, or the object was erased. In the list `has_content` says so.
 - The revisions of a deleted object can still be read.
 
+## Files
+
+`GET /files/{type}/{id}` gives back the bytes of a file, as a whole, with its media type and its name.
+
+- **It serves every file an object has or had**: also one that only an earlier revision names, and those of an object that was deleted. A file no object has named yet is `404`.
+- `ETag` is the SHA-256 of the bytes in quotes. Sent back in `If-None-Match`, it gets `304` and no bytes.
+- **Nothing says what is in a file, so a browser is told to save it and never to show it.** The media type is what the uploader said, without a character set.
+
 ## Audit
 
 For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an object, newest first:
@@ -183,7 +191,7 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 | Status | When |
 |---|---|
 | `400` | a parameter or the id is wrong; a wrong selection, a wrong filter and a wrong order are named at once, a cursor is judged once its order is right |
-| `404` | there is no such type, object or revision |
+| `404` | there is no such type, object, revision or file |
 | `410` | the object was deleted |
 | `409` | revisions are asked of a type that is not `versioned`, or the audit of one that is not `audited`; or the changes after one that has not happened |
 | `503` | the list, or what was opened, took too long. SQLite has no such limit |

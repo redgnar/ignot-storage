@@ -6,7 +6,6 @@ namespace App\Application\Objects;
 
 use App\Application\Objects\Port\ReferenceTargets;
 use App\Domain\Objects\ObjectContent;
-use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectReference;
@@ -45,6 +44,6 @@ final readonly class CheckReferences
             }
         }
 
-        return ErrorReport::of(...\array_slice($findings, 0, ObjectContentParser::MAX_FINDINGS));
+        return ErrorReport::of(...$findings);
     }
 }

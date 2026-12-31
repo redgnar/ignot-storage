@@ -128,6 +128,23 @@ final class UploadFileTest extends ObjectsConformanceTestCase
         self::assertSame(1, (int) self::text($this->connection->fetchOne('SELECT COUNT(*) FROM data_contract_files')));
     }
 
+    public function testAnUploadThatIsBehindDoesNotTakeAFileFromItsObject(): void
+    {
+        // GIVEN
+        $this->storage->meanwhile = function (): void {
+            $this->storage->meanwhile = null;
+            $this->upload($this->connection, 1, 'content');
+            $this->write($this->connection, 'contract', 7, \sprintf('{"scan": "%s"}', self::id(1)));
+        };
+
+        // WHEN
+        $this->upload($this->connection, 1, 'content');
+
+        // THEN
+        self::assertSame(self::id(7), $this->stored(1)->object?->value);
+        self::assertTrue($this->stored(1)->isStored());
+    }
+
     public function testAFileCanBelongOnlyToAnObjectThatIsThere(): void
     {
         // GIVEN

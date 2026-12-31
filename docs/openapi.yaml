@@ -5,6 +5,54 @@ info:
   version: 0.1.0
 paths:
   '/files/{type}/{id}':
+    get:
+      summary: 'The bytes of a file that an object has, or had in an earlier revision.'
+      operationId: get_download_file
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: If-None-Match
+          in: header
+          description: 'The "ETag" of an earlier answer.'
+          required: false
+          schema:
+            type: string
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '200':
+          description: 'The whole file, with the media type it was uploaded with.'
+          headers:
+            ETag:
+              description: 'The SHA-256 of the bytes, in quotes.'
+              schema:
+                type: string
+            Content-Disposition:
+              description: 'Always "attachment", with the name of the file.'
+              schema:
+                type: string
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: 'The caller has these bytes already.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
     put:
       summary: 'Uploads a file for a field of a type.'
       description: 'The same file can be sent again, and changes nothing. Its id is then the value of the field.'

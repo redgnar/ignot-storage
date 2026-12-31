@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Domain\Files;
 
 use App\Domain\Files\Exception\FileIdTaken;
+use App\Domain\Files\Exception\FileNotAvailable;
 use App\Domain\Files\FileFacts;
 use App\Domain\Files\FileHash;
 use App\Domain\Files\FileId;
@@ -13,6 +14,7 @@ use App\Domain\Files\FileSize;
 use App\Domain\Files\StoredFile;
 use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\MediaType;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -63,6 +65,55 @@ final class StoredFileTest extends TestCase
 
         // WHEN
         $file->uploadAgain(new FieldPath($field), self::facts($name, $mediaType, $size, $digit));
+    }
+
+    public function testItBelongsToTheObjectThatNamedItFirst(): void
+    {
+        // GIVEN
+        $file = self::file();
+        $file->complete();
+
+        // WHEN
+        $new = [$file->giveTo(self::object(1), new FieldPath('scan')), $file->giveTo(self::object(1), new FieldPath('scan'))];
+
+        // THEN
+        self::assertSame([true, false], $new);
+        self::assertEquals(self::object(1), $file->object);
+    }
+
+    /** @param int|null $owner null when no object has it */
+    #[TestWith([false, null, 'scan', 'object.no_such_file', 'There is no file "' . self::ID . '", or its upload was not finished.'])]
+    #[TestWith([true, 2, 'scan', 'object.file_of_another_object', 'The file "' . self::ID . '" belongs to another object.'])]
+    #[TestWith([true, 2, 'photo', 'object.file_of_another_object', 'The file "' . self::ID . '" belongs to another object.'])]
+    #[TestWith([true, null, 'photo', 'object.file_of_another_field', 'The file "' . self::ID . '" was uploaded for the field "scan".'])]
+    #[TestWith([true, 1, 'photo', 'object.file_of_another_field', 'The file "' . self::ID . '" was uploaded for the field "scan".'])]
+    public function testAnObjectCannotHaveEveryFile(bool $stored, ?int $owner, string $field, string $finding, string $message): void
+    {
+        // GIVEN
+        $file = self::file();
+
+        if ($stored) {
+            $file->complete();
+        }
+
+        if ($owner !== null) {
+            $file->giveTo(self::object($owner), new FieldPath('scan'));
+        }
+
+        try {
+            // WHEN
+            $file->giveTo(self::object(1), new FieldPath($field));
+            self::fail('The object got the file.');
+        } catch (FileNotAvailable $refusal) {
+            // THEN
+            self::assertSame([$finding, $message], [$refusal->finding, $refusal->getMessage()]);
+            self::assertSame($owner === null ? null : self::object($owner)->value, $file->object?->value);
+        }
+    }
+
+    private static function object(int $number): ObjectId
+    {
+        return new ObjectId(\sprintf('0195c1a2-7b3e-7f10-9c44-%012d', $number));
     }
 
     private static function file(): StoredFile

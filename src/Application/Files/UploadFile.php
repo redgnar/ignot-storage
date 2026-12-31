@@ -85,8 +85,12 @@ final readonly class UploadFile
         }
 
         $this->storage->put($typeName, $id, $upload->content);
-        $file->complete();
-        $this->transaction->run(fn() => $this->files->save($type, $file));
+        $this->transaction->run(function () use ($type, $id): void {
+            // Sent twice at once, it can be complete already and belong to an object.
+            $file = $this->files->find($type, $id) ?? throw new \LogicException('A file that is uploaded has a row.');
+            $file->complete();
+            $this->files->save($type, $file);
+        });
 
         return true;
     }

@@ -15,7 +15,6 @@ use App\Domain\Objects\Exception\ObjectIsDeleted;
 use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\Exception\UnexpectedRevision;
 use App\Domain\Objects\ExpectedRevision;
-use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
@@ -29,7 +28,7 @@ final readonly class WriteObject
         private GetType $getType,
         private WriteTransaction $transaction,
         private ObjectRepository $objects,
-        private CheckReferences $checkReferences,
+        private SaveObject $saveObject,
         private ClockInterface $clock,
     ) {}
 
@@ -54,7 +53,7 @@ final readonly class WriteObject
             if ($object === null) {
                 $expected?->check(null);
                 $object = DataObject::create($id, $content, $authorship);
-                $this->save($type, $object, $content);
+                $this->save($type, $object);
 
                 return new WriteOutcome(true, $object->revision);
             }
@@ -63,7 +62,7 @@ final readonly class WriteObject
             $object->change($content, $authorship, $expected);
 
             if ($object->revision !== $before) {
-                $this->save($type, $object, $content);
+                $this->save($type, $object);
             }
 
             return new WriteOutcome(false, $object->revision);
@@ -71,14 +70,12 @@ final readonly class WriteObject
     }
 
     /** @throws ObjectNotValid */
-    private function save(Type $type, DataObject $object, ObjectContent $content): void
+    private function save(Type $type, DataObject $object): void
     {
-        $findings = ($this->checkReferences)($type, $object->id, $content);
+        $findings = ($this->saveObject)($type, $object);
 
         if (!$findings->isEmpty()) {
             throw new ObjectNotValid($findings);
         }
-
-        $this->objects->save($type, $object);
     }
 }

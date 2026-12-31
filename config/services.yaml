@@ -31,6 +31,7 @@ services:
     App\Application\Objects\Port\RevisionReader: '@App\Infrastructure\Persistence\DbalRevisionReader'
     App\Application\Objects\Port\WriteTransaction: '@App\Infrastructure\Persistence\DbalWriteTransaction'
 
+    App\Application\Files\Port\FileReader: '@App\Infrastructure\Persistence\DbalFileReader'
     App\Domain\Files\FileRepository: '@App\Infrastructure\Persistence\DbalFileRepository'
     App\Application\Files\Port\ContentInspector: '@App\Infrastructure\Storage\FinfoContentInspector'
     App\Application\Files\Port\FileStorage: '@App\Infrastructure\Storage\FlysystemFileStorage'

@@ -27,7 +27,7 @@ names the implementation of a port.
 | `data_book_v1_authors` | each entry of the list `authors`: a column for each field, or `value`. `_position` is its place, counted from 0 |
 | `data_book_changes` | each change, numbered in the order of the commits: the revision it made and, when the type is `audited`, who made it and which fields it touched |
 | `data_book_revisions` | the content after every change, as JSON; only when the type is `versioned` |
-| `data_book_files` | each uploaded file: the field it is for, its name, media type, size and hash, and who uploaded it; only when the type has a `file` field |
+| `data_book_files` | each uploaded file: the field it is for, its name, media type, size and hash, the object that has it, and who uploaded it; only when the type has a `file` field |
 
 - **A write locks the registry rows of what it points at**, in the order of type and id, after its own object. Whoever deletes an object takes
   `FOR UPDATE` on its row, and looks for what points at it afterwards, through the index of each reference field. What is deleted with it is locked the same way first, and what loses a reference afterwards. A write of an object takes `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at it meanwhile.
@@ -75,6 +75,8 @@ The database knows everything else about a file.
 
 - **With a directory, every machine that serves needs the same one.**
 - **A row is written before the first byte**, in the state `uploading`, and becomes `stored` after the last. An upload that broke off is one that stayed `uploading`.
+- **A download keeps its worker until the last byte is sent.** Where clients are slow or many, plan more workers.
+- Bytes that are missing in the storage are `500` and a line in the log.
 - RoadRunner receives a whole request before a worker gets it, and writes the file to the temporary directory of the system. Plan its space as the number of uploads at once times 64 MB.
 - `http.max_request_size` in `.rr.yaml` has to stay above the largest file. It holds for every endpoint.
 - **Nothing removes a file yet.** Do not store real data in it.

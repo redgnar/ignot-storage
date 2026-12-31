@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
-use App\Application\Objects\CheckReferences;
 use App\Application\Objects\DeleteObject;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\ObjectReferenced;
@@ -124,7 +123,7 @@ final class DeleteObjectTest extends DefinitionTestCase
 
     private function write(string $type, string $json): void
     {
-        new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, new CheckReferences($this->objects), new MockClock())(new TypeName($type), new ObjectId(self::ID), new ObjectDocument($json), new CallerIdentity('anna'));
+        new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects->saving(), new MockClock())(new TypeName($type), new ObjectId(self::ID), new ObjectDocument($json), new CallerIdentity('anna'));
     }
 
     private function delete(string $type, bool $erase = false): int
