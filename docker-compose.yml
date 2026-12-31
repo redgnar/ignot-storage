@@ -6,6 +6,8 @@ services:
         PHP_VERSION: ${PHP_VERSION:-8.5}
     image: ignot-storage-dev:${PHP_VERSION:-8.5}
     working_dir: /app
+    environment:
+      FILE_STORAGE_URL: ${FILE_STORAGE_URL:-file:///app/var/files}
     # A new worker for each request, so that changed code is seen at once.
     command: rr serve -o http.pool.debug=true
     healthcheck:

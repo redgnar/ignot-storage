@@ -25,6 +25,7 @@ use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\FileField;
+use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 use Psr\Clock\ClockInterface;
 
@@ -40,7 +41,7 @@ final readonly class UploadFile
     ) {}
 
     /**
-     * An upload that broke off is finished by repeating it.
+     * An upload that broke off is finished by repeating it, and bytes the storage lost come back.
      *
      * @param string $path of the field, as it was asked for
      *
@@ -85,6 +86,10 @@ final readonly class UploadFile
         });
 
         if ($file->isStored()) {
+            if (!$this->storage->has($typeName, $id)) {
+                $this->bringBack($type, $id, $upload->content);
+            }
+
             return false;
         }
 
@@ -97,5 +102,15 @@ final readonly class UploadFile
         });
 
         return true;
+    }
+
+    /** While its row is locked, a file uploaded long ago cannot be purged before its bytes are there. */
+    private function bringBack(Type $type, FileId $id, LocalFile $content): void
+    {
+        $this->transaction->run(function () use ($type, $id, $content): void {
+            $file = $this->files->find($type, $id) ?? throw FileIsRemoved::of($id);
+            $file->complete();
+            $this->storage->put($type->definition->name, $id, $content);
+        });
     }
 }

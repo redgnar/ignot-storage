@@ -85,6 +85,20 @@ final class UploadFileTest extends DefinitionTestCase
         self::assertCount(1, $this->storage->puts);
     }
 
+    public function testBytesTheStorageLostComeBackWithTheSameFile(): void
+    {
+        // GIVEN
+        $this->upload('content');
+        $this->storage->remove(new TypeName('customer'), new FileId(self::ID));
+
+        // WHEN
+        $new = $this->upload('content');
+
+        // THEN
+        self::assertFalse($new);
+        self::assertTrue($this->storage->has(new TypeName('customer'), new FileId(self::ID)));
+    }
+
     public function testAnotherFileUnderTheSameIdIsRefusedAndTouchesNothing(): void
     {
         // GIVEN
