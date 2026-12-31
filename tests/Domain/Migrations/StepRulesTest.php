@@ -169,6 +169,10 @@ final class StepRulesTest extends MigrationTestCase
             '/steps/1/set/field migration.no_difference' => 'The field "b" is as it was. A field that stays is copied.',
             '/steps/5/set/field migration.no_difference' => 'The field "p.x" is as it was. A field that stays is copied.',
         ]];
+        yield 'steps for what is possible in place' => [['a' => $a + ['max_length' => 5], 'b' => $a + self::REQUIRED, 'c' => $a], ['a' => $a + ['max_length' => 6], 'b' => $a], [['cast' => ['field' => 'a']], ['set' => ['field' => 'b', 'value' => '"x"']], ['remove' => ['field' => 'c']]], [
+            '/steps/0/cast/field migration.no_difference' => 'The values of "a" fit as they are, or there are none.',
+            '/steps/1/set/field migration.no_difference' => 'The field "b" is as it was. A field that stays is copied.',
+        ]];
         yield 'a kind that no value can become' => [['a' => ['kind' => 'boolean'], 'b' => self::place(['x' => $a]), 'c' => $a], ['a' => $integer, 'b' => self::rows(['x' => $a]), 'c' => self::place(['x' => $a])], [['cast' => ['field' => 'a']]], [
             '/definition/fields/0/kind migration.not_possible' => $never('a'),
             '/definition/fields/1/kind migration.not_possible' => $never('b'),
