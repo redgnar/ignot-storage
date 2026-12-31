@@ -23,17 +23,18 @@ use App\Domain\Types\Field\TextField;
 use App\Domain\Types\TypeDefinition;
 use Ingot\JsonPointer;
 
-/** Finds every difference between two definitions of a type. A field is the same one when it has the same name in the same place. */
+/** Finds every difference between two definitions of a type. */
 final class DefinitionComparison
 {
     /** @var list<Difference> */
     private array $differences = [];
 
-    private function __construct() {}
+    private function __construct(private readonly FieldOrigins $origins) {}
 
-    public static function of(TypeDefinition $former, TypeDefinition $new): Differences
+    /** @param FieldRename ...$renames without one, a field is the same when it has the same name in the same place */
+    public static function of(TypeDefinition $former, TypeDefinition $new, FieldRename ...$renames): Differences
     {
-        $comparison = new self();
+        $comparison = new self(new FieldOrigins(PlacedFields::of($former->fields), PlacedFields::of($new->fields), ...$renames));
         $comparison->definition($former, $new);
 
         return new Differences(...$comparison->differences);
@@ -53,31 +54,51 @@ final class DefinitionComparison
         }
     }
 
-    /** @param string $within what the name of a field follows in its path */
-    private function fields(Fields $former, Fields $new, JsonPointer $at, string $within = ''): void
+    /**
+     * @param string $formerWithin what the name of a field follows in its path
+     * @param string $within the same in the new definition
+     */
+    private function fields(Fields $former, Fields $new, JsonPointer $at, string $formerWithin = '', string $within = ''): void
     {
-        $before = self::byName($former);
-        $now = self::byName($new);
-
         foreach ($new as $index => $field) {
             $place = $at->append($index);
             $path = new FieldPath($within . $field->name->value);
+            $origin = $this->origins->of($path);
 
-            if (isset($before[$field->name->value])) {
-                $this->field($before[$field->name->value], $field, $place, $path);
-            } elseif ($field->required) {
-                $this->add(DifferenceKind::RequiredField, $place->append('required'), $path);
+            if ($origin !== null) {
+                $this->field($origin->field, $field, $place, $path);
             } else {
-                $this->add(DifferenceKind::Field, $place, $path);
+                $this->add($field->required ? DifferenceKind::RequiredField : DifferenceKind::Field, $field->required ? $place->append('required') : $place, $path);
+                $this->movedInto($field, $place);
             }
         }
 
-        foreach (array_diff_key($before, $now) as $name => $removed) {
-            $this->add(DifferenceKind::Removal, $at, new FieldPath($within . $name));
+        $before = self::names($former);
+        $now = self::names($new);
+
+        foreach ($before as $name) {
+            $path = new FieldPath($formerWithin . $name);
+
+            if (!$this->origins->keep($path)) {
+                $this->add(DifferenceKind::Removal, $at, $path);
+            }
         }
 
-        if (array_keys(array_intersect_key($before, $now)) !== array_keys(array_intersect_key($now, $before))) {
+        if (array_values(array_intersect($before, $now)) !== array_values(array_intersect($now, $before))) {
             $this->add(DifferenceKind::Order, $at, $within === '' ? null : new FieldPath(rtrim($within, '.')));
+        }
+    }
+
+    /** A structure that is new can hold fields that are not. */
+    private function movedInto(Field $structure, JsonPointer $at): void
+    {
+        foreach ($structure instanceof StructureField ? $structure->fields : [] as $index => $field) {
+            $path = new FieldPath($structure->name->value . '.' . $field->name->value);
+            $origin = $this->origins->of($path);
+
+            if ($origin !== null) {
+                $this->field($origin->field, $field, $at->append('fields')->append($index), $path);
+            }
         }
     }
 
@@ -103,8 +124,10 @@ final class DefinitionComparison
 
     private function structure(StructureField $former, Field $new, JsonPointer $at, FieldPath $path): void
     {
-        if ($new instanceof StructureField) {
-            $this->fields($former->fields, $new->fields, $at->append('fields'), $path->value . '.');
+        $origin = $this->origins->of($path);
+
+        if ($new instanceof StructureField && $origin !== null) {
+            $this->fields($former->fields, $new->fields, $at->append('fields'), $origin->path->value . '.', $path->value . '.');
         } else {
             $this->add(DifferenceKind::Kind, $at->append('kind'), $path);
         }
@@ -214,15 +237,15 @@ final class DefinitionComparison
         $this->differences[] = new Difference($kind, $at, $path);
     }
 
-    /** @return array<string, Field> */
-    private static function byName(Fields $fields): array
+    /** @return list<string> */
+    private static function names(Fields $fields): array
     {
-        $named = [];
+        $names = [];
 
         foreach ($fields as $field) {
-            $named[$field->name->value] = $field;
+            $names[] = $field->name->value;
         }
 
-        return $named;
+        return $names;
     }
 }
