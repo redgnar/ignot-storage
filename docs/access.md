@@ -181,6 +181,7 @@ The object says beside its content which values are not the real ones, with a JS
 - **What was written before a change is shown by the stricter rule of then and now.** A field of an older revision, its name in the audit and its file are shown only as far as its classification then and that of the field it has become allow, through every
   migration. A rule for a field counts for its former names too.
 - **A field that is gone is shown only by a profile that hides and masks nothing of the type.** Nobody can say any more what it would be judged by.
+- **A value computed from a hidden field into one that is shown, is shown.** `set` copies it, and the rules know the field it is in, not the ones it was made from. The profiles that show a new field are named, those that showed the field before are not.
 - **A mask of another kind leaves `null`**: the year of a date that has become a text, together with the end of that text, would say too much.
 - The filter of the profile is about the object as it is now, whatever its revisions have.
 

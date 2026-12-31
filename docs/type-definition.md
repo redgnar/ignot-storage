@@ -363,7 +363,7 @@ The entries of a list become another kind in the same way.
 
 ### Computed values
 
-The `value` of `set` is an expression over the former values of the same object:
+The `value` of `set` is an expression over the former values of the same object. **Whoever sees the field sees the result**, also when a field it is computed from is hidden from them:
 
 ```
 old.first_name ~ ' ' ~ (old.last_name ?? '')
