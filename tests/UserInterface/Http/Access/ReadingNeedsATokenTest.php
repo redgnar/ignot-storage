@@ -8,6 +8,7 @@ use App\Application\Access\Reader;
 use App\Domain\Access\AccessTokenHash;
 use App\Domain\Access\AccessTokenRepository;
 use App\Domain\Access\AccessTokenText;
+use App\Tests\EveryRoute;
 use App\Tests\MigratesDatabase;
 use App\Tests\StoredAccess;
 use App\UserInterface\Http\Door\Door;
@@ -18,13 +19,10 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouterInterface;
 
-/** Walks every route, so that a new one that reads cannot forget the token. */
+/** Walks every route, so that a new one that reads cannot forget the token. EveryRoute says which ones read. */
 final class ReadingNeedsATokenTest extends WebTestCase
 {
     use MigratesDatabase;
-
-    /** What says nothing about a type or an object. The profiles are at the management door only. */
-    private const array OPEN = ['health', 'get_profile', 'list_profiles'];
 
     /** @var array<mixed> */
     private array $environment;
@@ -69,18 +67,18 @@ final class ReadingNeedsATokenTest extends WebTestCase
         ];
         $walked = [];
 
-        foreach (self::reading() as $name => $route) {
+        foreach (self::reading() as $name => [$method, $route]) {
             if (!$door->answers($route->getDefault(Door::DEFAULT))) {
                 continue;
             }
 
             $walked[] = $name;
             $path = self::address($route);
-            $asked = array_map(static fn(?string $header): Response => self::ask($client, 'GET', $path, $header), $headers) + [
-                'in the address' => self::ask($client, 'GET', $path . '?access_token=' . $valid),
-                'a list in the address' => self::ask($client, 'GET', $path . '?access_token[]=' . $valid),
-                'in both places' => self::ask($client, 'GET', $path . '?access_token=' . $valid, 'Bearer ' . $valid),
-                'with a query that is wrong too' => self::ask($client, 'GET', $path . '?nothing=1'),
+            $asked = array_map(static fn(?string $header): Response => self::ask($client, $method, $path, $header), $headers) + [
+                'in the address' => self::ask($client, $method, $path . '?access_token=' . $valid),
+                'a list in the address' => self::ask($client, $method, $path . '?access_token[]=' . $valid),
+                'in both places' => self::ask($client, $method, $path . '?access_token=' . $valid, 'Bearer ' . $valid),
+                'with a query that is wrong too' => self::ask($client, $method, $path . '?nothing=1'),
             ];
 
             foreach ($asked as $case => $response) {
@@ -90,10 +88,14 @@ final class ReadingNeedsATokenTest extends WebTestCase
                 self::assertKeptByNobody($response);
             }
 
-            self::ask($client, 'GET', $path . '?a=1&access_token=' . $valid);
+            self::ask($client, $method, $path . '?a=1&access_token=' . $valid);
             self::assertStringEndsWith('?a=1', $client->getRequest()->getUri(), 'The address is logged.');
-            self::assertSame(401, self::ask($client, 'HEAD', $path)->getStatusCode(), $name);
-            $let = self::ask($client, 'GET', $path, 'Bearer ' . $valid);
+
+            if ($method === 'GET') {
+                self::assertSame(401, self::ask($client, 'HEAD', $path)->getStatusCode(), $name);
+            }
+
+            $let = self::ask($client, $method, $path, 'Bearer ' . $valid);
             self::assertContains($let->getStatusCode(), [200, 404], $name);
             self::assertKeptByNobody($let);
         }
@@ -101,24 +103,26 @@ final class ReadingNeedsATokenTest extends WebTestCase
         self::assertGreaterThan(8, \count($walked));
     }
 
-    public function testNothingAnActionReadsWithForgetsWhoReads(): void
+    /** So neither a reading route that is called something else in EveryRoute, nor one that forgets who reads, gets through. */
+    public function testWhoeverReadsIsToldWhoReadsAndNobodyElseIs(): void
     {
         // GIVEN
         self::createClient();
 
-        foreach (self::reading() as $name => $route) {
+        foreach (self::routes() as $name => [, $route]) {
             $action = $route->getDefault('_controller');
             self::assertTrue(\is_string($action) && class_exists($action), $name);
+            $reads = isset(EveryRoute::READING[$name]);
 
             // THEN
-            self::assertSame(Reader::class, self::firstArgument($action), $name);
+            self::assertSame($reads, self::firstArgument($action) === Reader::class, $name);
 
             foreach (new \ReflectionClass($action)->getConstructor()?->getParameters() ?? [] as $used) {
                 $class = (string) $used->getType();
 
                 if (str_starts_with($class, 'App\Application\\')) {
                     self::assertTrue(class_exists($class), $name);
-                    self::assertSame(Reader::class, self::firstArgument($class), $class);
+                    self::assertSame($reads, self::firstArgument($class) === Reader::class, $class);
                 }
             }
         }
@@ -138,15 +142,25 @@ final class ReadingNeedsATokenTest extends WebTestCase
         return (string) (new \ReflectionMethod($class, '__invoke')->getParameters()[0] ?? null)?->getType();
     }
 
-    /** @return iterable<string, Route> */
+    /** @return iterable<string, array{string, Route}> */
     private static function reading(): iterable
+    {
+        foreach (self::routes() as $name => $route) {
+            if (isset(EveryRoute::READING[$name])) {
+                yield $name => $route;
+            }
+        }
+    }
+
+    /** @return iterable<string, array{string, Route}> the method and the route, by the name in EveryRoute */
+    private static function routes(): iterable
     {
         $router = self::getContainer()->get('router');
         self::assertInstanceOf(RouterInterface::class, $router);
 
         foreach ($router->getRouteCollection() as $name => $route) {
-            if (\in_array('GET', $route->getMethods(), true) && !\in_array($name, self::OPEN, true)) {
-                yield $name => $route;
+            foreach ($route->getMethods() as $method) {
+                yield $method . ' ' . $name => [$method, $route];
             }
         }
     }

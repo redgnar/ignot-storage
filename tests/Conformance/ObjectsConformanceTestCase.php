@@ -55,11 +55,25 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
 
     protected function tearDown(): void
     {
+        $this->forget();
+        parent::tearDown();
+    }
+
+    /** Every type there is, with its objects, and every profile. */
+    protected function forget(): void
+    {
         foreach ($this->defined as $name) {
             new DbalTypeTables($this->connection)->drop($name, new MajorVersion(1));
         }
 
-        parent::tearDown();
+        $this->defined = [];
+        $this->emptyTheSystemTables();
+    }
+
+    /** Through the service, so that it goes with the others. */
+    protected function alsoDefined(TypeName $name): void
+    {
+        $this->defined[] = $name;
     }
 
     /**
