@@ -298,7 +298,7 @@ Outlines, not commitments. Each gets a plan of its own when it starts.
 | 2. History ([plan](01-history.md)) | revisions, **restoring them**, audit, expected revision, changes since N | restoring a revision of an older type version; the header for the expected revision; the shape of an audit diff |
 | 3. References ([plan](02-references.md)) | references, sub-objects, dependent objects, deletion, who points at an object, `select`, files | files get a plan of their own |
 | 4. Profiles ([plan](06-access-profiles.md)) | row filters, hidden and masked fields, rules by classification | how the caller passes a profile |
-| 5. Type evolution | changes in place, migrations, dry run, cutover, drift check | what stays readable and writable at each step |
+| 5. Type evolution ([plan](08-type-changes.md)) | changes in place, migrations, dry run, cutover, drift check | what stays readable and writable at each step |
 | 6. Extensions | chosen by real use; [wished for already](#wished-for-by-the-owner) | — |
 
 **Until stage 4 there is no access control.** Whoever reaches the service reads everything, so
