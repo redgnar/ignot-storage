@@ -48,21 +48,21 @@ final class AccessRulesTest extends TestCase
         yield 'a blank filter' => [static fn(): RowFilter => new RowFilter(" \n"), 'A filter of a profile says something. Without a condition, there is no filter.'];
     }
 
-    /** @param \Traversable<mixed> $collection */
+    /** @param callable(): \Traversable<mixed> $build */
     #[DataProvider('collections')]
-    public function testACollectionIsAListWhateverItWasBuiltFrom(\Traversable $collection): void
+    public function testACollectionIsAListWhateverItWasBuiltFrom(callable $build): void
     {
-        self::assertSame([0], array_keys(iterator_to_array($collection)));
+        self::assertSame([0], array_keys(iterator_to_array($build())));
     }
 
-    /** @return iterable<string, array{\Traversable<mixed>}> */
+    /** @return iterable<string, array{callable(): \Traversable<mixed>}> */
     public static function collections(): iterable
     {
-        yield 'parameters' => [new ParameterNames(...['x' => new ParameterName('a')])];
-        yield 'values' => [new GivenValues(...['x' => new GivenValue(new ParameterName('a'), 1)])];
-        yield 'classifications' => [new ClassificationRules(...['x' => new ClassificationRule(new Classification('a'), Visibility::Show)])];
-        yield 'fields' => [new FieldRules(...['x' => new FieldRule(new FieldPath('a'), Visibility::Show)])];
-        yield 'types' => [new TypeRules(...['x' => self::rule('a')])];
+        yield 'parameters' => [static fn(): ParameterNames => new ParameterNames(...['x' => new ParameterName('a')])];
+        yield 'values' => [static fn(): GivenValues => new GivenValues(...['x' => new GivenValue(new ParameterName('a'), 1)])];
+        yield 'classifications' => [static fn(): ClassificationRules => new ClassificationRules(...['x' => new ClassificationRule(new Classification('a'), Visibility::Show)])];
+        yield 'fields' => [static fn(): FieldRules => new FieldRules(...['x' => new FieldRule(new FieldPath('a'), Visibility::Show)])];
+        yield 'types' => [static fn(): TypeRules => new TypeRules(...['x' => self::rule('a')])];
     }
 
     public function testARuleIsFoundByItsType(): void
