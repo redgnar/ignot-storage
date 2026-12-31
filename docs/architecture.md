@@ -104,9 +104,14 @@ The same image is started twice, each time with a port of its own, and the setti
 
 - **`VisibleTypes` is the only place that decides what a reader reaches.** Every use case that reads gets its types from there: a `VisibleType` is a type together with the condition its objects have to meet,
   with the values of the token in it.
+- **The type in a `VisibleType` has only the fields the reader sees**: `TypeRule::shown()` leaves the hidden ones out and puts a `MaskedField` around the masked ones. The whole type cannot be reached from it.
+  Whatever looks for a hidden field finds none, and a `MaskedField` is no `SimpleField`, so nothing can be compared with one. Only the condition of the profile is read against the whole type.
+- **A masked value stays in the database**: `ObjectQueryCompiler::shown()` selects the part that may be seen. A revision is one JSON document, so `ObjectContentParser::shown()` drops and masks while it is read.
+  `MaskedField` has the rule for both, and refuses a part that is longer.
 - **The ports that read an object, its revisions, its audit or its files ask for a `VisibleType`, not for a type**, so none of it can be read without that decision. `/changes` gets its type from `VisibleTypes` too. `ObjectQueryCompiler` is the only place that turns the condition into SQL.
 - `VisibleType::everything()` is for writes and for the upkeep of files.
 - `ReadingNeedsATokenTest` walks every route and `EveryReadingUseCaseTest` every use case, so a new one that forgets who reads fails there. `RowsTest` holds every way to an object to the same rows, on every database.
+- `FieldsTest` has a type with a field of every kind that is hidden or masked, and the same type without them. It sends every request to both and compares the answers. **A new way of reading belongs in its lists.**
 
 ## Where files are kept
 
@@ -149,6 +154,7 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 - A list that takes over five seconds is given up on PostgreSQL and MariaDB. SQLite has no such limit.
 - **On MariaDB, a value that very many entries of a list have is slow to find in the order of another field.** Among a million objects, a page of
   a tag that a hundred thousand have took 1.1 s, and 0.06 s on PostgreSQL. In the order of the ids it took 0.01 s on both.
+  One that nine hundred thousand have took 5.2 s, more than a list may take. So do not make such a condition the filter of a [profile](access.md): give the object a field of its own for it.
 - **On MariaDB, `or` between conditions on lists takes longer with each of them**, when few entries meet them: two took up to 3 s, ten over
   five. `in` asks for several values of one field at once.
 - SQLite has one writer at a time for the whole file. Reading does not hold it up, because a migration sets the journal to `WAL`;

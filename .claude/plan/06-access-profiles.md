@@ -126,6 +126,16 @@ This table is the heart of the stage. Each row gets a test on every database.
 
 - **The token and its profile are read with every request**, one small query more. An application has to ask for a token first, and again when it ends.
 - **A filter of a profile is part of every list**, so it can make one slow. A [lookup](05-lookups.md) that begins with the field of the filter helps.
+- **On MariaDB, a profile whose filter is an entry of a list that most objects have can be refused with `503`** when somebody orders by another field. The first page of a million objects by date, by the way of looking for
+  the entry:
+
+  | | 900 000 objects have it, from the entries | for each object | 50 objects have it, from the entries | for each object |
+  |---|---|---|---|---|
+  | PostgreSQL | 0.01 s | 0.01 s | 0.02 s | 2.3 s |
+  | MariaDB | 5.2 s | 0.01 s | 0.01 s | 6.8 s |
+  | SQLite | 1.7 s | 0.01 s | 0.01 s | 0.4 s |
+
+  No way is fast for both, so it stayed as it was, from the entries. PostgreSQL is free to turn that around by its statistics, and does. `EXISTS` is the same as `IN` for MariaDB.
 - **A page takes longer where more is left out**, so somebody who measures can guess that there is more. This is accepted.
 
 ## Deliberately left out
@@ -173,3 +183,21 @@ Left for block 2:
 - **`GET /types` names types that are shown in part**, although `GET /types/{name}` refuses them. The rule about fields needs every definition, and block 3 makes the refusal go away.
 - **A condition on a list has two forms.** In a list of objects it starts from the entries that match. Where the objects are known already it looks at their entries only: SQLite collected all that match again for
   every owner, 13 seconds for the dependents of 100 of them in a million, and now 0.1.
+
+### Block 3
+
+- **The type itself is cut, and not each answer.** A `VisibleType` has a type without the hidden fields, in which a `MaskedField` stands for a masked one. The queries, the parsers and the definition were given that type
+  already, so they needed no check of their own. What cannot be compared is a class of its own and not a flag somebody would have to ask for.
+- **Revisions are masked in PHP.** They are one JSON document, and three databases take one apart in three ways. It is done where the document is read, and `FieldsTest` holds both ways to the same result.
+- **`masked` is beside the content, with a pointer to each value.** An opened object has no place for a member that could not be a field of its type, so one list covers all of them.
+- **A missing value shows as missing, also behind a mask.** `mask` is described as "that there is one". Telling them apart is what `masked` is for, and whoever wants to keep that back hides the field.
+- **A mask on a list does not say how many entries it has.** The plan left it open, and a number is something that is known about them.
+- **Nothing is left of a structure or a list when each of its fields is hidden.** An empty one would say that it is there, and an entry of which nothing is seen would be counted.
+- **A profile that shows no field of a type at all gets `403`.** An object of nothing but an id would need a read of no field.
+- **What points somewhere through a hidden field is looked at before its type is.** Otherwise the refusal of that type would say that something points there.
+- **A lookup with a hidden or masked field is missing from the definition**, because it names the field.
+- **The audit names a structure when only a hidden field in it was changed.** It has the names of whole fields only. Leaving the structure out would keep back changes that can be seen. An entry of hidden changes alone stays, without names: the
+  number of the revision says as much.
+- **`GET /types` still does not read the definitions**, so it names a type with a rule that shows none of its fields.
+- **Masks cost nothing that can be measured**: a page of 50 with a text, a number, a reference, a structure and a list masked took 25 ms on PostgreSQL and 28 ms on MariaDB, and 26 and 29 ms with everything shown.
+- **The number of characters is that of code points**, which all three databases and PHP count alike. An accent that is a character of its own counts, so at least a half of what is seen stays hidden, but not always four letters.

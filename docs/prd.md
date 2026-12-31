@@ -516,13 +516,13 @@ A profile is a set of rules per type:
 
 - **Row filter:** a condition added to every query on the type, written in the common expression syntax and compiled to SQL.
 - **Hidden fields:** absent from the response and from the schema the profile sees.
-- **Masked fields:** present, with a transformed value such as the last four characters.
+- **Masked fields:** present, with a transformed value such as the last four characters. The response names them, and tells a masked value from a missing one.
 
 Rules refer to field classifications rather than field names where possible. A rule such as “mask everything classified `pii`” then covers fields added later.
 
 ### Rules
 
-- Filters and masks are injected into the generated SQL, not applied to the result. Pagination and sorting stay correct.
+- Filters and masks are injected into the generated SQL, not applied to the result. Pagination and sorting stay correct. A revision is one JSON document, so its fields are hidden and masked where it is read, before anything else gets them.
 - A masked or hidden field cannot be used for filtering, sorting or aggregation by that profile. Otherwise values can be recovered by repeated queries.
 - When a reference is expanded, the target’s own profile rules apply. A target the profile cannot see is returned as a bare id and nothing else.
 - A profile with no rule for a type has no access to it: for whoever reads with it, the type does not exist.

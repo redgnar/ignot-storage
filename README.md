@@ -7,7 +7,7 @@ written, versioned and read through a generic API. Requirements: [`docs/prd.md`]
 and filtered. Every change of a versioned object is kept as a revision, and can be read and restored. An audit says who
 changed what, and other systems can ask what changed since they last did. Objects hold structures and lists and point at each other: one
 request can read an object with those it points at, and a deletion follows the rule of each reference. Files are uploaded, named by an object and downloaded, and removed when nothing can need them any more. Reading needs an access token, and its
-profile says which types and objects are there. **Hiding and masking single fields does not work yet**, and a profile that asks for it opens nothing of that type. What comes next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
+profile says which types and objects are there. It also hides fields, or masks what they hold. What comes next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
 
 ## From an empty checkout to a listed object
 

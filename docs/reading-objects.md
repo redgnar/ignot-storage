@@ -34,7 +34,8 @@ How they are written: [`writing-objects.md`](writing-objects.md).
 - A field without a value is `null`, and a list without entries is `[]`. An entry of a list shows only the fields that have a value.
 - **An object is shown as it was at one moment**, with its structures and lists, whatever is written meanwhile.
 - Every moment is in UTC, whatever offset it was written with.
-- `content` can be sent back with `PUT` as it is, unless its `null`s take a very large one over the limits of a document.
+- **When the answer has a [`masked`](access.md#masked-fields), some values are not the real ones**: never send that content back.
+- Any other `content` can be sent back with `PUT` as it is, unless its `null`s take a very large one over the limits of a document.
 
 ## A list
 
@@ -163,7 +164,7 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 `{"entries": [{"change": 12, "operation": "update", "revision": 3, "changed": {…}, "fields": ["status"]}, …], "next": 12}`
 
 - `operation` is `create`, `update`, `restore`, `delete` or `erase`.
-- **`fields` are those that got another value, or lost it.** The values are not here, but in the
+- **`fields` are those that got another value, or lost it**, without the [hidden](access.md#hidden-fields) ones. The values are not here, but in the
   [revisions](#revisions), if the type is `versioned`.
 - `change` is the number of the change among those of the whole type.
 - Every change has an entry. A write that changed nothing, a refused one and a read have none.
