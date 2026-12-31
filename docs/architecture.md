@@ -40,7 +40,8 @@ names the implementation of a port.
   It is built first, then the definition is saved, and at last the indexes nobody needs go. So whatever breaks off, a definition never names a lookup without an index.
   Until the end one worker is busy with it, and no other type can be defined or changed.
 - On PostgreSQL that build waits for every transaction that is older, a dump of the database too, and gives up after a minute with `503`.
-  The lock on definitions belongs to the connection meanwhile, so a pooler between the service and the database has to keep a connection for the whole session.
+  The lock on definitions belongs to the connection, so a pooler between the service and the database has to keep a connection for the whole session.
+- **On MariaDB, change lookups while nothing long runs on that type.** An older transaction that has read the table holds the change up, and every query of the type waits with it, for up to 5 seconds.
 
 ## From a request to the database
 
