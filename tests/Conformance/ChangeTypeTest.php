@@ -400,6 +400,8 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
             $breaking->close();
             $breaking->statementsLeft = null;
             $versions[] = $finished ? 'finished' : $this->type('contract')->version->toString();
+            // A column that takes more than it has to is no difference.
+            self::assertSame([], array_filter($this->differences(), static fn(string $difference): bool => str_starts_with($difference, 'Different')));
             // Those who know one of the definitions go on.
             self::assertTrue($this->write($this->connection, 'contract', 2, self::json('{"a":"y","b":"99"}')));
             self::assertSame(2, $this->delete($this->connection, 'contract', 1));
@@ -410,6 +412,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
             // THEN
             self::assertSame('1.1', $this->type('contract')->version->toString());
             self::assertSame($this->tables('book'), $this->tables('contract'), \sprintf('After %d statements.', $statements));
+            self::assertSame([], $this->differences());
             self::assertSame([2, 2], [$this->rows('data_contract_v1'), $this->rows('data_contract_v1_place')]);
             self::assertSame([self::json('{"a":"y","b":"99"}'), self::json('{"a":"z","b":"99"}')], [$this->contentOf('contract', 2), $this->contentOf('contract', 3)]);
             $this->forgetType('contract');

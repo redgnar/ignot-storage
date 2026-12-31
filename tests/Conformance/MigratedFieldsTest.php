@@ -4,6 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\CheckProfile;
+use App\Application\Access\SaveProfile;
+use App\Application\Objects\Port\WriteTransaction;
+use App\Domain\Access\Document\AccessDocuments;
+use App\Domain\Access\ProfileName;
+use App\Domain\Types\TypeDefinitionParser;
+use App\Infrastructure\Persistence\DbalProfileRepository;
+use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Tests\StoredAccess;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -202,6 +210,36 @@ final class MigratedFieldsTest extends ObjectsConformanceTestCase
         self::assertSame(['number' => 1], $this->document($token, $object . '/revisions/1')['content']);
         self::assertEquals(['number' => 1, 'alpha' => null], $this->document($token, $object)['content']);
         self::assertSame(['number' => 1, 'alpha' => 'renamed-1111'], $this->document($this->token(['classifications' => ['public' => 'show', 'secret' => 'show']]), $object . '/revisions/1')['content']);
+    }
+
+    /** Whoever saves it looked at the former definition, and whoever reads looks at the present one. */
+    public function testAProfileThatIsSavedWhileItsTypeChangesOpensNothingItWasNotJudgedBy(): void
+    {
+        // GIVEN
+        $this->define('paper', [self::field('number', 'integer', 'public'), self::field('alpha', 'text', 'public')], versioned: true);
+        $this->define('other', [self::field('number', 'integer', 'public')], versioned: true);
+        $this->write($this->connection, 'paper', 1, '{"number": 1, "alpha": "renamed-1111"}');
+        $token = $this->token(['classifications' => ['public' => 'show']]);
+        $path = '/objects/paper/' . self::id(1);
+        self::assertSame(200, $this->ask($token, $path)[0]);
+        $transaction = self::createStub(WriteTransaction::class);
+        $transaction->method('run')->willReturnCallback(function (callable $work): mixed {
+            $this->migrateBy('paper', [self::field('number', 'integer', 'public'), self::field('beta', 'text', 'public')], [['rename' => ['from' => 'alpha', 'to' => 'beta']]]);
+
+            return $work();
+        });
+        $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
+        $document = new AccessDocuments()->profile('{"description": "A profile.", "types": {"paper": {"classifications": {"public": "show"}, "fields": {"alpha": "hide"}}}}');
+
+        // WHEN
+        new SaveProfile(new CheckProfile($types), $transaction, new DbalProfileRepository($this->connection, new AccessDocuments()))(new ProfileName('reader'), $document);
+
+        // THEN
+        foreach (['', '/revisions/1', '/audit'] as $part) {
+            [$status, $body] = $this->ask($token, $path . $part);
+            self::assertSame(403, $status, $body);
+            self::assertStringNotContainsString('1111', $body);
+        }
     }
 
     private function plant(bool $writtenAgain): void
