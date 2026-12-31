@@ -21,12 +21,14 @@ use App\Application\Objects\SaveObject;
 use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\ChangeType;
+use App\Application\Types\CheckTypes;
 use App\Application\Types\DefineType;
 use App\Application\Types\GetType;
 use App\Application\Types\Port\GrowingTables;
 use App\Application\Types\Port\TypeIndexes;
 use App\Application\Types\ReferencedTypes;
 use App\Domain\Access\Document\AccessDocuments;
+use App\Domain\Migrations\Document\MigrationDocuments;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
@@ -41,12 +43,14 @@ use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalFileReader;
 use App\Infrastructure\Persistence\DbalFileRepository;
 use App\Infrastructure\Persistence\DbalGrowingTables;
+use App\Infrastructure\Persistence\DbalMigrationRepository;
 use App\Infrastructure\Persistence\DbalObjectReader;
 use App\Infrastructure\Persistence\DbalObjectRepository;
 use App\Infrastructure\Persistence\DbalProfileRepository;
 use App\Infrastructure\Persistence\DbalReferenceTargets;
 use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalRevisionReader;
+use App\Infrastructure\Persistence\DbalTablesInspector;
 use App\Infrastructure\Persistence\DbalTypeIndexes;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
@@ -63,6 +67,33 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
 {
     /** @var list<TypeName> */
     private array $defined = [];
+
+    /** @var list<string> those that a test leaves on purpose */
+    protected array $differences = [];
+
+    /** Whatever a test did, the tables are those of the definitions. */
+    protected function assertPostConditions(): void
+    {
+        self::assertSame($this->differences, $this->differences());
+    }
+
+    /** @return list<string> between the tables and the definitions */
+    protected function differences(): array
+    {
+        $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
+        $migrations = new DbalMigrationRepository($this->connection, new MigrationDocuments(new TypeDefinitionParser()));
+        $found = [];
+
+        foreach (new CheckTypes(new DbalTablesInspector($this->connection), new DbalDefinitionLock($this->connection), $types, $migrations)() as $type) {
+            self::assertNotNull($type->findings);
+
+            foreach ($type->findings as $finding) {
+                $found[] = $finding->problem->name . ' ' . $finding->place;
+            }
+        }
+
+        return $found;
+    }
 
     protected function tearDown(): void
     {

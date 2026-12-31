@@ -125,6 +125,7 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
         $definition = new TypeDefinitionParser()->parse(json_encode(['name' => 'visit', 'description' => 'A type.', 'fields' => [self::reference('customer', 'customer', 'refuse')]], \JSON_THROW_ON_ERROR));
         // It has no tables yet.
         $types->save(Type::define($types->nextId(), $definition, new \DateTimeImmutable()));
+        $this->differences = ['NotDefined type visit'];
 
         // THEN
         self::assertSame(2, $this->delete($this->connection, 'customer', 1));

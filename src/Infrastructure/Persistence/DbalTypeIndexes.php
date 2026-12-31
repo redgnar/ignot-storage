@@ -21,15 +21,18 @@ final readonly class DbalTypeIndexes implements TypeIndexes
 
     private TypeSchema $schema;
 
+    private PresentIndexes $present;
+
     public function __construct(private Connection $connection)
     {
         $this->schema = new TypeSchema($connection);
+        $this->present = new PresentIndexes($connection);
     }
 
     public function build(TypeDefinition $definition, MajorVersion $major): void
     {
         foreach ($this->wanted($definition, $major) as $table => $wanted) {
-            $present = $this->present($table);
+            $present = $this->present->of($table);
 
             foreach ($present as $name => [, $usable]) {
                 if (!$usable) {
@@ -64,7 +67,7 @@ final readonly class DbalTypeIndexes implements TypeIndexes
     public function buildNext(TypeDefinition $definition, MajorVersion $major): bool
     {
         foreach ($this->wanted($definition, $major) as $table => $wanted) {
-            $present = $this->present($table);
+            $present = $this->present->of($table);
 
             foreach (array_diff_key($wanted, array_flip(array_column($present, 0))) as $columns => $name) {
                 $this->connection->executeStatement(\sprintf('CREATE INDEX %s', $this->definition($table, $this->freeName($table, $name, $present), $columns)));
@@ -79,7 +82,7 @@ final readonly class DbalTypeIndexes implements TypeIndexes
     public function dropOthers(TypeDefinition $definition, MajorVersion $major): void
     {
         foreach ($this->wanted($definition, $major) as $table => $wanted) {
-            $this->dropUnwanted($table, $this->present($table), $wanted);
+            $this->dropUnwanted($table, $this->present->of($table), $wanted);
         }
     }
 
@@ -138,34 +141,6 @@ final readonly class DbalTypeIndexes implements TypeIndexes
             $this->isMariaDb() => \sprintf('SET STATEMENT lock_wait_timeout = %d FOR DROP INDEX %s ON %s', self::WAIT, $name, $this->connection->quoteSingleIdentifier($table)),
             default => 'DROP INDEX ' . $name,
         });
-    }
-
-    /** @return array<string, array{string, bool}> the columns of each index of the store by its name, and whether it can be used */
-    private function present(string $table): array
-    {
-        $indexes = [];
-
-        if ($this->isPostgreSql()) {
-            $sql = <<<'SQL'
-                SELECT c.relname, string_agg(a.attname, ',' ORDER BY k.place) AS columns, i.indisvalid
-                FROM pg_index i
-                JOIN pg_class c ON c.oid = i.indexrelid
-                CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k (number, place)
-                JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.number
-                WHERE i.indrelid = to_regclass(CAST(? AS text))
-                GROUP BY c.relname, i.indisvalid
-                SQL;
-            /** @var array{relname: string, columns: string, indisvalid: bool} $row */
-            foreach ($this->connection->fetchAllAssociative($sql, [$table]) as $row) {
-                $indexes[$row['relname']] = [$row['columns'], $row['indisvalid']];
-            }
-        } else {
-            foreach ($this->connection->createSchemaManager()->introspectTable($table)->getIndexes() as $index) {
-                $indexes[$index->getName()] = [implode(',', $index->getUnquotedColumns()), true];
-            }
-        }
-
-        return array_filter($indexes, TypeTableNames::isAnIndex(...), \ARRAY_FILTER_USE_KEY);
     }
 
     /** @return array<string, array<string, string>> by table: the name a new type gives an index, by its columns */

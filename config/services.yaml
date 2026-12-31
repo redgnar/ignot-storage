@@ -34,6 +34,7 @@ services:
     App\Application\Types\Port\DefinitionLock: '@App\Infrastructure\Persistence\DbalDefinitionLock'
     App\Application\Types\Port\GrowingTables: '@App\Infrastructure\Persistence\DbalGrowingTables'
     App\Application\Types\Port\TypeIndexes: '@App\Infrastructure\Persistence\DbalTypeIndexes'
+    App\Application\Types\Port\TablesInspector: '@App\Infrastructure\Persistence\DbalTablesInspector'
     App\Application\Types\Port\TypeCatalogue: '@App\Infrastructure\Persistence\DbalTypeCatalogue'
     App\Application\Types\Port\TypeStatistics: '@App\Infrastructure\Persistence\DbalTypeTables'
     App\Application\Types\Port\TypeTables: '@App\Infrastructure\Persistence\DbalTypeTables'

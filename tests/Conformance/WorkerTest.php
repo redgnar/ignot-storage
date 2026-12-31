@@ -27,6 +27,7 @@ final class WorkerTest extends ObjectsConformanceTestCase
         $this->define('ticket', [['name' => 'title', 'kind' => 'text', 'max_length' => 50, 'filterable' => true], ['name' => 'points', 'kind' => 'integer', 'filterable' => true]]);
         $this->define('broken', [['name' => 'title', 'kind' => 'text', 'max_length' => 50]]);
         $this->connection->executeStatement('DROP TABLE data_broken_v1');
+        $this->differences = ['Missing table data_broken_v1'];
 
         foreach ([1 => 'one', 2 => 'two', 3 => 'three'] as $number => $title) {
             $this->write($this->connection, 'ticket', $number, \sprintf('{"title": "%s", "points": %d}', $title, $number));
@@ -158,8 +159,9 @@ final class WorkerTest extends ObjectsConformanceTestCase
         $statuses = $this->server->writeAtOnce($writes, static function (): void {});
 
         // THEN
-        self::assertSame([201 => 600, 204 => 1], array_count_values($statuses));
-        self::assertSame([204], array_values(array_unique([$statuses[50], $this->server->answer('PUT', '/types/ticket', $new)[0]])));
+        self::assertSame([201 => 600, 200 => 1], array_count_values($statuses));
+        // The profile shows the new fields too, and the answer says so.
+        self::assertSame([200, 204], [$statuses[50], $this->server->answer('PUT', '/types/ticket', $new)[0]]);
 
         foreach (['data_ticket_v1', 'data_ticket_v1_place'] as $table) {
             self::assertEquals(600, $this->connection->fetchOne('SELECT COUNT(*) FROM ' . $table));

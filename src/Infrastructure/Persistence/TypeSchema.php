@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Objects\LocatedField;
 use App\Domain\Files\FileHash;
 use App\Domain\Files\FileName;
 use App\Domain\Objects\CallerIdentity;
@@ -118,6 +119,21 @@ final readonly class TypeSchema
         }
 
         return $schema;
+    }
+
+    /** @return array<string, array<string, int>> in characters, by table and column */
+    public static function longestTexts(TypeDefinition $definition, MajorVersion $major): array
+    {
+        $longest = [];
+
+        foreach (LocatedField::all($definition->fields) as $located) {
+            $table = $located->part === null
+                ? TypeTableNames::data($definition->name, $major)
+                : TypeTableNames::part($definition->name, $major, $located->part->name);
+            $longest[$table][$located->field->name->value] = $located->field->characters();
+        }
+
+        return $longest;
     }
 
     /** @return list<string> without its indexes, and without foreign keys where they can be added later */

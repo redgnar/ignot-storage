@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
-use App\Application\Objects\LocatedField;
 use App\Application\Types\Port\GrowingTables;
 use App\Application\Types\TypeGrowth;
 use App\Domain\Types\Field\StructureField;
@@ -47,7 +46,7 @@ final readonly class DbalGrowingTables implements GrowingTables
         $former = $this->schema->of($growth->former, $growth->major, $growth->keepsFiles);
         $new = $this->schema->of($growth->new, $growth->major, $growth->keepsFiles);
         $this->removeLeftovers($growth, $former);
-        $longest = self::longestTexts($growth);
+        $longest = TypeSchema::longestTexts($growth->new, $growth->major);
 
         foreach ($new->getTables() as $table) {
             $name = self::nameOf($table);
@@ -88,7 +87,7 @@ final readonly class DbalGrowingTables implements GrowingTables
 
         foreach ($this->schema->of($definition, $major)->getTables() as $table) {
             $name = self::nameOf($table);
-            $valid = $this->foreignKeys($name);
+            $valid = new PresentForeignKeys($this->connection)->of($name);
 
             foreach ($table->getForeignKeys() as $key) {
                 $constraint = TypeTableNames::foreignKey($name);
@@ -356,19 +355,6 @@ final readonly class DbalGrowingTables implements GrowingTables
         return $names;
     }
 
-    /** @return array<string, bool> the names of the foreign keys, and whether they hold for every row */
-    private function foreignKeys(string $table): array
-    {
-        if ($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
-            /** @var array<string, bool> $keys */
-            $keys = $this->connection->fetchAllKeyValue("SELECT conname, convalidated FROM pg_constraint WHERE contype = 'f' AND conrelid = to_regclass(CAST(? AS text))", [$table]);
-
-            return $keys;
-        }
-
-        return array_fill_keys(array_keys($this->table($table)->getForeignKeys()), true);
-    }
-
     private function typeOf(Column $column): string
     {
         $platform = $this->connection->getDatabasePlatform();
@@ -400,21 +386,6 @@ final readonly class DbalGrowingTables implements GrowingTables
         }
 
         return $tables;
-    }
-
-    /** @return array<string, array<string, int>> in characters, by table and column */
-    private static function longestTexts(TypeGrowth $growth): array
-    {
-        $longest = [];
-
-        foreach (LocatedField::all($growth->new->fields) as $located) {
-            $table = $located->part === null
-                ? TypeTableNames::data($growth->new->name, $growth->major)
-                : TypeTableNames::part($growth->new->name, $growth->major, $located->part->name);
-            $longest[$table][$located->field->name->value] = $located->field->characters();
-        }
-
-        return $longest;
     }
 
     private static function nameOf(Table $table): string
