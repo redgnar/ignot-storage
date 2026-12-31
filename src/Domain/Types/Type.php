@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Types;
 
 use App\Domain\Types\Exception\TypeAlreadyDefined;
+use App\Domain\Types\Field\Fields;
 
 final class Type
 {
@@ -39,6 +40,12 @@ final class Type
     public function useLookups(Lookups $lookups): void
     {
         $this->definition = $this->definition->withLookups($lookups);
+    }
+
+    /** The same type as somebody sees it. */
+    public function showing(Fields $fields): self
+    {
+        return new self($this->id, $this->definition->showing($fields), $this->version, $this->state, $this->createdAt);
     }
 
     public function activate(): void
