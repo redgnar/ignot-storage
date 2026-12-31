@@ -1,6 +1,6 @@
 # 06 — access profiles: who sees which objects and which fields
 
-**Status: changed to access tokens on 2026-12-31, as the owner described them, with two doors. It waits for the owner's start.** Requirements: [`docs/prd.md`](../../docs/prd.md), "Profiles". How a block is executed is in `CLAUDE.md`, "Executing a plan".
+**Status: changed to access tokens on 2026-12-31, as the owner described them, with two doors, and approved the same day.** Requirements: [`docs/prd.md`](../../docs/prd.md), "Profiles". How a block is executed is in `CLAUDE.md`, "Executing a plan".
 
 Done when two callers with different profiles send the same request and get different objects and differently masked fields, and when a test that walks every endpoint finds no way to learn what a
 profile keeps back.
@@ -57,8 +57,8 @@ All three on 2026-12-31, as proposed. The access tokens came after them: the val
    - **It is refused, always (proposed).** Whoever may see everything says so with a profile that shows everything. A forgotten header then never opens the store. Every client has to send one more header,
      the example too.
    - It sees everything, as today. Nothing changes for those who use the store now, and one forgotten header shows all personal data.
-2. **What may somebody write who does not see everything?** First decided: they may, and what they do not see stays as it was. Then the owner asked whether links should write at all, and the answer
-   below takes its place, if the owner starts the plan.
+2. **What may somebody write who does not see everything?** First decided: they may, and what they do not see stays as it was. Then the owner asked whether links should write at all, and agreed that
+   they should not.
    - **Only applications write, at the management door, without a profile (proposed).** An application changes the whole object for its users, and decides itself what each of them may change. It has to read the object with a token
      that shows everything first: a mask it had read would be written as the value. The documentation says so, and nothing in the store can notice it.
    - Whoever holds a token writes with it, and hidden fields stay. That needs a block of its own, and opens writing to browsers.
