@@ -63,8 +63,7 @@ A database chooses an index by its statistics, so an old picture of a table can 
 - **What happens already:** PostgreSQL counted the tables of the example about 40 times while they were filled, and MariaDB has it switched on. SQLite never does it by itself.
 - **A command for cron, `app:tables:refresh`**, once a night: it renews the statistics of every table of every type, on every database, and says which table took how long. It changes no data.
 - **The statistics are renewed at once** when a lookup was built in a type that has objects.
-- **Rebuilding an index is asked for, and never done by itself**: the same command with `--rebuild` and a type. Indexes grow through changes and deletions, but a rebuild needs the space of the index
-  a second time. To be measured first: how much an index of the example grows when a third of its contracts change, and what a list gains from the rebuild.
+- ~~**Rebuilding an index is asked for, and never done by itself**: the same command with `--rebuild` and a type.~~ Measured first, and left out: see what the building corrected.
 
 ## Deliberately left out
 
@@ -96,3 +95,10 @@ Started at once, on top of the chain with files, because both change the tables 
 - **Statistics on SQLite broke the next migration.** `ANALYZE` creates a table that DBAL cannot read, and a migration reads the whole schema first. That table is filtered out now. The defect is older
   than lookups: the documentation already told to run `ANALYZE`. The second run of the suite on the same file found it.
 - **On MariaDB an older transaction holds up more than the change**: every query of the type waits behind it, for up to 5 seconds. The documentation says so.
+
+### Block 3
+
+- **No `--rebuild`.** On a copy of the 1.5 million contracts on PostgreSQL, a third got another status and end, in ten portions. The index of the lookup grew from 97 to 151 MB, all indexes from 998 to
+  1139 MB, and the list took 0.08 ms before the rebuild and after it. Rebuilding that index took 3.5 s. It is about space, so whoever needs the space does it with the tool of the database.
+- **A table whose index is being built is left out on PostgreSQL.** The build waits for a query that waits for the table, so the refresh broke builds, and builds broke the refresh. Found by the review.
+- **The command names types and not tables**, with one time for all tables of a type. Which tables a type has is a matter of the adapter.
