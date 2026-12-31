@@ -1,0 +1,64 @@
+{
+  "name": "supply_terms",
+  "description": "What only a contract of supply says.",
+  "versioned": true,
+  "erasable": true,
+  "fields": [
+    {
+      "name": "contract",
+      "kind": "reference",
+      "to": "contract",
+      "on_delete": "cascade",
+      "classification": "internal",
+      "description": "The contract.",
+      "required": true
+    },
+    {
+      "name": "goods",
+      "kind": "text",
+      "max_length": 60,
+      "classification": "internal",
+      "description": "What is supplied.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "delivery_days",
+      "kind": "integer",
+      "min": 0,
+      "max": 365,
+      "classification": "internal",
+      "description": "How many days a delivery may take.",
+      "filterable": true
+    },
+    {
+      "name": "least_order",
+      "kind": "integer",
+      "min": 1,
+      "max": 1000000,
+      "classification": "internal",
+      "description": "The smallest number of pieces in one order."
+    },
+    {
+      "name": "warranty_months",
+      "kind": "integer",
+      "min": 0,
+      "max": 120,
+      "classification": "internal",
+      "description": "How long the warranty lasts."
+    },
+    {
+      "name": "delivery",
+      "kind": "choice",
+      "options": [
+        "by_supplier",
+        "by_us",
+        "by_carrier"
+      ],
+      "classification": "internal",
+      "description": "Who carries the goods.",
+      "required": true,
+      "filterable": true
+    }
+  ]
+}

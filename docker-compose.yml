@@ -6,8 +6,12 @@ services:
         PHP_VERSION: ${PHP_VERSION:-8.5}
     image: ignot-storage-dev:${PHP_VERSION:-8.5}
     working_dir: /app
+    environment:
+      FILE_STORAGE_URL: ${FILE_STORAGE_URL:-file:///app/var/files}
     # A new worker for each request, so that changed code is seen at once.
     command: rr serve -o http.pool.debug=true
+    # PHP as the first process of a container ignores Ctrl-C.
+    init: true
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/health"]
       start_period: 30s
@@ -17,6 +21,28 @@ services:
     volumes:
       - .:/app
     cpus: ${DOCKER_CPUS:-4}
+    mem_limit: ${DOCKER_MEMORY:-3g}
+    depends_on:
+      postgresql:
+        condition: service_healthy
+
+  # The store of the example, with a database of its own: make example
+  example-store:
+    image: ignot-storage-dev:${PHP_VERSION:-8.5}
+    working_dir: /app
+    command: rr serve
+    environment:
+      APP_ENV: prod
+      DATABASE_URL: postgresql://app:app@postgresql:5432/contract_register?charset=utf8
+      FILE_STORAGE_URL: file:///app/var/example-files
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/health"]
+      start_period: 30s
+      start_interval: 1s
+    ports:
+      - "127.0.0.1:${EXAMPLE_STORE_PORT:-8001}:8000"
+    volumes:
+      - .:/app
     mem_limit: ${DOCKER_MEMORY:-3g}
     depends_on:
       postgresql:

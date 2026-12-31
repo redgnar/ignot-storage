@@ -66,12 +66,12 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
   request**, so a probe needs a timeout well above the five seconds a list may take.
 - **The access log has whole addresses, filters included**, so values of classified fields can end up in it. Setting
   `logs.channels.http.level` to `error` leaves the requests out.
-- What RoadRunner refuses itself, such as a body above `max_request_size`, is answered in plain text.
+- What RoadRunner refuses itself, such as a body above `max_request_size`, is answered in plain text. So is an upload when the temporary directory is full, and that with `400`.
 
 ## Where files are kept
 
 The bytes of a file are under `{type}/{id}` in the storage `FILE_STORAGE_URL` names: a directory, or a bucket of S3. [`.env.dist`](../.env.dist) shows how it is written.
-The database knows everything else about a file.
+The database knows everything else about a file. **The variable has to be set**: without it everything works but files.
 
 - **With a directory, every machine that serves needs the same one.** Give it one of its own, not the root of a volume: one `lost+found` it cannot read stops the check.
   Its directory `.unfinished` belongs to it: without that the purge takes it for another one, and fails until the next upload.
@@ -96,7 +96,7 @@ because the same file, sent twice, could still be on its way.
   command 128 MB, so start it with `php -d memory_limit=1G bin/console …` where there are many. It finds:
   - files no object has named yet. Many from one caller are a mistake in that system;
   - files that should have been removed over a day ago: the purge does not run, or the storage refuses to delete;
-  - files whose bytes are missing. Bring the bytes back from a copy, under `{type}/{id}`: uploading the file again does not store it a second time;
+  - files whose bytes are missing. Bring the bytes back from a copy, under `{type}/{id}`, or let the caller upload the same file again;
   - bytes the database does not know. They came from outside, or the database was brought back from an older copy. **Those under `.unfinished/` are of an upload whose process was
     killed**, and can be deleted by hand.
 - Both end with an error when something is wrong; files nobody has named are not an error for the check.
@@ -117,6 +117,9 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
   and sorted page took 7.3 s without it and 0.24 s with it.
 - **After a database is brought back from a copy, tell every reader of the [changes](reading-objects.md#what-changed-since) to start
   again.** New changes get numbers that were already given out, and nothing notices it for them.
+- **Stop the purge before a database is brought back from a copy**, and start it again when the callers have repeated their writes since then.
+  Files that were named after the copy are unnamed in it, and the first purge would remove those older than 24 hours.
+  For the same reason copy the database first, and the files after it.
 
 ## Checks
 

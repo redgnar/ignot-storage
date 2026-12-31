@@ -254,5 +254,7 @@ level. What it shows counts in the limits of a selection.
   stayed for good, or stood under an id that had been used again. An upload is cut off after an hour.
 - **A path in the address of a bucket is refused.** It was ignored, so two installations with a path each shared one place, and the purge of one could remove the files of the other.
 - **A purge ends early when failures have taken a minute.** A silent storage would have cost 20 seconds for each file, and cron would have started the next purges beside it.
+- **Uploading a file again brings back bytes the storage lost.** It answered `204` and changed nothing, so a file lost with a restored storage could not be repaired by its caller.
+- **`FILE_STORAGE_URL` has no default outside Docker Compose.** Symfony reads `.env.dist` where there is no `.env`, so a production without the variable kept files inside its container.
 - Reviewed and left: `201` of an upload has no `Location`, because there is nothing to read until an object names the file. A form with a part named `file[name]` ends in `500` inside the
   RoadRunner bundle, before any code of the service.

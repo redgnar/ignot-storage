@@ -1,0 +1,76 @@
+{
+  "name": "unit",
+  "description": "A unit of the organisation, such as a department or a team, in a tree of what belongs to what.",
+  "versioned": true,
+  "fields": [
+    {
+      "name": "name",
+      "kind": "text",
+      "max_length": 200,
+      "min_length": 1,
+      "classification": "public",
+      "description": "The name of the unit.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "status",
+      "kind": "choice",
+      "options": [
+        "active",
+        "paused",
+        "closed"
+      ],
+      "classification": "internal",
+      "description": "Whether the unit can conclude new contracts.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "parent",
+      "kind": "reference",
+      "to": "unit",
+      "classification": "internal",
+      "description": "The unit this one belongs to. The organisation itself has none."
+    },
+    {
+      "name": "founded_on",
+      "kind": "date",
+      "classification": "internal",
+      "description": "The first day of the unit.",
+      "filterable": true
+    },
+    {
+      "name": "address",
+      "kind": "structure",
+      "fields": [
+        {
+          "name": "street",
+          "kind": "text",
+          "max_length": 200,
+          "classification": "public",
+          "description": "The street with the number of the house."
+        },
+        {
+          "name": "postal_code",
+          "kind": "text",
+          "max_length": 12,
+          "classification": "public",
+          "description": "The postal code.",
+          "filterable": true
+        },
+        {
+          "name": "city",
+          "kind": "text",
+          "max_length": 100,
+          "classification": "public",
+          "description": "The city.",
+          "required": true,
+          "filterable": true
+        }
+      ],
+      "classification": "public",
+      "description": "Where the unit is."
+    }
+  ]
+}
