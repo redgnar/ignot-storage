@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Access;
 
 use App\Domain\Types\Exception\ValueNotValid;
+use App\Domain\Types\Field\FieldPath;
 
 /** @implements \IteratorAggregate<int, FieldRule> */
 final readonly class FieldRules implements \IteratorAggregate
@@ -21,6 +22,11 @@ final readonly class FieldRules implements \IteratorAggregate
         }
 
         $this->rules = array_values($rules);
+    }
+
+    public function of(FieldPath $field): ?FieldRule
+    {
+        return array_find($this->rules, static fn(FieldRule $rule): bool => $rule->field->value === $field->value);
     }
 
     public function getIterator(): \Traversable
