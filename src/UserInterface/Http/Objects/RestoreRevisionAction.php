@@ -8,6 +8,7 @@ use App\Application\Objects\RestoreRevision;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
@@ -18,7 +19,7 @@ final readonly class RestoreRevisionAction
 {
     public function __construct(private RestoreRevision $restoreRevision) {}
 
-    #[Route('/objects/{type}/{id}/revisions/{revision}/restore', name: 'restore_revision', requirements: ['type' => TypeName::PATTERN], methods: ['POST'])]
+    #[Route('/objects/{type}/{id}/revisions/{revision}/restore', name: 'restore_revision', requirements: ['type' => TypeName::PATTERN], defaults: Door::MANAGEMENT_ONLY, methods: ['POST'])]
     #[OA\Post(
         summary: 'Gives an object the content of one of its revisions.',
         description: 'It is a change like any other, and removes no later revision. The state it replaces is a revision too. Restoring what the object already holds does not change it.',

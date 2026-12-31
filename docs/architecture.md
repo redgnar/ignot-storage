@@ -74,6 +74,30 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
   `logs.channels.http.level` to `error` leaves the requests out.
 - What RoadRunner refuses itself, such as a body above `max_request_size`, is answered in plain text. So is an upload when the temporary directory is full, and that with `400`.
 
+## Two doors
+
+The same image is started twice, each time with a port of its own, and the setting `DOOR` says which of the two it is:
+
+| `DOOR` | For | What it answers |
+|---|---|---|
+| `public`, also when it is not set | whoever only reads | `GET` on `/objects`, `/files` and `/types`; everything else is `404`, also what exists at the other door |
+| `management` | applications inside the network | everything |
+
+- **At both doors everything can be read without a token for now.** Do not open the public one to anybody who may not see everything.
+- **The management door asks who calls**, before every request but `/health`. `TRUSTED_CALLERS` says how:
+  - `network` believes everybody who reaches it, so only the network protects it;
+  - `key` asks for the header `Application-Key`, and answers `401` without a known one. `APPLICATION_KEYS` holds the name of each application and the SHA-256 of its key:
+    `billing:9f86d0…,archive:60303a…`. Make a key with `openssl rand -hex 32`, and its hash with `printf %s "$KEY" | sha256sum`. A key has to be random, because its hash is a fast one.
+- **The service does not start with a setting it cannot use**: another door, a management door without `TRUSTED_CALLERS`, `key` without keys, or keys with `network`.
+- **Every route says which door it belongs to** in its `defaults`, and `DoorKeeper` is the only place that reads it. `DoorsTest` fails for a route that says nothing.
+- `/changes` is at the management door, because it names every object of a type.
+
+### Access tokens
+
+`profiles` holds the [profiles](access.md) as documents, and `access_tokens` the SHA-256 of each token with what it stands for. A foreign key removes the tokens of a profile that is deleted.
+
+**Run `bin/console app:access-tokens:purge` once a night.** It removes the tokens that have ended. They open nothing before that either.
+
 ## Where files are kept
 
 The bytes of a file are under `{type}/{id}` in the storage `FILE_STORAGE_URL` names: a directory, or a bucket of S3. [`.env.dist`](../.env.dist) shows how it is written.

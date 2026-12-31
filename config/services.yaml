@@ -1,9 +1,16 @@
+parameters:
+    # Unset is the public door, and no caller trusted: the management door then does not start.
+    env(DOOR): ''
+    env(TRUSTED_CALLERS): ''
+    env(APPLICATION_KEYS): ''
+
 services:
     _defaults:
         autowire: true
         autoconfigure: true
 
     App\Domain\Types\TypeDefinitionParser: ~
+    App\Domain\Access\Document\AccessDocuments: ~
 
     App\Application\:
         resource: ../src/Application/
@@ -42,8 +49,23 @@ services:
         factory: ['App\Infrastructure\Storage\FilesystemFactory', create]
         arguments: ['%env(FILE_STORAGE_URL)%']
 
+    App\Domain\Access\AccessTokenRepository: '@App\Infrastructure\Persistence\DbalAccessTokenRepository'
+    App\Domain\Access\ProfileRepository: '@App\Infrastructure\Persistence\DbalProfileRepository'
+    App\Application\Access\Port\ProfileCatalogue: '@App\Infrastructure\Persistence\DbalProfileCatalogue'
+
+    App\Application\Access\Port\TrustedCallers:
+        factory: ['App\Infrastructure\Access\TrustedCallersFactory', create]
+        arguments: ['%env(TRUSTED_CALLERS)%', '%env(APPLICATION_KEYS)%']
+
     App\UserInterface\:
         resource: ../src/UserInterface/
+
+    App\UserInterface\Http\Door\DoorKeeper:
+        arguments:
+            $door: !service
+                class: App\UserInterface\Http\Door\Door
+                factory: ['App\UserInterface\Http\Door\Door', fromSetting]
+                arguments: ['%env(DOOR)%']
 
 when@test:
     services:

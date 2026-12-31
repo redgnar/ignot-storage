@@ -5,6 +5,20 @@ nelmio_api_doc:
             title: ignot-storage
             description: A store whose data types are defined at runtime.
             version: 0.1.0
+        components:
+            securitySchemes:
+                application:
+                    type: apiKey
+                    in: header
+                    name: Application-Key
+                    description: The key of an application, where the management door asks for one. Without it, every request but /health is refused with 401.
+                token:
+                    type: http
+                    scheme: bearer
+                    description: An access token.
+        security:
+            - {}
+            - application: []
     areas:
         default:
             path_patterns: ['^/']

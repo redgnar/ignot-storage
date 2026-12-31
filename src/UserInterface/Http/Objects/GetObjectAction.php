@@ -7,6 +7,7 @@ namespace App\UserInterface\Http\Objects;
 use App\Application\Objects\GetObject;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,7 +20,7 @@ final readonly class GetObjectAction
 {
     public function __construct(private GetObject $getObject) {}
 
-    #[Route('/objects/{type}/{id}', name: 'get_object', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
+    #[Route('/objects/{type}/{id}', name: 'get_object', requirements: ['type' => TypeName::PATTERN], defaults: Door::BOTH, methods: ['GET'])]
     #[OA\Get(summary: 'One object, with every field of its type or with what "select" names.', description: ListObjectsAction::SELECT)]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Response(response: 200, description: 'The object.', content: new OA\JsonContent(ref: '#/components/schemas/Object'))]

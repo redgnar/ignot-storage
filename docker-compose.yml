@@ -7,6 +7,9 @@ services:
     image: ignot-storage-dev:${PHP_VERSION:-8.5}
     working_dir: /app
     environment:
+      DOOR: ${DOOR:-management}
+      TRUSTED_CALLERS: ${TRUSTED_CALLERS:-network}
+      APPLICATION_KEYS: ${APPLICATION_KEYS:-}
       FILE_STORAGE_URL: ${FILE_STORAGE_URL:-file:///app/var/files}
     # A new worker for each request, so that changed code is seen at once.
     command: rr serve -o http.pool.debug=true
@@ -33,6 +36,8 @@ services:
     command: rr serve
     environment:
       APP_ENV: prod
+      DOOR: management
+      TRUSTED_CALLERS: network
       DATABASE_URL: postgresql://app:app@postgresql:5432/contract_register?charset=utf8
       FILE_STORAGE_URL: file:///app/var/example-files
     healthcheck:

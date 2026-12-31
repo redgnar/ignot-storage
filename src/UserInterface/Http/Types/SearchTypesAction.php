@@ -9,6 +9,7 @@ use App\Application\Types\SearchTypes;
 use App\Application\Types\SearchWords;
 use App\Application\Types\TypeSummary;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,7 +22,7 @@ final readonly class SearchTypesAction
 {
     public function __construct(private SearchTypes $searchTypes) {}
 
-    #[Route('/types', name: 'search_types', methods: ['GET'])]
+    #[Route('/types', name: 'search_types', defaults: Door::BOTH, methods: ['GET'])]
     #[OA\Get(
         summary: 'Types, by name.',
         description: 'With "search", those whose name or description contains every one of its words, in any case. The "next" of a page is the "cursor" of the one after it.',

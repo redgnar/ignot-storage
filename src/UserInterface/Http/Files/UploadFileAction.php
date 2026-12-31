@@ -7,6 +7,7 @@ namespace App\UserInterface\Http\Files;
 use App\Application\Files\UploadFile;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use App\UserInterface\Http\Objects\WriteRequestReader;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -20,7 +21,7 @@ final readonly class UploadFileAction
 {
     public function __construct(private UploadFile $uploadFile) {}
 
-    #[Route('/files/{type}/{id}', name: 'upload_file', requirements: ['type' => TypeName::PATTERN], methods: ['PUT'])]
+    #[Route('/files/{type}/{id}', name: 'upload_file', requirements: ['type' => TypeName::PATTERN], defaults: Door::MANAGEMENT_ONLY, methods: ['PUT'])]
     #[OA\Put(
         summary: 'Uploads a file for a field of a type.',
         description: 'The same file can be sent again, and changes nothing. Its id is then the value of the field.',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Problem;
 
+use App\Application\Access\Exception\ProfileNotFound;
 use App\Application\Files\Exception\FileNotFound;
 use App\Application\Objects\Exception\ChangeNotReached;
 use App\Application\Objects\Exception\DeletionTooLarge;
@@ -20,6 +21,8 @@ use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\QueryFinding;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
+use App\Domain\Access\Exception\AccessTokenRequestNotValid;
+use App\Domain\Access\Exception\ProfileNotValid;
 use App\Domain\Files\Exception\FileIdTaken;
 use App\Domain\Files\Exception\FileIsRemoved;
 use App\Domain\Files\Exception\FileNotAccepted;
@@ -49,7 +52,7 @@ final class ProblemListener
     {
         $exception = $event->getThrowable();
         $response = match (true) {
-            $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid => self::bodyNotValid($exception)->toResponse(),
+            $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid, $exception instanceof ProfileNotValid, $exception instanceof AccessTokenRequestNotValid => self::bodyNotValid($exception)->toResponse(),
             $exception instanceof RevisionNotRestorable => new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), self::errors($exception->findings))->toResponse(),
             $exception instanceof ObjectReferenced => self::referenced($exception)->toResponse(),
             $exception instanceof QueryNotValid => self::queryNotValid($exception)->toResponse(),
@@ -57,7 +60,7 @@ final class ProblemListener
             $exception instanceof FileTooLarge => new Problem(Response::HTTP_REQUEST_ENTITY_TOO_LARGE, $exception->getMessage())->toResponse(),
             $exception instanceof FileNotAccepted => new Problem(Response::HTTP_UNPROCESSABLE_ENTITY, 'The file is not accepted.', [['part' => 'file', 'code' => $exception->finding, 'message' => $exception->getMessage()]])->toResponse(),
             $exception instanceof FileIdTaken, $exception instanceof TypeAlreadyDefined, $exception instanceof ChangeNotReached, $exception instanceof TypeNotAudited, $exception instanceof TypeNotVersioned, $exception instanceof TypeNotErasable, $exception instanceof DeletionTooLarge, $exception instanceof RevisionWithoutContent => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
-            $exception instanceof FileNotFound, $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound, $exception instanceof RevisionNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
+            $exception instanceof FileNotFound, $exception instanceof ProfileNotFound, $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound, $exception instanceof RevisionNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
             $exception instanceof ObjectIsDeleted, $exception instanceof FileIsRemoved => new Problem(Response::HTTP_GONE, $exception->getMessage())->toResponse(),
             $exception instanceof UnexpectedRevision => new Problem(Response::HTTP_PRECONDITION_FAILED, $exception->getMessage())->toResponse(),
             $exception instanceof DefinitionLockTaken, $exception instanceof WriteInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),
@@ -83,7 +86,7 @@ final class ProblemListener
         $event->setResponse(new Problem($status, 'The service failed to answer.')->toResponse($headers));
     }
 
-    private static function bodyNotValid(DefinitionNotValid|ObjectNotValid $exception): Problem
+    private static function bodyNotValid(DefinitionNotValid|ObjectNotValid|ProfileNotValid|AccessTokenRequestNotValid $exception): Problem
     {
         $errors = self::errors($exception->findings);
         $malformed = ($errors[0]['code'] ?? null) === 'source.malformed_json';

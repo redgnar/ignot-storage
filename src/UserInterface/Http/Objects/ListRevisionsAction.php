@@ -10,6 +10,7 @@ use App\Application\PageSize;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,7 +23,7 @@ final readonly class ListRevisionsAction
 {
     public function __construct(private ListRevisions $listRevisions) {}
 
-    #[Route('/objects/{type}/{id}/revisions', name: 'list_revisions', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
+    #[Route('/objects/{type}/{id}/revisions', name: 'list_revisions', requirements: ['type' => TypeName::PATTERN], defaults: Door::BOTH, methods: ['GET'])]
     #[OA\Get(
         summary: 'The revisions of an object, newest first and without their contents.',
         description: 'The "next" of a page is the "cursor" of the one after it.',
