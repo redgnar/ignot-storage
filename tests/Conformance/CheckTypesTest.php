@@ -39,6 +39,7 @@ final class CheckTypesTest extends ObjectsConformanceTestCase
     #[TestWith(['CREATE TABLE data_contract_rejected (id INTEGER)', ['Left table data_contract_rejected']])]
     #[TestWith(['CREATE TABLE data_gone_objects (id INTEGER)', ['Left table data_gone_objects']])]
     #[TestWith(['ALTER TABLE data_contract_v1 DROP COLUMN note', ['Missing column data_contract_v1.note']])]
+    #[TestWith(['ALTER TABLE data_contract_v1 RENAME COLUMN note TO notes', ['Missing column data_contract_v1.note', 'Left column data_contract_v1.notes']])]
     #[TestWith(['ALTER TABLE data_contract_v1 ADD COLUMN gone INTEGER', ['Left column data_contract_v1.gone']])]
     #[TestWith(['ALTER TABLE data_contract_objects ADD COLUMN owner_v2_id INTEGER', ['Left column data_contract_objects.owner_v2_id']])]
     #[TestWith(['CREATE INDEX ix9_data_contract_v1 ON data_contract_v1 (price)', ['Left index ix9_data_contract_v1 of data_contract_v1 (price)']])]

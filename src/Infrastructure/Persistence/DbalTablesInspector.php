@@ -17,6 +17,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Schema\Column;
 use Doctrine\DBAL\Schema\ColumnDiff;
+use Doctrine\DBAL\Schema\ComparatorConfig;
 use Doctrine\DBAL\Schema\ForeignKeyConstraint;
 use Doctrine\DBAL\Schema\Name\OptionallyQualifiedName;
 use Doctrine\DBAL\Schema\Table;
@@ -89,7 +90,7 @@ final readonly class DbalTablesInspector implements TablesInspector
     {
         $schema = $this->connection->createSchemaManager();
         $present = $schema->introspectTable($name);
-        $difference = $schema->createComparator()->compareTables($present, $wanted);
+        $difference = $schema->createComparator(new ComparatorConfig()->withDetectRenamedColumns(false))->compareTables($present, $wanted);
         $kept = $name === TypeTableNames::objects($type->definition->name) ? array_map(static fn(int $major): string => TypeTableNames::owner(new MajorVersion($major)), $beside) : [];
         $longest = TypeSchema::longestTexts($type->definition, $type->version->major)[$name] ?? null;
         $findings = [];
