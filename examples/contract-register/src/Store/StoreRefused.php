@@ -53,6 +53,14 @@ final class StoreRefused extends \RuntimeException
         return $referrers;
     }
 
+    /** Whether nothing but the filter was wrong, such as a value its field cannot have. */
+    public function isAboutTheFilter(): bool
+    {
+        $errors = $this->errors();
+
+        return $this->status === 400 && $errors !== [] && array_all($errors, static fn(array $error): bool => ($error['parameter'] ?? null) === 'filter');
+    }
+
     /** @return list<array<mixed>> */
     private function errors(): array
     {

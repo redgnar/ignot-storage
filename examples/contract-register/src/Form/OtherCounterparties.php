@@ -8,6 +8,7 @@ use ContractRegister\Store\Filter;
 use ContractRegister\Store\Finding;
 use ContractRegister\Store\ObjectType;
 use ContractRegister\Store\StoreReader;
+use ContractRegister\Store\StoreRefused;
 
 /** There are too many counterparties for a list to choose from, so a row of relations is asked for by the beginning of a name. */
 final readonly class OtherCounterparties
@@ -35,8 +36,17 @@ final readonly class OtherCounterparties
             }
 
             $begin = $relation['find'];
-            $page = $store->page(ObjectType::Counterparty, 'name,first_name,tax_number,born_on', new Filter()->beginsWith('name', $begin), 'name', limit: self::SHOWN);
-            $findings[] = new Finding(\sprintf('/relations/%d/other', $number), match (true) {
+            $place = \sprintf('/relations/%d/other', $number);
+
+            try {
+                $page = $store->page(ObjectType::Counterparty, 'name,first_name,tax_number,born_on', new Filter()->beginsWith('name', $begin), 'name', limit: self::SHOWN);
+            } catch (StoreRefused $refusal) {
+                $findings[] = $refusal->isAboutTheFilter() ? new Finding($place, 'This cannot be searched for. Type only the beginning of the name.') : throw $refusal;
+
+                continue;
+            }
+
+            $findings[] = new Finding($place, match (true) {
                 $page->objects === [] => \sprintf('Nobody has a name that begins with “%s”, in the same case of letters.', $begin),
                 $page->next !== null => \sprintf('These are the first %d whose name begins with “%s”. Choose one, or type more of the name.', self::SHOWN, $begin),
                 default => \sprintf('These names begin with “%s”. Choose one.', $begin),

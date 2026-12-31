@@ -8,6 +8,7 @@ use ContractRegister\Store\Filter;
 use ContractRegister\Store\Finding;
 use ContractRegister\Store\ObjectType;
 use ContractRegister\Store\StoreReader;
+use ContractRegister\Store\StoreRefused;
 
 /** What the type cannot say: fields that depend on others, and a number that no other contract has. */
 final readonly class ContractRules
@@ -33,10 +34,17 @@ final readonly class ContractRules
         ]));
     }
 
-    /** Two that are saved at the same moment can still get the same number. */
+    /** Nothing keeps a number from being given between this question and the write, whether that saves or restores. */
     private function isTaken(string $number, string $id): bool
     {
-        foreach ($this->store->page(ObjectType::Contract, 'number', new Filter()->equal('number', $number), limit: 2)->objects as $contract) {
+        try {
+            $contracts = $this->store->page(ObjectType::Contract, 'number', new Filter()->equal('number', $number), limit: 2)->objects;
+        } catch (StoreRefused $refusal) {
+            // No contract can have it, and the write will say why.
+            return $refusal->isAboutTheFilter() ? false : throw $refusal;
+        }
+
+        foreach ($contracts as $contract) {
             if ($contract->id !== $id) {
                 return true;
             }

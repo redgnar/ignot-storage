@@ -39,9 +39,10 @@ final readonly class FormValues
         return self::of($content);
     }
 
+    /** The value is taken as it is, so a row that is empty for the moment keeps its number. */
     public function with(string $field, mixed $value): self
     {
-        return self::of([$field => $value] + $this->fields);
+        return new self([$field => $value] + $this->fields);
     }
 
     public function text(string $field): string
