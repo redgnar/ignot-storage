@@ -6,6 +6,7 @@ namespace App\Infrastructure\Storage;
 
 use League\Flysystem\Config;
 use League\Flysystem\Local\LocalFilesystemAdapter;
+use League\Flysystem\UnableToDeleteFile;
 
 /** A directory in which a file is there in whole or not at all, also when a write breaks off. */
 final class WholeFilesAdapter extends LocalFilesystemAdapter
@@ -33,11 +34,18 @@ final class WholeFilesAdapter extends LocalFilesystemAdapter
     /** Also what a write left behind when its process was killed. */
     public function delete(string $path): void
     {
-        parent::delete($path);
         $directory = $this->root . '/' . self::UNFINISHED;
+        $holder = \dirname($this->root . '/' . $path);
+
+        // Every write makes the first directory. Without it, or without the right to look, a file only seems to be gone.
+        if (!is_dir($directory) || !is_readable($directory) || !is_executable($directory) || (is_dir($holder) && !is_executable($holder))) {
+            throw UnableToDeleteFile::atLocation($path, 'This is not the directory the files are written to, or it cannot be read.');
+        }
+
+        parent::delete($path);
 
         // They have a directory of their own because it is short, however many files there are.
-        foreach (is_dir($directory) ? new \FilesystemIterator($directory) : [] as $file) {
+        foreach (new \FilesystemIterator($directory) as $file) {
             if ($file instanceof \SplFileInfo && str_starts_with(self::UNFINISHED . '/' . $file->getFilename(), self::unfinished($path))) {
                 parent::delete(self::UNFINISHED . '/' . $file->getFilename());
             }

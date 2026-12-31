@@ -241,3 +241,10 @@ level. What it shows counts in the limits of a selection.
 - **Files count among the 10 000 objects a request can open**, each as often as it is shown, and what is shown of them among the values and the bytes.
 - **A revision shows a file as its id**, like a reference: it opens nothing.
 - What is shown is read in the moment of the objects, so a file is never gone from an object that still names it.
+
+### The review of all four blocks
+
+- **A directory that is not the storage is not an empty storage.** Flysystem takes a file it cannot see for one that is gone. A purge run by another user, or without the volume, forgot the rows and
+  left the bytes. Now it needs the directory every write makes.
+- **A silent S3 server held every worker for minutes**, because the client waits 60 seconds and tries three more times. Now it is given up when nothing moves for 20.
+  A plain limit of silence would have cut off every upload that takes longer than it, because the server only speaks at the end.
