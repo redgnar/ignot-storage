@@ -124,6 +124,33 @@ final class PagesTest extends TestCase
         yield 'nobody' => ['/counterparties/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11', 404, '0195c1a2'];
     }
 
+    public function testAStoreThatIsNotThereIsSaidAtOnce(): void
+    {
+        // GIVEN
+        $_SERVER['STORE_URL'] = 'http://nowhere.invalid';
+        $start = microtime(true);
+
+        try {
+            // WHEN
+            $page = self::page('/contracts', 503);
+        } finally {
+            $_SERVER['STORE_URL'] = RunningStore::URL;
+        }
+
+        // THEN
+        self::assertStringContainsString('does not answer', $page->filter('main')->text());
+        self::assertLessThan(5.0, microtime(true) - $start);
+    }
+
+    public function testTheChosenOrderStaysWhenTheFilterChanges(): void
+    {
+        // WHEN
+        $form = self::page('/contracts?sort=-starts_on')->filter('form')->form();
+
+        // THEN
+        self::assertSame('-starts_on', $form->getValues()['sort']);
+    }
+
     /** @return list<string> */
     private static function rows(string $path): array
     {

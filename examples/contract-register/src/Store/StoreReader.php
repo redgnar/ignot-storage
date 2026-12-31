@@ -34,7 +34,7 @@ final readonly class StoreReader
     /** @param array<string, string> $query */
     private function get(string $path, array $query): mixed
     {
-        $response = $this->http->request('GET', $path, ['query' => $query]);
+        $response = $this->http->request('GET', $path, ['query' => $query, 'max_retries' => 0]);
 
         if ($response->getStatusCode() !== 200) {
             throw new StoreRefused('GET ' . $path, $response->getStatusCode(), $response->getContent(false));

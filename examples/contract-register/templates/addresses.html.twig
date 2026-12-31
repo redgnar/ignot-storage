@@ -5,6 +5,7 @@
     {% set sort = parameters.get('sort', 'city') %}
     <h1>Addresses</h1>
     <form>
+        {% if parameters.get('sort') %}<input type="hidden" name="sort" value="{{ parameters.get('sort') }}">{% endif %}
         <label>City begins with <input name="city" value="{{ parameters.get('city') }}"></label>
         <label>Postal code begins with <input name="postal_code" value="{{ parameters.get('postal_code') }}"></label>
         <button>Show</button>

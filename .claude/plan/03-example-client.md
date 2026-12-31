@@ -96,7 +96,7 @@ fixed at once in a merge request of its own.
 - **Whoever looks for a city gets a list of addresses**, each with its counterparty, instead of a list of counterparties. For looking somebody up that is enough. The contracts of the counterparties of a city
   would still need a query for each hundred of them, so 5 stays in the list, below the others.
 - **The issues of a counterparty are found through the contracts on the page**, with one more request, for the same reason.
-- **The client must not repeat a list that took too long.** It repeated every `503` five times, so a list given up after 5 seconds would have been asked for 30 seconds. Only writes are repeated now.
+- **The client must not repeat a list that took too long.** It repeated every `503` five times, so a list given up after 5 seconds would have been asked for 30 seconds. Only writes are repeated now, and a store that does not answer at all is reported at once.
 - **Choosing who one is comes with block 3**, because reading asks for no caller.
 
 Whole pages with 4.5 million objects behind them, in the mode for development, medians of nine: 52 to 131 ms for the lists of counterparties and addresses, 90 ms for all contracts, 205 ms for a card,

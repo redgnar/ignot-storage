@@ -5,6 +5,7 @@
     {% set sort = parameters.get('sort', 'ends_on') %}
     <h1>Contracts</h1>
     <form>
+        {% if parameters.get('sort') %}<input type="hidden" name="sort" value="{{ parameters.get('sort') }}">{% endif %}
         <label>Number <input name="number" value="{{ parameters.get('number') }}"></label>
         {{ show.choice('unit', 'Unit', units, parameters.get('unit')) }}
         {{ show.choice('status', 'Status', {draft: 'draft', active: 'active', terminated: 'terminated', ended: 'ended'}, parameters.get('status')) }}

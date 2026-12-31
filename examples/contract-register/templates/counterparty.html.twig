@@ -14,8 +14,8 @@
         {% if it.contact %}<dt>Contact</dt><dd>{{ it.contact.first_name }} {{ it.contact.last_name }}</dd>{% endif %}
         {% if it.known_since %}<dt>Known since</dt><dd>{{ it.known_since }}</dd>{% endif %}
         {% if it.tags %}<dt>Tags</dt><dd>{% for tag in it.tags %}<span class="tag">{{ tag }}</span> {% endfor %}</dd>{% endif %}
-        {# Whoever a relation was with can be deleted, and the entry stays. #}
-        {% for relation in it.relations|filter(relation => relation.other is defined) %}
+        {# Whoever a relation was with can be deleted, and the entry stays. One with oneself is a plain id. #}
+        {% for relation in it.relations|filter(relation => relation.other is defined and relation.other is iterable) %}
             <dt>{{ show.words(relation.kind)|capitalize }}</dt><dd><a href="{{ path('counterparty', {id: relation.other.id}) }}">{{ show.name(relation.other) }}</a>{{ relation.since is defined ? ' since ' ~ relation.since }}</dd>
         {% endfor %}
     </dl>
@@ -24,6 +24,7 @@
     <dl>
         {% for address in it.counterparty_address.objects %}<dt>{{ address.kind|capitalize }}</dt><dd>{{ address.street }}, {{ address.postal_code ?? '' }} {{ address.city }}</dd>{% else %}<dd class="empty">None.</dd>{% endfor %}
     </dl>
+    {% if it.counterparty_address.next is not null %}<p class="empty">There are more.</p>{% endif %}
 
     <h2>Contracts</h2>
     <div class="table"><table>
