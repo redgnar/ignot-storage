@@ -8,6 +8,7 @@ use App\Application\Objects\DeleteObject;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
@@ -19,7 +20,7 @@ final readonly class DeleteObjectAction
 {
     public function __construct(private DeleteObject $deleteObject) {}
 
-    #[Route('/objects/{type}/{id}', name: 'delete_object', requirements: ['type' => TypeName::PATTERN], methods: ['DELETE'])]
+    #[Route('/objects/{type}/{id}', name: 'delete_object', requirements: ['type' => TypeName::PATTERN], defaults: Door::MANAGEMENT_ONLY, methods: ['DELETE'])]
     #[OA\Delete(
         summary: 'Deletes an object.',
         description: 'It can be sent again, and changes nothing then. What points at it keeps it, loses the reference or is deleted too, as each reference field says. An object of a versioned type can be brought back by restoring one of its revisions, unless it is deleted with "erase", which removes their content too and is for types that are "erasable".',

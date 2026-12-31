@@ -8,6 +8,7 @@ use App\Application\Objects\WriteObject;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,7 +21,7 @@ final readonly class WriteObjectAction
 {
     public function __construct(private WriteObject $writeObject, private UrlGeneratorInterface $urls) {}
 
-    #[Route('/objects/{type}/{id}', name: 'write_object', requirements: ['type' => TypeName::PATTERN], methods: ['PUT'])]
+    #[Route('/objects/{type}/{id}', name: 'write_object', requirements: ['type' => TypeName::PATTERN], defaults: Door::MANAGEMENT_ONLY, methods: ['PUT'])]
     #[OA\Put(
         summary: 'Creates an object, or replaces its content.',
         description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards.',

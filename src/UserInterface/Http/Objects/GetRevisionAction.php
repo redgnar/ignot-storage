@@ -8,6 +8,7 @@ use App\Application\Objects\GetRevision;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,7 +21,7 @@ final readonly class GetRevisionAction
 {
     public function __construct(private GetRevision $getRevision) {}
 
-    #[Route('/objects/{type}/{id}/revisions/{revision}', name: 'get_revision', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
+    #[Route('/objects/{type}/{id}/revisions/{revision}', name: 'get_revision', requirements: ['type' => TypeName::PATTERN], defaults: Door::BOTH, methods: ['GET'])]
     #[OA\Get(summary: 'One revision of an object, with every field of its type or those "select" names.')]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Parameter(name: 'revision', in: 'path', required: true, schema: new OA\Schema(type: 'integer', maximum: RevisionNumber::MAX, minimum: 1))]

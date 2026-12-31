@@ -9,6 +9,7 @@ use App\Application\Objects\ListParameters;
 use App\Application\Objects\ShownObject;
 use App\Application\PageSize;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,7 +24,7 @@ final readonly class ListObjectsAction
 
     public function __construct(private ListObjects $listObjects) {}
 
-    #[Route('/objects/{type}', name: 'list_objects', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
+    #[Route('/objects/{type}', name: 'list_objects', requirements: ['type' => TypeName::PATTERN], defaults: Door::BOTH, methods: ['GET'])]
     #[OA\Get(
         summary: 'Objects of a type, a page at a time.',
         description: self::SELECT . ' "filter" is a condition on filterable fields, such as: status == \'open\' and total > 100. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.',

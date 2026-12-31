@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http;
 
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Attribute\AsController;
@@ -12,7 +13,9 @@ use Symfony\Component\Routing\Attribute\Route;
 #[AsController]
 final class HealthAction
 {
-    #[Route('/health', name: 'health', methods: ['GET'])]
+    public const string PATH = '/health';
+
+    #[Route(self::PATH, name: 'health', defaults: Door::BOTH, methods: ['GET'])]
     #[OA\Get(summary: 'The process answers requests. Says nothing about the database.')]
     #[OA\Response(
         response: 200,

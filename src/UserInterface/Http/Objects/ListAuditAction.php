@@ -11,6 +11,7 @@ use App\Domain\Objects\ChangeNumber;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,7 +24,7 @@ final readonly class ListAuditAction
 {
     public function __construct(private ListAudit $listAudit) {}
 
-    #[Route('/objects/{type}/{id}/audit', name: 'list_audit', requirements: ['type' => TypeName::PATTERN], methods: ['GET'])]
+    #[Route('/objects/{type}/{id}/audit', name: 'list_audit', requirements: ['type' => TypeName::PATTERN], defaults: Door::BOTH, methods: ['GET'])]
     #[OA\Get(
         summary: 'Who changed an object, when, and which of its fields. Newest first.',
         description: 'The "next" of a page is the "cursor" of the one after it.',
