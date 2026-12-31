@@ -223,3 +223,15 @@ level. What it shows counts in the limits of a selection.
 - **A download has the length in `Content-Length`**, and 64 MiB came through a worker of 256 MB with their hash. The first measurement had not sent the header itself.
 - **Symfony writes `charset=utf-8` behind every text**, also behind a CSV in another encoding. A download says only what was uploaded.
 - The answer is a plain `StreamedResponse`: RoadRunner's bundle does not stream a class that extends it.
+
+### Block 3
+
+- **What breaks off in a directory lies in `.unfinished`**, not next to the file. A purge of a file also takes what its broken uploads left, and it does not have to list a directory with all the files of a
+  type for that. What a purge does not reach, the check reports after a day.
+- **There is a column `removed_at`**: without it nobody could say that a purge is late.
+- **The row is locked while the bytes go**, so nobody can upload under the id in between. An upload that ends when its row is gone removes its own bytes, and answers `410`.
+- **Uploading a file again gives it new time.** Otherwise a caller that repeats an upload after a day would get `204` for a file the purge is about to take.
+- **A file somebody is writing about is left for the next purge**, instead of ending the whole run.
+- The line about a file nobody named goes to the output of the command, not to the log of the service. It has no name of the file, which can be personal.
+- **A file nobody named is known by its row, not by the purge that found it.** Of two purges at once, one could mark the file and the other remove it, and neither wrote the line.
+- The check does not report what is younger than a day: it can be the work of somebody right now.

@@ -13,6 +13,7 @@ use App\Application\Objects\Port\ReferrerReader;
 use App\Application\Objects\Port\WriteTransaction;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
+use App\Domain\Files\FileRepository;
 use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ClearedReferences;
@@ -34,6 +35,7 @@ final readonly class DeleteObject
         private WriteTransaction $transaction,
         private ObjectRepository $objects,
         private ReferrerReader $referrers,
+        private FileRepository $files,
         private ClockInterface $clock,
     ) {}
 
@@ -75,6 +77,7 @@ final readonly class DeleteObject
             // From here on nothing can start to point at what is deleted.
             $this->refuseIfKept($deletion, $id);
             $this->lockWhatIsCleared($deletion);
+            $this->removeFiles($deletion, $erase, $authorship);
             $this->save($deletion, $authorship);
 
             return $object->revision;
@@ -150,6 +153,17 @@ final readonly class DeleteObject
             }
 
             $this->objects->lock($field->type, $cleared, false);
+        }
+    }
+
+    /** Before the objects are saved, which the writes of others wait for. */
+    private function removeFiles(Deletion $deletion, bool $erase, Authorship $authorship): void
+    {
+        foreach ($deletion->types() as $type) {
+            // A deleted object of a versioned type can come back, and needs its files then.
+            if ($type->definition->fields->haveFiles() && ($erase || !$type->definition->versioned)) {
+                $this->files->remove($type, $this->files->ofObjects($type, $deletion->idsOf($type->definition->name)), $authorship->at);
+            }
         }
     }
 

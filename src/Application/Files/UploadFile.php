@@ -14,6 +14,7 @@ use App\Application\Objects\QueryFinding;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
 use App\Domain\Files\Exception\FileIdTaken;
+use App\Domain\Files\Exception\FileIsRemoved;
 use App\Domain\Files\Exception\FileNotAccepted;
 use App\Domain\Files\Exception\FileTooLarge;
 use App\Domain\Files\FileFacts;
@@ -50,6 +51,7 @@ final readonly class UploadFile
      * @throws FileTooLarge
      * @throws FileNotAccepted
      * @throws FileIdTaken
+     * @throws FileIsRemoved when it had been uploaded before, and was removed since
      * @throws WriteInterrupted
      */
     public function __invoke(TypeName $typeName, FileId $id, string $path, FileUpload $upload, CallerIdentity $caller): bool
@@ -69,12 +71,14 @@ final readonly class UploadFile
         // Committed before the first byte is stored, so that no byte is there without a row that knows of it.
         $file = $this->transaction->run(function () use ($type, $id, $field, $facts, $caller): StoredFile {
             $file = $this->files->find($type, $id);
+            $authorship = new Authorship($caller, $this->clock->now());
 
             if ($file === null) {
-                $file = StoredFile::upload($id, $field, $facts, new Authorship($caller, $this->clock->now()));
+                $file = StoredFile::upload($id, $field, $facts, $authorship);
                 $this->files->add($type, $file);
             } else {
-                $file->uploadAgain($field, $facts);
+                $file->uploadAgain($field, $facts, $authorship);
+                $this->files->save($type, $file);
             }
 
             return $file;
@@ -86,8 +90,15 @@ final readonly class UploadFile
 
         $this->storage->put($typeName, $id, $upload->content);
         $this->transaction->run(function () use ($type, $id): void {
-            // Sent twice at once, it can be complete already and belong to an object.
-            $file = $this->files->find($type, $id) ?? throw new \LogicException('A file that is uploaded has a row.');
+            // Sent twice at once, it can be complete already and belong to an object, or be gone with it.
+            $file = $this->files->find($type, $id);
+
+            if ($file === null) {
+                $this->storage->remove($type->definition->name, $id);
+
+                throw FileIsRemoved::of($id);
+            }
+
             $file->complete();
             $this->files->save($type, $file);
         });

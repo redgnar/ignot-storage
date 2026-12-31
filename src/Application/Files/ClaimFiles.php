@@ -39,6 +39,6 @@ final readonly class ClaimFiles
             }
         }
 
-        return new FileClaim(new FileIds(...$new), ErrorReport::of(...$findings));
+        return new FileClaim($ids, new FileIds(...$new), ErrorReport::of(...$findings));
     }
 }

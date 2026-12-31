@@ -41,6 +41,7 @@ final readonly class DownloadFileAction
     #[OA\Response(response: 304, description: 'The caller has these bytes already.')]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 410, ref: '#/components/responses/Problem')]
     public function __invoke(TypeName $type, FileId $id, Request $request): Response
     {
         $download = ($this->downloadFile)($type, $id);

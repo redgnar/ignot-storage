@@ -93,6 +93,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new DbalWriteTransaction($connection, 1),
             $objects ?? self::repository($connection),
             new DbalReferrerReader($connection, $types),
+            new DbalFileRepository($connection),
             self::clock('14:00:00', $meanwhile),
         )(new TypeName($type), new ObjectId(self::id($number)), $erase, new CallerIdentity('jan'))->value;
     }

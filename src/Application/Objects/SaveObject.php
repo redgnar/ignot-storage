@@ -8,6 +8,7 @@ use App\Application\Files\ClaimFiles;
 use App\Domain\Files\FileRepository;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\ObjectContentParser;
+use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Type;
 use Ingot\Error\ErrorReport;
@@ -28,12 +29,15 @@ final readonly class SaveObject
         $findings = ErrorReport::of(...\array_slice([...$references->errors, ...$claim->findings->errors], 0, ObjectContentParser::MAX_FINDINGS));
 
         if ($findings->isEmpty()) {
+            // Without revisions nothing can bring back a file that is not named any more.
+            if (!$type->definition->versioned && $type->definition->fields->haveFiles()) {
+                $this->files->remove($type, $this->files->ofObjects($type, new ObjectIds($object->id))->without($claim->named), $object->changed->at);
+            }
+
             $this->objects->save($type, $object);
 
             // Only now is there an object they can belong to.
-            if (\count($claim->new) > 0) {
-                $this->files->give($type, $claim->new, $object->id);
-            }
+            $this->files->give($type, $claim->new, $object->id);
         }
 
         return $findings;

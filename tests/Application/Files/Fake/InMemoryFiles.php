@@ -8,9 +8,11 @@ use App\Application\Files\Port\FileReader;
 use App\Domain\Files\FileId;
 use App\Domain\Files\FileIds;
 use App\Domain\Files\FileRepository;
+use App\Domain\Files\FileState;
 use App\Domain\Files\StoredFile;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectIds;
 use App\Domain\Types\Type;
 
 final class InMemoryFiles implements FileReader, FileRepository
@@ -47,6 +49,51 @@ final class InMemoryFiles implements FileReader, FileRepository
         foreach ($ids as $id) {
             $this->files[self::key($type, $id)]->giveTo($object, $this->files[self::key($type, $id)]->field);
         }
+    }
+
+    public function ofObjects(Type $type, ObjectIds $objects): FileIds
+    {
+        return self::ids(array_filter($this->all($type), static fn(StoredFile $file): bool => $file->object !== null && $objects->has($file->object) && !$file->isRemoved()));
+    }
+
+    public function remove(Type $type, FileIds $ids, \DateTimeImmutable $now): void
+    {
+        foreach ($ids as $id) {
+            $file = $this->files[self::key($type, $id)];
+            $this->files[self::key($type, $id)] = new StoredFile($file->id, $file->field, $file->facts, $file->uploaded, FileState::Removing, $file->object, $now);
+        }
+    }
+
+    public function toRemove(Type $type, \DateTimeImmutable $uploadedBefore, ?FileId $after, int $limit): FileIds
+    {
+        return self::ids(\array_slice(array_filter(
+            $this->all($type),
+            static fn(StoredFile $file): bool => ($after === null || $file->id->value > $after->value) && ($file->isRemoved() || ($file->object === null && $file->uploaded->at < $uploadedBefore)),
+        ), 0, $limit));
+    }
+
+    public function delete(Type $type, FileId $id): void
+    {
+        unset($this->files[self::key($type, $id)]);
+    }
+
+    public function page(Type $type, ?FileId $after, int $limit): StoredFiles
+    {
+        return new StoredFiles(...\array_slice(array_filter($this->all($type), static fn(StoredFile $file): bool => $after === null || $file->id->value > $after->value), 0, $limit));
+    }
+
+    /** @return array<string, StoredFile> */
+    private function all(Type $type): array
+    {
+        ksort($this->files, \SORT_STRING);
+
+        return array_filter($this->files, static fn(string $key): bool => str_starts_with($key, $type->definition->name->value . '/'), \ARRAY_FILTER_USE_KEY);
+    }
+
+    /** @param array<StoredFile> $files */
+    private static function ids(array $files): FileIds
+    {
+        return new FileIds(...array_values(array_map(static fn(StoredFile $file): FileId => $file->id, $files)));
     }
 
     private static function key(Type $type, FileId $id): string

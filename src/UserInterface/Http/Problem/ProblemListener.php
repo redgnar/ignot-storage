@@ -21,6 +21,7 @@ use App\Application\Objects\QueryFinding;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Domain\Files\Exception\FileIdTaken;
+use App\Domain\Files\Exception\FileIsRemoved;
 use App\Domain\Files\Exception\FileNotAccepted;
 use App\Domain\Files\Exception\FileTooLarge;
 use App\Domain\Objects\Exception\ObjectIsDeleted;
@@ -57,7 +58,7 @@ final class ProblemListener
             $exception instanceof FileNotAccepted => new Problem(Response::HTTP_UNPROCESSABLE_ENTITY, 'The file is not accepted.', [['part' => 'file', 'code' => $exception->finding, 'message' => $exception->getMessage()]])->toResponse(),
             $exception instanceof FileIdTaken, $exception instanceof TypeAlreadyDefined, $exception instanceof ChangeNotReached, $exception instanceof TypeNotAudited, $exception instanceof TypeNotVersioned, $exception instanceof TypeNotErasable, $exception instanceof DeletionTooLarge, $exception instanceof RevisionWithoutContent => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
             $exception instanceof FileNotFound, $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound, $exception instanceof RevisionNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
-            $exception instanceof ObjectIsDeleted => new Problem(Response::HTTP_GONE, $exception->getMessage())->toResponse(),
+            $exception instanceof ObjectIsDeleted, $exception instanceof FileIsRemoved => new Problem(Response::HTTP_GONE, $exception->getMessage())->toResponse(),
             $exception instanceof UnexpectedRevision => new Problem(Response::HTTP_PRECONDITION_FAILED, $exception->getMessage())->toResponse(),
             $exception instanceof DefinitionLockTaken, $exception instanceof WriteInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),
             $exception instanceof ReadInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(),

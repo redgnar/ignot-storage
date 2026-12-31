@@ -12,11 +12,13 @@ use App\Domain\Files\FileId;
 use App\Domain\Files\FileName;
 use App\Domain\Files\FileSize;
 use App\Domain\Files\StoredFile;
+use App\Domain\Files\StoredFiles;
 use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\MediaType;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
@@ -37,16 +39,20 @@ final class StoredFileTest extends TestCase
         self::assertSame([false, true], [$before, $file->isStored()]);
     }
 
-    public function testTheSameFileCanBeSentAgain(): void
+    public function testTheSameFileCanBeSentAgainAndHasNewTimeUntilAnObjectHasIt(): void
     {
         // GIVEN
         $file = self::file();
 
-        // THEN
-        $this->expectNotToPerformAssertions();
-
         // WHEN
-        $file->uploadAgain(new FieldPath('scan'), self::facts());
+        $file->uploadAgain(new FieldPath('scan'), self::facts(), self::authorship('2027-01-02'));
+        $unclaimed = $file->uploaded->at;
+        $file->complete();
+        $file->giveTo(self::object(1), new FieldPath('scan'));
+        $file->uploadAgain(new FieldPath('scan'), self::facts(), self::authorship('2027-01-03'));
+
+        // THEN
+        self::assertEquals([new \DateTimeImmutable('2027-01-02'), new \DateTimeImmutable('2027-01-02')], [$unclaimed, $file->uploaded->at]);
     }
 
     #[TestWith(['photo', 'a.pdf', 'application/pdf', 3, 'a'])]
@@ -64,7 +70,7 @@ final class StoredFileTest extends TestCase
         $this->expectExceptionMessage('The id "' . self::ID . '" belongs to another file');
 
         // WHEN
-        $file->uploadAgain(new FieldPath($field), self::facts($name, $mediaType, $size, $digit));
+        $file->uploadAgain(new FieldPath($field), self::facts($name, $mediaType, $size, $digit), self::authorship('2026-12-30'));
     }
 
     public function testItBelongsToTheObjectThatNamedItFirst(): void
@@ -111,6 +117,70 @@ final class StoredFileTest extends TestCase
         }
     }
 
+    public function testAFileNoObjectNamedInTimeIsRemoved(): void
+    {
+        // GIVEN
+        $file = self::file();
+        $file->complete();
+        $now = new \DateTimeImmutable('2027-01-01');
+
+        // WHEN
+        $removed = array_map(static fn(string $before): bool => $file->abandon(new \DateTimeImmutable($before), $now), ['2026-12-30', '2026-12-30 00:00:01', '2026-12-31']);
+
+        // THEN
+        self::assertSame([false, true, false], $removed);
+        self::assertTrue($file->isRemoved());
+        self::assertFalse($file->isStored());
+        self::assertSame($now, $file->removed);
+    }
+
+    public function testAFileOfAnObjectIsNotAbandoned(): void
+    {
+        // GIVEN
+        $file = self::file();
+        $file->complete();
+        $file->giveTo(self::object(1), new FieldPath('scan'));
+
+        // THEN
+        self::assertFalse($file->abandon(new \DateTimeImmutable('2027-01-01'), new \DateTimeImmutable('2027-01-01')));
+        self::assertTrue($file->isStored());
+        self::assertNull($file->removed);
+    }
+
+    public function testStoredFilesAreGivenOneByOne(): void
+    {
+        // GIVEN
+        $file = self::file();
+        $files = new StoredFiles($file);
+
+        // THEN
+        self::assertSame([$file], iterator_to_array($files));
+        self::assertCount(1, $files);
+    }
+
+    /** @param \Closure(StoredFile): mixed $use */
+    #[DataProvider('uses')]
+    public function testNobodyCanUseAFileThatIsRemoved(\Closure $use, string $message): void
+    {
+        // GIVEN
+        $file = self::file();
+        $file->abandon(new \DateTimeImmutable('2027-01-01'), new \DateTimeImmutable('2027-01-01'));
+
+        // THEN
+        $this->expectExceptionMessage($message);
+
+        // WHEN
+        $use($file);
+    }
+
+    /** @return iterable<string, array{\Closure(StoredFile): mixed, string}> */
+    public static function uses(): iterable
+    {
+        yield 'uploading it again' => [static fn(StoredFile $file) => $file->uploadAgain(new FieldPath('scan'), self::facts(), self::authorship('2027-01-01')), 'The file "' . self::ID . '" was removed.'];
+        yield 'the end of an upload' => [static fn(StoredFile $file) => $file->complete(), 'The file "' . self::ID . '" was removed.'];
+        yield 'naming it' => [static fn(StoredFile $file): bool => $file->giveTo(self::object(1), new FieldPath('scan')), 'There is no file "' . self::ID . '"'];
+    }
+
     private static function object(int $number): ObjectId
     {
         return new ObjectId(\sprintf('0195c1a2-7b3e-7f10-9c44-%012d', $number));
@@ -118,7 +188,12 @@ final class StoredFileTest extends TestCase
 
     private static function file(): StoredFile
     {
-        return StoredFile::upload(new FileId(self::ID), new FieldPath('scan'), self::facts(), new Authorship(new CallerIdentity('anna'), new \DateTimeImmutable('2026-12-30')));
+        return StoredFile::upload(new FileId(self::ID), new FieldPath('scan'), self::facts(), self::authorship('2026-12-30'));
+    }
+
+    private static function authorship(string $day): Authorship
+    {
+        return new Authorship(new CallerIdentity('anna'), new \DateTimeImmutable($day));
     }
 
     private static function facts(string $name = 'a.pdf', string $mediaType = 'application/pdf', int $size = 3, string $digit = 'a'): FileFacts
