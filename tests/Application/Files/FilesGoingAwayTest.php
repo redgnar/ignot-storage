@@ -16,6 +16,7 @@ use App\Application\Files\TypesWithFiles;
 use App\Application\Files\UploadFile;
 use App\Application\Objects\DeleteObject;
 use App\Application\Objects\ObjectDocument;
+use App\Application\Objects\Port\WriteTransaction;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\GetType;
 use App\Domain\Files\Exception\FileIsRemoved;
@@ -234,6 +235,72 @@ final class FilesGoingAwayTest extends DefinitionTestCase
         // THEN
         self::assertCount(501, $this->purge());
         self::assertSame([], $this->storage->places);
+    }
+
+    public function testAFileThatCannotBeRemovedIsTriedOnceInARun(): void
+    {
+        // GIVEN
+        for ($number = 1; $number <= 501; ++$number) {
+            $this->upload('plain', $number);
+        }
+
+        $this->clock->modify('+25 hours');
+        $this->storage->failure = new \RuntimeException('Not allowed.');
+
+        // THEN
+        self::assertCount(501, $this->purge());
+    }
+
+    public function testAPurgeThatIsBehindAnotherLeavesTheNewFileUnderTheId(): void
+    {
+        // GIVEN
+        $this->upload('plain', 1);
+        $this->clock->modify('+25 hours');
+        $transaction = new class (function (): void {
+            $this->purge();
+            $this->upload('plain', 1);
+        }) implements WriteTransaction {
+            private int $runs = 0;
+
+            /** @param \Closure(): void $beforeTheSecond */
+            public function __construct(private readonly \Closure $beforeTheSecond) {}
+
+            public function run(callable $work): mixed
+            {
+                if (++$this->runs === 2) {
+                    ($this->beforeTheSecond)();
+                }
+
+                return $work();
+            }
+        };
+
+        // WHEN
+        $purged = iterator_to_array(new PurgeFiles($this->typesWithFiles(), $transaction, $this->files, $this->storage, $this->clock)(), false);
+
+        // THEN
+        self::assertSame([], $purged);
+        self::assertSame(['plain/' . self::id(1)], array_keys($this->storage->places));
+        self::assertTrue($this->files->find($this->type('plain'), new FileId(self::id(1)))?->isStored());
+    }
+
+    public function testTheFilesOfEveryTypeAreLookedAfter(): void
+    {
+        // GIVEN
+        $names = [];
+
+        for ($number = 1; $number <= 101; ++$number) {
+            $names[] = $name = \sprintf('t%03d', $number);
+            $type = Type::define($this->types->nextId(), new TypeDefinitionParser()->parse(self::document(['name' => $name, 'fields' => [self::field(['name' => 'scan', 'kind' => 'file'])]])), $this->clock->now());
+            $type->activate();
+            $this->types->save($type);
+        }
+
+        // WHEN
+        $found = array_map(static fn(Type $type): string => $type->definition->name->value, iterator_to_array(new TypesWithFiles(new InMemoryCatalogue($names), new GetType($this->types)), false));
+
+        // THEN
+        self::assertSame($names, $found);
     }
 
     public function testAFileIsNotTakenUpAgainOnceItIsRemoved(): void

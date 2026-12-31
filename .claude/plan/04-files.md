@@ -256,5 +256,8 @@ level. What it shows counts in the limits of a selection.
 - **A purge ends early when failures have taken a minute.** A silent storage would have cost 20 seconds for each file, and cron would have started the next purges beside it.
 - **Uploading a file again brings back bytes the storage lost.** It answered `204` and changed nothing, so a file lost with a restored storage could not be repaired by its caller.
 - **`FILE_STORAGE_URL` has no default outside Docker Compose.** Symfony reads `.env.dist` where there is no `.env`, so a production without the variable kept files inside its container.
+- **Bytes come back only to the file they belong to.** Between the look into the storage and the lock, the id could have been erased, purged and used again for another file.
+- **The purge also stops while copies are made**, or a file the copied database names can be in neither copy.
+- After a power failure the new name of a file can be lost although its bytes are on the disk. The check reports it, and sending the file again repairs it, so the directory is not synchronised too.
 - Reviewed and left: `201` of an upload has no `Location`, because there is nothing to read until an object names the file. A form with a part named `file[name]` ends in `500` inside the
   RoadRunner bundle, before any code of the service.
