@@ -8,6 +8,9 @@ use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\Port\ObjectSnapshot;
 use App\Application\Objects\Selection\Selection;
+use App\Domain\Files\FileId;
+use App\Domain\Files\FileIds;
+use App\Domain\Files\ObjectFiles;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectReferences;
@@ -28,7 +31,37 @@ final readonly class OpenedObjects
     public function addTo(ShownObject ...$level): void
     {
         while ($level !== []) {
+            $this->addFiles($level);
             $level = [...$this->openReferences($level), ...$this->addDependents($level)];
+        }
+    }
+
+    /** @param array<ShownObject> $level */
+    private function addFiles(array $level): void
+    {
+        $wanted = [];
+
+        foreach ($level as $shown) {
+            if (!$shown->selection->fields->haveFacts()) {
+                continue;
+            }
+
+            foreach (ObjectFiles::in($shown->view->fields, $shown->view->content) as $file) {
+                if ($shown->selection->fields->factsAt($file->at) !== null) {
+                    $wanted[$shown->selection->type->definition->name->value][] = [$shown, $file];
+                    $this->budget->count(1);
+                }
+            }
+        }
+
+        foreach ($wanted as $named) {
+            $files = $this->snapshot->files($named[0][0]->selection->type, new FileIds(...array_map(static fn(array $one): FileId => $one[1]->id, $named)));
+
+            foreach ($named as [$shown, $file]) {
+                $shown->addFiles($files);
+                $facts = $shown->factsAt($file->at, $file->id) ?? [];
+                $this->budget->weigh(\count($facts), \strlen(json_encode($facts, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES)));
+            }
         }
     }
 
@@ -70,7 +103,8 @@ final readonly class OpenedObjects
             foreach ($references as [$shown, $reference, $selection]) {
                 if (isset($views[$reference->id->value])) {
                     $opened[] = $target = new ShownObject($views[$reference->id->value], $selection, $shown);
-                    $this->budget->weigh($sizes[spl_object_id($selection)][$reference->id->value] ??= new ShownSize($target));
+                    $size = $sizes[spl_object_id($selection)][$reference->id->value] ??= new ShownSize($target);
+                    $this->budget->weigh($size->values, $size->bytes);
                     $shown->open($reference->at, $target);
                 }
             }
@@ -121,7 +155,8 @@ final readonly class OpenedObjects
                         $objects[] = $id;
                     } else {
                         $added[] = $objects[] = $object = new ShownObject($last, $selection, $shown);
-                        $this->budget->weigh(new ShownSize($object));
+                        $size = new ShownSize($object);
+                        $this->budget->weigh($size->values, $size->bytes);
                     }
                 }
 

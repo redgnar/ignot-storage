@@ -33,8 +33,8 @@ final readonly class CheckFiles
         $types = $bytes = [];
 
         foreach ($this->storage->places() as $place) {
-            if ($place->id !== null) {
-                $bytes[$place->path] = $place->written < $overdue;
+            if ($place->type !== null && $place->id !== null) {
+                $bytes[$place->type->value][$place->id->value] = $place->written < $overdue;
             } elseif ($place->written < $overdue) {
                 yield FileFinding::unknown($place->path);
             }
@@ -45,9 +45,8 @@ final readonly class CheckFiles
             $types[$name->value] = $type;
 
             foreach ($this->filesOf($type) as $file) {
-                $path = $name->value . '/' . $file->id->value;
-                $problem = $this->problemOf($type, $file, isset($bytes[$path]), $overdue, $abandoned);
-                unset($bytes[$path]);
+                $problem = $this->problemOf($type, $file, isset($bytes[$name->value][$file->id->value]), $overdue, $abandoned);
+                unset($bytes[$name->value][$file->id->value]);
 
                 if ($problem !== null) {
                     yield FileFinding::about($problem, $name, $file);
@@ -55,11 +54,11 @@ final readonly class CheckFiles
             }
         }
 
-        foreach (array_keys(array_filter($bytes)) as $path) {
-            [$name, $id] = explode('/', $path);
-
-            if (!$this->isKnown($types[$name] ?? null, new FileId($id)) && $this->storage->has(new TypeName($name), new FileId($id))) {
-                yield FileFinding::unknown($path);
+        foreach ($bytes as $name => $ids) {
+            foreach (array_keys(array_filter($ids)) as $id) {
+                if (!$this->isKnown($types[$name] ?? null, new FileId($id)) && $this->storage->has(new TypeName($name), new FileId($id))) {
+                    yield FileFinding::unknown($name . '/' . $id);
+                }
             }
         }
     }

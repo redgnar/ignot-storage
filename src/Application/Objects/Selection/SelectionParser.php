@@ -11,6 +11,7 @@ use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\FileField;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Field\StructureField;
@@ -134,9 +135,38 @@ final readonly class SelectionParser
             return new SelectedField($field, $inside);
         }
 
+        if ($holds instanceof FileField) {
+            return new SelectedField($field, facts: self::facts($name, $findings));
+        }
+
         $findings[] = self::finding('query.not_valid', \sprintf('"%s" has nothing inside to select.', $name->name));
 
         return new SelectedField($field);
+    }
+
+    /** @param list<QueryFinding> $findings */
+    private static function facts(SelectedName $file, array &$findings): SelectedFacts
+    {
+        $facts = [];
+        $seen = [];
+
+        foreach ($file->inside ?? [] as $name) {
+            $fact = $name->inside === null ? FileFact::tryFrom($name->name) : null;
+
+            if (isset($seen[$name->name])) {
+                $findings[] = self::finding('query.not_valid', \sprintf('"%s" is named twice.', $name->name));
+            } elseif ($name->name === self::EVERY_FIELD && $name->inside === null) {
+                array_push($facts, ...FileFact::cases());
+            } elseif ($fact === null) {
+                $findings[] = self::finding('query.unknown_field', \sprintf('Nothing called "%s" is known about the file "%s", only %s.', $name->name, $file->name, implode(', ', array_column(FileFact::cases(), 'value'))));
+            } else {
+                $facts[] = $fact;
+            }
+
+            $seen[$name->name] = true;
+        }
+
+        return new SelectedFacts(...$facts);
     }
 
     /**

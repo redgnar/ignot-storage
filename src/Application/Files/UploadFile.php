@@ -25,6 +25,7 @@ use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\FileField;
+use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 use Psr\Clock\ClockInterface;
 
@@ -40,7 +41,7 @@ final readonly class UploadFile
     ) {}
 
     /**
-     * An upload that broke off is finished by repeating it.
+     * An upload that broke off is finished by repeating it, and bytes the storage lost come back.
      *
      * @param string $path of the field, as it was asked for
      *
@@ -85,24 +86,32 @@ final readonly class UploadFile
         });
 
         if ($file->isStored()) {
+            if (!$this->storage->has($typeName, $id)) {
+                $this->bringBack($type, $file, $upload->content);
+            }
+
             return false;
         }
 
         $this->storage->put($typeName, $id, $upload->content);
         $this->transaction->run(function () use ($type, $id): void {
-            // Sent twice at once, it can be complete already and belong to an object, or be gone with it.
-            $file = $this->files->find($type, $id);
-
-            if ($file === null) {
-                $this->storage->remove($type->definition->name, $id);
-
-                throw FileIsRemoved::of($id);
-            }
-
+            // Sent twice at once, it can be complete already and belong to an object, or be removed with it.
+            $file = $this->files->find($type, $id) ?? throw FileIsRemoved::of($id);
             $file->complete();
             $this->files->save($type, $file);
         });
 
         return true;
+    }
+
+    /** While its row is locked, a file uploaded long ago cannot be purged before its bytes are there. */
+    private function bringBack(Type $type, StoredFile $sent, LocalFile $content): void
+    {
+        $this->transaction->run(function () use ($type, $sent, $content): void {
+            // Another file can have the id by now.
+            $file = $this->files->find($type, $sent->id) ?? throw FileIsRemoved::of($sent->id);
+            $file->uploadAgain($sent->field, $sent->facts, $sent->uploaded);
+            $this->storage->put($type->definition->name, $sent->id, $content);
+        });
     }
 }

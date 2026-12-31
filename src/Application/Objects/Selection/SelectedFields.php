@@ -32,11 +32,19 @@ final readonly class SelectedFields implements \IteratorAggregate
     /** What to show of the object a reference points at, null when it stays an id. */
     public function openedAt(JsonPointer $at): ?Selection
     {
-        // No name begins with a digit, and every place in a list does.
-        $names = array_values(array_filter($at->segments, static fn(string $segment): bool => !ctype_digit($segment)));
-        $selected = $this->named($names[0]);
+        return $this->at($at)?->opened;
+    }
 
-        return isset($names[1]) ? $selected?->inside?->named($names[1])?->opened : $selected?->opened;
+    /** What to show of the file that is named there, null when it stays an id. */
+    public function factsAt(JsonPointer $at): ?SelectedFacts
+    {
+        return $this->at($at)?->facts;
+    }
+
+    /** Whether something of a file is shown. */
+    public function haveFacts(): bool
+    {
+        return array_any($this->fields, static fn(SelectedField $selected): bool => $selected->facts !== null || $selected->inside?->haveFacts() === true);
     }
 
     public function openAny(): bool
@@ -47,6 +55,15 @@ final readonly class SelectedFields implements \IteratorAggregate
     public function getIterator(): \Traversable
     {
         return new \ArrayIterator($this->fields);
+    }
+
+    private function at(JsonPointer $at): ?SelectedField
+    {
+        // No name begins with a digit, and every place in a list does.
+        $names = array_values(array_filter($at->segments, static fn(string $segment): bool => !ctype_digit($segment)));
+        $selected = $this->named($names[0]);
+
+        return isset($names[1]) ? $selected?->inside?->named($names[1]) : $selected;
     }
 
     private function named(string $name): ?SelectedField

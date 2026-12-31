@@ -8,6 +8,11 @@ use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\QueryFinding;
 use App\Application\Objects\Selection\SelectedFields;
 use App\Application\Objects\Selection\Selection;
+use App\Domain\Files\FileFacts;
+use App\Domain\Files\FileHash;
+use App\Domain\Files\FileName;
+use App\Domain\Files\FileSize;
+use App\Domain\Types\Field\MediaType;
 use App\Tests\Application\Objects\SelectionTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -31,6 +36,8 @@ final class SelectionParserTest extends SelectionTestCase
         yield 'a part of a structure' => ['delivery{note}', 'order(delivery(note))'];
         yield 'a reference in a structure' => ['delivery{*,to{city}}', 'order(delivery(note,to:address(city)))'];
         yield 'a reference in a list' => ['items{name,for{name}},others{parent}', 'order(items(name,for:customer(name)),others:customer(parent))'];
+        yield 'what is known about a file' => ['scan{size,name},parts{photo{sha256}},pages{*}', 'paper(scan[size,name],parts(photo[sha256]),pages[name,media_type,size,sha256])', 'paper'];
+        yield 'a file as its id' => ['scan', 'paper(scan)', 'paper'];
         yield 'what depends on it' => ['name,address{city}', 'customer(name)+address(city)', 'customer'];
         yield 'only what depends on it' => ['address{customer{name}}', 'customer()+address(customer:customer(name))', 'customer'];
         yield 'as many levels as there can be' => ['customer{parent{parent{name}}}', 'order(customer:customer(parent:customer(parent:customer(name))))'];
@@ -67,6 +74,12 @@ final class SelectionParserTest extends SelectionTestCase
         yield 'a name used twice' => ['customer{name},customer{parent},items{name,name}', ['select query.not_valid "customer" is named twice.', 'select query.not_valid "name" is named twice.']];
         yield 'something inside a number' => ['number{x}', ['select query.not_valid "number" has nothing inside to select.']];
         yield 'dependent objects without saying what of them' => ['address', ['select query.not_valid Say what to show of the objects of "address", such as "address{*}".'], 'customer'];
+        yield 'what nobody knows about a file' => ['scan{id,name{x},size,size,*{y}}', [
+            'select query.unknown_field Nothing called "id" is known about the file "scan", only name, media_type, size, sha256.',
+            'select query.unknown_field Nothing called "name" is known about the file "scan", only name, media_type, size, sha256.',
+            'select query.not_valid "size" is named twice.',
+            'select query.unknown_field Nothing called "*" is known about the file "scan", only name, media_type, size, sha256.',
+        ], 'paper'];
         yield 'too many levels' => ['customer{parent{parent{parent{name}}}}', ['select query.too_deep A selection goes through at most 4 levels of objects, the first ones included. Those of "customer" are one too many.']];
         yield 'an empty name' => ['number,,others', $syntax('Unexpected "," after 7 characters.')];
         yield 'nothing after a comma' => ['number,', $syntax('The selection ends too early.')];
@@ -76,6 +89,11 @@ final class SelectionParserTest extends SelectionTestCase
         yield 'braces after braces' => ['customer{name}{name}', $syntax('Unexpected "{" after 14 characters.')];
         yield 'more characters than a selection has' => [str_repeat('ą', 4001), $syntax('A selection has at most 4000 characters.')];
         yield 'as many characters as a selection has' => [str_repeat('ą', 4000), [\sprintf('select query.unknown_field The type "order" has no field "%s", and no type of this name depends on it.', str_repeat('ą', 4000))]];
+    }
+
+    private static function facts(): FileFacts
+    {
+        return new FileFacts(new FileName('a.pdf'), new MediaType('application/pdf'), new FileSize(3), new FileHash(str_repeat('a', 64)));
     }
 
     private static function text(Selection $selection): string
@@ -88,7 +106,8 @@ final class SelectionParserTest extends SelectionTestCase
         $texts = [];
 
         foreach ($fields as $selected) {
-            $texts[] = $selected->field->name->value . ($selected->inside === null ? '' : self::fields($selected->inside)) . ($selected->opened === null ? '' : ':' . self::text($selected->opened));
+            $texts[] = $selected->field->name->value . ($selected->inside === null ? '' : self::fields($selected->inside)) . ($selected->opened === null ? '' : ':' . self::text($selected->opened))
+                . ($selected->facts === null ? '' : '[' . implode(',', array_keys($selected->facts->of(self::facts()))) . ']');
         }
 
         return '(' . implode(',', $texts) . ')';

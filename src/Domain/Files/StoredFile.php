@@ -14,6 +14,9 @@ use App\Domain\Types\Field\FieldPath;
 /** A file, the field it was uploaded for, and the object that has it. Its bytes never change. */
 final class StoredFile
 {
+    /** Longer than any storage takes for the bytes. */
+    private const string LONGEST_UPLOAD = '2 hours';
+
     /**
      * @param ObjectId|null $object null until an object names it
      * @param \DateTimeImmutable|null $removed since when nobody can have it
@@ -101,6 +104,12 @@ final class StoredFile
         $this->removed = $now;
 
         return true;
+    }
+
+    /** @return bool false while bytes can still be on their way, which would come back after a purge */
+    public function canBePurged(\DateTimeImmutable $now): bool
+    {
+        return $this->isRemoved() && $this->uploaded->at < $now->modify('-' . self::LONGEST_UPLOAD);
     }
 
     public function isStored(): bool

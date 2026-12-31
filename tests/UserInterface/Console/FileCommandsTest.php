@@ -43,7 +43,9 @@ final class FileCommandsTest extends ApiTestCase
         // THEN
         self::assertProblem(410, [], $this->send('GET', '/files/contract/' . self::ID));
         self::assertProblem(410, [], $this->send('PUT', '/files/contract/' . self::ID . '?field=scan', type: 'multipart/form-data; boundary=x', caller: 'anna', files: ['file' => self::file()]));
+        self::assertSame([0, ''], $this->execute('app:files:purge'));
         self::assertFileExists('/tmp/files/contract/' . self::ID);
+        $this->age(self::ID);
         self::assertSame([0, "Files removed: 1\n"], $this->execute('app:files:purge'));
         self::assertFileDoesNotExist('/tmp/files/contract/' . self::ID);
         self::assertProblem(404, [], $this->send('GET', '/files/contract/' . self::ID));
@@ -87,6 +89,21 @@ final class FileCommandsTest extends ApiTestCase
         [$status, $output] = $this->execute('app:files:purge');
         self::assertSame(0, $status);
         self::assertStringStartsWith('No object has named contract/' . self::ID, $output);
+    }
+
+    public function testMissingBytesAreAFailureWhateverIsFoundAfterThem(): void
+    {
+        // GIVEN
+        $this->send('PUT', '/objects/contract/' . self::ID, \sprintf('{"scan": "%s"}', self::ID), caller: 'anna');
+        $this->upload(self::OTHER);
+        unlink('/tmp/files/contract/' . self::ID);
+
+        // WHEN
+        [$status, $output] = $this->execute('app:files:check');
+
+        // THEN
+        self::assertSame(1, $status);
+        self::assertStringEndsWith("Bytes missing in the storage: 1\nNot named by an object: 1\n", $output);
     }
 
     private function age(string $id): void

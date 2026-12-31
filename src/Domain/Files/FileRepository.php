@@ -18,7 +18,6 @@ interface FileRepository
 
     public function add(Type $type, StoredFile $file): void;
 
-    /** Writes its state, and when it was uploaded and by whom. */
     public function save(Type $type, StoredFile $file): void;
 
     /** Writes that they belong to the object, which has to be there. */

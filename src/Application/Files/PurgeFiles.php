@@ -19,6 +19,9 @@ final readonly class PurgeFiles
 
     private const int AT_ONCE = 500;
 
+    /** In seconds, for all failures together. A storage that is away takes long to say so. */
+    private const int PATIENCE = 60;
+
     public function __construct(
         private TypesWithFiles $types,
         private WriteTransaction $transaction,
@@ -28,7 +31,7 @@ final readonly class PurgeFiles
     ) {}
 
     /**
-     * It can break off anywhere, and be run again or twice at once.
+     * It can break off anywhere, and be run again or twice at once. It ends early when the storage does not answer.
      *
      * @return \Generator<int, PurgedFile>
      */
@@ -36,6 +39,7 @@ final readonly class PurgeFiles
     {
         $now = $this->clock->now();
         $before = $now->modify('-' . self::TIME_TO_NAME);
+        $wasted = 0;
 
         foreach ($this->types as $type) {
             $after = null;
@@ -45,10 +49,17 @@ final readonly class PurgeFiles
 
                 foreach ($ids as $id) {
                     $after = $id;
+                    $began = $this->clock->now()->getTimestamp();
                     $purged = $this->purge($type, $id, $before, $now);
 
                     if ($purged !== null) {
                         yield $purged;
+                    }
+
+                    $wasted += $purged?->failure === null ? 0 : $this->clock->now()->getTimestamp() - $began;
+
+                    if ($wasted >= self::PATIENCE) {
+                        return;
                     }
                 }
             } while (\count($ids) === self::AT_ONCE);
@@ -73,7 +84,7 @@ final readonly class PurgeFiles
             return null;
         }
 
-        if ($file === null || !$file->isRemoved()) {
+        if ($file?->canBePurged($now) !== true) {
             return null;
         }
 

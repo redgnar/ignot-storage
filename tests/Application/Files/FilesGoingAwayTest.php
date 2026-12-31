@@ -16,6 +16,7 @@ use App\Application\Files\TypesWithFiles;
 use App\Application\Files\UploadFile;
 use App\Application\Objects\DeleteObject;
 use App\Application\Objects\ObjectDocument;
+use App\Application\Objects\Port\WriteTransaction;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\GetType;
 use App\Domain\Files\Exception\FileIsRemoved;
@@ -81,6 +82,7 @@ final class FilesGoingAwayTest extends DefinitionTestCase
 
         // THEN
         self::assertSame($left, $this->available($type));
+        $this->clock->modify('+3 hours');
         $this->purge();
         self::assertCount(\count($left), $this->storage->places);
     }
@@ -107,6 +109,7 @@ final class FilesGoingAwayTest extends DefinitionTestCase
         // THEN
         self::assertSame($left, $this->available($type));
         self::assertNotSame([], $this->storage->places);
+        $this->clock->modify('+3 hours');
         $this->purge();
         self::assertCount(\count($left), $this->storage->places);
         self::assertSame([], $this->purge());
@@ -163,6 +166,63 @@ final class FilesGoingAwayTest extends DefinitionTestCase
         self::assertSame([], $this->storage->places);
     }
 
+    public function testAStorageThatDoesNotAnswerIsNotAskedForEveryFile(): void
+    {
+        // GIVEN
+        foreach (range(1, 5) as $number) {
+            $this->upload('plain', $number);
+        }
+
+        $this->clock->modify('+25 hours');
+        $this->storage->failure = new \RuntimeException('The storage is away.');
+        $this->storage->meanwhile = fn() => $this->clock->modify('+20 seconds');
+
+        // THEN
+        self::assertCount(3, $this->purge());
+    }
+
+    public function testASlowStorageThatWorksIsNotGivenUp(): void
+    {
+        // GIVEN
+        foreach (range(1, 5) as $number) {
+            $this->upload('plain', $number);
+        }
+
+        $this->clock->modify('+25 hours');
+        $this->storage->meanwhile = fn() => $this->clock->modify('+20 seconds');
+
+        // THEN
+        self::assertCount(5, $this->purge());
+    }
+
+    public function testBytesThatAreStillOnTheirWayDoNotComeBackAfterAPurge(): void
+    {
+        // GIVEN
+        $purged = null;
+        $this->storage->meanwhile = function () use (&$purged): void {
+            $this->storage->meanwhile = null;
+            // The same file, sent a second time, is faster.
+            $this->upload('plain', 1);
+            $this->write('plain', 1);
+            $this->delete('plain', true);
+            $this->clock->modify('+1 hour');
+            $purged = $this->purge();
+        };
+
+        // WHEN
+        try {
+            $this->upload('plain', 1);
+            self::fail('The file was stored.');
+        } catch (FileIsRemoved) {
+        }
+
+        // THEN
+        self::assertSame([], $purged);
+        $this->clock->modify('+2 hours');
+        self::assertSame(['plain 1'], $this->purge());
+        self::assertSame([], $this->storage->places);
+    }
+
     public function testManyFilesAreAllPurged(): void
     {
         // GIVEN
@@ -175,6 +235,72 @@ final class FilesGoingAwayTest extends DefinitionTestCase
         // THEN
         self::assertCount(501, $this->purge());
         self::assertSame([], $this->storage->places);
+    }
+
+    public function testAFileThatCannotBeRemovedIsTriedOnceInARun(): void
+    {
+        // GIVEN
+        for ($number = 1; $number <= 501; ++$number) {
+            $this->upload('plain', $number);
+        }
+
+        $this->clock->modify('+25 hours');
+        $this->storage->failure = new \RuntimeException('Not allowed.');
+
+        // THEN
+        self::assertCount(501, $this->purge());
+    }
+
+    public function testAPurgeThatIsBehindAnotherLeavesTheNewFileUnderTheId(): void
+    {
+        // GIVEN
+        $this->upload('plain', 1);
+        $this->clock->modify('+25 hours');
+        $transaction = new class (function (): void {
+            $this->purge();
+            $this->upload('plain', 1);
+        }) implements WriteTransaction {
+            private int $runs = 0;
+
+            /** @param \Closure(): void $beforeTheSecond */
+            public function __construct(private readonly \Closure $beforeTheSecond) {}
+
+            public function run(callable $work): mixed
+            {
+                if (++$this->runs === 2) {
+                    ($this->beforeTheSecond)();
+                }
+
+                return $work();
+            }
+        };
+
+        // WHEN
+        $purged = iterator_to_array(new PurgeFiles($this->typesWithFiles(), $transaction, $this->files, $this->storage, $this->clock)(), false);
+
+        // THEN
+        self::assertSame([], $purged);
+        self::assertSame(['plain/' . self::id(1)], array_keys($this->storage->places));
+        self::assertTrue($this->files->find($this->type('plain'), new FileId(self::id(1)))?->isStored());
+    }
+
+    public function testTheFilesOfEveryTypeAreLookedAfter(): void
+    {
+        // GIVEN
+        $names = [];
+
+        for ($number = 1; $number <= 101; ++$number) {
+            $names[] = $name = \sprintf('t%03d', $number);
+            $type = Type::define($this->types->nextId(), new TypeDefinitionParser()->parse(self::document(['name' => $name, 'fields' => [self::field(['name' => 'scan', 'kind' => 'file'])]])), $this->clock->now());
+            $type->activate();
+            $this->types->save($type);
+        }
+
+        // WHEN
+        $found = array_map(static fn(Type $type): string => $type->definition->name->value, iterator_to_array(new TypesWithFiles(new InMemoryCatalogue($names), new GetType($this->types)), false));
+
+        // THEN
+        self::assertSame($names, $found);
     }
 
     public function testAFileIsNotTakenUpAgainOnceItIsRemoved(): void
@@ -191,7 +317,7 @@ final class FilesGoingAwayTest extends DefinitionTestCase
         $this->upload('plain', 1);
     }
 
-    public function testAnUploadThatEndsAfterItsFileIsGoneLeavesNoBytes(): void
+    public function testAnUploadThatEndsAfterItsFileIsForgottenIsRefused(): void
     {
         // GIVEN
         $this->storage->meanwhile = function (): void {
@@ -205,8 +331,7 @@ final class FilesGoingAwayTest extends DefinitionTestCase
             self::fail('The file was stored.');
         } catch (FileIsRemoved) {
             // THEN
-            self::assertCount(1, $this->storage->puts);
-            self::assertSame([], $this->storage->places);
+            self::assertNull($this->files->find($this->type('plain'), new FileId(self::id(1))));
         }
     }
 

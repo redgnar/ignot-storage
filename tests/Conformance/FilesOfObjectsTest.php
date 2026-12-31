@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Conformance;
 
 use App\Application\Objects\Exception\WriteInterrupted;
+use App\Application\Objects\ListParameters;
+use App\Application\Objects\ObjectPage;
+use App\Application\PageSize;
 use App\Domain\Files\FileFacts;
 use App\Domain\Files\FileHash;
 use App\Domain\Files\FileId;
@@ -19,9 +22,12 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalFileReader;
 use App\Infrastructure\Persistence\DbalFileRepository;
+use Doctrine\DBAL\DriverManager;
 use Ingot\Error\MappingError;
+use Ingot\JsonPointer;
 
 final class FilesOfObjectsTest extends ObjectsConformanceTestCase
 {
@@ -115,6 +121,44 @@ final class FilesOfObjectsTest extends ObjectsConformanceTestCase
         // THEN
         self::assertSame([true, false, true], array_map(static fn(int $number): bool => $found->of(new FileId(self::id($number))) !== null, [1, 2, 10_001]));
         self::assertSame([7, 7], array_map($this->ownerOf(...), [1, 10_001]));
+    }
+
+    public function testWhatIsKnownAboutTheFilesOfAPageIsOneMoreQuery(): void
+    {
+        // GIVEN
+        foreach (range(1, 3) as $number) {
+            $this->file($number, 'scan');
+            $this->file($number + 10, 'pages');
+            $this->write($this->connection, 'contract', $number, self::json(scan: $number, pages: [$number + 10]));
+        }
+
+        // WHEN
+        [, $withoutFacts] = $this->pageOf('scan,pages');
+        [$page, $withFacts] = $this->pageOf('scan{name,size},pages{sha256}');
+
+        // THEN
+        self::assertSame($withoutFacts + 1, $withFacts);
+        $found = [];
+
+        foreach ($page->objects as $number => $object) {
+            $found[] = [
+                $object->factsAt(JsonPointer::fromString('/scan'), new FileId(self::id($number + 1))),
+                $object->factsAt(JsonPointer::fromString('/pages/0'), new FileId(self::id($number + 11))),
+            ];
+        }
+
+        self::assertSame(array_fill(0, 3, [['name' => 'a.pdf', 'size' => 3], ['sha256' => str_repeat('a', 64)]]), $found);
+    }
+
+    /** @return array{ObjectPage, int} the page, and how many queries it took */
+    private function pageOf(string $select): array
+    {
+        $connection = DriverManager::getConnection(['wrapperClass' => InterruptedConnection::class] + $this->connection->getParams());
+        $page = $this->listObjects(self::reader($connection))(new TypeName('contract'), new ListParameters($select, '', '', '', new PageSize(3)));
+        $reads = $connection->reads;
+        $connection->close();
+
+        return [$page, $reads];
     }
 
     private function file(int $number, string $field): void

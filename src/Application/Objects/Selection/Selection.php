@@ -25,7 +25,7 @@ final readonly class Selection
 
     public function opensAny(): bool
     {
-        return $this->dependents !== [] || $this->fields->openAny();
+        return $this->dependents !== [] || $this->fields->openAny() || $this->fields->haveFacts();
     }
 
     /** The fields that have to be read. A structure and a list are always read whole. */
