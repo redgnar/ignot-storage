@@ -116,7 +116,7 @@ final class ChangedTypeTest extends TestCase
 
         // THEN
         self::assertStringContainsString('It is made already.', $said);
-        self::assertMatchesRegularExpression('/switched, (\d+) of \1 objects/', $said);
+        self::assertMatchesRegularExpression('/switched, 100 % of \d+ objects/', $said);
         self::assertSame(0, $run->wait());
         self::assertEverybodyReads();
         self::assertStringNotContainsString('switched', RunningStore::command(['command' => 'register:change']));

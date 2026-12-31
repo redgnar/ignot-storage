@@ -85,7 +85,7 @@ final readonly class ChangeTypesCommand
 
         while (true) {
             $migration = $this->migrations->one($type, $id);
-            $now = $migration->state === 'waiting' ? 'waiting for app:migrations:run of the store' : \sprintf('%s, %d of %d objects', $migration->state, $migration->copied, $migration->objects);
+            $now = $migration->state === 'waiting' ? 'waiting for app:migrations:run of the store' : \sprintf('%s, %d %% of %d objects', $migration->state, $migration->objects === 0 ? 100 : intdiv(100 * $migration->copied, $migration->objects), $migration->objects);
             $now .= $migration->obstacle === null ? '' : ': ' . $migration->obstacle;
 
             if ($now !== $said) {
