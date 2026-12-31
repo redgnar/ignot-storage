@@ -108,6 +108,25 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
         }
     }
 
+    /** What an application redirects a browser to. */
+    public function testOneFileIsOpenedAtThePublicDoorByItsAddressAlone(): void
+    {
+        // GIVEN
+        $this->plant(true);
+        $this->token();
+        $issued = json_decode($this->ask('POST', '/access-tokens', \sprintf('{"profile": "reader", "actor": "u-17", "only": {"type": "note", "id": "%s", "file": "scan"}}', self::id(1)))['body'], true);
+        self::assertIsArray($issued);
+        self::assertIsString($issued['token']);
+        $answer = fn(string $path): array => $this->ask('GET', $path . '?access_token=' . $issued['token']);
+
+        // WHEN
+        self::at(Door::Public);
+
+        // THEN
+        self::assertSame([200, 'bytes'], [$answer('/files/note/' . EveryRoute::SCAN)['status'], $answer('/files/note/' . EveryRoute::SCAN)['body']]);
+        self::assertSame([404, 404, 403, 404], array_column(array_map($answer, ['/files/note/' . EveryRoute::SECRET_FILE, '/files/note/' . EveryRoute::FILE_OF_HIDDEN, '/objects/note/' . self::id(1), '/profiles']), 'status'));
+    }
+
     /** @param bool $hidden whether there is anything the profile does not show */
     private function plant(bool $hidden): void
     {
@@ -163,14 +182,11 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
     /** @return array<string, array{status: int, headers: array<mixed>, body: string}> by the door, the method and the address */
     private function answers(): array
     {
-        $rule = ['classifications' => ['public' => 'show', 'pii' => 'mask']];
-        $token = StoredAccess::in(self::getContainer())->token('reader', ['unit' => $rule, 'note' => $rule + ['filter' => 'number > 0']]);
+        $token = $this->token();
         $answers = [];
 
         foreach (Door::cases() as $door) {
-            $_ENV['DOOR'] = $door->value;
-            self::ensureKernelShutdown();
-            self::bootKernel();
+            self::at($door);
 
             foreach (EveryRoute::READING as $name => $addresses) {
                 $method = explode(' ', $name)[0];
@@ -184,6 +200,21 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
         }
 
         return $answers;
+    }
+
+    /** @return string of a profile for which the planted things are hidden */
+    private function token(): string
+    {
+        $rule = ['classifications' => ['public' => 'show', 'pii' => 'mask']];
+
+        return StoredAccess::in(self::getContainer())->token('reader', ['unit' => $rule, 'note' => $rule + ['filter' => 'number > 0']]);
+    }
+
+    private static function at(Door $door): void
+    {
+        $_ENV['DOOR'] = $door->value;
+        self::ensureKernelShutdown();
+        self::bootKernel();
     }
 
     /** @param array<string, mixed> $content */
