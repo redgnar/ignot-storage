@@ -185,6 +185,31 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
         $this->delete($this->connection, 'unit', 2);
     }
 
+    /** Only the registry says what a deleted object depended on, and in the column of the new version. */
+    public function testWhatDependedOnAnErasedObjectIsErasedAcrossAMigration(): void
+    {
+        // GIVEN
+        $this->define('unit', [self::TITLE], versioned: true, erasable: true);
+        $unit = ['name' => 'unit', 'kind' => 'reference', 'to' => 'unit', 'on_delete' => 'cascade', 'required' => true];
+        $this->define('contract', [self::TITLE, $unit], versioned: true, erasable: true);
+
+        foreach ([1, 2] as $number) {
+            $this->write($this->connection, 'unit', $number, '{}');
+            $this->write($this->connection, 'contract', $number, \sprintf('{"title":"a","unit":"%s"}', self::id($number)));
+        }
+
+        $this->delete($this->connection, 'unit', 1);
+        new Migrator($this->connection)->start(['name' => 'contract', 'description' => 'A type.', 'fields' => array_map(self::described(...), [['name' => 'name', 'kind' => 'text', 'max_length' => 50], $unit]), 'versioned' => true, 'erasable' => true], [['rename' => ['from' => 'title', 'to' => 'name']]]);
+        new Migrator($this->connection)->run();
+        new Migrator($this->connection, new MockClock('2027-02-01'))->run();
+
+        // WHEN
+        $this->delete($this->connection, 'unit', 1, erase: true);
+
+        // THEN
+        self::assertSame([self::id(2)], $this->connection->fetchFirstColumn('SELECT DISTINCT object_id FROM data_contract_revisions WHERE content IS NOT NULL'));
+    }
+
     public function testRevisionsBeginWithTheVersionThatKeepsThem(): void
     {
         // GIVEN

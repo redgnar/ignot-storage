@@ -11,6 +11,7 @@ use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectPage;
 use App\Application\PageSize;
 use App\Application\Types\ChangeLookups;
+use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\GetType;
 use App\Application\Types\SentLookups;
 use App\Domain\Files\FileId;
@@ -26,13 +27,16 @@ use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalFileRepository;
 use App\Infrastructure\Persistence\DbalGrowingTables;
+use App\Infrastructure\Persistence\DbalMigrationLock;
 use App\Infrastructure\Persistence\DbalTypeIndexes;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
+use App\Infrastructure\Persistence\TypeGate;
 use App\Infrastructure\Storage\FilesystemFactory;
 use App\Infrastructure\Storage\FinfoContentInspector;
 use App\Infrastructure\Storage\FlysystemFileStorage;
 use App\Tests\Application\Access\Readers;
+use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Clock\MockClock;
 
@@ -172,6 +176,77 @@ final class MigratingTypeTest extends ObjectsConformanceTestCase
         self::assertNull($this->type('contract')->migration);
     }
 
+    public function testAWriteThatHasBegunEndsBeforeTheTypeIsClosed(): void
+    {
+        // GIVEN
+        $other = $this->otherConnection();
+        $this->connection->beginTransaction();
+        $this->connection->executeStatement('UPDATE types SET id = id WHERE 1 = 0');
+        new TypeGate($this->connection)->enter(new TypeName('contract'));
+
+        // WHEN
+        try {
+            $this->startOn(new Migrator($other, seconds: 1));
+            self::fail('It did not wait.');
+        } catch (DefinitionLockTaken) {
+        }
+
+        // THEN
+        self::assertNull($this->type('contract')->migration);
+
+        // WHEN
+        $this->connection->rollBack();
+        $id = $this->startOn(new Migrator($other));
+        $other->close();
+
+        // THEN
+        self::assertEquals($id, $this->type('contract')->migration);
+    }
+
+    /** The lock of a run goes with its connection, which it may not have noticed yet. */
+    public function testAPortionIsNotCopiedTwiceWhenAnotherRunTookOver(): void
+    {
+        // GIVEN
+        $id = $this->start();
+        $own = DriverManager::getConnection(['wrapperClass' => InterruptedConnection::class] + $this->connection->getParams());
+        $other = $this->otherConnection();
+        $steps = new Migrator($own)->steps();
+        self::assertSame([MigrationState::Copying, 0], [$steps->current()->migration->state, $steps->current()->migration->copied]);
+        $own->afterTheFirst = static function () use ($own, $other): void {
+            new DbalMigrationLock($own)->release(new TypeName('contract'));
+            // With SQLite the lock is a file.
+            $file = \sprintf('%s-migration-contract', $own->getParams()['path'] ?? '');
+            !is_file($file) || unlink($file);
+            $portions = 0;
+
+            foreach (new Migrator($other)->steps() as $progress) {
+                self::assertSame([null, 2], [$progress->failure, $progress->objects]);
+                ++$portions;
+
+                break;
+            }
+
+            self::assertSame(1, $portions);
+        };
+
+        // WHEN
+        $steps->next();
+
+        // THEN
+        self::assertSame([null, 2], [$steps->current()->failure, $steps->current()->migration->copied]);
+
+        // WHEN
+        while ($steps->valid()) {
+            self::assertNull($steps->current()->failure);
+            $steps->next();
+        }
+
+        // THEN
+        self::assertSame([MigrationState::Switched, 2], [$this->migrator->find('contract', $id)->state, $this->migrator->find('contract', $id)->copied]);
+        $own->close();
+        $other->close();
+    }
+
     public function testTwoRunsDoNotWorkOnTheSameType(): void
     {
         // GIVEN
@@ -216,7 +291,12 @@ final class MigratingTypeTest extends ObjectsConformanceTestCase
 
     private function start(): MigrationId
     {
-        return $this->migrator->start(['name' => 'contract', 'description' => 'A type.', 'fields' => array_map(self::described(...), [['name' => 'name', 'kind' => 'text', 'max_length' => 20], ...self::REST]), 'versioned' => true], [['rename' => ['from' => 'title', 'to' => 'name']]]);
+        return $this->startOn($this->migrator);
+    }
+
+    private function startOn(Migrator $migrator): MigrationId
+    {
+        return $migrator->start(['name' => 'contract', 'description' => 'A type.', 'fields' => array_map(self::described(...), [['name' => 'name', 'kind' => 'text', 'max_length' => 20], ...self::REST]), 'versioned' => true], [['rename' => ['from' => 'title', 'to' => 'name']]]);
     }
 
     private function runUntil(string $state): void

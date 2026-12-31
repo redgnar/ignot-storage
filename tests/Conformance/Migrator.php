@@ -59,7 +59,7 @@ final readonly class Migrator
     private RemoveLeftTables $removeLeftTables;
     private ReferencedTypes $referencedTypes;
 
-    public function __construct(private Connection $connection, private ClockInterface $clock = new MockClock('2026-12-31 10:00:00'), int $seconds = 5)
+    public function __construct(private Connection $connection, private ClockInterface $clock = new MockClock('2026-12-31 10:00:00'), private int $seconds = 5)
     {
         $parser = new TypeDefinitionParser();
         $this->types = new DbalTypeRepository($connection, $parser);
@@ -80,7 +80,7 @@ final readonly class Migrator
     {
         $request = new MigrationDocuments(new TypeDefinitionParser())->parse(json_encode(['definition' => $definition, 'steps' => $steps], \JSON_THROW_ON_ERROR));
 
-        return new StartMigration($this->getType, new PlanMigration(new FormulaParser(), $this->referencedTypes), $this->lock, new DbalDefinitionSwitch($this->connection), $this->types, $this->migrations, $this->clock)($request->definition->name, $request);
+        return new StartMigration($this->getType, new PlanMigration(new FormulaParser(), $this->referencedTypes), $this->lock, new DbalDefinitionSwitch($this->connection, $this->seconds), $this->types, $this->migrations, $this->clock)($request->definition->name, $request);
     }
 
     /** @return \Generator<int, MigrationProgress> */
@@ -100,7 +100,7 @@ final readonly class Migrator
             $this->transaction,
             $lost,
             new CopyObjects(new DbalObjectReader($this->connection, new ObjectQueryCompiler($this->connection)), new OutsideChecks($targets), $this->tables, $failed, $this->migrations, $this->transaction, $this->clock),
-            new SwitchVersion($this->getType, $this->lock, new DbalDefinitionSwitch($this->connection), $this->referencedTypes, $lost, $this->tables, $failed, $files, $this->types, $this->migrations, $this->transaction, $this->clock),
+            new SwitchVersion($this->getType, $this->lock, new DbalDefinitionSwitch($this->connection, $this->seconds), $this->referencedTypes, $lost, $this->tables, $failed, $files, $this->types, $this->migrations, $this->transaction, $this->clock),
             $this->removeLeftTables,
         ), $this->clock)();
     }
