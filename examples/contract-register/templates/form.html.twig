@@ -1,0 +1,24 @@
+{# The path of a field is its JSON Pointer without the first slash, which makes the name of the input, its id and the place of its findings. #}
+{% macro name(path) %}object[{{ path|replace({'/': ']['}) }}]{% endmacro %}
+
+{% macro why(path, messages) %}{% for message in messages['/' ~ path] ?? [] %}<span class="finding">{{ message }}</span>{% endfor %}{% endmacro %}
+
+{% macro text(path, label, value, messages, type = 'text') %}
+    <label id="{{ path }}">{{ label }}
+        <input type="{{ type }}" name="{{ _self.name(path) }}" value="{{ value is iterable ? '' : value }}"{{ messages['/' ~ path] is defined ? ' aria-invalid="true"' }}>
+        {{ _self.why(path, messages) }}
+    </label>
+{% endmacro %}
+
+{# What is chosen now stays, also when it is not offered any more. #}
+{% macro pick(path, label, options, chosen, messages, names = {}) %}
+    {% set chosen = chosen is iterable ? '' : chosen %}
+    <label id="{{ path }}">{{ label }}
+        <select name="{{ _self.name(path) }}"{{ messages['/' ~ path] is defined ? ' aria-invalid="true"' }}>
+            <option value=""></option>
+            {% if chosen and options[chosen] is not defined %}<option value="{{ chosen }}" selected>{{ names[chosen] ?? 'not there any more' }}</option>{% endif %}
+            {% for value, title in options %}<option value="{{ value }}"{{ value == chosen ? ' selected' }}>{{ title }}</option>{% endfor %}
+        </select>
+        {{ _self.why(path, messages) }}
+    </label>
+{% endmacro %}

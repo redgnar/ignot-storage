@@ -1,6 +1,8 @@
 framework:
     http_method_override: false
     handle_all_throwables: true
+    # Another name that leads to this machine would make another site look like this one.
+    trusted_hosts: ['^localhost$', '^127\.0\.0\.1$']
     php_errors:
         log: true
     http_client:
@@ -12,5 +14,5 @@ framework:
                 # The store answers 503 while another write is in the way, and to a list that takes too long, which would take as long again.
                 retry_failed:
                     http_codes:
-                        503: [POST, PUT]
+                        503: [POST, PUT, DELETE]
                     max_retries: 5

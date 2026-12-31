@@ -1,7 +1,7 @@
 {% import 'macros.html.twig' as show %}
 {% for contract in contracts %}
     <tr>
-        <td>{{ contract.content.number ?? '—' }}</td>
+        <td><a href="{{ path('contract', {id: contract.id}) }}">{{ contract.content.number ?? 'no number' }}</a></td>
         {% if with_counterparty %}<td><a href="{{ path('counterparty', {id: contract.content.counterparty.id}) }}">{{ show.name(contract.content.counterparty) }}</a></td>{% endif %}
         <td>{{ contract.content.unit.name }}</td>
         <td>{{ contract.content.category.name }}</td>
