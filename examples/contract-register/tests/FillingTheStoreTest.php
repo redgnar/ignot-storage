@@ -45,7 +45,7 @@ final class FillingTheStoreTest extends TestCase
 
         // WHEN
         self::command('register:types');
-        self::command('register:profile');
+        self::command('register:profiles');
         $first = self::command('register:generate');
 
         // THEN
@@ -65,6 +65,18 @@ final class FillingTheStoreTest extends TestCase
         self::assertStringContainsString(\sprintf('0 objects are new, %d were left', $all), $second);
         self::assertSame(['changed here'], $this->content($changed)['tags']);
         self::assertSame(410, $this->request('GET', $deleted)->getStatusCode());
+
+        // GIVEN somebody who may not see personal data
+        $whole = $this->content($changed);
+        $this->token = $this->request('POST', '/access-tokens', ['profile' => 'register_clerk', 'actor' => 'test'])->toArray()['token'] ?? null;
+
+        // WHEN
+        $seen = $this->content($changed);
+
+        // THEN
+        self::assertIsString($whole['email']);
+        self::assertSame([$whole['name'], '…' . mb_substr($whole['email'], -4), $whole['tags']], [$seen['name'], $seen['email'], $seen['tags']]);
+        self::assertSame(['relations'], array_keys(array_diff_key($whole, $seen)));
     }
 
     /** The address of a counterparty with a contract, or of one without any. */

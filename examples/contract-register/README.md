@@ -21,6 +21,8 @@ curl -G http://localhost:8001/objects/counterparty -H "Authorization: Bearer $TO
   --data-urlencode 'select=name,unit{name},contact{last_name},counterparty_address{kind,city}'
 ```
 
+**To see what a mask does**, ask for a token of the profile [`register_clerk`](profiles/register_clerk.json) and send the same request without `select`: it masks or hides the personal data.
+
 ## The pages
 
 There is no login, and they are served to this machine only. Whoever changes something chooses an employee first, who becomes the `Caller-Identity`.
