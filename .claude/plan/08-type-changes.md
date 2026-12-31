@@ -1,6 +1,6 @@
 # 08 — changing a type that has objects
 
-**Status: draft of 2026-12-31, sent to the owner.** Requirements: [`docs/prd.md`](../../docs/prd.md), "Types and migrations". How a block is executed is in `CLAUDE.md`, "Executing a plan".
+**Status: approved on 2026-12-31.** Requirements: [`docs/prd.md`](../../docs/prd.md), "Types and migrations". How a block is executed is in `CLAUDE.md`, "Executing a plan".
 
 Done when a type with 1.5 million objects gets a change that no old document would pass, nothing is lost, everybody can read meanwhile, and a run that is killed anywhere goes on where it was.
 
