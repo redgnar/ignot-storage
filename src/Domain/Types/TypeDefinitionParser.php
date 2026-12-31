@@ -53,7 +53,8 @@ final class TypeDefinitionParser
         self::refuse($this->shape->checkLookups($source));
         $sent = $source->data();
         $definition = json_decode($this->write($of), flags: \JSON_THROW_ON_ERROR);
-        \assert($sent instanceof \stdClass && $definition instanceof \stdClass);
+        \assert($sent instanceof \stdClass);
+        \assert($definition instanceof \stdClass);
         $definition->lookups = $sent->lookups;
 
         return $this->parse(json_encode($definition, \JSON_THROW_ON_ERROR))->lookups;
