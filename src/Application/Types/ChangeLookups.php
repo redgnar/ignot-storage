@@ -34,11 +34,12 @@ final readonly class ChangeLookups
      */
     public function __invoke(TypeName $name, SentLookups $sent): void
     {
-        $lookups = $this->parser->parseLookups(($this->getType)($name)->definition, $sent->json);
+        // What is refused anyway does not wait for others.
+        $this->parser->parseLookups(($this->getType)($name)->definition, $sent->json);
 
-        $this->lock->holdForLong(function () use ($name, $lookups): void {
+        $this->lock->holdForLong(function () use ($name, $sent): void {
             $type = ($this->getType)($name);
-            $type->useLookups($lookups);
+            $type->useLookups($this->parser->parseLookups($type->definition, $sent->json));
             // An interrupted change of the type may have left a column that no index can have.
             $this->tables->prepare(new TypeGrowth($type->definition, $type->definition, $type->version->major, null));
             // In this order the definition never names a lookup that has no index.

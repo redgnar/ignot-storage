@@ -140,10 +140,10 @@ final readonly class DbalGrowingTables implements GrowingTables
     /** @param array<string, int> $longest how many characters a text can have, by its column */
     private function adapt(string $name, Table $wanted, array $longest): void
     {
+        $present = $this->table($name);
+
         foreach ($wanted->getColumns() as $column) {
             $columnName = self::columnName($column);
-            // Read again for each, because an index that covers two of them goes with the first.
-            $present = $this->table($name);
 
             if (!$present->hasColumn($columnName)) {
                 $this->alter($name, [\sprintf('ADD COLUMN %s %s', $this->quoted($columnName), $this->typeOf($column))]);
@@ -157,10 +157,13 @@ final readonly class DbalGrowingTables implements GrowingTables
 
             if (($longest[$columnName] ?? 0) > TextMaxLength::MAX_FILTERABLE && $this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
                 $this->dropIndexesWith($present, $columnName);
+                $present = $this->table($name);
             }
 
             if ($type !== null || $loosened) {
                 $this->change($present, $before, $type, $loosened);
+                // An index that covers two of the columns went with the first.
+                $present = $this->table($name);
             }
         }
     }
