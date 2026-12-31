@@ -11,6 +11,7 @@ use App\Domain\Types\Exception\TypeAlreadyDefined;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Tests\Application\Objects\Fake\InMemoryObjects;
 use App\Tests\Application\Types\Fake\FreeLock;
 use App\Tests\Application\Types\Fake\InMemoryTables;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
@@ -30,7 +31,7 @@ final class DefineTypeTest extends DefinitionTestCase
     {
         $this->types = new InMemoryTypes();
         $this->tables = new InMemoryTables();
-        $this->defineType = new DefineType(new FreeLock(), $this->types, $this->tables, new ReferencedTypes($this->types), new MockClock('2026-12-29 10:00:00'));
+        $this->defineType = new DefineType(new FreeLock(), $this->types, $this->tables, new ReferencedTypes($this->types, new InMemoryObjects()), new MockClock('2026-12-29 10:00:00'));
     }
 
     public function testItCreatesTheTableAndActivatesTheType(): void

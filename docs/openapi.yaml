@@ -941,6 +941,68 @@ paths:
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
+  '/types/{name}':
+    get:
+      summary: 'One type, as it was defined. Members that have their default value are left out.'
+      operationId: get_get_type
+      parameters:
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '200':
+          description: 'The type.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - version
+                  - definition
+                properties:
+                  version: { type: string, example: '1.0' }
+                  definition: { $ref: '#/components/schemas/TypeDefinition' }
+                type: object
+        '404':
+          $ref: '#/components/responses/Problem'
+    put:
+      summary: 'Gives a type another definition.'
+      description: 'The whole definition is sent. It answers when objects can be written by it, which can take longer the more objects there are. When a difference needs a migration, nothing is changed, and the answer is 409 with a finding for each of those. The same can be sent again, and finishes what was interrupted.'
+      operationId: put_change_type
+      parameters:
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TypeDefinition'
+      responses:
+        '204':
+          description: 'The type has this definition.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /types:
     get:
       summary: 'Types, by name.'
@@ -1027,33 +1089,6 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
         '503':
-          $ref: '#/components/responses/Problem'
-  '/types/{name}':
-    get:
-      summary: 'One type, as it was defined. Members that have their default value are left out.'
-      operationId: get_get_type
-      parameters:
-        -
-          name: name
-          in: path
-          required: true
-          schema:
-            type: string
-            pattern: '[a-z][a-z0-9_]*'
-      responses:
-        '200':
-          description: 'The type.'
-          content:
-            application/json:
-              schema:
-                required:
-                  - version
-                  - definition
-                properties:
-                  version: { type: string, example: '1.0' }
-                  definition: { $ref: '#/components/schemas/TypeDefinition' }
-                type: object
-        '404':
           $ref: '#/components/responses/Problem'
 components:
   schemas:

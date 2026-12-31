@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\UserInterface\Http\Types;
+
+use App\Application\Types\ChangeType;
+use App\Domain\Types\TypeDefinition;
+use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Door\Door;
+use OpenApi\Attributes as OA;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\AsController;
+use Symfony\Component\Routing\Attribute\Route;
+
+#[AsController]
+final readonly class ChangeTypeAction
+{
+    public function __construct(private ChangeType $changeType) {}
+
+    #[Route('/types/{name}', name: 'change_type', requirements: ['name' => TypeName::PATTERN], defaults: Door::MANAGEMENT_ONLY, methods: ['PUT'])]
+    #[OA\Put(
+        summary: 'Gives a type another definition.',
+        description: 'The whole definition is sent. It answers when objects can be written by it, which can take longer the more objects there are. When a difference needs a migration, nothing is changed, and the answer is 409 with a finding for each of those. The same can be sent again, and finishes what was interrupted.',
+    )]
+    #[OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/TypeDefinition'))]
+    #[OA\Response(response: 204, description: 'The type has this definition.')]
+    #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 409, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 413, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 415, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 422, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
+    public function __invoke(TypeName $name, TypeDefinition $definition): Response
+    {
+        ($this->changeType)($name, $definition);
+
+        return new Response(status: Response::HTTP_NO_CONTENT);
+    }
+}

@@ -1,0 +1,360 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\Persistence;
+
+use App\Application\Objects\LocatedField;
+use App\Application\Types\Port\GrowingTables;
+use App\Application\Types\TypeGrowth;
+use App\Domain\Types\Field\StructureField;
+use App\Domain\Types\Field\TextField;
+use App\Domain\Types\MajorVersion;
+use App\Domain\Types\TypeDefinition;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Schema\Column;
+use Doctrine\DBAL\Schema\Schema;
+use Doctrine\DBAL\Schema\Table;
+use Doctrine\DBAL\Types\Type;
+
+final readonly class DbalGrowingTables implements GrowingTables
+{
+    /** Rows of one transaction. */
+    private const int PORTION = 10_000;
+
+    /** In seconds. It would be a pity to give up on the lock after the table was copied. */
+    private const int WAIT_AFTER_A_COPY = 5;
+
+    private const array TEXTS = ['string', 'text'];
+
+    private TypeSchema $schema;
+
+    private ShortWaits $waits;
+
+    /** @param int $seconds how long it goes on asking for a lock */
+    public function __construct(private Connection $connection, int $seconds = 10)
+    {
+        $this->schema = new TypeSchema($connection);
+        $this->waits = new ShortWaits($connection, $seconds);
+    }
+
+    public function prepare(TypeGrowth $growth): void
+    {
+        $former = $this->schema->of($growth->former, $growth->major);
+        $new = $this->schema->of($growth->new, $growth->major);
+        $this->removeLeftovers($growth, $former);
+        $longest = self::longestTexts($growth);
+
+        foreach ($new->getTables() as $table) {
+            $name = self::nameOf($table);
+
+            if ($former->hasTable($name)) {
+                $this->adapt($name, $table, $longest[$name] ?? []);
+            } else {
+                $this->create($table);
+            }
+        }
+
+        foreach (self::newStructures($growth) as $structure) {
+            $this->fill($structure, TypeTableNames::data($growth->new->name, $growth->major));
+        }
+    }
+
+    public function switch(TypeGrowth $growth, callable $save): void
+    {
+        $this->waits->transaction(function () use ($growth, $save): void {
+            new TypeGate($this->connection)->close($growth->new->name);
+
+            foreach (self::newStructures($growth) as $structure) {
+                $this->catchUp($structure, $growth);
+            }
+
+            $save();
+        });
+    }
+
+    public function finish(TypeDefinition $definition, MajorVersion $major): void
+    {
+        $platform = $this->connection->getDatabasePlatform();
+
+        // SQLite has them from the beginning, because it cannot add them.
+        if ($platform instanceof SQLitePlatform) {
+            return;
+        }
+
+        foreach ($this->schema->of($definition, $major)->getTables() as $table) {
+            $name = self::nameOf($table);
+            $valid = $this->foreignKeys($name);
+
+            foreach ($table->getForeignKeys() as $key) {
+                $constraint = TypeTableNames::foreignKey($name);
+
+                if (!isset($valid[$constraint])) {
+                    // Every row was written by the store, so MariaDB does not look, and PostgreSQL looks afterwards, holding nobody up.
+                    $this->waits->execute($platform->getCreateForeignKeySQL($key, $this->quoted($name)) . ($platform instanceof PostgreSQLPlatform ? ' NOT VALID' : ', ALGORITHM = INPLACE, LOCK = NONE'));
+                }
+
+                if ($platform instanceof PostgreSQLPlatform && !($valid[$constraint] ?? false)) {
+                    $this->waits->execute(\sprintf('ALTER TABLE %s VALIDATE CONSTRAINT %s', $this->quoted($name), $this->quoted($constraint)));
+                }
+            }
+        }
+    }
+
+    /** The former definition is still the active one, so nothing has a value in what it does not name. */
+    private function removeLeftovers(TypeGrowth $growth, Schema $former): void
+    {
+        foreach ($this->schema->present($growth->former->name, $growth->major) as $name) {
+            if (!$former->hasTable($name)) {
+                $this->waits->execute('DROP TABLE ' . $this->quoted($name));
+
+                continue;
+            }
+
+            $table = $this->table($name);
+
+            foreach ($table->getColumns() as $column) {
+                $left = self::columnName($column);
+
+                if (!$former->getTable($name)->hasColumn($left)) {
+                    $this->alter($name, [...$this->dropsOfIndexes($table, $left), 'DROP COLUMN ' . $this->quoted($left)]);
+                }
+            }
+        }
+    }
+
+    private function create(Table $table): void
+    {
+        $platform = $this->connection->getDatabasePlatform();
+        // Foreign keys would hold up those who write objects, or be broken by who deletes one and does not know the table.
+        $bare = $table->edit()->setIndexes();
+        $bare = $platform instanceof SQLitePlatform ? $bare : $bare->setForeignKeyConstraints();
+
+        foreach ($platform->getCreateTableSQL($bare->create()) as $sql) {
+            $this->connection->executeStatement($sql);
+        }
+    }
+
+    /** @param array<string, int> $longest how many characters a text can have, by its column */
+    private function adapt(string $name, Table $wanted, array $longest): void
+    {
+        $present = $this->table($name);
+
+        foreach ($wanted->getColumns() as $column) {
+            $columnName = self::columnName($column);
+
+            if (!$present->hasColumn($columnName)) {
+                $this->alter($name, [\sprintf('ADD COLUMN %s %s', $this->quoted($columnName), $this->typeOf($column))]);
+
+                continue;
+            }
+
+            $before = $present->getColumn($columnName);
+            $type = $this->widerType($before, $column, $longest[$columnName] ?? 0);
+            $loosened = $before->getNotnull() && !$column->getNotnull();
+
+            if ($type !== null || $loosened) {
+                $this->change($present, $before, $type, $loosened);
+            }
+        }
+    }
+
+    /** @return string|null null when every value the field can have fits already */
+    private function widerType(Column $present, Column $wanted, int $longest): ?string
+    {
+        $platform = $this->connection->getDatabasePlatform();
+        [$before, $after] = [$present->getTypeName(), $wanted->getTypeName()];
+
+        // SQLite holds no text to the length of its column.
+        if ($platform instanceof SQLitePlatform || !\in_array($after, self::TEXTS, true)) {
+            return null;
+        }
+
+        $wider = match (true) {
+            // PostgreSQL would write the table again, and has an index on any text. MariaDB has none.
+            $before === 'text' => $after === 'string' && $platform instanceof AbstractMySQLPlatform,
+            $after === 'string' => $wanted->getLength() > $present->getLength(),
+            // Here it is MariaDB that would write the table again.
+            default => $platform instanceof PostgreSQLPlatform || $longest > $present->getLength(),
+        };
+
+        return $wider ? $this->typeOf($wanted) : null;
+    }
+
+    private function change(Table $table, Column $column, ?string $type, bool $loosened): void
+    {
+        $platform = $this->connection->getDatabasePlatform();
+        $tableName = self::nameOf($table);
+        $name = $this->quoted(self::columnName($column));
+
+        if ($platform instanceof SQLitePlatform) {
+            $this->loosenInSqlite($table, $column);
+        } elseif ($platform instanceof AbstractMySQLPlatform) {
+            // No index can have a whole text in it.
+            $drops = $type !== null && !str_contains($type, '(') ? $this->dropsOfIndexes($table, self::columnName($column)) : [];
+            $this->alter($tableName, [...$drops, \sprintf('MODIFY %s %s %s', $name, $type ?? $this->typeOf($column), $loosened || !$column->getNotnull() ? 'NULL' : 'NOT NULL')], self::WAIT_AFTER_A_COPY);
+        } else {
+            $this->alter($tableName, [
+                ...$type === null ? [] : [\sprintf('ALTER COLUMN %s TYPE %s', $name, $type)],
+                ...$loosened ? [\sprintf('ALTER COLUMN %s DROP NOT NULL', $name)] : [],
+            ]);
+        }
+    }
+
+    /** SQLite cannot change a column, only put another one in its place. */
+    private function loosenInSqlite(Table $table, Column $column): void
+    {
+        [$on, $name] = [$this->quoted(self::nameOf($table)), $this->quoted(self::columnName($column))];
+
+        foreach ($this->indexesWith($table, self::columnName($column)) as $index) {
+            $this->connection->executeStatement('DROP INDEX ' . $this->quoted($index));
+        }
+
+        foreach ([
+            // No field can have such a name.
+            \sprintf('ALTER TABLE %s ADD COLUMN _loosened %s', $on, $this->typeOf($column)),
+            \sprintf('UPDATE %s SET _loosened = %s', $on, $name),
+            \sprintf('ALTER TABLE %s DROP COLUMN %s', $on, $name),
+            \sprintf('ALTER TABLE %s RENAME COLUMN _loosened TO %s', $on, $name),
+        ] as $sql) {
+            $this->connection->executeStatement($sql);
+        }
+    }
+
+    /** Gives every object a row in the table of a new structure. */
+    private function fill(string $structure, string $data): void
+    {
+        $after = null;
+
+        do {
+            $within = $after === null ? '1 = 1' : 'id > ?';
+            $last = $this->connection->fetchOne(\sprintf('SELECT id FROM %s WHERE %s ORDER BY id LIMIT 1 OFFSET %d', $data, $within, self::PORTION - 1), $after === null ? [] : [$after]);
+            $this->waits->transaction(fn() => $this->connection->executeStatement(
+                \sprintf('INSERT INTO %s (parent_id) SELECT id FROM %s WHERE %s%s', $structure, $data, $within, $last === false ? '' : ' AND id <= ?'),
+                [...$after === null ? [] : [$after], ...$last === false ? [] : [$last]],
+            ));
+            $after = $last;
+        } while ($last !== false);
+
+        TableStatistics::renew($this->connection, $structure);
+    }
+
+    /** With those who did not know the structure: their objects have no row, and what they deleted still has one. */
+    private function catchUp(string $structure, TypeGrowth $growth): void
+    {
+        $data = TypeTableNames::data($growth->new->name, $growth->major);
+        $written = \sprintf('SELECT object_id FROM %s WHERE seq > ?', TypeTableNames::changes($growth->new->name));
+        $since = [$growth->since->value ?? 0];
+        $this->connection->executeStatement(\sprintf('DELETE FROM %1$s WHERE parent_id IN (%2$s) AND NOT EXISTS (SELECT 1 FROM %3$s d WHERE d.id = %1$s.parent_id)', $structure, $written, $data), $since);
+        $this->connection->executeStatement(\sprintf('INSERT INTO %1$s (parent_id) SELECT d.id FROM %3$s d WHERE d.id IN (%2$s) AND NOT EXISTS (SELECT 1 FROM %1$s s WHERE s.parent_id = d.id)', $structure, $written, $data), $since);
+    }
+
+    /** @param list<string> $changes */
+    private function alter(string $table, array $changes, int $wait = 1): void
+    {
+        if ($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+            // Without it MariaDB would lock the table where it cannot do without, and not say so.
+            $changes[] = 'LOCK = NONE';
+        }
+
+        $this->waits->execute(\sprintf('ALTER TABLE %s %s', $this->quoted($table), implode(', ', $changes)), $wait);
+    }
+
+    /** @return list<string> PostgreSQL drops an index with any of its columns, and MariaDB would leave the others in it */
+    private function dropsOfIndexes(Table $table, string $column): array
+    {
+        return $this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform
+            ? array_map(fn(string $index): string => 'DROP INDEX ' . $this->quoted($index), $this->indexesWith($table, $column))
+            : [];
+    }
+
+    /** @return list<string> */
+    private function indexesWith(Table $table, string $column): array
+    {
+        $names = [];
+
+        foreach ($table->getIndexes() as $index) {
+            if (!$index->isPrimary() && \in_array($column, $index->getUnquotedColumns(), true)) {
+                $names[] = $index->getName();
+            }
+        }
+
+        return $names;
+    }
+
+    /** @return array<string, bool> the names of the foreign keys, and whether they hold for every row */
+    private function foreignKeys(string $table): array
+    {
+        if ($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            /** @var array<string, bool> $keys */
+            $keys = $this->connection->fetchAllKeyValue("SELECT conname, convalidated FROM pg_constraint WHERE contype = 'f' AND conrelid = to_regclass(CAST(? AS text))", [$table]);
+
+            return $keys;
+        }
+
+        return array_fill_keys(array_keys($this->table($table)->getForeignKeys()), true);
+    }
+
+    private function typeOf(Column $column): string
+    {
+        $platform = $this->connection->getDatabasePlatform();
+        $collation = $column->getPlatformOptions()['collation'] ?? null;
+
+        return Type::getType($column->getTypeName())->getSQLDeclaration($column->toArray(true), $platform)
+            . ($platform instanceof PostgreSQLPlatform && \is_string($collation) ? ' COLLATE ' . $this->quoted($collation) : '');
+    }
+
+    private function table(string $name): Table
+    {
+        return $this->connection->createSchemaManager()->introspectTable($name);
+    }
+
+    private function quoted(string $name): string
+    {
+        return $this->connection->quoteSingleIdentifier($name);
+    }
+
+    /** @return list<string> the tables of the structures the former definition does not have */
+    private static function newStructures(TypeGrowth $growth): array
+    {
+        $tables = [];
+
+        foreach ($growth->new->fields as $field) {
+            if ($field instanceof StructureField && !array_any(iterator_to_array($growth->former->fields), static fn($one): bool => $one->name->value === $field->name->value)) {
+                $tables[] = TypeTableNames::part($growth->new->name, $growth->major, $field->name);
+            }
+        }
+
+        return $tables;
+    }
+
+    /** @return array<string, array<string, int>> by table and column */
+    private static function longestTexts(TypeGrowth $growth): array
+    {
+        $longest = [];
+
+        foreach (LocatedField::all($growth->new->fields) as $located) {
+            if ($located->field instanceof TextField) {
+                $table = $located->part === null
+                    ? TypeTableNames::data($growth->new->name, $growth->major)
+                    : TypeTableNames::part($growth->new->name, $growth->major, $located->part->name);
+                $longest[$table][$located->field->name->value] = $located->field->maxLength->value;
+            }
+        }
+
+        return $longest;
+    }
+
+    private static function nameOf(Table $table): string
+    {
+        return $table->getObjectName()->getUnqualifiedName()->getValue();
+    }
+
+    private static function columnName(Column $column): string
+    {
+        return $column->getObjectName()->getIdentifier()->getValue();
+    }
+}

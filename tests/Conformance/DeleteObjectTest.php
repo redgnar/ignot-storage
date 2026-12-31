@@ -244,7 +244,7 @@ final class DeleteObjectTest extends ObjectsConformanceTestCase
     {
         return array_map(
             static fn(RevisionSummary $summary): array => [$summary->number->value, $summary->hasContent],
-            array_values(iterator_to_array(new DbalRevisionReader($this->connection)->list($type, new ObjectId(self::id($number)), new PageSize(100), null))),
+            array_values(iterator_to_array(new DbalRevisionReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->list($type, new ObjectId(self::id($number)), new PageSize(100), null))),
         );
     }
 

@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace App\Tests\Application\Types\Fake;
 
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeId;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeRepository;
+use App\Domain\Types\TypeVersion;
 
 final class InMemoryTypes implements TypeRepository
 {
     /** @var array<string, Type> */
     private array $types = [];
+
+    /** @var array<string, TypeDefinition> by the name and the version */
+    private array $definitions = [];
 
     public function nextId(): TypeId
     {
@@ -24,8 +29,14 @@ final class InMemoryTypes implements TypeRepository
         return isset($this->types[$name->value]) ? clone $this->types[$name->value] : null;
     }
 
+    public function definitionIn(Type $type, TypeVersion $version): TypeDefinition
+    {
+        return $this->definitions[$type->definition->name->value . ' ' . $version->toString()] ?? throw new \LogicException('There never was such a version.');
+    }
+
     public function save(Type $type): void
     {
+        $this->definitions[$type->definition->name->value . ' ' . $type->version->toString()] = $type->definition;
         $this->types[$type->definition->name->value] = clone $type;
     }
 }

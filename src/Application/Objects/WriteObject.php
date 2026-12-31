@@ -43,10 +43,9 @@ final readonly class WriteObject
      */
     public function __invoke(TypeName $typeName, ObjectId $id, ObjectDocument $document, CallerIdentity $caller, ?ExpectedRevision $expected = null): WriteOutcome
     {
-        $type = ($this->getType)($typeName);
-        $content = ObjectContentParser::parse($type->definition->fields, $document->json);
-
-        return $this->transaction->run(function () use ($type, $id, $content, $caller, $expected): WriteOutcome {
+        return $this->transaction->run(function () use ($typeName, $id, $document, $caller, $expected): WriteOutcome {
+            $type = ($this->getType)($typeName);
+            $content = ObjectContentParser::parse($type->definition->fields, $document->json);
             $object = $this->objects->find($type, $id);
             $authorship = new Authorship($caller, $this->clock->now());
 
@@ -66,7 +65,7 @@ final readonly class WriteObject
             }
 
             return new WriteOutcome(false, $object->revision);
-        });
+        }, $typeName);
     }
 
     /** @throws ObjectNotValid */

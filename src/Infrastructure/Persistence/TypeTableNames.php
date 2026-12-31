@@ -66,6 +66,12 @@ final class TypeTableNames
         return str_starts_with($index, 'lk');
     }
 
+    /** Of a field, a lookup or the store itself, and not the primary key. */
+    public static function isAnIndex(string $name): bool
+    {
+        return preg_match('/^(ix\d+|lk[0-9a-f]+)_/', $name) === 1;
+    }
+
     public static function foreignKey(string $table): string
     {
         return 'fk_' . $table;

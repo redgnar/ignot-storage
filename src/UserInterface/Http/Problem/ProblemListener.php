@@ -14,6 +14,7 @@ use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\Exception\RevisionNotFound;
 use App\Application\Objects\Exception\RevisionNotRestorable;
+use App\Application\Objects\Exception\TypeChangedMeanwhile;
 use App\Application\Objects\Exception\TypeNotAudited;
 use App\Application\Objects\Exception\TypeNotErasable;
 use App\Application\Objects\Exception\TypeNotVersioned;
@@ -34,6 +35,7 @@ use App\Domain\Objects\Exception\UnexpectedRevision;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
+use App\Domain\Types\Exception\TypeNeedsMigration;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -53,7 +55,7 @@ final class ProblemListener
         $exception = $event->getThrowable();
         $response = match (true) {
             $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid, $exception instanceof ProfileNotValid, $exception instanceof AccessTokenRequestNotValid => self::bodyNotValid($exception)->toResponse(),
-            $exception instanceof RevisionNotRestorable => new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), self::errors($exception->findings))->toResponse(),
+            $exception instanceof RevisionNotRestorable, $exception instanceof TypeNeedsMigration => new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), self::errors($exception->findings))->toResponse(),
             $exception instanceof ObjectReferenced => self::referenced($exception)->toResponse(),
             $exception instanceof QueryNotValid => self::queryNotValid($exception)->toResponse(),
             $exception instanceof RequestNotValid => new Problem(Response::HTTP_BAD_REQUEST, $exception->getMessage(), $exception->errors)->toResponse(),
@@ -63,7 +65,7 @@ final class ProblemListener
             $exception instanceof FileNotFound, $exception instanceof ProfileNotFound, $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound, $exception instanceof RevisionNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
             $exception instanceof ObjectIsDeleted, $exception instanceof FileIsRemoved => new Problem(Response::HTTP_GONE, $exception->getMessage())->toResponse(),
             $exception instanceof UnexpectedRevision => new Problem(Response::HTTP_PRECONDITION_FAILED, $exception->getMessage())->toResponse(),
-            $exception instanceof DefinitionLockTaken, $exception instanceof WriteInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),
+            $exception instanceof DefinitionLockTaken, $exception instanceof WriteInterrupted, $exception instanceof TypeChangedMeanwhile => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),
             $exception instanceof ReadInterrupted => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(),
             $exception instanceof ExtraAttributesException => self::unknownParameters($exception)->toResponse(),
             $exception instanceof HttpExceptionInterface && $exception->getStatusCode() < 500 => self::http($exception)->toResponse($exception->getHeaders()),

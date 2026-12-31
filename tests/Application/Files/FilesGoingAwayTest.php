@@ -266,7 +266,7 @@ final class FilesGoingAwayTest extends DefinitionTestCase
             /** @param \Closure(): void $beforeTheSecond */
             public function __construct(private readonly \Closure $beforeTheSecond) {}
 
-            public function run(callable $work): mixed
+            public function run(callable $work, ?TypeName $type = null): mixed
             {
                 if (++$this->runs === 2) {
                     ($this->beforeTheSecond)();

@@ -7,6 +7,7 @@ namespace App\Tests\UserInterface\Http\Objects;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\Port\WriteTransaction;
+use App\Domain\Types\TypeName;
 use App\Tests\UserInterface\Http\ApiTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
@@ -158,7 +159,7 @@ final class WriteObjectTest extends ApiTestCase
     {
         // GIVEN
         self::getContainer()->set(WriteTransaction::class, new class implements WriteTransaction {
-            public function run(callable $work): mixed
+            public function run(callable $work, ?TypeName $type = null): mixed
             {
                 throw new WriteInterrupted(new \RuntimeException());
             }
@@ -176,7 +177,7 @@ final class WriteObjectTest extends ApiTestCase
     {
         // GIVEN
         self::getContainer()->set(WriteTransaction::class, new class implements WriteTransaction {
-            public function run(callable $work): mixed
+            public function run(callable $work, ?TypeName $type = null): mixed
             {
                 throw new WriteInterrupted(new \RuntimeException());
             }

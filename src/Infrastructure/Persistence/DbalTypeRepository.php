@@ -33,9 +33,13 @@ final readonly class DbalTypeRepository implements TypeRepository
 
     public function find(TypeName $name): ?Type
     {
-        /** @var array{id: string, created_at: string, major: int|numeric-string, minor: int|numeric-string, definition: string, state: string}|false $row */
+        /** @var array{id: string, created_at: string, versioned_at: string, major: int|numeric-string, minor: int|numeric-string, definition: string, state: string}|false $row */
         $row = $this->connection->fetchAssociative(
-            'SELECT t.id, t.created_at, v.major, v.minor, v.definition, v.state FROM types t JOIN type_versions v ON v.type_id = t.id WHERE t.name = ?',
+            <<<'SQL'
+                SELECT t.id, t.created_at, v.created_at AS versioned_at, v.major, v.minor, v.definition, v.state
+                FROM types t JOIN type_versions v ON v.type_id = t.id AND (t.active_major IS NULL OR (v.major = t.active_major AND v.minor = t.active_minor))
+                WHERE t.name = ?
+                SQL,
             [$name->value],
         );
 
@@ -49,47 +53,71 @@ final readonly class DbalTypeRepository implements TypeRepository
             new TypeVersion(new MajorVersion((int) $row['major']), new MinorVersion((int) $row['minor'])),
             TypeState::from($row['state']),
             new \DateTimeImmutable($row['created_at'], new \DateTimeZone('UTC')),
+            new \DateTimeImmutable($row['versioned_at'], new \DateTimeZone('UTC')),
         );
+    }
+
+    public function definitionIn(Type $type, TypeVersion $version): TypeDefinition
+    {
+        if ($version->equals($type->version)) {
+            return $type->definition;
+        }
+
+        $json = $this->connection->fetchOne('SELECT definition FROM type_versions WHERE type_id = ? AND major = ? AND minor = ?', [$type->id->value, $version->major->value, $version->minor->value]);
+
+        return \is_string($json)
+            ? $this->definition($type->definition->name, $json)
+            : throw new \LogicException(\sprintf('The type "%s" never had a version %s.', $type->definition->name->value, $version->toString()));
     }
 
     public function save(Type $type): void
     {
         // By default MariaDB refuses to point at a type whose row changed after the transaction first read anything,
         // which every write to its objects does.
-        if ($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+        if ($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform && !$this->connection->isTransactionActive()) {
             $this->connection->executeStatement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         }
 
         $this->connection->transactional(function () use ($type): void {
-            $version = ['type_id' => $type->id->value, 'major' => $type->version->major->value, 'minor' => $type->version->minor->value];
-            $typeRow = [
+            $row = [
                 'description' => $type->definition->description->value,
                 'search_text' => SearchText::of($type->definition->name->value, $type->definition->description->value),
                 'active_major' => $type->isActive() ? $type->version->major->value : null,
                 'active_minor' => $type->isActive() ? $type->version->minor->value : null,
             ];
-            $versionRow = ['definition' => $this->parser->write($type->definition), 'state' => $type->state->value];
 
-            if ($this->connection->fetchOne('SELECT 1 FROM types WHERE id = ?', [$type->id->value]) !== false) {
-                $this->connection->update('types', $typeRow, ['id' => $type->id->value]);
-                $this->connection->update('type_versions', $versionRow, $version);
-                $this->saveReferences($type);
-
-                return;
+            if ($this->connection->fetchOne('SELECT 1 FROM types WHERE id = ?', [$type->id->value]) === false) {
+                $this->connection->insert('types', ['id' => $type->id->value, 'name' => $type->definition->name->value, 'created_at' => self::utc($type->createdAt)] + $row, ['created_at' => Types::DATETIME_IMMUTABLE]);
+                $this->saveVersion($type);
+            } else {
+                // In the order of whoever writes objects, who would be in the way otherwise.
+                $this->saveVersion($type);
+                $this->connection->update('types', $row, ['id' => $type->id->value]);
             }
 
-            $created = ['created_at' => $type->createdAt->setTimezone(new \DateTimeZone('UTC'))];
-            $format = ['created_at' => Types::DATETIME_IMMUTABLE];
-            $this->connection->insert('types', ['id' => $type->id->value, 'name' => $type->definition->name->value] + $typeRow + $created, $format);
-            $this->connection->insert('type_versions', $version + $versionRow + $created, $format);
             $this->saveReferences($type);
         });
     }
 
+    private function saveVersion(Type $type): void
+    {
+        $key = ['type_id' => $type->id->value, 'major' => $type->version->major->value, 'minor' => $type->version->minor->value];
+        $row = ['definition' => $this->parser->write($type->definition), 'state' => $type->state->value];
+
+        if ($this->connection->fetchOne('SELECT 1 FROM type_versions WHERE type_id = ? AND major = ? AND minor = ?', array_values($key)) !== false) {
+            $this->connection->update('type_versions', $row, $key);
+
+            return;
+        }
+
+        $this->connection->update('type_versions', ['state' => TypeState::Former->value], ['type_id' => $type->id->value, 'state' => TypeState::Active->value]);
+        $this->connection->insert('type_versions', $key + $row + ['created_at' => self::utc($type->versionCreatedAt)], ['created_at' => Types::DATETIME_IMMUTABLE]);
+    }
+
     private function saveReferences(Type $type): void
     {
-        $this->connection->delete('type_references', ['type_id' => $type->id->value]);
-
+        /** @var array<string, string> $present */
+        $present = $this->connection->fetchAllKeyValue('SELECT r.field, t.name FROM type_references r JOIN types t ON t.id = r.target_id WHERE r.type_id = ?', [$type->id->value]);
         $targets = [];
 
         foreach (LocatedField::all($type->definition->fields) as $located) {
@@ -98,10 +126,14 @@ final readonly class DbalTypeRepository implements TypeRepository
             }
         }
 
+        foreach (array_keys(array_diff_assoc($present, $targets)) as $field) {
+            $this->connection->delete('type_references', ['type_id' => $type->id->value, 'field' => $field]);
+        }
+
         // MariaDB locks the rows of the targets, and whoever takes several of them does it by name.
         asort($targets, \SORT_STRING);
 
-        foreach ($targets as $field => $target) {
+        foreach (array_diff_assoc($targets, $present) as $field => $target) {
             $this->connection->insert('type_references', [
                 'type_id' => $type->id->value,
                 'field' => $field,
@@ -109,6 +141,11 @@ final readonly class DbalTypeRepository implements TypeRepository
                 'target_id' => $this->connection->fetchOne('SELECT id FROM types WHERE name = ?', [$target]),
             ]);
         }
+    }
+
+    private static function utc(\DateTimeImmutable $moment): \DateTimeImmutable
+    {
+        return $moment->setTimezone(new \DateTimeZone('UTC'));
     }
 
     private function definition(TypeName $name, string $json): TypeDefinition

@@ -17,8 +17,11 @@ use App\Application\Objects\RestoreRevision;
 use App\Application\Objects\SaveObject;
 use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Objects\WriteObject;
+use App\Application\Types\ChangeType;
 use App\Application\Types\DefineType;
 use App\Application\Types\GetType;
+use App\Application\Types\Port\GrowingTables;
+use App\Application\Types\Port\TypeIndexes;
 use App\Application\Types\ReferencedTypes;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ExpectedRevision;
@@ -27,15 +30,19 @@ use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Infrastructure\Persistence\DbalChangeReader;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalFileRepository;
+use App\Infrastructure\Persistence\DbalGrowingTables;
 use App\Infrastructure\Persistence\DbalObjectReader;
 use App\Infrastructure\Persistence\DbalObjectRepository;
 use App\Infrastructure\Persistence\DbalReferenceTargets;
 use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalRevisionReader;
+use App\Infrastructure\Persistence\DbalTypeIndexes;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
@@ -65,11 +72,40 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
      */
     protected function define(string $name, array $fields, bool $versioned = false, bool $audited = false, bool $erasable = false, array $lookups = []): Type
     {
-        $fields = array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'], $fields);
-        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited, 'erasable' => $erasable, 'lookups' => $lookups], \JSON_THROW_ON_ERROR));
+        $definition = self::definitionOf($name, $fields, $versioned, $audited, $erasable, $lookups);
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
         $this->defined[] = $definition->name;
-        new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new ReferencedTypes($types), new MockClock())($definition);
+        new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new ReferencedTypes($types, new DbalReferrerReader($this->connection, $types)), new MockClock())($definition);
+
+        return $types->find($definition->name) ?? self::fail('The type is not there.');
+    }
+
+    /**
+     * @param list<array<string, mixed>> $fields
+     * @param list<array{equal: list<string>, sort?: string}> $lookups
+     */
+    protected static function definitionOf(string $name, array $fields, bool $versioned = false, bool $audited = false, bool $erasable = false, array $lookups = [], string $description = 'A type.'): TypeDefinition
+    {
+        $described = static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'];
+        $fields = array_map(static fn(array $field): array => $described(\is_array($field['fields'] ?? null) ? ['fields' => array_map($described, $field['fields'])] + $field : $field), $fields);
+
+        return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => $description, 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited, 'erasable' => $erasable, 'lookups' => $lookups], \JSON_THROW_ON_ERROR));
+    }
+
+    protected function changeType(TypeDefinition $definition, ?Connection $connection = null, int $seconds = 5, ?GrowingTables $tables = null, ?TypeIndexes $indexes = null): Type
+    {
+        $connection ??= $this->connection;
+        $types = new DbalTypeRepository($connection, new TypeDefinitionParser());
+        new ChangeType(
+            new GetType($types),
+            new DbalDefinitionLock($connection, $seconds),
+            $types,
+            new ReferencedTypes($types, new DbalReferrerReader($connection, $types)),
+            new DbalChangeReader($connection),
+            $tables ?? new DbalGrowingTables($connection, $seconds),
+            $indexes ?? new DbalTypeIndexes($connection),
+            new MockClock('2026-12-31 10:00:00'),
+        )($definition->name, $definition);
 
         return $types->find($definition->name) ?? self::fail('The type is not there.');
     }
@@ -108,7 +144,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new GetVersionedType(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()))),
             new DbalWriteTransaction($this->connection, 1),
             self::repository($this->connection),
-            new DbalRevisionReader($this->connection),
+            new DbalRevisionReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser())),
             self::saveObject($this->connection),
             new MockClock('2026-12-29 ' . $time . ' +01:00'),
         )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;

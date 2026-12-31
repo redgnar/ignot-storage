@@ -14,24 +14,28 @@ use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRevision;
 use App\Domain\Objects\RevisionNumber;
+use App\Domain\Types\MajorVersion;
+use App\Domain\Types\MinorVersion;
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeRepository;
+use App\Domain\Types\TypeVersion;
 use Doctrine\DBAL\Connection;
 
 final readonly class DbalRevisionReader implements RevisionReader
 {
-    public function __construct(private Connection $connection) {}
+    public function __construct(private Connection $connection, private TypeRepository $types) {}
 
     public function find(Type $type, ObjectId $id, RevisionNumber $number): ?ObjectRevision
     {
-        /** @var array{content: string|null, created_at: string, created_by: string, restored_rev: int|numeric-string|null}|false $row */
+        /** @var array{type_major: int|numeric-string, type_minor: int|numeric-string, content: string|null, created_at: string, created_by: string, restored_rev: int|numeric-string|null}|false $row */
         $row = $this->connection->fetchAssociative(
-            \sprintf('SELECT content, created_at, created_by, restored_rev FROM %s WHERE object_id = ? AND rev = ?', TypeTableNames::revisions($type->definition->name)),
+            \sprintf('SELECT type_major, type_minor, content, created_at, created_by, restored_rev FROM %s WHERE object_id = ? AND rev = ?', TypeTableNames::revisions($type->definition->name)),
             [$id->value, $number->value],
         );
 
         return $row === false ? null : new ObjectRevision(
             $number,
-            $row['content'] === null ? null : self::content($type, $row['content']),
+            $row['content'] === null ? null : $this->content($type, new TypeVersion(new MajorVersion((int) $row['type_major']), new MinorVersion((int) $row['type_minor'])), $row['content']),
             RegistryRow::authorship($row['created_by'], $row['created_at']),
             self::number($row['restored_rev']),
         );
@@ -71,10 +75,10 @@ final readonly class DbalRevisionReader implements RevisionReader
         return $stored === null ? null : new RevisionNumber((int) $stored);
     }
 
-    private static function content(Type $type, string $json): ObjectContent
+    private function content(Type $type, TypeVersion $version, string $json): ObjectContent
     {
         try {
-            return ObjectContentParser::parse($type->definition->fields, $json);
+            return ObjectContentParser::parse($this->types->definitionIn($type, $version)->fields, $json);
         } catch (ObjectNotValid $exception) {
             throw new \LogicException(\sprintf('A stored revision of the type "%s" is not valid.', $type->definition->name->value), previous: $exception);
         }

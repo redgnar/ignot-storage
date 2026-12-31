@@ -170,7 +170,7 @@ final class FilterSqlTest extends DefinitionTestCase
     private static function sql(string $filter, array $fields): string
     {
         $definition = self::parse(array_map(static fn(array $field): \stdClass => self::field($field + ($field['kind'] === 'list' ? [] : ['filterable' => true])), $fields));
-        $type = new Type(new TypeId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11'), $definition, new TypeVersion(new MajorVersion(1), new MinorVersion(0)), TypeState::Active, new \DateTimeImmutable());
+        $type = new Type(new TypeId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11'), $definition, new TypeVersion(new MajorVersion(1), new MinorVersion(0)), TypeState::Active, new \DateTimeImmutable(), new \DateTimeImmutable());
         $query = ObjectQuery::page($type, $definition->fields, FilterParser::parse($filter, $definition->fields), new ObjectSort(), new PageSize(1), null);
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
 

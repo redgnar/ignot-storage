@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Types\Fake;
 
-use App\Application\Types\Port\LookupIndexes;
+use App\Application\Types\Port\TypeIndexes;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 
-final class InMemoryIndexes implements LookupIndexes
+final class InMemoryIndexes implements TypeIndexes
 {
     /** @var list<string> */
     public array $calls = [];

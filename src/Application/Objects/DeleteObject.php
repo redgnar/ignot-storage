@@ -56,13 +56,13 @@ final readonly class DeleteObject
      */
     public function __invoke(TypeName $typeName, ObjectId $id, bool $erase, CallerIdentity $caller, ?ExpectedRevision $expected = null): RevisionNumber
     {
-        $type = ($this->getType)($typeName);
+        return $this->transaction->run(function () use ($typeName, $id, $erase, $caller, $expected): RevisionNumber {
+            $type = ($this->getType)($typeName);
 
-        if ($erase && !$type->definition->erasable) {
-            throw TypeNotErasable::named($typeName);
-        }
+            if ($erase && !$type->definition->erasable) {
+                throw TypeNotErasable::named($typeName);
+            }
 
-        return $this->transaction->run(function () use ($type, $id, $erase, $caller, $expected): RevisionNumber {
             $this->objects->lock($type, new ObjectIds($id), true);
             $object = $this->objects->find($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
             $authorship = new Authorship($caller, $this->clock->now());
@@ -81,12 +81,12 @@ final readonly class DeleteObject
             $this->save($deletion, $authorship);
 
             return $object->revision;
-        });
+        }, $typeName);
     }
 
     private function addDependents(Deletion $deletion, TypeName $ownerType, ObjectIds $owners, bool $erase, Authorship $authorship): void
     {
-        foreach ($this->referrers->fields($ownerType) as $field) {
+        foreach ($this->referrers->heldFields($ownerType) as $field) {
             if ($field->onDelete !== OnDelete::Cascade) {
                 continue;
             }
@@ -193,7 +193,7 @@ final readonly class DeleteObject
     private function pointingAt(Deletion $deletion, OnDelete $rule): \Generator
     {
         foreach ($deletion->types() as $type) {
-            foreach ($this->referrers->fields($type->definition->name) as $field) {
+            foreach ($this->referrers->heldFields($type->definition->name) as $field) {
                 if ($field->onDelete === $rule) {
                     yield $field => $deletion->idsOf($type->definition->name);
                 }

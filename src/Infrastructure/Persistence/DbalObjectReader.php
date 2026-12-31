@@ -20,6 +20,8 @@ final readonly class DbalObjectReader implements ObjectReader
 {
     private const array TIMED_OUT = ['57014', '70100'];
 
+    private const int TABLE_CHANGED = 1412;
+
     /** @param int $seconds the longest a page may take, where the database can be told */
     public function __construct(private Connection $connection, private ObjectQueryCompiler $compiler, private int $seconds = 5) {}
 
@@ -49,10 +51,11 @@ final readonly class DbalObjectReader implements ObjectReader
      * @template T
      *
      * @param \Closure(): T $read whose queries all see the same state
+     * @param bool $again whether it is tried once more when a table was changed meanwhile
      *
      * @return T
      */
-    private function atOnce(\Closure $read): mixed
+    private function atOnce(\Closure $read, bool $again = true): mixed
     {
         $platform = $this->connection->getDatabasePlatform();
         $isolation = 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ';
@@ -62,12 +65,17 @@ final readonly class DbalObjectReader implements ObjectReader
             $this->connection->executeStatement($isolation);
         }
 
-        return $this->connection->transactional(function () use ($read, $platform, $isolation): mixed {
-            if ($platform instanceof PostgreSQLPlatform) {
-                $this->connection->executeStatement($isolation);
-            }
+        try {
+            return $this->connection->transactional(function () use ($read, $platform, $isolation): mixed {
+                if ($platform instanceof PostgreSQLPlatform) {
+                    $this->connection->executeStatement($isolation);
+                }
 
-            return $read();
-        });
+                return $read();
+            });
+        } catch (DriverException $exception) {
+            // MariaDB cannot show a table as it was before it was changed, so the state of now is read.
+            return $again && $exception->getCode() === self::TABLE_CHANGED ? $this->atOnce($read, false) : throw $exception;
+        }
     }
 }

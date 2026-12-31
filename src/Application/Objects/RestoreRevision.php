@@ -50,9 +50,8 @@ final readonly class RestoreRevision
      */
     public function __invoke(TypeName $typeName, ObjectId $id, RevisionNumber $number, CallerIdentity $caller, ?ExpectedRevision $expected): RevisionNumber
     {
-        $type = ($this->getType)($typeName);
-
-        return $this->transaction->run(function () use ($type, $id, $number, $caller, $expected): RevisionNumber {
+        return $this->transaction->run(function () use ($typeName, $id, $number, $caller, $expected): RevisionNumber {
+            $type = ($this->getType)($typeName);
             $object = $this->objects->find($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
             $revision = $this->revisions->find($type, $id, $number) ?? throw RevisionNotFound::of($id, $number);
             $before = $object->revision;
@@ -69,6 +68,6 @@ final readonly class RestoreRevision
             }
 
             return $object->revision;
-        });
+        }, $typeName);
     }
 }

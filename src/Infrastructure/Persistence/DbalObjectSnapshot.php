@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence;
 
 use App\Application\Objects\DependentIds;
 use App\Application\Objects\Exception\QueryNotValid;
+use App\Application\Objects\Exception\TypeChangedMeanwhile;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectView;
 use App\Application\Objects\ObjectViews;
@@ -17,6 +18,7 @@ use App\Domain\Files\StoredFiles;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
+use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\ExternalAddressField;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
@@ -124,6 +126,20 @@ final class DbalObjectSnapshot implements ObjectSnapshot
      * @param string|null $parameter the one to blame when the lists are too long, null to read them however long they are
      */
     private function views(Type $type, Fields $fields, array $rows, bool $more, ?string $parameter): ObjectViews
+    {
+        try {
+            return $this->viewsBy($type, $fields, $rows, $more, $parameter);
+        } catch (ValueNotValid $refusal) {
+            /** @var array{int|numeric-string, int|numeric-string} $version */
+            $version = $this->connection->fetchNumeric('SELECT active_major, active_minor FROM types WHERE id = ?', [$type->id->value]);
+
+            // Somebody wrote a value that only the definition after this one allows.
+            throw [(int) $version[0], (int) $version[1]] === [$type->version->major->value, $type->version->minor->value] ? $refusal : TypeChangedMeanwhile::of($type->definition->name, $refusal);
+        }
+    }
+
+    /** @param list<array<string, string|int|float|bool|null>> $rows */
+    private function viewsBy(Type $type, Fields $fields, array $rows, bool $more, ?string $parameter): ObjectViews
     {
         /** @var list<array{id: string, rev: int|numeric-string, created_at: string, created_by: string, updated_at: string, updated_by: string, ...<string, string|int|float|bool|null>}> $rows */
         $entries = $this->entries($type, $fields, array_map(static fn(array $row): ObjectId => new ObjectId($row['id']), $rows), $parameter);

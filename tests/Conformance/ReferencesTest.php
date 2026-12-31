@@ -24,6 +24,7 @@ use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalReferenceTargets;
+use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
 use Doctrine\DBAL\Connection;
@@ -208,7 +209,7 @@ final class ReferencesTest extends ObjectsConformanceTestCase
         $definition = new TypeDefinitionParser()->parse('{"name": "visit", "description": "A type.", "fields": [{"name": "customer", "kind": "reference", "to": "customer", "classification": "public", "description": "A field."}]}');
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
         $tables = new DbalTypeTables($this->connection);
-        $define = new DefineType(new DbalDefinitionLock($this->connection, 1), $types, $tables, new ReferencedTypes($types), new MockClock());
+        $define = new DefineType(new DbalDefinitionLock($this->connection, 1), $types, $tables, new ReferencedTypes($types, new DbalReferrerReader($this->connection, $types)), new MockClock());
 
         // WHEN
         try {

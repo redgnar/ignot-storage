@@ -7,12 +7,12 @@ namespace App\Application\Types\Port;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 
-/** The indexes behind the lookups of a type that has objects already. */
-interface LookupIndexes
+/** The indexes of a type that has objects already: those of its filterable fields and of its lookups. */
+interface TypeIndexes
 {
     /** Builds those that are missing, or were left half built. Objects are read meanwhile, and written where the database allows it. */
     public function build(TypeDefinition $definition, MajorVersion $major): void;
 
-    /** Drops those no lookup of the definition needs. */
+    /** Drops those the definition does not need. */
     public function dropOthers(TypeDefinition $definition, MajorVersion $major): void;
 }

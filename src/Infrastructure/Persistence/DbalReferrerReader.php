@@ -22,15 +22,40 @@ final readonly class DbalReferrerReader implements ReferrerReader
 
     public function fields(TypeName $target): PointingFields
     {
+        return $this->fieldsOf($target, $this->pointingTypes($target));
+    }
+
+    public function heldFields(TypeName $target): PointingFields
+    {
+        $types = $this->pointingTypes($target);
+        $gate = new TypeGate($this->connection);
+
+        foreach ($types as $type) {
+            $gate->enter($type);
+        }
+
+        return $this->fieldsOf($target, $types);
+    }
+
+    /** @return list<TypeName> in one order, whoever asks */
+    private function pointingTypes(TypeName $target): array
+    {
         /** @var list<string> $names */
         $names = $this->connection->fetchFirstColumn(
             'SELECT DISTINCT s.name FROM type_references r JOIN types s ON s.id = r.type_id JOIN types t ON t.id = r.target_id WHERE t.name = ? ORDER BY s.name',
             [$target->value],
         );
+
+        return array_map(static fn(string $name): TypeName => new TypeName($name), $names);
+    }
+
+    /** @param list<TypeName> $pointing */
+    private function fieldsOf(TypeName $target, array $pointing): PointingFields
+    {
         $fields = [];
 
-        foreach ($names as $name) {
-            $type = $this->types->find(new TypeName($name));
+        foreach ($pointing as $name) {
+            $type = $this->types->find($name);
 
             if ($type?->isActive() !== true) {
                 continue;

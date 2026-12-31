@@ -7,7 +7,7 @@ namespace App\Application\Types;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\Port\DefinitionLock;
-use App\Application\Types\Port\LookupIndexes;
+use App\Application\Types\Port\TypeIndexes;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
@@ -20,7 +20,7 @@ final readonly class ChangeLookups
         private TypeDefinitionParser $parser,
         private DefinitionLock $lock,
         private TypeRepository $types,
-        private LookupIndexes $indexes,
+        private TypeIndexes $indexes,
     ) {}
 
     /**

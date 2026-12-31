@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence;
 
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Port\WriteTransaction;
+use App\Domain\Types\TypeName;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\Exception\DriverException;
@@ -23,11 +24,11 @@ final readonly class DbalWriteTransaction implements WriteTransaction
 
     public function __construct(private Connection $connection, private int $seconds = 5) {}
 
-    public function run(callable $work): mixed
+    public function run(callable $work, ?TypeName $type = null): mixed
     {
         for ($attempt = 1; ; ++$attempt) {
             try {
-                return $this->attempt($work);
+                return $this->attempt($work, $type);
             } catch (DeadlockException|UniqueConstraintViolationException $exception) {
                 // Two writes that create the same object both find that there is none.
                 if ($attempt === self::ATTEMPTS) {
@@ -51,7 +52,7 @@ final readonly class DbalWriteTransaction implements WriteTransaction
      *
      * @return T
      */
-    private function attempt(callable $work): mixed
+    private function attempt(callable $work, ?TypeName $type): mixed
     {
         $platform = $this->connection->getDatabasePlatform();
 
@@ -62,7 +63,7 @@ final readonly class DbalWriteTransaction implements WriteTransaction
             $this->connection->executeStatement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         }
 
-        return $this->connection->transactional(function () use ($work, $platform): mixed {
+        return $this->connection->transactional(function () use ($work, $type, $platform): mixed {
             if ($platform instanceof PostgreSQLPlatform) {
                 $this->connection->executeStatement(\sprintf("SET LOCAL lock_timeout = '%ds'", $this->seconds));
             }
@@ -71,6 +72,10 @@ final readonly class DbalWriteTransaction implements WriteTransaction
             if ($platform instanceof SQLitePlatform) {
                 $this->connection->executeStatement(\sprintf('PRAGMA busy_timeout = %d', $this->seconds * 1000));
                 $this->connection->executeStatement('UPDATE types SET id = id WHERE 1 = 0');
+            }
+
+            if ($type !== null) {
+                new TypeGate($this->connection)->enter($type);
             }
 
             return $work();

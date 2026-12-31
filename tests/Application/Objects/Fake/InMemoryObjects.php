@@ -142,6 +142,11 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         return new PointingFields(...array_values($fields));
     }
 
+    public function heldFields(TypeName $target): PointingFields
+    {
+        return $this->fields($target);
+    }
+
     public function pointing(PointingField $field, ObjectIds $targets, int $limit): ObjectIds
     {
         $found = [];

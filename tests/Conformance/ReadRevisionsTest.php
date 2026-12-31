@@ -8,7 +8,9 @@ use App\Application\Objects\RevisionSummary;
 use App\Application\PageSize;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
+use App\Domain\Types\TypeDefinitionParser;
 use App\Infrastructure\Persistence\DbalRevisionReader;
+use App\Infrastructure\Persistence\DbalTypeRepository;
 
 final class ReadRevisionsTest extends ObjectsConformanceTestCase
 {
@@ -32,9 +34,9 @@ final class ReadRevisionsTest extends ObjectsConformanceTestCase
         $id = new ObjectId(self::id(1));
 
         // WHEN
-        $first = new DbalRevisionReader($this->connection)->find($type, $id, new RevisionNumber(1));
-        $second = new DbalRevisionReader($this->connection)->find($type, $id, new RevisionNumber(2));
-        $listed = new DbalRevisionReader($this->connection)->list($type, $id, new PageSize(2), null);
+        $first = new DbalRevisionReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->find($type, $id, new RevisionNumber(1));
+        $second = new DbalRevisionReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->find($type, $id, new RevisionNumber(2));
+        $listed = new DbalRevisionReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->list($type, $id, new PageSize(2), null);
 
         // THEN
         self::assertSame($written, $first?->content?->toJson());
@@ -53,7 +55,7 @@ final class ReadRevisionsTest extends ObjectsConformanceTestCase
             $this->write($this->connection, 'order', 1, \sprintf('{"number": %d}', $number));
         }
 
-        $revisions = new DbalRevisionReader($this->connection);
+        $revisions = new DbalRevisionReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser()));
         $numbers = static fn(int $size, ?int $before): array => array_map(
             static fn(RevisionSummary $summary): int => $summary->number->value,
             iterator_to_array($revisions->list($type, new ObjectId(self::id(1)), new PageSize($size), $before === null ? null : new RevisionNumber($before))),
