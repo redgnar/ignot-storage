@@ -25,6 +25,11 @@ final readonly class Mask implements \JsonSerializable, \Stringable
         return $content;
     }
 
+    public static function isIn(mixed $value): bool
+    {
+        return $value instanceof self || (\is_array($value) && array_any($value, self::isIn(...)));
+    }
+
     /**
      * @param non-empty-list<string> $path
      *

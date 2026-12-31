@@ -7,6 +7,7 @@ namespace ContractRegister\Page;
 use ContractRegister\Form\Choices;
 use ContractRegister\Form\FormValues;
 use ContractRegister\Form\Names;
+use ContractRegister\Store\Mask;
 use ContractRegister\Store\StoreReader;
 use Symfony\Component\HttpFoundation\Response;
 use Twig\Environment;
@@ -26,7 +27,7 @@ final readonly class RevisionPage
 
         foreach (array_keys(($revision->content ?? []) + $now->fields) as $field) {
             $values = [$then->document()[$field] ?? null, $now->document()[$field] ?? null];
-            $rows[$field] = ['then' => $values[0], 'now' => $values[1], 'differs' => serialize($values[0]) !== serialize($values[1])];
+            $rows[$field] = ['then' => $values[0], 'now' => $values[1], 'differs' => serialize($values[0]) !== serialize($values[1]), 'masked' => Mask::isIn($values)];
         }
 
         // A revision opens no reference, so the names are asked for beside it.

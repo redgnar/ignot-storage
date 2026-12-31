@@ -157,7 +157,39 @@ final class ProfilesTest extends TestCase
             self::assertSame([], array_values(array_filter(array_unique($people), static fn(string $value): bool => str_contains($text, $value))), (string) $number);
         }
 
-        self::page('/?sort=name', ReadingProfile::Auditor, 400);
+    }
+
+    #[TestWith(['name'])]
+    #[TestWith(['-name'])]
+    public function testAListAsAnotherProfileAskedForItIsShownWithoutWhatThisOneCannotAsk(string $sort): void
+    {
+        // GIVEN
+        $rows = static fn(string $path): array => self::page($path, ReadingProfile::Auditor)->filter('tbody tr')->each(static fn(Crawler $row): string => $row->text());
+
+        // WHEN
+        $shown = $rows(\sprintf('/?sort=%s&name=B&kind=company&cursor=x', $sort));
+
+        // THEN
+        self::assertSame($rows('/?kind=company'), $shown);
+        self::assertGreaterThan(1, \count($shown));
+        self::page('/?sort=price', ReadingProfile::Auditor, 400);
+    }
+
+    public function testARevisionSaysThatMaskedValuesAreNotCompared(): void
+    {
+        // GIVEN
+        $one = self::counterparty(['kind' => 'person', 'name' => 'Asdf', 'phones' => [['number' => '+48 111 0199']]]);
+        self::store('counterparty', ['unit' => self::$unit, 'kind' => 'person', 'name' => 'Asdf', 'phones' => [['number' => '+48 222 0199']]], $one->id);
+        $path = '/counterparties/' . $one->id . '/history/1';
+
+        // WHEN
+        $masked = self::page($path, ReadingProfile::UnitStaff);
+        $whole = self::page($path, ReadingProfile::Everything);
+
+        // THEN
+        self::assertStringContainsString('Masked values are not compared', $masked->filter('main')->text());
+        self::assertStringNotContainsString('Masked', $whole->filter('main')->text());
+        self::assertSame([0, 1], [$masked->filter('.differs')->count(), $whole->filter('.differs')->count()]);
     }
 
     #[TestWith([ReadingProfile::UnitStaff])]
@@ -216,11 +248,11 @@ final class ProfilesTest extends TestCase
     }
 
     /** @param array<string, mixed> $content */
-    private static function store(string $type, array $content): string
+    private static function store(string $type, array $content, ?string $written = null): string
     {
-        $id = ObjectId::new()->value;
+        $id = $written ?? ObjectId::new()->value;
         $response = HttpClient::create()->request('PUT', RunningStore::URL . \sprintf('/objects/%s/%s', $type, $id), ['headers' => ['Content-Type' => 'application/json', 'Caller-Identity' => 'test'], 'body' => json_encode($content, \JSON_THROW_ON_ERROR)]);
-        self::assertSame(201, $response->getStatusCode(), $response->getContent(false));
+        self::assertSame($written === null ? 201 : 204, $response->getStatusCode(), $response->getContent(false));
 
         return $id;
     }
