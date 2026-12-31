@@ -1,0 +1,5 @@
+/vendor/
+/var/
+/.cache/
+/config/reference.php
+/config/schema.json

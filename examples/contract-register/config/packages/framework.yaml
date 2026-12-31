@@ -1,0 +1,15 @@
+framework:
+    http_method_override: false
+    handle_all_throwables: true
+    php_errors:
+        log: true
+    http_client:
+        scoped_clients:
+            store.client:
+                base_uri: '%env(STORE_URL)%'
+                headers:
+                    Content-Type: application/json
+                # The store answers 503 while another write is in the way.
+                retry_failed:
+                    http_codes: [503]
+                    max_retries: 5
