@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Documentation;
 
+use App\Application\Migrations\DryRunReport;
 use App\Application\Objects\ChangeOperation;
 use App\Application\Objects\ObjectReferrers;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\Document\AccessTokenRequestDocument;
 use App\Domain\Access\Document\ProfileDocument;
+use App\Domain\Migrations\Document\StepsDocument;
 use App\Domain\Types\Document\ListEntryNotation;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
@@ -28,7 +30,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     public function describe(OpenApi $api): void
     {
         new ExternalDocDescriber(['components' => [
-            'schemas' => self::definition() + self::shapeOf(ProfileDocument::class) + self::shapeOf(AccessTokenRequestDocument::class) + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem()],
+            'schemas' => self::definition() + self::shapeOf(ProfileDocument::class) + self::shapeOf(AccessTokenRequestDocument::class) + self::steps() + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem(), 'Migration' => self::migration(), 'DryRunReport' => self::dryRunReport()],
             'responses' => ['Problem' => [
                 'description' => 'The request was refused, and why.',
                 'content' => ['application/problem+json' => ['schema' => ['$ref' => '#/components/schemas/Problem']]],
@@ -93,6 +95,44 @@ final readonly class ComponentsDescriber implements DescriberInterface
     private static function nameOf(string $class): string
     {
         return new \ReflectionClass($class)->getShortName();
+    }
+
+    /** @return array<mixed> */
+    private static function steps(): array
+    {
+        return array_replace_recursive(array_diff_key(self::shapeOf(StepsDocument::class), ['StepsDocument' => true]), ['StepDocument' => ['minProperties' => 1, 'maxProperties' => 1]]);
+    }
+
+    /** @return array<string, mixed> */
+    private static function migration(): array
+    {
+        /** @var array{properties: array<string, mixed>, required: list<string>} $schema */
+        $schema = self::shapeOf(StepsDocument::class)['StepsDocument'];
+        $schema['properties'] = ['definition' => ['$ref' => '#/components/schemas/TypeDefinition']] + $schema['properties'];
+        $schema['required'] = ['definition', ...$schema['required'], 'dry_run'];
+
+        return $schema;
+    }
+
+    /** @return array<string, mixed> */
+    private static function dryRunReport(): array
+    {
+        $objects = ['type' => 'integer', 'description' => 'How many objects, however often it is in one.'];
+        $list = static fn(array $properties, string $description): array => ['type' => 'array', 'description' => $description, 'items' => ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties]];
+        $properties = [
+            'looked_at' => ['type' => 'integer'],
+            'more' => ['type' => 'boolean', 'description' => 'Whether there are objects it did not look at.'],
+            'passed' => ['type' => 'integer'],
+            'failed' => ['type' => 'integer'],
+            'emptied' => $list(['field' => ['type' => 'string'], 'objects' => $objects], 'The values that do not fit and are left out, because a step says "null". Only objects that pass count.'),
+            'findings' => $list(['field' => ['type' => ['string', 'null'], 'description' => 'Its path in the new definition, null for the object as a whole.'], 'code' => ['type' => 'string'], 'objects' => $objects], 'What is wrong, the most frequent first.'),
+            'failed_objects' => $list([
+                'id' => ['type' => 'string', 'format' => 'uuid'],
+                'errors' => $list(['pointer' => ['type' => 'string', 'description' => 'A JSON Pointer into the new document of the object.'], 'code' => ['type' => 'string'], 'message' => ['type' => 'string']], 'The first ' . DryRunReport::FINDINGS_OF_ONE . ' of its findings.'),
+            ], 'The first ' . DryRunReport::NAMED . ' that do not pass.'),
+        ];
+
+        return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
     }
 
     /** @return array<string, mixed> */

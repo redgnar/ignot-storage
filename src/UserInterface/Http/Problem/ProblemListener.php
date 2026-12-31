@@ -28,6 +28,7 @@ use App\Domain\Files\Exception\FileIdTaken;
 use App\Domain\Files\Exception\FileIsRemoved;
 use App\Domain\Files\Exception\FileNotAccepted;
 use App\Domain\Files\Exception\FileTooLarge;
+use App\Domain\Migrations\Exception\MigrationNotValid;
 use App\Domain\Objects\Exception\ObjectIsDeleted;
 use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\Exception\RevisionWithoutContent;
@@ -54,7 +55,7 @@ final class ProblemListener
     {
         $exception = $event->getThrowable();
         $response = match (true) {
-            $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid, $exception instanceof ProfileNotValid, $exception instanceof AccessTokenRequestNotValid => self::bodyNotValid($exception)->toResponse(),
+            $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid, $exception instanceof ProfileNotValid, $exception instanceof AccessTokenRequestNotValid, $exception instanceof MigrationNotValid => self::bodyNotValid($exception)->toResponse(),
             $exception instanceof RevisionNotRestorable, $exception instanceof TypeNeedsMigration => new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), self::errors($exception->findings))->toResponse(),
             $exception instanceof ObjectReferenced => self::referenced($exception)->toResponse(),
             $exception instanceof QueryNotValid => self::queryNotValid($exception)->toResponse(),
@@ -88,7 +89,7 @@ final class ProblemListener
         $event->setResponse(new Problem($status, 'The service failed to answer.')->toResponse($headers));
     }
 
-    private static function bodyNotValid(DefinitionNotValid|ObjectNotValid|ProfileNotValid|AccessTokenRequestNotValid $exception): Problem
+    private static function bodyNotValid(DefinitionNotValid|ObjectNotValid|ProfileNotValid|AccessTokenRequestNotValid|MigrationNotValid $exception): Problem
     {
         $errors = self::errors($exception->findings);
         $malformed = ($errors[0]['code'] ?? null) === 'source.malformed_json';

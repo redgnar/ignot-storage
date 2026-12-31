@@ -11,6 +11,8 @@ services:
 
     App\Domain\Types\TypeDefinitionParser: ~
     App\Domain\Access\Document\AccessDocuments: ~
+    App\Domain\Migrations\Document\MigrationDocuments: ~
+    App\Domain\Migrations\FormulaReader: '@App\Application\Migrations\Formula\FormulaParser'
 
     App\Application\:
         resource: ../src/Application/
