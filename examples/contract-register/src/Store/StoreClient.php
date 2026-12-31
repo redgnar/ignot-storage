@@ -15,14 +15,34 @@ final readonly class StoreClient
         private HttpClientInterface $http,
     ) {}
 
-    /** Can be repeated with the same definition. */
+    /** Can be repeated with the same definition, or with one that differs only in its lookups. */
     public function define(string $definition): void
+    {
+        if ($this->post($definition, [201, 409]) === 201) {
+            return;
+        }
+
+        $type = json_decode($definition, true, flags: \JSON_THROW_ON_ERROR);
+        \assert(\is_array($type) && \is_string($type['name'] ?? null));
+        $path = \sprintf('/types/%s/lookups', $type['name']);
+        // A type with many objects gets an index first, which takes a while.
+        $response = $this->http->request('PUT', $path, ['body' => json_encode(['lookups' => $type['lookups'] ?? []], \JSON_THROW_ON_ERROR), 'timeout' => 600]);
+
+        if ($response->getStatusCode() !== 204) {
+            throw new StoreRefused('PUT ' . $path, $response->getStatusCode(), $response->getContent(false));
+        }
+
+        $this->post($definition, [201]);
+    }
+
+    /** @param list<int> $expected */
+    private function post(string $definition, array $expected): int
     {
         $response = $this->http->request('POST', '/types', ['body' => $definition]);
 
-        if ($response->getStatusCode() !== 201) {
-            throw new StoreRefused('POST /types', $response->getStatusCode(), $response->getContent(false));
-        }
+        return \in_array($response->getStatusCode(), $expected, true)
+            ? $response->getStatusCode()
+            : throw new StoreRefused('POST /types', $response->getStatusCode(), $response->getContent(false));
     }
 
     /** Never changes an object that is already there. */

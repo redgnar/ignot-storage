@@ -26,6 +26,11 @@ final readonly class TypeDefinition
         $lookups->checkAgainst($fields);
     }
 
+    public function withLookups(Lookups $lookups): self
+    {
+        return new self($this->name, $this->description, $this->fields, $this->versioned, $this->audited, $this->erasable, $lookups);
+    }
+
     public function equals(self $other): bool
     {
         // The == operator would find the options "1" and "01" equal, and serialize() tells a

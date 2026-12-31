@@ -86,3 +86,13 @@ Started at once, on top of the chain with files, because both change the tables 
   The first test missed it, because PostgreSQL compresses a text of one character before it looks at the size.
 - **A lookup of one field is a finding too**, instead of an index nobody needs.
 - **An index is named after its fields**, not after its place in the list, so that block 2 can add and remove one without touching the others.
+
+### Block 2
+
+- **Measured over HTTP on the 4.5 million objects of the example**, on PostgreSQL: the first 50 active contracts of the unit that has the most of them, 35 080, by their end. About 630 ms before and
+  20 ms after, in both directions, with the same bytes in the answer. The `PUT` took 3.6 s, and none of 120 lists read meanwhile took over 32 ms.
+- **Whoever waits for the lock on definitions asks for it again and again**, instead of waiting inside one query. On PostgreSQL the build waits for every query that is older than it, so a definition
+  sent meanwhile was waited for by the build and waited for it: the database ended one of them, and often the build. Found by the review; a test holds it.
+- **Statistics on SQLite broke the next migration.** `ANALYZE` creates a table that DBAL cannot read, and a migration reads the whole schema first. That table is filtered out now. The defect is older
+  than lookups: the documentation already told to run `ANALYZE`. The second run of the suite on the same file found it.
+- **On MariaDB an older transaction holds up more than the change**: every query of the type waits behind it, for up to 5 seconds. The documentation says so.

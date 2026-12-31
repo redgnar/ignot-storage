@@ -23,20 +23,72 @@ final readonly class DbalDefinitionLock implements DefinitionLock
 
     private const string POSTGRESQL_LOCK_NOT_AVAILABLE = '55P03';
 
+    /** In seconds. */
+    private const int LONGEST_WAIT = 60;
+
     public function __construct(private Connection $connection, private int $seconds = 5) {}
 
     public function hold(callable $work): void
     {
-        if ($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
-            $this->holdOutsideATransaction($work);
+        $platform = $this->connection->getDatabasePlatform();
+
+        try {
+            match (true) {
+                $platform instanceof AbstractMySQLPlatform => $this->holdOutsideATransaction($work),
+                $platform instanceof PostgreSQLPlatform => $this->holdForTheSession(fn() => $this->connection->transactional(static fn() => $work()), $this->seconds),
+                default => $this->holdTheFile($work),
+            };
+        } catch (DriverException $exception) {
+            throw self::isTaken($exception) ? new DefinitionLockTaken($exception) : $exception;
+        }
+    }
+
+    public function holdForLong(callable $work): void
+    {
+        if (!$this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            $this->hold($work);
 
             return;
         }
 
-        $this->connection->transactional(function () use ($work): void {
-            $this->lockUntilTheTransactionEnds();
+        try {
+            // The build of an index waits for every transaction that is older. It holds nobody up meanwhile.
+            $this->holdForTheSession($work, self::LONGEST_WAIT);
+        } catch (DriverException $exception) {
+            throw self::isTaken($exception) ? new DefinitionLockTaken($exception) : $exception;
+        }
+    }
+
+    /**
+     * @param callable(): mixed $work
+     *
+     * @param-immediately-invoked-callable $work
+     */
+    private function holdForTheSession(callable $work, int $longestWait): void
+    {
+        $until = microtime(true) + $this->seconds;
+
+        // A query that waited for the lock would be waited for by the build of an index, and PostgreSQL would end one of them.
+        while ($this->connection->fetchOne(\sprintf('SELECT pg_try_advisory_lock(%d)', self::POSTGRESQL_KEY)) !== true) {
+            if (microtime(true) >= $until) {
+                throw new DefinitionLockTaken();
+            }
+
+            usleep(50_000);
+        }
+
+        try {
+            $this->connection->executeStatement(\sprintf("SET lock_timeout = '%ds'", $longestWait));
             $work();
-        });
+        } finally {
+            $this->connection->fetchOne(\sprintf('SELECT pg_advisory_unlock(%d)', self::POSTGRESQL_KEY));
+            $this->connection->executeStatement('RESET lock_timeout');
+        }
+    }
+
+    private static function isTaken(DriverException $exception): bool
+    {
+        return $exception instanceof DeadlockException || $exception instanceof LockWaitTimeoutException || $exception->getSQLState() === self::POSTGRESQL_LOCK_NOT_AVAILABLE;
     }
 
     /** MariaDB commits a transaction when a table is created. */
@@ -52,32 +104,18 @@ final readonly class DbalDefinitionLock implements DefinitionLock
             // A write to the objects of a type that is pointed at holds its row.
             $this->connection->executeStatement(\sprintf('SET innodb_lock_wait_timeout = %d', $this->seconds));
             $work();
-        } catch (DeadlockException|LockWaitTimeoutException $exception) {
-            throw new DefinitionLockTaken($exception);
         } finally {
             $this->connection->fetchOne(\sprintf('SELECT RELEASE_LOCK(%s)', self::MARIADB_NAME));
         }
     }
 
-    private function lockUntilTheTransactionEnds(): void
+    /** SQLite has one lock for the whole file, taken by the first write, even of no rows. */
+    private function holdTheFile(callable $work): void
     {
-        try {
-            if ($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
-                $this->connection->executeStatement(\sprintf("SET LOCAL lock_timeout = '%ds'", $this->seconds));
-                $this->connection->fetchOne(\sprintf('SELECT pg_advisory_xact_lock(%d)', self::POSTGRESQL_KEY));
-
-                return;
-            }
-
-            // SQLite has one lock for the whole file, taken by the first write, even of no rows.
+        $this->connection->transactional(function () use ($work): void {
             $this->connection->executeStatement(\sprintf('PRAGMA busy_timeout = %d', $this->seconds * 1000));
             $this->connection->executeStatement('UPDATE types SET id = id WHERE 1 = 0');
-        } catch (DriverException $exception) {
-            if ($exception instanceof LockWaitTimeoutException || $exception->getSQLState() === self::POSTGRESQL_LOCK_NOT_AVAILABLE) {
-                throw new DefinitionLockTaken($exception);
-            }
-
-            throw $exception;
-        }
+            $work();
+        });
     }
 }

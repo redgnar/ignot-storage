@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Domain\Types;
 
 use App\Domain\Types\ComparedFields;
+use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Lookup;
 use App\Domain\Types\Lookups;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
+use Ingot\Error\MappingError;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class LookupsTest extends DefinitionTestCase
@@ -29,6 +31,47 @@ final class LookupsTest extends DefinitionTestCase
         self::assertCount(2, $definition->lookups);
         self::assertStringContainsString('"lookups":[{"equal":["a","b"],"sort":"c"},{"equal":["c","b"]}]', $parser->write($definition));
         self::assertTrue($parser->parse($parser->write($definition))->equals($definition));
+    }
+
+    public function testATypeGetsOtherLookups(): void
+    {
+        // GIVEN
+        $parser = new TypeDefinitionParser();
+        $definition = $parser->parse(self::withLookups([['equal' => ['a', 'b']]]));
+
+        // WHEN
+        $lookups = $parser->parseLookups($definition, '{"lookups": [{"equal": ["c", "b"], "sort": "a"}]}');
+
+        // THEN
+        self::assertSame([['c', 'b', 'a']], self::names($definition->withLookups($lookups)));
+        self::assertTrue($definition->withLookups($lookups)->withLookups($definition->lookups)->equals($definition));
+    }
+
+    /** @param list<string> $expected */
+    #[DataProvider('refusedForAType')]
+    public function testOnlyLookupsTheTypeCanHaveAreTaken(string $json, array $expected): void
+    {
+        // GIVEN
+        $parser = new TypeDefinitionParser();
+        $definition = $parser->parse(self::withLookups([]));
+
+        try {
+            // WHEN
+            $parser->parseLookups($definition, $json);
+            self::fail('It was accepted.');
+        } catch (DefinitionNotValid $refusal) {
+            // THEN
+            self::assertSame($expected, array_map(static fn(MappingError $finding): string => $finding->pointer . ' ' . $finding->code, $refusal->findings->errors));
+        }
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function refusedForAType(): iterable
+    {
+        yield 'no JSON' => ['{', [' source.malformed_json']];
+        yield 'none' => ['{}', ['/lookups schema.required']];
+        yield 'more than lookups' => ['{"lookups": [], "name": "other"}', ['/name schema.additionalProperties']];
+        yield 'a field that is not there' => ['{"lookups": [{"equal": ["a", "x"]}]}', ['/lookups/0/equal/1 definition.no_lookup_field']];
     }
 
     public function testADefinitionNeedsNoLookups(): void

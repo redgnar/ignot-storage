@@ -1,8 +1,8 @@
 # Defining a type
 
 `POST /types` with one JSON document. Sent again unchanged, it gets the same answer, so a request
-that failed on the way can simply be repeated. A type cannot be changed yet: a different definition
-under the name of an existing type is refused with `409`.
+that failed on the way can simply be repeated. Only the [lookups](#lookups) of a type can be changed yet: a different
+definition under the name of an existing type is refused with `409`.
 
 Before defining a type, look for one that exists: `GET /types?search=invoice customer` finds those
 whose name or description contains every word.
@@ -110,7 +110,7 @@ whose name or description contains every word.
 | `erasable` | default `false` | its objects can be [erased](writing-objects.md#deleting), revisions included |
 | `lookups` | default none | up to 8 [lists that stay fast](#lookups) |
 
-None of them can be changed later, because a type cannot be changed yet.
+Only the `lookups` can be changed later.
 
 ## Every field
 
@@ -221,6 +221,20 @@ This keeps the active contracts of a unit in the order of their end fast: `GET /
 - **It changes the speed and nothing else.** Every filter and order is allowed without it too, and no request names it.
 - The fields are `filterable` ones of the type itself, not of a `structure` or a `list`. Counted as for `filterable`, they can have 650 characters together.
 - Each lookup takes space and makes every write a little slower, so name the lists somebody waits for.
+
+They are the one part of a definition that can change while the type has objects:
+
+```http
+PUT /types/contract/lookups
+Content-Type: application/json
+
+{"lookups": [{"equal": ["unit", "status"], "sort": "ends_on"}]}
+```
+
+- **Send all of them.** One that is left out goes, and an empty list removes every one.
+- `204` answers when they can be used. That takes longer the more objects there are: seconds for a million. **Sending the same again is always safe**, and finishes what was interrupted.
+- `503` says that somebody is changing a type at the moment, maybe still this one. Send it again later.
+- The version of the type stays, because no object is read or written differently. Defining the type again with the lookups it had before is `409`.
 
 ## Refusals
 
