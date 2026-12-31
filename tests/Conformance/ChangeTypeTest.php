@@ -352,7 +352,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
         self::assertSame([1], $this->numbers(self::filter("note == 'x' and place.city == 'Lublin'")));
         self::assertSame([1, 3, 2], $this->numbers(new ListParameters('', '', '-note', '', new PageSize(10))));
         $revisions = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()));
-        $shown = static fn(int $number): ?string => $revisions->find(VisibleType::everything($type), new ObjectId(self::id(1)), new RevisionNumber($number))?->content?->toJson();
+        $shown = static fn(int $number): ?string => $revisions->find(VisibleType::everything($type), new ObjectId(self::id(1)), new RevisionNumber($number))?->revision->content?->toJson();
         self::assertSame(['{"size":1,"title":"old"}', '{"size":1,"title":"longer than before","note":"x","place":{"city":"Lublin"},"tags":[7]}'], [$shown(1), $shown(2)]);
         self::assertSame([[1, 0], [1, 1]], $this->connection->fetchAllNumeric('SELECT type_major, type_minor FROM data_contract_revisions WHERE object_id = ? ORDER BY rev', [self::id(1)]));
 
@@ -365,7 +365,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
         self::assertSame([3, 2, 3], [$restored, $deleted, $back]);
         self::assertSame(['{"size":1,"title":"old"}', '{"size":2,"title":"old"}'], [$this->contentOf('contract', 1), $this->contentOf('contract', 2)]);
         self::assertCount(7, new DbalChangeReader($this->connection)->list($type, new PageSize(100), null));
-        $audited = new DbalAuditReader($this->connection, new ObjectQueryCompiler($this->connection))->list(VisibleType::everything($type), new ObjectId(self::id(1)), new PageSize(100), null);
+        $audited = new DbalAuditReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->list(VisibleType::everything($type), new ObjectId(self::id(1)), new PageSize(100), null);
         self::assertSame([4, 4, 2], array_values(array_map(static fn(AuditEntry $entry): int => iterator_count($entry->fields), iterator_to_array($audited))));
         self::assertTrue(new DbalTypeRepository($this->connection, new TypeDefinitionParser())->definitionIn($type, TypeVersion::first())->equals($first->definition));
         self::assertSame(['active', 'former'], $this->connection->fetchFirstColumn('SELECT state FROM type_versions v JOIN types t ON t.id = v.type_id WHERE t.name = ? ORDER BY state', ['contract']));

@@ -18,7 +18,8 @@ final readonly class ObjectContent
 
     public FieldValues $values;
 
-    public function __construct(Fields $fields, NamedValue ...$values)
+    /** @param Fields|null $fields null when nothing is seen of them */
+    public function __construct(?Fields $fields, NamedValue ...$values)
     {
         $this->values = new FieldValues($fields, ...$values);
     }

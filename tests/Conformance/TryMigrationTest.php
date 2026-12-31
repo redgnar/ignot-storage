@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\FindAffectedProfiles;
 use App\Application\Migrations\DryRunReport;
 use App\Application\Migrations\FailedObject;
 use App\Application\Migrations\Formula\FormulaParser;
@@ -12,6 +13,7 @@ use App\Application\Migrations\PlanMigration;
 use App\Application\Migrations\TryMigration;
 use App\Application\Types\GetType;
 use App\Application\Types\ReferencedTypes;
+use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Files\FileFacts;
 use App\Domain\Files\FileHash;
 use App\Domain\Files\FileId;
@@ -28,6 +30,7 @@ use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalFileRepository;
+use App\Infrastructure\Persistence\DbalProfileRepository;
 use App\Infrastructure\Persistence\DbalReferenceTargets;
 use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
@@ -134,6 +137,7 @@ final class TryMigrationTest extends ObjectsConformanceTestCase
             new PlanMigration(new FormulaParser(), new ReferencedTypes($types, new DbalReferrerReader($this->connection, $types))),
             self::reader($this->connection),
             new OutsideChecks(new DbalReferenceTargets($this->connection)),
+            new FindAffectedProfiles(new DbalProfileRepository($this->connection, new AccessDocuments())),
             new MockClock(),
         )(new TypeName('contract'), $request);
     }

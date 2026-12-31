@@ -69,10 +69,10 @@ final readonly class EveryRoute
         'PUT change_type' => [['address' => '/types/fresh', 'body' => self::TYPE, 'status' => 204, 'answer' => '']],
         // How many objects do not pass, and which are the first, but none of their values.
         'POST migrate_type' => [
-            ['address' => '/types/fresh/migrations', 'body' => self::MIGRATION, 'status' => 200, 'answer' => '{"looked_at":0,"more":false,"passed":0,"failed":0,"emptied":[],"findings":[],"failed_objects":[]}'],
+            ['address' => '/types/fresh/migrations', 'body' => self::MIGRATION, 'status' => 200, 'answer' => '{"looked_at":0,"more":false,"passed":0,"failed":0,"emptied":[],"findings":[],"failed_objects":[],"profiles":[]}'],
         ],
         'GET list_migrations' => [['address' => '/types/leaflet/migrations', 'status' => 200, 'answer' => '{"migrations":[{"id":"' . self::JOB_ID . '","state":"blocked",%s}]}']],
-        'GET get_migration' => [['address' => self::JOB, 'status' => 200, 'answer' => '{"id":"' . self::JOB_ID . '","state":"blocked","from":"1.0","to":"2.0",%s"objects":1,"copied":0,"failed":1,"emptied":[],"obstacle":"There are objects that do not pass."}']],
+        'GET get_migration' => [['address' => self::JOB, 'status' => 200, 'answer' => '{"id":"' . self::JOB_ID . '","state":"blocked","from":"1.0","to":"2.0",%s"objects":1,"copied":0,"failed":1,"emptied":[],"obstacle":"There are objects that do not pass.","profiles":[]}']],
         'DELETE abandon_migration' => [['address' => self::JOB, 'status' => 204, 'answer' => '']],
     ];
 

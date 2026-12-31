@@ -11,6 +11,8 @@ use App\Application\PageSize;
 use App\Domain\Access\Profile;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\ProfileRepository;
+use App\Domain\Access\Profiles;
+use App\Domain\Types\TypeName;
 
 final class InMemoryProfiles implements ProfileCatalogue, ProfileRepository
 {
@@ -22,6 +24,13 @@ final class InMemoryProfiles implements ProfileCatalogue, ProfileRepository
     public function find(ProfileName $name): ?Profile
     {
         return $this->profiles[$name->value] ?? null;
+    }
+
+    public function withRuleFor(TypeName $type): Profiles
+    {
+        ksort($this->profiles, \SORT_STRING);
+
+        return new Profiles(...array_filter(array_values($this->profiles), static fn(Profile $profile): bool => $profile->types->of($type) !== null));
     }
 
     public function hold(ProfileName $name): ?Profile

@@ -7,8 +7,10 @@ namespace App\UserInterface\Http\Types;
 use App\Application\Types\ChangeType;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Access\AffectedProfilesJson;
 use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
@@ -24,7 +26,8 @@ final readonly class ChangeTypeAction
         description: 'The whole definition is sent. It answers when objects can be written by it, which can take longer the more objects there are. When a difference needs a migration, nothing is changed, and the answer is 409 with a finding for each of those. The same can be sent again, and finishes what was interrupted.',
     )]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/TypeDefinition'))]
-    #[OA\Response(response: 204, description: 'The type has this definition.')]
+    #[OA\Response(response: 200, description: 'The type has this definition, and access profiles are affected by it.', content: new OA\JsonContent(required: ['profiles'], properties: [new OA\Property(property: 'profiles', ref: '#/components/schemas/AffectedProfiles')]))]
+    #[OA\Response(response: 204, description: 'The type has this definition, and no access profile is affected by it.')]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 409, ref: '#/components/responses/Problem')]
@@ -34,8 +37,10 @@ final readonly class ChangeTypeAction
     #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
     public function __invoke(TypeName $name, TypeDefinition $definition): Response
     {
-        ($this->changeType)($name, $definition);
+        $affected = ($this->changeType)($name, $definition);
 
-        return new Response(status: Response::HTTP_NO_CONTENT);
+        return \count($affected) > 0
+            ? new JsonResponse(['profiles' => AffectedProfilesJson::of($affected)])
+            : new Response(status: Response::HTTP_NO_CONTENT);
     }
 }

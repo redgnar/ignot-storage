@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Application\Types;
 
+use App\Application\Access\AffectedProfiles;
+use App\Application\Access\FindAffectedProfiles;
 use App\Application\Objects\Port\ChangeReader;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\Port\DefinitionLock;
 use App\Application\Types\Port\GrowingTables;
 use App\Application\Types\Port\TypeIndexes;
+use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeNeedsMigration;
 use App\Domain\Types\TypeDefinition;
@@ -27,23 +30,27 @@ final readonly class ChangeType
         private ChangeReader $changes,
         private GrowingTables $tables,
         private TypeIndexes $indexes,
+        private FindAffectedProfiles $affectedProfiles,
         private ClockInterface $clock,
     ) {}
 
     /**
      * Repeating it changes nothing, or finishes what was interrupted.
      *
+     * @return AffectedProfiles what they begin to show is known only when the definition is another one
+     *
      * @throws TypeNotFound
      * @throws DefinitionNotValid
      * @throws TypeNeedsMigration
      * @throws DefinitionLockTaken
      */
-    public function __invoke(TypeName $name, TypeDefinition $definition): void
+    public function __invoke(TypeName $name, TypeDefinition $definition): AffectedProfiles
     {
         // What is refused anyway does not wait for others.
         ($this->getType)($name)->change($definition, $this->clock->now());
+        $affected = new AffectedProfiles();
 
-        $this->lock->holdForLong(function () use ($name, $definition): void {
+        $this->lock->holdForLong(function () use ($name, $definition, &$affected): void {
             $type = ($this->getType)($name);
             $former = $type->definition;
             $major = $type->version->major;
@@ -69,6 +76,9 @@ final readonly class ChangeType
 
             $this->tables->finish($definition, $major);
             $this->indexes->dropOthers($definition, $major);
+            $affected = ($this->affectedProfiles)($former, $definition, new FieldSuccession());
         });
+
+        return $affected;
     }
 }

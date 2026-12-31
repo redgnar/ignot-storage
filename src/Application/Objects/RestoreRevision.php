@@ -61,7 +61,7 @@ final readonly class RestoreRevision
             $type = ($this->getType)($typeName);
             $type->refuseWhileMigrating();
             $object = $this->objects->find($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
-            $revision = $this->revisions->find(VisibleType::everything($type), $id, $number) ?? throw RevisionNotFound::of($id, $number);
+            $revision = $this->revisions->find(VisibleType::everything($type), $id, $number)->revision ?? throw RevisionNotFound::of($id, $number);
             $before = $object->revision;
             $object->restore(self::now($type, $revision), new Authorship($caller, $this->clock->now()), $expected);
 

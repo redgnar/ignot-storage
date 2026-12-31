@@ -116,7 +116,7 @@ final readonly class SwitchVersion
     private function migrated(Migration $migration, MigrationPlan $plan): Type
     {
         $type = ($this->getType)($migration->type);
-        $type->migrateTo($plan->new, $this->clock->now());
+        $type->migrateTo($plan->new, $plan->succession(), $this->clock->now());
 
         return $type;
     }

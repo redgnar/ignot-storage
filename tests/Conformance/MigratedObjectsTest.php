@@ -23,8 +23,10 @@ use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\MediaType;
+use App\Domain\Types\TypeDefinitionParser;
 use App\Infrastructure\Persistence\DbalAuditReader;
 use App\Infrastructure\Persistence\DbalFileRepository;
+use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -216,7 +218,7 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
         // WHEN
         new Migrator($this->connection)->run();
         $this->write($this->connection, 'contract', 1, '{"name":"b"}', 'anna');
-        $entries = iterator_to_array(new DbalAuditReader($this->connection, new ObjectQueryCompiler($this->connection))->list(VisibleType::everything($this->type('contract')), new ObjectId(self::id(1)), new PageSize(10), null), false);
+        $entries = iterator_to_array(new DbalAuditReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->list(VisibleType::everything($this->type('contract')), new ObjectId(self::id(1)), new PageSize(10), null), false);
 
         // THEN
         self::assertSame([[2, 'anna']], array_map(static fn(AuditEntry $one): array => [$one->revision->value, $one->authorship->by->value], $entries));

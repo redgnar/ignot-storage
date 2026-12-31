@@ -53,7 +53,7 @@ final class ObjectJson
     {
         return ['id' => $view->id->value]
             + self::revision($view->revision->number, $view->revision->authorship, $view->revision->restoredFrom)
-            + ($view->revision->content === null ? ['content' => null] : self::withMasks(self::content($view->revision->content->values, $view->shown)));
+            + ($view->revision->content === null ? ['content' => null] : ($view->shown->areNone() ? ['content' => new \stdClass()] : self::withMasks(self::content($view->revision->content->values, $view->shown))));
     }
 
     /** @return array{revision: int, changed: array{at: string, by: string}, restored_from: int|null} */

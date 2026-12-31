@@ -8,6 +8,7 @@ use App\Application\Access\VisibleType;
 use App\Application\Objects\Port\RevisionReader;
 use App\Application\Objects\RevisionSummaries;
 use App\Application\Objects\RevisionSummary;
+use App\Application\Objects\SeenRevision;
 use App\Application\PageSize;
 use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\ObjectContent;
@@ -15,9 +16,7 @@ use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRevision;
 use App\Domain\Objects\RevisionNumber;
-use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
-use App\Domain\Types\Field\MaskedField;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\MinorVersion;
 use App\Domain\Types\TypeRepository;
@@ -28,7 +27,7 @@ final readonly class DbalRevisionReader implements RevisionReader
 {
     public function __construct(private Connection $connection, private ObjectQueryCompiler $compiler, private TypeRepository $types) {}
 
-    public function find(VisibleType $type, ObjectId $id, RevisionNumber $number): ?ObjectRevision
+    public function find(VisibleType $type, ObjectId $id, RevisionNumber $number): ?SeenRevision
     {
         $select = $this->connection->createQueryBuilder()
             ->select('r.type_major', 'r.type_minor', 'r.content', 'r.created_at', 'r.created_by', 'r.restored_rev')
@@ -39,12 +38,18 @@ final readonly class DbalRevisionReader implements RevisionReader
         /** @var array{type_major: int|numeric-string, type_minor: int|numeric-string, content: string|null, created_at: string, created_by: string, restored_rev: int|numeric-string|null}|false $row */
         $row = $this->compiler->within($select, $type, 'r.object_id')->fetchAssociative();
 
-        return $row === false ? null : new ObjectRevision(
+        if ($row === false) {
+            return null;
+        }
+
+        $seen = new SeenVersions($this->types, $type)->of(new TypeVersion(new MajorVersion((int) $row['type_major']), new MinorVersion((int) $row['type_minor'])));
+
+        return new SeenRevision(new ObjectRevision(
             $number,
-            $row['content'] === null ? null : $this->content($type, new TypeVersion(new MajorVersion((int) $row['type_major']), new MinorVersion((int) $row['type_minor'])), $row['content']),
+            $row['content'] === null ? null : self::content($type, $seen, $row['content']),
             RegistryRow::authorship($row['created_by'], $row['created_at']),
             self::number($row['restored_rev']),
-        );
+        ), $seen);
     }
 
     public function list(VisibleType $type, ObjectId $id, PageSize $size, ?RevisionNumber $before): RevisionSummaries
@@ -81,22 +86,12 @@ final readonly class DbalRevisionReader implements RevisionReader
         return $stored === null ? null : new RevisionNumber((int) $stored);
     }
 
-    private function content(VisibleType $visible, TypeVersion $version, string $json): ObjectContent
+    private static function content(VisibleType $type, ?Fields $seen, string $json): ObjectContent
     {
-        $type = $visible->type;
-
         try {
-            $then = $version->equals($type->version) ? $type->definition->fields : self::alsoShownNow($visible, $this->types->definitionIn($type, $version)->fields);
-
-            return ObjectContentParser::shown($then, $json);
+            return $seen === null ? new ObjectContent(null) : ObjectContentParser::shown($seen, $json);
         } catch (ObjectNotValid $exception) {
-            throw new \LogicException(\sprintf('A stored revision of the type "%s" is not valid.', $type->definition->name->value), previous: $exception);
+            throw new \LogicException(\sprintf('A stored revision of the type "%s" is not valid.', $type->type->definition->name->value), previous: $exception);
         }
-    }
-
-    /** Only what has the same name and is shown as a whole: which other field is which is not known here. */
-    private static function alsoShownNow(VisibleType $type, Fields $then): Fields
-    {
-        return $type->isWhole ? $then : new Fields(...array_filter(iterator_to_array($then), static fn(Field $field): bool => array_any(iterator_to_array($type->type->definition->fields), static fn(Field $now): bool => $now->name->value === $field->name->value && !$now instanceof MaskedField)));
     }
 }

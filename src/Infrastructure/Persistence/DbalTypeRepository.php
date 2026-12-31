@@ -6,18 +6,23 @@ namespace App\Infrastructure\Persistence;
 
 use App\Application\Objects\LocatedField;
 use App\Domain\Migrations\MigrationId;
+use App\Domain\Objects\ChangeNumber;
+use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Exception\DefinitionNotValid;
+use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\MinorVersion;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
+use App\Domain\Types\TypeHistory;
 use App\Domain\Types\TypeId;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeRepository;
 use App\Domain\Types\TypeState;
 use App\Domain\Types\TypeVersion;
+use App\Domain\Types\VersionBeginning;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Types\Types;
@@ -73,6 +78,18 @@ final readonly class DbalTypeRepository implements TypeRepository
             : throw new \LogicException(\sprintf('The type "%s" never had a version %s.', $type->definition->name->value, $version->toString()));
     }
 
+    public function history(Type $type): TypeHistory
+    {
+        /** @var non-empty-list<array{major: int|numeric-string, minor: int|numeric-string, changes_before: int|numeric-string, became: string|null}> $rows */
+        $rows = $this->connection->fetchAllAssociative('SELECT major, minor, changes_before, became FROM type_versions WHERE type_id = ? ORDER BY major, minor', [$type->id->value]);
+
+        return new TypeHistory(...array_map(static fn(array $row): VersionBeginning => new VersionBeginning(
+            new TypeVersion(new MajorVersion((int) $row['major']), new MinorVersion((int) $row['minor'])),
+            (int) $row['changes_before'] === 0 ? null : new ChangeNumber((int) $row['changes_before']),
+            self::succession($row['became']),
+        ), $rows));
+    }
+
     public function save(Type $type): void
     {
         // By default MariaDB refuses to point at a type whose row changed after the transaction first read anything,
@@ -115,8 +132,14 @@ final readonly class DbalTypeRepository implements TypeRepository
             return;
         }
 
+        $became = array_map(static fn(?FieldPath $place): ?string => $place?->value, iterator_to_array($type->became));
         $this->connection->update('type_versions', ['state' => TypeState::Former->value], ['type_id' => $type->id->value, 'state' => TypeState::Active->value]);
-        $this->connection->insert('type_versions', $key + $row + ['created_at' => self::utc($type->versionCreatedAt)], ['created_at' => Types::DATETIME_IMMUTABLE]);
+        $this->connection->insert('type_versions', $key + $row + [
+            'created_at' => self::utc($type->versionCreatedAt),
+            // Nobody writes an object until this version is there.
+            'changes_before' => $this->connection->fetchOne('SELECT last_change FROM types WHERE id = ?', [$type->id->value]),
+            'became' => $became === [] ? null : json_encode($became, \JSON_THROW_ON_ERROR),
+        ], ['created_at' => Types::DATETIME_IMMUTABLE]);
     }
 
     private function saveReferences(Type $type): void
@@ -146,6 +169,14 @@ final readonly class DbalTypeRepository implements TypeRepository
                 'target_id' => $this->connection->fetchOne('SELECT id FROM types WHERE name = ?', [$target]),
             ]);
         }
+    }
+
+    private static function succession(?string $json): FieldSuccession
+    {
+        /** @var array<string, string|null> $places */
+        $places = $json === null ? [] : json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
+
+        return new FieldSuccession(array_map(static fn(?string $place): ?FieldPath => $place === null ? null : new FieldPath($place), $places));
     }
 
     private static function utc(\DateTimeImmutable $moment): \DateTimeImmutable

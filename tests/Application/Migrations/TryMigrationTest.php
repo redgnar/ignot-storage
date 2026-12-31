@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Migrations;
 
+use App\Application\Access\FindAffectedProfiles;
 use App\Application\Access\VisibleType;
 use App\Application\Migrations\DryRunReport;
 use App\Application\Migrations\FailedObject;
@@ -45,6 +46,8 @@ use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Tests\Application\Access\Fake\InMemoryProfiles;
+use App\Tests\Application\Access\Fake\InMemoryTokens;
 use App\Tests\Application\Files\Fake\InMemoryFiles;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
@@ -323,6 +326,7 @@ final class TryMigrationTest extends MigrationTestCase
             new PlanMigration(new FormulaParser(), new ReferencedTypes($this->types, $this->objects)),
             $objects ?? $this->objects,
             new OutsideChecks($this->objects),
+            new FindAffectedProfiles(new InMemoryProfiles(new InMemoryTokens())),
             $clock ?? new MockClock(),
         )(new TypeName('contract'), $request);
     }

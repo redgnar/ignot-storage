@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Access;
 
+use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Change\PlacedField;
 use App\Domain\Types\Change\PlacedFields;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\Fields;
-use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\MaskedField;
-use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\TypeName;
 
 /** What a profile sees of one type. A classification without a rule is hidden. */
@@ -32,7 +31,11 @@ final readonly class TypeRule
      */
     public function shown(Fields $fields): ?Fields
     {
-        return $this->only($fields, '');
+        return new FieldCut(fn(string $path, Field $field, Field $part): ?Field => match ($this->visibilityOf($path, $field)) {
+            Visibility::Show => $part,
+            Visibility::Mask => new MaskedField($part),
+            Visibility::Hide => null,
+        })->of($fields);
     }
 
     /** Whether nothing of these fields is hidden or masked. */
@@ -41,42 +44,41 @@ final readonly class TypeRule
         return array_all(iterator_to_array(PlacedFields::of($fields)), fn(PlacedField $placed): bool => $this->visibilityOf($placed->path->value, $placed->field) === Visibility::Show);
     }
 
-    /** @param string $within the beginning of the paths of these fields */
-    private function only(Fields $fields, string $within): ?Fields
+    /** Of a field where it is: of one in a structure or a list nobody sees more than of the whole. */
+    public function visibilityAt(PlacedField $placed): Visibility
     {
-        $shown = [];
+        $own = $this->visibilityOf($placed->path->value, $placed->field);
 
-        foreach ($fields as $field) {
-            $visibility = $this->visibilityOf($within . $field->name->value, $field);
-            $part = $visibility === Visibility::Hide ? null : $this->part($field);
+        return $placed->part === null ? $own : $own->orStricter($this->visibilityAt($placed->part));
+    }
 
-            if ($part !== null) {
-                $shown[] = $visibility === Visibility::Mask ? new MaskedField($part) : $part;
+    /**
+     * What is seen after a change that was not seen before. Nothing was seen of a field that is new.
+     *
+     * @param FieldSuccession $became what the former fields have become
+     */
+    public function widenedBy(Fields $former, FieldSuccession $became, Fields $new): WidenedFields
+    {
+        $before = $widened = [];
+
+        foreach (PlacedFields::of($former) as $placed) {
+            $before[$became->of($placed->path)->value ?? ''] = $this->visibilityAt($placed);
+        }
+
+        foreach (PlacedFields::of($new) as $path => $placed) {
+            $then = $before[$path] ?? Visibility::Hide;
+            $now = $this->visibilityAt($placed);
+
+            if ($now->showsMoreThan($then)) {
+                $widened[] = new WidenedField($placed->path, $then, $now);
             }
         }
 
-        return $shown === [] ? null : new Fields(...$shown);
+        return new WidenedFields(...$widened);
     }
 
-    /** @return Field|null null when nothing inside is seen */
-    private function part(Field $field): ?Field
-    {
-        if ($field instanceof StructureField) {
-            $inside = $this->only($field->fields, $field->name->value . '.');
-
-            return $inside === null ? null : $field->showing($inside);
-        }
-
-        if ($field instanceof ListField && $field->of instanceof StructureField) {
-            $inside = $this->only($field->of->fields, $field->name->value . '.');
-
-            return $inside === null ? null : $field->showing($inside);
-        }
-
-        return $field;
-    }
-
-    private function visibilityOf(string $path, Field $field): Visibility
+    /** Of the field itself. Of one in a structure or a list nobody sees more than of the whole. */
+    public function visibilityOf(string $path, Field $field): Visibility
     {
         return $this->fields->of(new FieldPath($path))->visibility ?? $this->classifications->of($field->classification)->visibility ?? Visibility::Hide;
     }

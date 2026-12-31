@@ -10,6 +10,7 @@ use App\Application\Migrations\StartMigration;
 use App\Application\Migrations\TryMigration;
 use App\Domain\Migrations\MigrationRequest;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Access\AffectedProfilesJson;
 use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -65,6 +66,7 @@ final readonly class MigrateTypeAction
             'emptied' => MigrationJson::emptied($report->emptied),
             'findings' => array_map(static fn(FindingCount $one): array => ['field' => $one->field === '' ? null : $one->field, 'code' => $one->code, 'objects' => $one->objects], $report->findings()),
             'failed_objects' => MigrationJson::failedObjects($report->failedObjects),
+            'profiles' => AffectedProfilesJson::of($report->profiles),
         ];
     }
 }

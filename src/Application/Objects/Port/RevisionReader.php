@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace App\Application\Objects\Port;
 
 use App\Application\Access\VisibleType;
+use App\Application\Objects\Exception\TypeChangedMeanwhile;
 use App\Application\Objects\RevisionSummaries;
+use App\Application\Objects\SeenRevision;
 use App\Application\PageSize;
 use App\Domain\Objects\ObjectId;
-use App\Domain\Objects\ObjectRevision;
 use App\Domain\Objects\RevisionNumber;
 
 /** The revisions of the objects of a versioned type. */
 interface RevisionReader
 {
-    public function find(VisibleType $type, ObjectId $id, RevisionNumber $number): ?ObjectRevision;
+    /** @throws TypeChangedMeanwhile */
+    public function find(VisibleType $type, ObjectId $id, RevisionNumber $number): ?SeenRevision;
 
     /**
      * Newest first, and one more than fits on the page, when there is one: it says that another page follows.

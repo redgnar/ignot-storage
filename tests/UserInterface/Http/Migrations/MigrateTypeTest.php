@@ -47,6 +47,7 @@ final class MigrateTypeTest extends ApiTestCase
             'emptied' => [['field' => 'size', 'objects' => 1]],
             'findings' => [['field' => 'phone_number', 'code' => 'object.required', 'objects' => 1]],
             'failed_objects' => [['id' => substr(self::object(3), -36), 'errors' => [['pointer' => '/phone_number', 'code' => 'object.required', 'message' => 'The field has to have a value.']]]],
+            'profiles' => [],
         ], self::json($response));
         self::assertSame($before, array_map(fn(string $uri): string => (string) $this->send('GET', $uri)->getContent(), ['/types/contract', self::object(1), self::object(2), '/objects/contract/changes']));
     }

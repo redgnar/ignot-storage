@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\FindAffectedProfiles;
 use App\Application\Access\Reader;
 use App\Application\Access\VisibleTypes;
 use App\Application\Files\ClaimFiles;
@@ -25,6 +26,7 @@ use App\Application\Types\GetType;
 use App\Application\Types\Port\GrowingTables;
 use App\Application\Types\Port\TypeIndexes;
 use App\Application\Types\ReferencedTypes;
+use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
@@ -36,10 +38,12 @@ use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalChangeReader;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
+use App\Infrastructure\Persistence\DbalFileReader;
 use App\Infrastructure\Persistence\DbalFileRepository;
 use App\Infrastructure\Persistence\DbalGrowingTables;
 use App\Infrastructure\Persistence\DbalObjectReader;
 use App\Infrastructure\Persistence\DbalObjectRepository;
+use App\Infrastructure\Persistence\DbalProfileRepository;
 use App\Infrastructure\Persistence\DbalReferenceTargets;
 use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalRevisionReader;
@@ -214,6 +218,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new DbalChangeReader($connection),
             $tables ?? new DbalGrowingTables($connection, $seconds),
             $indexes ?? new DbalTypeIndexes($connection),
+            new FindAffectedProfiles(new DbalProfileRepository($connection, new AccessDocuments())),
             new MockClock('2026-12-31 10:00:00'),
         )($definition->name, $definition);
 
@@ -258,6 +263,11 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             self::saveObject($this->connection),
             new MockClock('2026-12-29 ' . $time . ' +01:00'),
         )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;
+    }
+
+    protected function fileReader(): DbalFileReader
+    {
+        return new DbalFileReader($this->connection, new ObjectQueryCompiler($this->connection), self::reader($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()));
     }
 
     /** @param (callable(): void)|null $meanwhile what happens when somebody asks for the time */

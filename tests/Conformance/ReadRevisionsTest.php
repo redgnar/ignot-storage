@@ -36,8 +36,8 @@ final class ReadRevisionsTest extends ObjectsConformanceTestCase
         $id = new ObjectId(self::id(1));
 
         // WHEN
-        $first = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->find(VisibleType::everything($type), $id, new RevisionNumber(1));
-        $second = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->find(VisibleType::everything($type), $id, new RevisionNumber(2));
+        $first = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->find(VisibleType::everything($type), $id, new RevisionNumber(1))?->revision;
+        $second = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->find(VisibleType::everything($type), $id, new RevisionNumber(2))?->revision;
         $listed = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->list(VisibleType::everything($type), $id, new PageSize(2), null);
 
         // THEN

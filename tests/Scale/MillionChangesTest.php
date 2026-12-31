@@ -65,8 +65,8 @@ final class MillionChangesTest extends ObjectsConformanceTestCase
             'changes in the middle' => static fn(): object => new DbalChangeReader($connection)->list($type, $size, $middle),
             'the newest revisions' => static fn(): object => new DbalRevisionReader($connection, new ObjectQueryCompiler($connection), new DbalTypeRepository($connection, new TypeDefinitionParser()))->list(VisibleType::everything($type), $id, $size, null),
             'revisions in the middle' => static fn(): object => new DbalRevisionReader($connection, new ObjectQueryCompiler($connection), new DbalTypeRepository($connection, new TypeDefinitionParser()))->list(VisibleType::everything($type), $id, $size, new RevisionNumber(500)),
-            'the newest entries of the audit' => static fn(): object => new DbalAuditReader($connection, new ObjectQueryCompiler($connection))->list(VisibleType::everything($type), $id, $size, null),
-            'entries in the middle' => static fn(): object => new DbalAuditReader($connection, new ObjectQueryCompiler($connection))->list(VisibleType::everything($type), $id, $size, $middle),
+            'the newest entries of the audit' => static fn(): object => new DbalAuditReader($connection, new ObjectQueryCompiler($connection), new DbalTypeRepository($connection, new TypeDefinitionParser()))->list(VisibleType::everything($type), $id, $size, null),
+            'entries in the middle' => static fn(): object => new DbalAuditReader($connection, new ObjectQueryCompiler($connection), new DbalTypeRepository($connection, new TypeDefinitionParser()))->list(VisibleType::everything($type), $id, $size, $middle),
         ];
         $unread = [];
 

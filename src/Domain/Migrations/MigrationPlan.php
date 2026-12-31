@@ -8,6 +8,7 @@ use App\Domain\Files\FieldMoves;
 use App\Domain\Migrations\Exception\MigrationNotValid;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Types\Change\FieldOrigins;
+use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Change\PlacedFields;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\FileField;
@@ -44,6 +45,24 @@ final readonly class MigrationPlan
     public function computes(FieldPath $field): bool
     {
         return isset($this->formulas[$field->value]);
+    }
+
+    /** What the fields of the former definition become. */
+    public function succession(): FieldSuccession
+    {
+        $places = $others = [];
+
+        foreach (PlacedFields::of($this->new->fields) as $placed) {
+            $places[$this->origins->of($placed->path)->path->value ?? ''] = $placed->path;
+        }
+
+        foreach (PlacedFields::of($this->former->fields) as $path => $placed) {
+            if (($places[$path]->value ?? null) !== $path) {
+                $others[$path] = $places[$path] ?? null;
+            }
+        }
+
+        return new FieldSuccession($others);
     }
 
     /** Of the fields for files that do not stay where they are. */

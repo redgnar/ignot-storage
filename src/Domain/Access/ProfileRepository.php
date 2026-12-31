@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Access;
 
+use App\Domain\Types\TypeName;
+
 interface ProfileRepository
 {
     public function find(ProfileName $name): ?Profile;
+
+    /** In the order of their names, those with a rule for the type. One that cannot be understood opens nothing, and is left out. */
+    public function withRuleFor(TypeName $type): Profiles;
 
     /** As find(), and until the end of the transaction nobody replaces or removes it. */
     public function hold(ProfileName $name): ?Profile;

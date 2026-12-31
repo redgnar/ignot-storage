@@ -73,6 +73,11 @@ final readonly class CheckProfile
         return ErrorReport::of(...$findings);
     }
 
+    public static function unknownField(JsonPointer $at, int|string $path): MappingError
+    {
+        return new MappingError($at, 'profile.unknown_field', \sprintf('The type has no field "%s".', $path), $path);
+    }
+
     /** @return Fields|null null when there is no such type */
     private function fieldsOf(string $type): ?Fields
     {
@@ -89,10 +94,10 @@ final readonly class CheckProfile
     private static function fields(Fields $fields, TypeRuleDocument $rule, JsonPointer $at): \Generator
     {
         foreach ($rule->fields as $path => $visibility) {
-            $field = LocatedField::find($fields, (string) $path);
+            $field = LocatedField::find($fields, $path);
 
             if ($field === null) {
-                yield new MappingError($at->append($path), 'profile.unknown_field', \sprintf('The type has no field "%s".', $path), $path);
+                yield self::unknownField($at->append($path), $path);
             } elseif ($field instanceof LocatedField && $field->part !== null && $field->path() !== $field->part->name->value) {
                 $whole = $field->part;
 

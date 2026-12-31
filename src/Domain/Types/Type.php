@@ -6,6 +6,7 @@ namespace App\Domain\Types;
 
 use App\Domain\Migrations\MigrationId;
 use App\Domain\Types\Change\DefinitionComparison;
+use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
 use App\Domain\Types\Exception\TypeIsMigrating;
@@ -17,6 +18,7 @@ use Ingot\JsonPointer;
 
 final class Type
 {
+    /** @param FieldSuccession $became what a migration has just done with the fields of the version before. Later only the history of the type knows it */
     public function __construct(
         public readonly TypeId $id,
         public private(set) TypeDefinition $definition,
@@ -26,6 +28,7 @@ final class Type
         public private(set) \DateTimeImmutable $versionCreatedAt,
         public private(set) ?MigrationId $migration = null,
         public private(set) bool $hadFiles = false,
+        public private(set) FieldSuccession $became = new FieldSuccession(),
     ) {}
 
     public static function define(TypeId $id, TypeDefinition $definition, \DateTimeImmutable $now): self
@@ -71,6 +74,7 @@ final class Type
         if ($differences->makeAVersion()) {
             $this->version = $this->version->nextMinor();
             $this->versionCreatedAt = $now;
+            $this->became = new FieldSuccession();
         }
 
         $this->definition = $definition;
@@ -99,9 +103,10 @@ final class Type
         $this->migration = null;
     }
 
-    public function migrateTo(TypeDefinition $definition, \DateTimeImmutable $now): void
+    public function migrateTo(TypeDefinition $definition, FieldSuccession $became, \DateTimeImmutable $now): void
     {
         $this->hadFiles = $this->keepsFiles();
+        $this->became = $became;
         $this->definition = $definition;
         $this->version = $this->version->nextMajor();
         $this->versionCreatedAt = $now;

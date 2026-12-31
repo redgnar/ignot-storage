@@ -36,10 +36,10 @@ final class MigrationJobsTest extends ApiTestCase
         self::assertSame(['id' => substr($address, -36)], self::json($started));
         $waiting = self::json($this->send('GET', $address));
         self::assertSame(
-            ['id' => substr($address, -36), 'state' => 'waiting', 'from' => '1.0', 'to' => '2.0', 'ended_at' => null, 'objects' => null, 'copied' => 0, 'failed' => 0, 'emptied' => [], 'obstacle' => null],
+            ['id' => substr($address, -36), 'state' => 'waiting', 'from' => '1.0', 'to' => '2.0', 'ended_at' => null, 'objects' => null, 'copied' => 0, 'failed' => 0, 'emptied' => [], 'obstacle' => null, 'profiles' => []],
             array_diff_key($waiting, ['created_at' => true]),
         );
-        self::assertSame(['migrations' => [$waiting]], self::json($this->send('GET', '/types/contract/migrations')));
+        self::assertSame(['migrations' => [array_diff_key($waiting, ['profiles' => true])]], self::json($this->send('GET', '/types/contract/migrations')));
 
         // WHEN
         [$status, $lines] = $this->runAll();

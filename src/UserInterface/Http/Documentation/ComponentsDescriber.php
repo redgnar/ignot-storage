@@ -10,6 +10,7 @@ use App\Application\Objects\ObjectReferrers;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\Document\AccessTokenRequestDocument;
 use App\Domain\Access\Document\ProfileDocument;
+use App\Domain\Access\Visibility;
 use App\Domain\Migrations\Document\StepsDocument;
 use App\Domain\Migrations\MigrationState;
 use App\Domain\Types\Document\ListEntryNotation;
@@ -33,7 +34,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     public function describe(OpenApi $api): void
     {
         new ExternalDocDescriber(['components' => [
-            'schemas' => self::definition() + self::shapeOf(ProfileDocument::class) + self::shapeOf(AccessTokenRequestDocument::class) + self::steps() + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem(), 'Migration' => self::migration(), 'DryRunReport' => self::dryRunReport(), 'MigrationJob' => self::migrationJob(), 'FailedObject' => self::failedObject()],
+            'schemas' => self::definition() + self::shapeOf(ProfileDocument::class) + self::shapeOf(AccessTokenRequestDocument::class) + self::steps() + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem(), 'Migration' => self::migration(), 'DryRunReport' => self::dryRunReport(), 'MigrationJob' => self::migrationJob(), 'FailedObject' => self::failedObject(), 'AffectedProfiles' => self::affectedProfiles()],
             'responses' => ['Problem' => [
                 'description' => 'The request was refused, and why.',
                 'content' => ['application/problem+json' => ['schema' => ['$ref' => '#/components/schemas/Problem']]],
@@ -138,6 +139,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
             'emptied' => self::emptied(),
             'findings' => self::listOf(['field' => ['type' => ['string', 'null'], 'description' => 'Its path in the new definition, null for the object as a whole.'], 'code' => ['type' => 'string'], 'objects' => self::NUMBER_OF_OBJECTS], 'What is wrong, the most frequent first.'),
             'failed_objects' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/FailedObject'], 'description' => 'The first ' . DryRunReport::NAMED . ' that do not pass.'],
+            'profiles' => ['$ref' => '#/components/schemas/AffectedProfiles'],
         ];
 
         return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
@@ -171,8 +173,22 @@ final readonly class ComponentsDescriber implements DescriberInterface
             'emptied' => self::emptied(),
             'obstacle' => ['type' => ['string', 'null'], 'description' => 'Why it is blocked.'],
         ];
+        // The list of the migrations leaves it out.
+        $profiles = ['profiles' => ['$ref' => '#/components/schemas/AffectedProfiles']];
 
-        return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
+        return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties + $profiles];
+    }
+
+    /** @return array<string, mixed> */
+    private static function affectedProfiles(): array
+    {
+        $seen = ['type' => 'string', 'enum' => array_column(Visibility::cases(), 'value')];
+
+        return self::listOf([
+            'name' => ['type' => 'string'],
+            'findings' => self::listOf(['pointer' => ['type' => 'string', 'description' => 'A JSON Pointer into the profile.'], 'code' => ['type' => 'string'], 'message' => ['type' => 'string']], 'Why it opens nothing of the type until it is corrected. Empty when it does.'),
+            'shows_more' => self::listOf(['field' => ['type' => 'string', 'description' => 'Its path in the new definition.'], 'from' => $seen, 'to' => $seen], 'What it begins to show. A field that is new was hidden before.'),
+        ], 'The access profiles that open nothing of the type any more with the new definition, or begin to show something.');
     }
 
     /** @return array<string, mixed> */

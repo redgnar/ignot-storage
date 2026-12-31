@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Migrations;
 
+use App\Application\Access\FindAffectedProfiles;
 use App\Application\Access\VisibleType;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
@@ -39,6 +40,7 @@ final readonly class TryMigration
         private PlanMigration $planMigration,
         private ObjectReader $objects,
         private OutsideChecks $outsideChecks,
+        private FindAffectedProfiles $affectedProfiles,
         private ClockInterface $clock,
     ) {}
 
@@ -52,7 +54,7 @@ final readonly class TryMigration
         $until = $this->clock->now()->modify(\sprintf('+%d seconds', self::MAX_SECONDS));
         $type = ($this->getType)($name);
         $plan = ($this->planMigration)($type, $request);
-        $report = new DryRunReport();
+        $report = new DryRunReport(($this->affectedProfiles)($plan->former, $plan->new, $plan->succession()));
         $portion = new Portion(null, true);
 
         while ($portion->more && $report->lookedAt() < self::MAX_OBJECTS && $this->clock->now() < $until) {

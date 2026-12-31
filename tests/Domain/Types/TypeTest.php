@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Domain\Types;
 
 use App\Domain\Migrations\MigrationId;
+use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
 use App\Domain\Types\Exception\TypeIsMigrating;
@@ -193,14 +194,14 @@ final class TypeTest extends DefinitionTestCase
         self::assertFalse($type->keepsFiles());
 
         // WHEN
-        $type->migrateTo($new, $later);
+        $type->migrateTo($new, new FieldSuccession(), $later);
 
         // THEN
         self::assertSame([$new, '2.0', $later, null], [$type->definition, $type->version->toString(), $type->versionCreatedAt, $type->migration]);
         self::assertSame([true, false], [$type->keepsFiles(), $type->hadFiles]);
 
         // WHEN
-        $type->migrateTo(self::parse([self::choice(['a'])]), $later);
+        $type->migrateTo(self::parse([self::choice(['a'])]), new FieldSuccession(), $later);
 
         // THEN
         self::assertSame(['3.0', true, true], [$type->version->toString(), $type->keepsFiles(), $type->hadFiles]);

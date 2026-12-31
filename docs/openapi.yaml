@@ -344,7 +344,7 @@ paths:
                 type: object
   '/types/{name}/migrations/{id}':
     get:
-      summary: 'How far a migration is.'
+      summary: 'How far a migration is, and which access profiles it affects.'
       operationId: get_get_migration
       parameters:
         -
@@ -1294,8 +1294,18 @@ paths:
             schema:
               $ref: '#/components/schemas/TypeDefinition'
       responses:
+        '200':
+          description: 'The type has this definition, and access profiles are affected by it.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - profiles
+                properties:
+                  profiles: { $ref: '#/components/schemas/AffectedProfiles' }
+                type: object
         '204':
-          description: 'The type has this definition.'
+          description: 'The type has this definition, and no access profile is affected by it.'
         '400':
           $ref: '#/components/responses/Problem'
         '404':
@@ -2539,6 +2549,7 @@ components:
         - emptied
         - findings
         - failed_objects
+        - profiles
       properties:
         looked_at:
           type: integer
@@ -2588,6 +2599,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FailedObject'
+        profiles:
+          $ref: '#/components/schemas/AffectedProfiles'
       type: object
     MigrationJob:
       required:
@@ -2661,6 +2674,8 @@ components:
           type:
             - string
             - 'null'
+        profiles:
+          $ref: '#/components/schemas/AffectedProfiles'
       type: object
     FailedObject:
       required:
@@ -2688,6 +2703,54 @@ components:
                 type: string
             type: object
       type: object
+    AffectedProfiles:
+      description: 'The access profiles that open nothing of the type any more with the new definition, or begin to show something.'
+      type: array
+      items:
+        required:
+          - name
+          - findings
+          - shows_more
+        properties:
+          name:
+            type: string
+          findings:
+            description: 'Why it opens nothing of the type until it is corrected. Empty when it does.'
+            type: array
+            items:
+              required:
+                - pointer
+                - code
+                - message
+              properties:
+                pointer:
+                  description: 'A JSON Pointer into the profile.'
+                  type: string
+                code:
+                  type: string
+                message:
+                  type: string
+              type: object
+          shows_more:
+            description: 'What it begins to show. A field that is new was hidden before.'
+            type: array
+            items:
+              required:
+                - field
+                - from
+                - to
+              properties:
+                field:
+                  description: 'Its path in the new definition.'
+                  type: string
+                from:
+                  type: string
+                  enum: [show, mask, hide]
+                to:
+                  type: string
+                  enum: [show, mask, hide]
+              type: object
+        type: object
     ListProfilesQuery:
       properties:
         limit:

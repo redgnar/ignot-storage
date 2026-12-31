@@ -25,12 +25,10 @@ use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
-use App\Infrastructure\Persistence\DbalFileReader;
 use App\Infrastructure\Persistence\DbalFileRepository;
 use App\Infrastructure\Persistence\DbalTypeCatalogue;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
-use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use App\Infrastructure\Storage\FilesystemFactory;
 use App\Infrastructure\Storage\FinfoContentInspector;
 use App\Infrastructure\Storage\FlysystemFileStorage;
@@ -247,7 +245,7 @@ final class FilesGoingAwayTest extends ObjectsConformanceTestCase
 
     private function assertNothingIsLeftOver(): void
     {
-        $check = new CheckFiles($this->typesWithFiles(), new DbalFileReader($this->connection, new ObjectQueryCompiler($this->connection)), $this->storage, new MockClock('+3 days'));
+        $check = new CheckFiles($this->typesWithFiles(), $this->fileReader(), $this->storage, new MockClock('+3 days'));
         $findings = array_map(static fn(FileFinding $finding): string => $finding->problem->name . ' ' . $finding->path, iterator_to_array($check(), false));
         self::assertSame([], array_values(array_filter($findings, static fn(string $finding): bool => !str_starts_with($finding, 'Unclaimed'))));
         self::assertSame(\count($this->stored()), $this->rows());
@@ -258,7 +256,7 @@ final class FilesGoingAwayTest extends ObjectsConformanceTestCase
         $rows = 0;
 
         foreach ($this->typesWithFiles() as $type) {
-            $rows += \count(new DbalFileReader($this->connection, new ObjectQueryCompiler($this->connection))->page($type, null, 1000));
+            $rows += \count($this->fileReader()->page($type, null, 1000));
         }
 
         return $rows;
@@ -326,7 +324,7 @@ final class FilesGoingAwayTest extends ObjectsConformanceTestCase
 
     private function file(string $type, int $number): ?StoredFile
     {
-        return new DbalFileReader($this->connection, new ObjectQueryCompiler($this->connection))->find(VisibleType::everything($this->type($type)), new FileId(self::id($number)));
+        return $this->fileReader()->find(VisibleType::everything($this->type($type)), new FileId(self::id($number)));
     }
 
     /**

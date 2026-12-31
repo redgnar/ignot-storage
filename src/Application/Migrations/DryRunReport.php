@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Migrations;
 
+use App\Application\Access\AffectedProfiles;
 use App\Domain\Migrations\MigratedObject;
 use App\Domain\Objects\ObjectId;
 use Ingot\Error\ErrorReport;
@@ -31,6 +32,8 @@ final class DryRunReport
 
     /** @var array<string, array<string, int>> how many objects, by the field and by the code */
     private array $findings = [];
+
+    public function __construct(public readonly AffectedProfiles $profiles) {}
 
     /** @param list<MappingError> $others what is wrong beside what its content says */
     public function add(ObjectId $id, MigratedObject $object, array $others): void

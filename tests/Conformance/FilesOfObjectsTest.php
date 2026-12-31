@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
-use App\Application\Access\VisibleType;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectPage;
@@ -24,9 +23,7 @@ use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
-use App\Infrastructure\Persistence\DbalFileReader;
 use App\Infrastructure\Persistence\DbalFileRepository;
-use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use Doctrine\DBAL\DriverManager;
 use Ingot\Error\MappingError;
 use Ingot\JsonPointer;
@@ -173,7 +170,7 @@ final class FilesOfObjectsTest extends ObjectsConformanceTestCase
 
     private function ownerOf(int $file): ?int
     {
-        $object = new DbalFileReader($this->connection, new ObjectQueryCompiler($this->connection))->find(VisibleType::everything($this->type), new FileId(self::id($file)))?->object;
+        $object = new DbalFileRepository($this->connection)->find($this->type, new FileId(self::id($file)))?->object;
 
         return $object === null ? null : (int) substr($object->value, -12);
     }

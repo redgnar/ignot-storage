@@ -9,6 +9,8 @@ use App\Domain\Access\Exception\ProfileNotValid;
 use App\Domain\Access\Profile;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\ProfileRepository;
+use App\Domain\Access\Profiles;
+use App\Domain\Types\TypeName;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
@@ -20,6 +22,27 @@ final readonly class DbalProfileRepository implements ProfileRepository
     public function find(ProfileName $name): ?Profile
     {
         return $this->read($name, '');
+    }
+
+    public function withRuleFor(TypeName $type): Profiles
+    {
+        /** @var array<string, string> $stored */
+        $stored = $this->connection->fetchAllKeyValue('SELECT name, document FROM profiles ORDER BY name');
+        $found = [];
+
+        foreach ($stored as $name => $document) {
+            try {
+                $profile = $this->documents->profile($document)->named(new ProfileName($name));
+            } catch (ProfileNotValid) {
+                continue;
+            }
+
+            if ($profile->types->of($type) !== null) {
+                $found[] = $profile;
+            }
+        }
+
+        return new Profiles(...$found);
     }
 
     public function hold(ProfileName $name): ?Profile
