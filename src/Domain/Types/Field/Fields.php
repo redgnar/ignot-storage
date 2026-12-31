@@ -88,6 +88,16 @@ final readonly class Fields implements \Countable, \IteratorAggregate
         return array_find($this->fields, self::isOwner(...));
     }
 
+    /** Also those inside structures and lists count. */
+    public function haveFiles(): bool
+    {
+        return array_any($this->fields, static fn(Field $field): bool => match (true) {
+            $field instanceof StructureField => $field->fields->haveFiles(),
+            $field instanceof ListField => $field->fields()->haveFiles(),
+            default => $field instanceof FileField,
+        });
+    }
+
     /** @phpstan-assert-if-true ReferenceField $field */
     private static function isOwner(Field $field): bool
     {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Files\ClaimFiles;
 use App\Application\Objects\CheckReferences;
 use App\Application\Objects\DeleteObject;
 use App\Application\Objects\GetVersionedType;
@@ -13,6 +14,7 @@ use App\Application\Objects\Port\ObjectReader;
 use App\Application\Objects\Port\ReferenceTargets;
 use App\Application\Objects\ReadSelection;
 use App\Application\Objects\RestoreRevision;
+use App\Application\Objects\SaveObject;
 use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\DefineType;
@@ -28,6 +30,7 @@ use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
+use App\Infrastructure\Persistence\DbalFileRepository;
 use App\Infrastructure\Persistence\DbalObjectReader;
 use App\Infrastructure\Persistence\DbalObjectRepository;
 use App\Infrastructure\Persistence\DbalReferenceTargets;
@@ -75,7 +78,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new GetType(new DbalTypeRepository($connection, new TypeDefinitionParser())),
             new DbalWriteTransaction($connection, 1),
             self::repository($connection),
-            new CheckReferences($targets ?? new DbalReferenceTargets($connection)),
+            self::saveObject($connection, $targets),
             self::clock($time, $meanwhile),
         )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $expected === null ? null : new ExpectedRevision($expected))->created;
     }
@@ -90,6 +93,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new DbalWriteTransaction($connection, 1),
             $objects ?? self::repository($connection),
             new DbalReferrerReader($connection, $types),
+            new DbalFileRepository($connection),
             self::clock('14:00:00', $meanwhile),
         )(new TypeName($type), new ObjectId(self::id($number)), $erase, new CallerIdentity('jan'))->value;
     }
@@ -102,7 +106,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new DbalWriteTransaction($this->connection, 1),
             self::repository($this->connection),
             new DbalRevisionReader($this->connection),
-            new CheckReferences(new DbalReferenceTargets($this->connection)),
+            self::saveObject($this->connection),
             new MockClock('2026-12-29 ' . $time . ' +01:00'),
         )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;
     }
@@ -145,6 +149,13 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     protected static function repository(Connection $connection): DbalObjectRepository
     {
         return new DbalObjectRepository($connection, self::reader($connection));
+    }
+
+    private static function saveObject(Connection $connection, ?ReferenceTargets $targets = null): SaveObject
+    {
+        $files = new DbalFileRepository($connection);
+
+        return new SaveObject(self::repository($connection), new CheckReferences($targets ?? new DbalReferenceTargets($connection)), new ClaimFiles($files), $files);
     }
 
     protected static function reader(Connection $connection, int $seconds = 5): DbalObjectReader

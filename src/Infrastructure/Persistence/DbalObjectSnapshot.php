@@ -11,6 +11,9 @@ use App\Application\Objects\ObjectView;
 use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectSnapshot;
 use App\Application\Objects\QueryFinding;
+use App\Domain\Files\FileId;
+use App\Domain\Files\FileIds;
+use App\Domain\Files\StoredFiles;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
@@ -26,12 +29,17 @@ use App\Domain\Types\Value\FieldValues;
 use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\NamedValue;
 use App\Domain\Types\Value\StructureValue;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Query\QueryBuilder;
 
-/** Counts what was read and what time is left, so it serves one request only. */
+/**
+ * Counts what was read and what time is left, so it serves one request only.
+ *
+ * @phpstan-import-type Row from FileRow
+ */
 final class DbalObjectSnapshot implements ObjectSnapshot
 {
     /** Every column of every entry on a page counts, and of every opened object. */
@@ -86,6 +94,16 @@ final class DbalObjectSnapshot implements ObjectSnapshot
         }
 
         return $dependents;
+    }
+
+    public function files(Type $type, FileIds $ids): StoredFiles
+    {
+        $select = $this->connection->createQueryBuilder()->select('*')->from(TypeTableNames::files($type->definition->name));
+        $select->where('id IN (' . $select->createNamedParameter(array_map(static fn(FileId $id): string => $id->value, iterator_to_array($ids, false)), ArrayParameterType::STRING) . ')');
+        /** @var list<Row> $rows */
+        $rows = $this->fetch($select);
+
+        return new StoredFiles(...array_map(FileRow::read(...), $rows));
     }
 
     private function named(ObjectQuery $query, ObjectIds $ids): ObjectViews

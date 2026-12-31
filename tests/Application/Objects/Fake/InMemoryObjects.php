@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects\Fake;
 
+use App\Application\Files\ClaimFiles;
+use App\Application\Objects\CheckReferences;
 use App\Application\Objects\DependentIds;
 use App\Application\Objects\Filter\AnyFilter;
 use App\Application\Objects\Filter\ComparisonOperator;
@@ -24,6 +26,9 @@ use App\Application\Objects\Port\ObjectRegistry;
 use App\Application\Objects\Port\ObjectSnapshot;
 use App\Application\Objects\Port\ReferenceTargets;
 use App\Application\Objects\Port\ReferrerReader;
+use App\Application\Objects\SaveObject;
+use App\Domain\Files\FileIds;
+use App\Domain\Files\StoredFiles;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectCreated;
 use App\Domain\Objects\Event\ObjectDeleted;
@@ -43,11 +48,17 @@ use App\Domain\Types\Value\NamedValue;
 use App\Domain\Types\Value\ReferenceValue;
 use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
+use App\Tests\Application\Files\Fake\InMemoryFiles;
 
 final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnapshot, ObjectRepository, ReferenceTargets, ReferrerReader
 {
     /** @var list<string> the operation, the type and the revision */
     public array $changes = [];
+
+    /** @var list<int> how many files each read asked for */
+    public array $fileReads = [];
+
+    private InMemoryFiles $files;
 
     /** @var array<string, DataObject> */
     private array $objects = [];
@@ -101,6 +112,13 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         $object = $this->objects[self::key($type, $id)] ?? null;
 
         return $object === null ? ObjectPresence::Never : ($object->content === null ? ObjectPresence::Deleted : ObjectPresence::There);
+    }
+
+    public function saving(InMemoryFiles $files = new InMemoryFiles()): SaveObject
+    {
+        $this->files = $files;
+
+        return new SaveObject($this, new CheckReferences($this), new ClaimFiles($files), $files);
     }
 
     /** A type is known with its first object, or from here. */
@@ -210,6 +228,13 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         }
 
         return $dependents;
+    }
+
+    public function files(Type $type, FileIds $ids): StoredFiles
+    {
+        $this->fileReads[] = \count($ids);
+
+        return $this->files->findAll($type, $ids);
     }
 
     /** @param FieldValue|null $entry of the list a condition is about */

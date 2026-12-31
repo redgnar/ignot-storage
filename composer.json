@@ -5,6 +5,7 @@
     "license": "MIT",
     "require": {
         "php": ">=8.5",
+        "ext-curl": "*",
         "ext-fileinfo": "*",
         "ext-pdo_mysql": "*",
         "ext-pdo_pgsql": "*",
@@ -23,6 +24,7 @@
         "symfony/dotenv": "^8.2",
         "symfony/expression-language": "^8.2",
         "symfony/framework-bundle": "^8.2",
+        "symfony/http-client": "^8.2",
         "symfony/property-access": "^8.2",
         "symfony/property-info": "^8.2",
         "symfony/runtime": "^8.2",

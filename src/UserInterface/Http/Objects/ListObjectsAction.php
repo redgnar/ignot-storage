@@ -19,7 +19,7 @@ use Symfony\Component\Routing\Attribute\Route;
 #[AsController]
 final readonly class ListObjectsAction
 {
-    public const string SELECT = '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure or a list, or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}.';
+    public const string SELECT = '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure, a list or a file ("name", "media_type", "size", "sha256"), or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}.';
 
     public function __construct(private ListObjects $listObjects) {}
 

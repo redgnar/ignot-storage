@@ -5,6 +5,56 @@ info:
   version: 0.1.0
 paths:
   '/files/{type}/{id}':
+    get:
+      summary: 'The bytes of a file that an object has, or had in an earlier revision.'
+      operationId: get_download_file
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: If-None-Match
+          in: header
+          description: 'The "ETag" of an earlier answer.'
+          required: false
+          schema:
+            type: string
+        -
+          name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '200':
+          description: 'The whole file, with the media type it was uploaded with.'
+          headers:
+            ETag:
+              description: 'The SHA-256 of the bytes, in quotes.'
+              schema:
+                type: string
+            Content-Disposition:
+              description: 'Always "attachment", with the name of the file.'
+              schema:
+                type: string
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: 'The caller has these bytes already.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '410':
+          $ref: '#/components/responses/Problem'
     put:
       summary: 'Uploads a file for a field of a type.'
       description: 'The same file can be sent again, and changes nothing. Its id is then the value of the field.'
@@ -73,6 +123,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+        '410':
+          $ref: '#/components/responses/Problem'
         '413':
           $ref: '#/components/responses/Problem'
         '415':
@@ -99,7 +151,7 @@ paths:
   '/objects/{type}/{id}':
     get:
       summary: 'One object, with every field of its type or with what "select" names.'
-      description: '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure or a list, or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}.'
+      description: '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure, a list or a file ("name", "media_type", "size", "sha256"), or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}.'
       operationId: get_get_object
       parameters:
         -
@@ -484,7 +536,7 @@ paths:
   '/objects/{type}':
     get:
       summary: 'Objects of a type, a page at a time.'
-      description: '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure or a list, or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}. "filter" is a condition on filterable fields, such as: status == ''open'' and total > 100. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.'
+      description: '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure, a list or a file ("name", "media_type", "size", "sha256"), or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}. "filter" is a condition on filterable fields, such as: status == ''open'' and total > 100. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.'
       operationId: get_list_objects
       parameters:
         -
@@ -1484,7 +1536,7 @@ components:
               type: string
           type: object
         content:
-          description: 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out. With "select", an opened reference is an object with its "id" and what was selected of it, and the objects that depend on this one are at the name of their type: "objects", and "next" for the list that goes on.'
+          description: 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out. With "select", an opened reference and a file are objects with their "id" and what was selected of them, and the objects that depend on this one are at the name of their type: "objects", and "next" for the list that goes on.'
           type: object
       type: object
     Revision:

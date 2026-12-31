@@ -196,6 +196,8 @@ level. What it shows counts in the limits of a selection.
 - **Stage 4**: a download has to ask the same questions as a read: is the object in the row filter, and may the profile see the field. That is why the row has the object and the field. A masked file field cannot
   be downloaded, and the name of a file is as sensitive as the file. Whoever may see only the current state must not get a file of an earlier revision.
 - **Stage 5**: `field` is a path, so a migration that renames a field has to change the rows too. A wider `media_types` or `max_size` is compatible, a narrower one is not.
+  **A type that gives up its last file field still has files**: a deletion, a download, the purge and the check ask the active definition today, and then have to ask whether any version had one.
+  Otherwise an erasure would leave them.
 - **Archiving**: the rows of an object move with it, the bytes stay where they are.
 
 ## What the building corrected
@@ -213,5 +215,49 @@ level. What it shows counts in the limits of a selection.
 - **The rights of an object on S3 are not left to Flysystem.** It sends `private`, which a bucket without access lists refuses.
 - **The storage is one address in the environment**, `FILE_STORAGE_URL`, like the database.
 - The port has only what a caller needs so far: `put`. Reading and removing come with the blocks that use them, and so does the state `removing`.
-- Until block 2 an object can name a file that is not there. The documentation says so.
+- Until block 2 an object can name a file that is not there.
 - Measured in a worker of 256 MB: a file of 64 MiB is taken, one byte more is `413`, and so is a JSON document of 64 MiB.
+
+### Block 2
+
+- **The object is written first, and then gets its files**, because the row of a file points at the object. The check and the lock come before.
+- **The end of an upload reads the row again.** Of two uploads of one file at once, the slower one could have taken the file from the object that had named it in between.
+- **A download has the length in `Content-Length`**, and 64 MiB came through a worker of 256 MB with their hash. The first measurement had not sent the header itself.
+- **Symfony writes `charset=utf-8` behind every text**, also behind a CSV in another encoding. A download says only what was uploaded.
+- The answer is a plain `StreamedResponse`: RoadRunner's bundle does not stream a class that extends it.
+
+### Block 3
+
+- **What breaks off in a directory lies in `.unfinished`**, not next to the file. A purge of a file also takes what its broken uploads left, and it does not have to list a directory with all the files of a
+  type for that. What a purge does not reach, the check reports after a day.
+- **There is a column `removed_at`**: without it nobody could say that a purge is late.
+- **The row is locked while the bytes go**, so nobody can upload under the id in between. An upload that ends when its row is gone removes its own bytes, and answers `410`.
+- **Uploading a file again gives it new time.** Otherwise a caller that repeats an upload after a day would get `204` for a file the purge is about to take.
+- **A file somebody is writing about is left for the next purge**, instead of ending the whole run.
+- The line about a file nobody named goes to the output of the command, not to the log of the service. It has no name of the file, which can be personal.
+- **A file nobody named is known by its row, not by the purge that found it.** Of two purges at once, one could mark the file and the other remove it, and neither wrote the line.
+- The check does not report what is younger than a day: it can be the work of somebody right now.
+
+### Block 4
+
+- **Files count among the 10 000 objects a request can open**, each as often as it is shown, and what is shown of them among the values and the bytes.
+- **A revision shows a file as its id**, like a reference: it opens nothing.
+- What is shown is read in the moment of the objects, so a file is never gone from an object that still names it.
+
+### The review of all four blocks
+
+- **A directory that is not the storage is not an empty storage.** Flysystem takes a file it cannot see for one that is gone. A purge run by another user, or without the volume, forgot the rows and
+  left the bytes. Now it needs the directory every write makes.
+- **A silent S3 server held every worker for minutes**, because the client waits 60 seconds and tries three more times. Now it is given up when nothing moves for 20.
+  A plain limit of silence would have cut off every upload that takes longer than it, because the server only speaks at the end.
+- **A purge waits until no upload of the file can be on its way**, 2 hours from the last one. The same file sent twice, one of them slow, could be named, erased and purged before the slow one ended. Its bytes then
+  stayed for good, or stood under an id that had been used again. An upload is cut off after an hour.
+- **A path in the address of a bucket is refused.** It was ignored, so two installations with a path each shared one place, and the purge of one could remove the files of the other.
+- **A purge ends early when failures have taken a minute.** A silent storage would have cost 20 seconds for each file, and cron would have started the next purges beside it.
+- **Uploading a file again brings back bytes the storage lost.** It answered `204` and changed nothing, so a file lost with a restored storage could not be repaired by its caller.
+- **`FILE_STORAGE_URL` has no default outside Docker Compose.** Symfony reads `.env.dist` where there is no `.env`, so a production without the variable kept files inside its container.
+- **Bytes come back only to the file they belong to.** Between the look into the storage and the lock, the id could have been erased, purged and used again for another file.
+- **The purge also stops while copies are made**, or a file the copied database names can be in neither copy.
+- After a power failure the new name of a file can be lost although its bytes are on the disk. The check reports it, and sending the file again repairs it, so the directory is not synchronised too.
+- Reviewed and left: `201` of an upload has no `Location`, because there is nothing to read until an object names the file. A form with a part named `file[name]` ends in `500` inside the
+  RoadRunner bundle, before any code of the service.

@@ -101,13 +101,22 @@ curl -X PUT 'http://localhost:8000/files/contract/0195c1a2-7b3e-7f10-9c44-2a6d5e
 
 - **The id is a UUID of version 7**, chosen by the caller. `field` is the path of the field, such as `items.photo` inside a structure or a list.
 - The form has one part, `file`, with the name of the file and its media type. The name has 1 to 255 characters and no control characters; a path in front of it is cut off.
-- `201` answers a new file. **Sending the same file again changes nothing** and gets `204`, so an upload that broke off can simply be repeated. Anything else under
+- `201` answers a new file. **Sending the same file again does not change the file** and gets `204`, so an upload that broke off can simply be repeated. Anything else under
   that id is `409`: other bytes, another name or media type, or another field.
 - **Bytes never change under an id.** A new version of a document is a new file.
 - A file that is larger than the field allows is refused with `413`, and with `422` one of a media type it does not take, or one that is clearly something else than it says:
   a PNG, JPEG, GIF or WebP under another media type, or an HTML page or an SVG sent as a PDF, an image, a sound, a video or a font.
 - **This endpoint is for systems that are trusted**, not for browsers. Choosing and replacing files before a form is sent is up to whoever shows the form.
-- **For now a file is only taken in**: a write of an object does not check that the file is there, and there is no download yet.
+- **A file belongs to the first object that names it, and to the field it was uploaded for.** Within that field it can be named again, or moved to another entry of the list.
+  Whoever needs the same file in two objects uploads it twice, or makes it an object of its own and points at that.
+- A write that names a file it cannot have is refused with `422`, at the place of the id: `object.no_such_file`, also when the upload was not finished, `object.file_of_another_object` or
+  `object.file_of_another_field`.
+- **Name it within 24 hours of the upload**, or it is removed. Sending it again starts the time anew.
+- **A file goes with its object, or before it when nothing can bring it back**: in a type that is not `versioned` when a write no longer names it, and with a deletion. A `versioned` type keeps
+  it for its revisions. An erasure removes the files of every revision.
+- A file that was removed cannot be downloaded or named from that moment on. **Its bytes are removed a little later**, by a [task of the operator](architecture.md#files-that-go-away). Uploaded again
+  before that, it is `410`.
+- [Reading objects](reading-objects.md#files) says how the bytes come back.
 
 ## Values
 
@@ -124,7 +133,7 @@ What the table says, within the limits the definition sets for the field.
 | `choice` | string | one of its `options` |
 | `external_address` | string | `http` or `https`, up to 2048 characters. Nothing checks where it leads |
 | `reference` | string | the id of an object of the type in `to`, or its address: `/objects/customer/{id}`. Kept and read as the id |
-| `file` | string | the id of a file. Kept and read as the id |
+| `file` | string | the id of a file that was uploaded for this field, and belongs to no other object. Kept and read as the id |
 | `structure` | object | its fields by their names. `{}`, or one with nothing but `null`, is the same as `null` |
 | `list` | array | its entries, none of them `null` or without a value. `[]` is the same as `null` |
 
@@ -135,7 +144,7 @@ What the table says, within the limits the definition sets for the field.
 | `400` | the body is not JSON; the id or a header is missing or malformed |
 | `404` | there is no such type; for a restore or a deletion, no such object or revision |
 | `409` | the id of a file belongs to another one; a revision is to be restored, and the type is not versioned, or it points at an object that is not there, or has no content; an object to be deleted is pointed at, would take too many others with it, or is to be erased and its type is not `erasable` |
-| `410` | the object was deleted |
+| `410` | the object was deleted, or the file removed |
 | `412` | the object is not at the expected revision |
 | `413` | the document or the file is too large |
 | `415` | the document is not sent as `application/json`, or the file not as `multipart/form-data` |

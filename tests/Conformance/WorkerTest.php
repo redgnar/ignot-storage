@@ -78,7 +78,7 @@ final class WorkerTest extends ObjectsConformanceTestCase
         );
     }
 
-    public function testAWorkerTakesTheLargestFileAndRefusesALargerDocument(): void
+    public function testAWorkerTakesAndGivesTheLargestFileAndRefusesALargerDocument(): void
     {
         // GIVEN
         $this->define('ticket', [['name' => 'scan', 'kind' => 'file']]);
@@ -95,6 +95,9 @@ final class WorkerTest extends ObjectsConformanceTestCase
             // WHEN
             $first = $this->server->upload($address, $path, 'żółć.pdf', 'Application/PDF');
             $second = $this->server->upload($address, $path, 'żółć.pdf', 'application/pdf');
+            $hash = hash_file('sha256', $path);
+            $named = $this->server->answer('PUT', '/objects/ticket/' . self::id(1), \sprintf('{"scan": "%s"}', self::id(1)))[0];
+            $download = $this->server->download('/files/ticket/' . self::id(1));
             $file->fwrite('x');
             $file->ftruncate(FileMaxSize::MAX + 1);
             $larger = $this->server->upload('/files/ticket/' . self::id(2) . '?field=scan', $path, 'a.pdf', 'application/pdf');
@@ -104,7 +107,8 @@ final class WorkerTest extends ObjectsConformanceTestCase
         }
 
         // THEN
-        self::assertSame([201, 204, 413, 413], [$first, $second, $larger, $document]);
+        self::assertSame([201, 204, 201, 413, 413], [$first, $second, $named, $larger, $document]);
+        self::assertSame([200, FileMaxSize::MAX, $hash], $download);
         self::assertSame($worker, $this->server->workers());
         self::assertSame([['żółć.pdf', 'application/pdf']], $this->connection->fetchAllNumeric('SELECT name, media_type FROM data_ticket_files'));
         self::assertSame(FileMaxSize::MAX, filesize('/tmp/files/ticket/' . self::id(1)));

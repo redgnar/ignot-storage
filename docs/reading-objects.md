@@ -72,6 +72,7 @@ select=number,customer{name},items{quantity,product{name}}
 | `*` | every field of the type. What is named beside it replaces that one: `*,customer{name}` |
 | `address{city}`, `items{quantity}` | only these fields of a structure, or of each entry of a list |
 | `customer{name}` | **the object a reference points at**: `"customer": {"id": "…", "name": "Anna"}`. Also in a structure and in a list |
+| `scan{name,size}` | **what is known about a file**: `"scan": {"id": "…", "name": "contract.pdf", "size": 48211}`. There are `name`, `media_type`, `size` in bytes and `sha256`, and `*` for all of them |
 | `customer_address{city}` | **the objects that depend on this one**, by the name of their type: those with an [`on_delete` of `cascade`](type-definition.md#what-a-deletion-does) |
 
 - **Dependent objects come 20 at a time**: `"customer_address": {"objects": [{"id": "…", "city": "Lublin"}, …], "next": "…"}`, in the order of their ids. When `next` is
@@ -80,10 +81,10 @@ select=number,customer{name},items{quantity,product{name}}
 - **Everything in an answer is of one moment.**
 - **An object that is already on the way there is shown as its id**: the `customer` of a `customer_address` that was reached from that customer.
 - **A selection goes through at most 4 levels** of objects, the first ones included, and has at most 4000 characters.
-- **An answer that would be too large is refused** with `400`, never cut short: with more than 10 000 opened objects, or 100 000 values or 10 MB of them, each
+- **An answer that would be too large is refused** with `400`, never cut short: with more than 10 000 opened objects and files, or 100 000 values or 10 MB of them, each
   counted as often as it is shown and with its empty fields. The same goes for more than 100 000 values to be read in the lists and in the opened objects together, and for
   opened objects with texts of more than 10 000 000 characters. A structure and a list are read whole, also when a part of them is shown.
-- A [revision](#revisions) takes `select` for its own fields. It opens nothing.
+- A [revision](#revisions) takes `select` for its own fields. It opens nothing, and says nothing about a file but its id.
 
 ## Filters
 
@@ -143,6 +144,15 @@ For a `versioned` type, the content after each change is a [revision](writing-ob
 - **A revision can be without content**, `"content": null`: it is a deletion, or the object was erased. In the list `has_content` says so.
 - The revisions of a deleted object can still be read.
 
+## Files
+
+`GET /files/{type}/{id}` gives back the bytes of a file, as a whole, with its media type and its name. [`select`](#what-to-show) says what is known about it without them.
+
+- **It serves every file an object has**: in a `versioned` type also one that only an earlier revision names, and those of an object that was deleted. A file no object has named yet is `404`.
+- **A file that was [removed](writing-objects.md#files) is `410`, and later `404`.**
+- `ETag` is the SHA-256 of the bytes in quotes. Sent back in `If-None-Match`, it gets `304` and no bytes.
+- **Nothing says what is in a file, so a browser is told to save it and never to show it.** The media type is what the uploader said, without a character set.
+
 ## Audit
 
 For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an object, newest first:
@@ -183,7 +193,7 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 | Status | When |
 |---|---|
 | `400` | a parameter or the id is wrong; a wrong selection, a wrong filter and a wrong order are named at once, a cursor is judged once its order is right |
-| `404` | there is no such type, object or revision |
-| `410` | the object was deleted |
+| `404` | there is no such type, object, revision or file |
+| `410` | the object was deleted, or the file removed |
 | `409` | revisions are asked of a type that is not `versioned`, or the audit of one that is not `audited`; or the changes after one that has not happened |
 | `503` | the list, or what was opened, took too long. SQLite has no such limit |

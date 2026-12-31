@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
-use App\Application\Objects\CheckReferences;
 use App\Application\Objects\DeleteObject;
 use App\Application\Objects\Exception\DeletionTooLarge;
 use App\Application\Objects\Exception\ObjectNotFound;
@@ -19,6 +18,7 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Tests\Application\Files\Fake\InMemoryFiles;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
@@ -229,12 +229,12 @@ final class DeletionRulesTest extends DefinitionTestCase
     private function write(string $type, int $number, array $references = [], array $values = []): void
     {
         $json = json_encode((object) (array_map(self::id(...), $references) + $values), \JSON_THROW_ON_ERROR);
-        new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, new CheckReferences($this->objects), new MockClock())(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity('anna'));
+        new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects->saving(), new MockClock())(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity('anna'));
     }
 
     private function delete(string $type, int $number): int
     {
-        return new DeleteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects, new MockClock())(new TypeName($type), new ObjectId(self::id($number)), false, new CallerIdentity('jan'))->value;
+        return new DeleteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects, new InMemoryFiles(), new MockClock())(new TypeName($type), new ObjectId(self::id($number)), false, new CallerIdentity('jan'))->value;
     }
 
     /** @return iterable<\App\Application\Objects\FieldReferrers> */

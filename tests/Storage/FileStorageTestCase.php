@@ -61,7 +61,7 @@ abstract class FileStorageTestCase extends TestCase
         $this->put($bytes);
 
         // THEN
-        self::assertSame($bytes, $this->files->read(self::PLACE));
+        self::assertSame($bytes, stream_get_contents($this->read(self::ID)));
     }
 
     public function testWhatIsThereIsReplaced(): void
@@ -104,11 +104,62 @@ abstract class FileStorageTestCase extends TestCase
         new FlysystemFileStorage($this->files)->put(new TypeName('customer'), new FileId(self::ID), $large);
 
         // THEN
-        self::assertLessThan(32 * 1024 * 1024, memory_get_peak_usage() - $before);
-        $stored = $this->files->readStream(self::PLACE);
+        $stored = $this->read(self::ID);
         $hash = hash_init('sha256');
         hash_update_stream($hash, $stored);
         self::assertSame(hash_file('sha256', $large->path), hash_final($hash));
+        self::assertLessThan(32 * 1024 * 1024, memory_get_peak_usage() - $before);
+    }
+
+    public function testBytesAreRemovedAlsoWhenTheyAreGoneAlready(): void
+    {
+        // GIVEN
+        $this->put('content');
+        $storage = new FlysystemFileStorage($this->files);
+        [$type, $id] = [new TypeName('customer'), new FileId(self::ID)];
+        $before = $storage->has($type, $id);
+
+        // WHEN
+        $storage->remove($type, $id);
+        $storage->remove($type, $id);
+
+        // THEN
+        self::assertSame([true, false], [$before, $storage->has($type, $id)]);
+    }
+
+    public function testEverythingThatIsThereIsListed(): void
+    {
+        // GIVEN
+        $this->put('content');
+        $others = ['customer/' . strtoupper(self::ID), 'customer/notes.txt', 'customer/' . self::ID . '-copy/a', 'customer/Old/' . self::ID];
+
+        foreach ($others as $other) {
+            $this->files->write($other, 'x');
+        }
+
+        // WHEN
+        $places = $written = [];
+
+        foreach (new FlysystemFileStorage($this->files)->places() as $place) {
+            $places[$place->path] = $place->id === null ? null : $place->type?->value . ' ' . $place->id->value;
+            $written[] = abs($place->written->getTimestamp() - time());
+        }
+
+        // THEN
+        ksort($places);
+        $expected = [self::PLACE => 'customer ' . self::ID] + array_fill_keys($others, null);
+        ksort($expected);
+        self::assertSame($expected, $places);
+        self::assertLessThan(300, max([0, ...$written]));
+    }
+
+    public function testBytesThatAreNotThereAreAFailure(): void
+    {
+        // THEN
+        $this->expectException(FilesystemException::class);
+
+        // WHEN
+        $this->read(self::ID);
     }
 
     public function testAnUploadThatBreaksOffLeavesWhatWasThere(): void
@@ -140,6 +191,12 @@ abstract class FileStorageTestCase extends TestCase
 
         // WHEN
         new FlysystemFileStorage(FilesystemFactory::create($this->brokenUrl()))->put(new TypeName('customer'), new FileId(self::ID), $this->file('a'));
+    }
+
+    /** @return resource */
+    private function read(string $id): mixed
+    {
+        return new FlysystemFileStorage($this->files)->read(new TypeName('customer'), new FileId($id))->stream;
     }
 
     private function put(string $bytes): void

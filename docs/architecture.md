@@ -27,7 +27,7 @@ names the implementation of a port.
 | `data_book_v1_authors` | each entry of the list `authors`: a column for each field, or `value`. `_position` is its place, counted from 0 |
 | `data_book_changes` | each change, numbered in the order of the commits: the revision it made and, when the type is `audited`, who made it and which fields it touched |
 | `data_book_revisions` | the content after every change, as JSON; only when the type is `versioned` |
-| `data_book_files` | each uploaded file: the field it is for, its name, media type, size and hash, and who uploaded it; only when the type has a `file` field |
+| `data_book_files` | each uploaded file: the field it is for, its name, media type, size and hash, the object that has it, and who uploaded it; only when the type has a `file` field |
 
 - **A write locks the registry rows of what it points at**, in the order of type and id, after its own object. Whoever deletes an object takes
   `FOR UPDATE` on its row, and looks for what points at it afterwards, through the index of each reference field. What is deleted with it is locked the same way first, and what loses a reference afterwards. A write of an object takes `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at it meanwhile.
@@ -45,7 +45,7 @@ bound parameters, and `DbalObjectReader` runs it within the time a page may take
 in up to three parts, each of them from an index.
 
 What a selection opens is read by `OpenedObjects`, level by level: one query for all objects of a type on a level, one more for each of their lists,
-one for the ids of what depends on up to 100 of them, and one for the length of the texts before those are read. All of it happens in one transaction, within the same time.
+one for the files something is shown of, one for the ids of what depends on up to 100 of them, and one for the length of the texts before those are read. All of it happens in one transaction, within the same time.
 
 ## How it is served
 
@@ -66,18 +66,41 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
   request**, so a probe needs a timeout well above the five seconds a list may take.
 - **The access log has whole addresses, filters included**, so values of classified fields can end up in it. Setting
   `logs.channels.http.level` to `error` leaves the requests out.
-- What RoadRunner refuses itself, such as a body above `max_request_size`, is answered in plain text.
+- What RoadRunner refuses itself, such as a body above `max_request_size`, is answered in plain text. So is an upload when the temporary directory is full, and that with `400`.
 
 ## Where files are kept
 
 The bytes of a file are under `{type}/{id}` in the storage `FILE_STORAGE_URL` names: a directory, or a bucket of S3. [`.env.dist`](../.env.dist) shows how it is written.
-The database knows everything else about a file.
+The database knows everything else about a file. **The variable has to be set**: without it everything works but files.
 
-- **With a directory, every machine that serves needs the same one.**
+- **With a directory, every machine that serves needs the same one.** Give it one of its own, not the root of a volume: one `lost+found` it cannot read stops the check.
+  Its directory `.unfinished` belongs to it: without that the purge takes it for another one, and fails until the next upload.
 - **A row is written before the first byte**, in the state `uploading`, and becomes `stored` after the last. An upload that broke off is one that stayed `uploading`.
+- **A download keeps its worker until the last byte is sent.** Where clients are slow or many, plan more workers.
+- An exchange with S3 in which nothing moves for 20 seconds is given up, because a worker waits for it. Nothing is tried again. A slow one goes on.
+- Bytes that are missing in the storage are `500` and a line in the log.
 - RoadRunner receives a whole request before a worker gets it, and writes the file to the temporary directory of the system. Plan its space as the number of uploads at once times 64 MB.
+- **With S3 a download is written there too, about twice.** Add 128 MB for each worker. A worker that is killed leaves its files behind, so keep that directory inside the container.
 - `http.max_request_size` in `.rr.yaml` has to stay above the largest file. It holds for every endpoint.
-- **Nothing removes a file yet.** Do not store real data in it.
+
+### Files that go away
+
+A file [nothing can need any more](writing-objects.md#files) is `removing` from that moment: nobody can download it or name it. **Its bytes go with the next purge**, at the earliest 2 hours after the upload,
+because the same file, sent twice, could still be on its way.
+
+- **Run `bin/console app:files:purge` from cron every few minutes, as the user of the service** and with the same storage. It removes the bytes, and then the row. It can be stopped at any moment, and be run twice at once.
+  It ends early, with an error, when failures have taken a minute.
+- With SQLite, every write waits while the purge removes a file, and is refused with `503` after 5 seconds. So prefer a directory there.
+- It also removes files no object has named within 24 hours of their upload. It writes a line about each, because afterwards nobody can tell whose it was.
+- **Run `bin/console app:files:check` once a day.** It changes nothing. It keeps the path of every file in memory: a million took 185 MB, and PHP gives a
+  command 128 MB, so start it with `php -d memory_limit=1G bin/console …` where there are many. It finds:
+  - files no object has named yet. Many from one caller are a mistake in that system;
+  - files that should have been removed over a day ago: the purge does not run, or the storage refuses to delete;
+  - files whose bytes are missing. Bring the bytes back from a copy, under `{type}/{id}`, or let the caller upload the same file again;
+  - bytes the database does not know. They came from outside, or the database was brought back from an older copy. **Those under `.unfinished/` are of an upload whose process was
+    killed**, and can be deleted by hand.
+- Both end with an error when something is wrong; files nobody has named are not an error for the check.
+- **Copies are out of reach of the purge**: what is in a backup, or in a bucket that keeps old versions, has to be removed there.
 
 ## Databases
 
@@ -94,6 +117,9 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
   and sorted page took 7.3 s without it and 0.24 s with it.
 - **After a database is brought back from a copy, tell every reader of the [changes](reading-objects.md#what-changed-since) to start
   again.** New changes get numbers that were already given out, and nothing notices it for them.
+- **Stop the purge before a database is brought back from a copy**, and start it again when the callers have repeated their writes since then.
+  Files that were named after the copy are unnamed in it, and the first purge would remove those older than 24 hours.
+- **Stop the purge while copies are made too**, and copy the database first, and the files after it. Otherwise a file the copied database still names can be in neither copy.
 
 ## Checks
 

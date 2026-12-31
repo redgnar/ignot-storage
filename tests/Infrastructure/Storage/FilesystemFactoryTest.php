@@ -16,6 +16,8 @@ final class FilesystemFactoryTest extends TestCase
     #[TestWith(['ftp://host/files'])]
     #[TestWith(['s3://'])]
     #[TestWith(['s3://bucket?regoin=eu-central-1'])]
+    #[TestWith(['s3://bucket/production?region=eu-central-1'])]
+    #[TestWith(['s3://key@bucket?region=eu-central-1'])]
     #[TestWith(['s3://bucket?region[]=eu-central-1'])]
     public function testAnAddressItDoesNotUnderstandIsRefused(string $url): void
     {

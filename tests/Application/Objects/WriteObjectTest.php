@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
-use App\Application\Objects\CheckReferences;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\Exception\TypeNotFound;
@@ -159,7 +158,7 @@ final class WriteObjectTest extends DefinitionTestCase
 
     private function write(string $json, string $caller, string $type = 'customer'): bool
     {
-        return new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, new CheckReferences($this->objects), $this->clock)(
+        return new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects->saving(), $this->clock)(
             new TypeName($type),
             new ObjectId(self::ID),
             new ObjectDocument($json),

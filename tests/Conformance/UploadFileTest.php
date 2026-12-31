@@ -14,6 +14,8 @@ use App\Domain\Files\FileId;
 use App\Domain\Files\FileName;
 use App\Domain\Files\StoredFile;
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\ObjectId;
+use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
@@ -126,6 +128,38 @@ final class UploadFileTest extends ObjectsConformanceTestCase
         // THEN
         self::assertTrue($this->stored(1)->isStored());
         self::assertSame(1, (int) self::text($this->connection->fetchOne('SELECT COUNT(*) FROM data_contract_files')));
+    }
+
+    public function testAnUploadThatIsBehindDoesNotTakeAFileFromItsObject(): void
+    {
+        // GIVEN
+        $this->storage->meanwhile = function (): void {
+            $this->storage->meanwhile = null;
+            $this->upload($this->connection, 1, 'content');
+            $this->write($this->connection, 'contract', 7, \sprintf('{"scan": "%s"}', self::id(1)));
+        };
+
+        // WHEN
+        $this->upload($this->connection, 1, 'content');
+
+        // THEN
+        self::assertSame(self::id(7), $this->stored(1)->object?->value);
+        self::assertTrue($this->stored(1)->isStored());
+    }
+
+    public function testWhatIsSavedKeepsItsObject(): void
+    {
+        // GIVEN
+        $this->upload($this->connection, 1, 'content');
+        $this->write($this->connection, 'contract', 7, '{}');
+        $file = $this->stored(1);
+        $file->giveTo(new ObjectId(self::id(7)), new FieldPath('scan'));
+
+        // WHEN
+        new DbalFileRepository($this->connection)->save($this->type, $file);
+
+        // THEN
+        self::assertSame(self::id(7), $this->stored(1)->object?->value);
     }
 
     public function testAFileCanBelongOnlyToAnObjectThatIsThere(): void

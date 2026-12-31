@@ -43,6 +43,7 @@ final readonly class UploadFileAction
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 409, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 410, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 413, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 415, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 422, ref: '#/components/responses/Problem')]

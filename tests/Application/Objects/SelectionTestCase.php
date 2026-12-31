@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
-use App\Application\Objects\CheckReferences;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Objects\WriteObject;
@@ -14,6 +13,7 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Tests\Application\Files\Fake\InMemoryFiles;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
@@ -27,10 +27,13 @@ abstract class SelectionTestCase extends DefinitionTestCase
 
     protected InMemoryObjects $objects;
 
+    protected InMemoryFiles $files;
+
     protected function setUp(): void
     {
         $this->types = new InMemoryTypes();
         $this->objects = new InMemoryObjects();
+        $this->files = new InMemoryFiles();
         $reference = static fn(string $name, string $to, bool $owner = false): \stdClass => self::field(['name' => $name, 'kind' => 'reference', 'to' => $to, 'on_delete' => $owner ? 'cascade' : 'refuse', 'required' => $owner]);
         $this->defineType('customer', [self::field(['name' => 'name']), $reference('parent', 'customer')]);
         $this->defineType('address', [$reference('customer', 'customer', true), self::field(['name' => 'city'])]);
@@ -43,6 +46,12 @@ abstract class SelectionTestCase extends DefinitionTestCase
             self::field(['name' => 'others', 'kind' => 'list', 'max_items' => 1000, 'of' => ['kind' => 'reference', 'to' => 'customer']]),
         ]);
         $this->defineType('link', [self::field(['name' => 'orders', 'kind' => 'list', 'max_items' => 1000, 'of' => ['kind' => 'reference', 'to' => 'order']])]);
+        $this->defineType('paper', [
+            self::field(['name' => 'scan', 'kind' => 'file']),
+            self::field(['name' => 'parts', 'kind' => 'list', 'max_items' => 1000, 'of' => ['kind' => 'structure', 'fields' => [self::field(['name' => 'note']), self::field(['name' => 'photo', 'kind' => 'file'])]]]),
+            self::field(['name' => 'pages', 'kind' => 'list', 'max_items' => 1000, 'of' => ['kind' => 'file']]),
+        ]);
+        $this->defineType('folder', [self::field(['name' => 'papers', 'kind' => 'list', 'max_items' => 1000, 'of' => ['kind' => 'reference', 'to' => 'paper']])]);
     }
 
     protected function parser(): SelectionParser
@@ -57,7 +66,7 @@ abstract class SelectionTestCase extends DefinitionTestCase
 
     protected function write(string $type, int $number, string $json): void
     {
-        new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, new CheckReferences($this->objects), new MockClock('2026-12-30 10:00:00'))(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument(self::ids($json)), new CallerIdentity('anna'));
+        new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects->saving($this->files), new MockClock('2026-12-30 10:00:00'))(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument(self::ids($json)), new CallerIdentity('anna'));
     }
 
     protected static function id(int $number): string

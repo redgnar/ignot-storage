@@ -163,6 +163,18 @@ final class TypeTablesTest extends ConformanceTestCase
         self::assertCount(0, $manager->introspectTableIndexesByUnquotedName('data_order_revisions'));
     }
 
+    public function testFilesAreFoundByTheirObjectAndByTheirState(): void
+    {
+        // GIVEN
+        $this->create(self::definition('order', [['name' => 'scan', 'kind' => 'file']]));
+
+        // WHEN
+        $indexes = $this->connection->createSchemaManager()->introspectTable('data_order_files')->getIndexes();
+
+        // THEN
+        self::assertSame([['object_id', 'id'], ['state', 'id']], [$indexes['ix1_data_order_files']->getColumns(), $indexes['ix2_data_order_files']->getColumns()]);
+    }
+
     public function testNamesMayBeWordsOfSqlAndAsLongAsAllowed(): void
     {
         // GIVEN

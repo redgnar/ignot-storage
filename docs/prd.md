@@ -205,9 +205,9 @@ Every nested structure and every list is a sub-object: a table of its own whose 
 File bytes live in S3-compatible storage, never in the database. A file field holds the id of a row in a `data_<type>_files` table, which records the owning object and field, media type, size and checksum. The storage key follows from the type and the id.
 
 - **Upload, then write.** A client uploads the bytes, which go to their final place at once, then names the file in an object write. The write claims it. Uploads that no write claimed are purged. Choosing and replacing files before a form is submitted belongs to the form.
-- **Files are immutable.** A new upload is a new file id. Revisions refer to file ids, so a file lives as long as its object.
+- **Files are immutable.** A new upload is a new file id. Revisions refer to file ids, so in a versioned type a file lives as long as its object. In a type without revisions a replaced file is removed, because nothing can bring it back.
 - **Downloads go through the store.** It checks the profile, then streams the bytes or redirects to a short-lived signed address.
-- **Deletion follows the object.** A file is removed or archived only together with its object.
+- **Deletion follows the object.** A file is removed or archived together with its object, except for one that was replaced in a type without revisions.
 - **Storage is an adapter.** The S3 API is the first one; a local filesystem adapter serves development and tests.
 
 ## Types and migrations

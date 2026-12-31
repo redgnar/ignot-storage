@@ -63,6 +63,12 @@ abstract class ApiTestCase extends WebTestCase
         return $response;
     }
 
+    /** What a streamed answer sent. */
+    protected function bytes(): string
+    {
+        return $this->client->getInternalResponse()->getContent();
+    }
+
     /** @return array<mixed> */
     protected static function json(Response $response): array
     {

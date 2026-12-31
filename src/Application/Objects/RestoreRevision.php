@@ -21,7 +21,6 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\TypeName;
-use Ingot\Error\ErrorReport;
 use Psr\Clock\ClockInterface;
 
 final readonly class RestoreRevision
@@ -31,7 +30,7 @@ final readonly class RestoreRevision
         private WriteTransaction $transaction,
         private ObjectRepository $objects,
         private RevisionReader $revisions,
-        private CheckReferences $checkReferences,
+        private SaveObject $saveObject,
         private ClockInterface $clock,
     ) {}
 
@@ -63,13 +62,11 @@ final readonly class RestoreRevision
                 return $before;
             }
 
-            $findings = $object->content === null ? ErrorReport::of() : ($this->checkReferences)($type, $id, $object->content);
+            $findings = ($this->saveObject)($type, $object);
 
             if (!$findings->isEmpty()) {
                 throw RevisionNotRestorable::for($number, $findings);
             }
-
-            $this->objects->save($type, $object);
 
             return $object->revision;
         });
