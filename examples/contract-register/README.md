@@ -12,16 +12,19 @@ make example-clean                 # start over, for example after a change in t
 
 `make example` and the commands it runs can be repeated: what is already in the store is left as it is.
 
-A counterparty with their addresses and the names of who looks after them:
+A counterparty with their addresses and the names of who looks after them. Reading needs a token of the store:
 
 ```sh
-curl -G http://localhost:8001/objects/counterparty -d limit=1 \
+TOKEN=$(curl -s http://localhost:8001/access-tokens -H 'Content-Type: application/json' \
+  -d '{"profile": "register_reader", "actor": "me"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
+curl -G http://localhost:8001/objects/counterparty -H "Authorization: Bearer $TOKEN" -d limit=1 \
   --data-urlencode 'select=name,unit{name},contact{last_name},counterparty_address{kind,city}'
 ```
 
 ## The pages
 
-There is no login, and they are served to this machine only.
+There is no login, and they are served to this machine only. They read with one token for everybody, of a [profile](profiles/register_reader.json) that shows everything, and keep it in their cache until
+shortly before it ends.
 
 - **Counterparties** by the beginning of the name, kind, unit and tag, and a card for each with addresses, contracts and issues.
 - **Contracts** by unit, status and end.

@@ -23,7 +23,7 @@ final class PagesTest extends TestCase
         $application = new Application(new Kernel('test', true));
         $application->setAutoExit(false);
 
-        foreach ([['command' => 'register:types'], ['command' => 'register:generate', '--counterparties' => '120']] as $command) {
+        foreach ([['command' => 'register:types'], ['command' => 'register:profile'], ['command' => 'register:generate', '--counterparties' => '120']] as $command) {
             self::assertSame(0, new ApplicationTester($application)->run($command));
         }
     }

@@ -7,6 +7,7 @@ namespace ContractRegister\Tests;
 use ContractRegister\Kernel;
 use ContractRegister\Register\GeneratedRegister;
 use ContractRegister\Store\ObjectType;
+use ContractRegister\Store\StoreAccess;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\ApplicationTester;
@@ -18,6 +19,8 @@ final class FillingTheStoreTest extends TestCase
     private const int COUNTERPARTIES = 120;
 
     private RunningStore $store;
+
+    private mixed $token = null;
 
     protected function setUp(): void
     {
@@ -42,6 +45,7 @@ final class FillingTheStoreTest extends TestCase
 
         // WHEN
         self::command('register:types');
+        self::command('register:profile');
         $first = self::command('register:generate');
 
         // THEN
@@ -95,7 +99,13 @@ final class FillingTheStoreTest extends TestCase
     /** @param array<mixed>|null $content */
     private function request(string $method, string $path, ?array $content = null): ResponseInterface
     {
+        if ($method === 'GET') {
+            $this->token ??= $this->request('POST', '/access-tokens', ['profile' => StoreAccess::PROFILE, 'actor' => 'test'])->toArray()['token'] ?? null;
+            self::assertIsString($this->token);
+        }
+
         $response = HttpClient::create()->request($method, RunningStore::URL . $path, [
+            'auth_bearer' => $method === 'GET' ? $this->token : null,
             'headers' => ['Content-Type' => 'application/json', 'Caller-Identity' => 'test'],
             'body' => $content === null ? '' : json_encode($content, \JSON_THROW_ON_ERROR),
         ]);
