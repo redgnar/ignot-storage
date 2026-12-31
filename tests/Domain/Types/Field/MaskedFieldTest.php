@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Domain\Types\Field;
 
 use App\Domain\Types\Field\MaskedField;
-use App\Domain\Types\Field\SimpleField;
+use App\Domain\Types\Field\MaskedPart;
 use App\Tests\Domain\Types\DefinitionTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -30,6 +30,7 @@ final class MaskedFieldTest extends DefinitionTestCase
         yield 'characters of several bytes' => [$text, 'Zażółć gęślą', '…ęślą'];
         yield 'as many bytes, and fewer characters' => [$text, 'żółwżół', null];
         yield 'characters beyond the first plane' => [$text, '1234567😀', '…567😀'];
+        yield 'no text at all' => [$text, 12345678, null];
         yield 'a line in the part' => [$text, "12345\n78", "…5\n78"];
         yield 'a line at its end' => [$text, "1234567\n", "…567\n"];
         yield 'an accent of its own' => [$text, "1234567e\u{301}", "…67e\u{301}"];
@@ -69,6 +70,7 @@ final class MaskedFieldTest extends DefinitionTestCase
 
         // THEN
         self::assertSame(['status', 'public', 'A field.', true], [$field->name->value, $field->classification->value, $field->description->value, $field->required]);
+        self::assertSame(MaskedPart::LastCharacters, $field->shows());
         self::assertSame('…1234', $field->read('1234')->toJson());
         self::assertNull($field->read('')->toJson());
         self::assertFalse($field->read('')->equals($field->read('')));
@@ -77,9 +79,6 @@ final class MaskedFieldTest extends DefinitionTestCase
     /** @param array<string, mixed> $kind */
     private static function masked(array $kind): MaskedField
     {
-        $field = self::firstOf(self::parse([self::field($kind)])->fields);
-        self::assertInstanceOf(SimpleField::class, $field);
-
-        return new MaskedField($field);
+        return new MaskedField(self::firstOf(self::parse([self::field($kind)])->fields));
     }
 }

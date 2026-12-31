@@ -243,8 +243,10 @@ final class FieldsTest extends ObjectsConformanceTestCase
             default => self::fail('There is no such place.'),
         };
         [$paper, $other] = $fields;
-        $this->define('paper', [$number, ...$paper], versioned: true, audited: true);
-        $this->define('other', [$number, ...$other], versioned: true, audited: true);
+        // With a file that is shown, so that the type has files for everybody.
+        $scan = self::field('scan', ['kind' => 'file']);
+        $this->define('paper', [$number, $scan, ...$paper], versioned: true, audited: true);
+        $this->define('other', [$number, $scan, ...$other], versioned: true, audited: true);
         $this->define('holder', array_map(static fn(string $name): array => self::field('to_' . $name, ['kind' => 'reference', 'to' => $name]), ['paper', 'other']));
 
         if (!$withObjects) {
@@ -307,11 +309,11 @@ final class FieldsTest extends ObjectsConformanceTestCase
         $at = static fn(string $within): array => array_map(static fn(string $name): string => $within . $name, $names);
 
         return match ($place) {
-            'object' => [['number' => 2] + $parts, $at('/')],
-            'structure' => [['number' => 2, 'seat' => ['level' => 7] + $parts], $at('/seat/')],
-            'entry' => [['number' => 2, 'parts' => [['level' => 7] + $parts, ['secret_text' => '…żółć'], ['level' => 8]]], [...$at('/parts/0/'), '/parts/1/secret_text']],
-            'list' => [['number' => 2] + array_fill_keys($names, null), $at('/')],
-            default => [['number' => 2, 'secret_seat' => null, 'secret_parts' => null], ['/secret_seat', '/secret_parts']],
+            'object' => [['number' => 2, 'scan' => null] + $parts, $at('/')],
+            'structure' => [['number' => 2, 'scan' => null, 'seat' => ['level' => 7] + $parts], $at('/seat/')],
+            'entry' => [['number' => 2, 'scan' => null, 'parts' => [['level' => 7] + $parts, ['secret_text' => '…żółć'], ['level' => 8]]], [...$at('/parts/0/'), '/parts/1/secret_text']],
+            'list' => [['number' => 2, 'scan' => null] + array_fill_keys($names, null), $at('/')],
+            default => [['number' => 2, 'scan' => null, 'secret_seat' => null, 'secret_parts' => null], ['/secret_seat', '/secret_parts']],
         };
     }
 

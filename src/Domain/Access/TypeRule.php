@@ -9,7 +9,6 @@ use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\MaskedField;
-use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\TypeName;
 
@@ -51,18 +50,22 @@ final readonly class TypeRule
         return $shown === [] ? null : new Fields(...$shown);
     }
 
-    /** @return SimpleField|StructureField|ListField|null null when nothing inside is seen */
-    private function part(Field $field): SimpleField|StructureField|ListField|null
+    /** @return Field|null null when nothing inside is seen */
+    private function part(Field $field): ?Field
     {
-        $structure = $field instanceof ListField ? $field->of : $field;
-
-        if (($field instanceof StructureField || $field instanceof ListField) && $structure instanceof StructureField) {
-            $inside = $this->only($structure->fields, $field->name->value . '.');
+        if ($field instanceof StructureField) {
+            $inside = $this->only($field->fields, $field->name->value . '.');
 
             return $inside === null ? null : $field->showing($inside);
         }
 
-        return $field instanceof SimpleField || $field instanceof ListField ? $field : throw new \LogicException(\sprintf('No rule for a field of class %s.', $field::class));
+        if ($field instanceof ListField && $field->of instanceof StructureField) {
+            $inside = $this->only($field->of->fields, $field->name->value . '.');
+
+            return $inside === null ? null : $field->showing($inside);
+        }
+
+        return $field;
     }
 
     private function visibilityOf(string $path, Field $field): Visibility

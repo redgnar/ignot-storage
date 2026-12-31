@@ -15,7 +15,7 @@ final class MaskedField extends Field
     /** Of a shorter text the shown characters would be more than a half. */
     public const int LEAST_CHARACTERS = 8;
 
-    public function __construct(public readonly SimpleField|StructureField|ListField $field)
+    public function __construct(public readonly Field $field)
     {
         parent::__construct($field->name, $field->classification, $field->description, $field->required);
     }
