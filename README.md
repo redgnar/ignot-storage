@@ -55,6 +55,7 @@ curl -G http://localhost:8000/objects/book --data-urlencode 'filter=pages > 100'
 - How objects are read and listed: [`docs/reading-objects.md`](docs/reading-objects.md).
 - The endpoint reference, written by `make docs`: [`docs/openapi.yaml`](docs/openapi.yaml).
 - How it is built, run and checked: [`docs/architecture.md`](docs/architecture.md).
+- An example of a client, a register of contracts: [`examples/contract-register`](examples/contract-register/README.md).
 - The rules the code keeps: [`CLAUDE.md`](CLAUDE.md).
 
 `make ci` runs every gate, and `make` lists every target.

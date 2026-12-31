@@ -1,0 +1,130 @@
+{
+  "name": "issue",
+  "description": "Something that went wrong with a contract, and what was done about it.",
+  "versioned": true,
+  "audited": true,
+  "erasable": true,
+  "fields": [
+    {
+      "name": "number",
+      "kind": "text",
+      "max_length": 30,
+      "min_length": 1,
+      "classification": "internal",
+      "description": "The number in the register.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "contract",
+      "kind": "reference",
+      "to": "contract",
+      "classification": "internal",
+      "description": "The contract.",
+      "required": true
+    },
+    {
+      "name": "handler",
+      "kind": "reference",
+      "to": "employee",
+      "on_delete": "clear",
+      "classification": "internal",
+      "description": "The employee who takes care of it."
+    },
+    {
+      "name": "status",
+      "kind": "choice",
+      "options": [
+        "open",
+        "settled",
+        "rejected"
+      ],
+      "classification": "internal",
+      "description": "Where the issue is.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "happened_on",
+      "kind": "date",
+      "classification": "internal",
+      "description": "The day it happened.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "reported_at",
+      "kind": "datetime",
+      "classification": "internal",
+      "description": "When it was reported.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "description",
+      "kind": "text",
+      "max_length": 5000,
+      "classification": "pii",
+      "description": "What happened."
+    },
+    {
+      "name": "amount_claimed",
+      "kind": "decimal",
+      "precision": 12,
+      "scale": 2,
+      "min": 0,
+      "classification": "internal",
+      "description": "What is demanded, in euro."
+    },
+    {
+      "name": "amount_settled",
+      "kind": "decimal",
+      "precision": 12,
+      "scale": 2,
+      "min": 0,
+      "classification": "internal",
+      "description": "What was agreed on in the end, in euro.",
+      "filterable": true
+    },
+    {
+      "name": "events",
+      "kind": "list",
+      "max_items": 200,
+      "of": {
+        "kind": "structure",
+        "fields": [
+          {
+            "name": "at",
+            "kind": "datetime",
+            "classification": "internal",
+            "description": "When.",
+            "required": true
+          },
+          {
+            "name": "kind",
+            "kind": "choice",
+            "options": [
+              "reported",
+              "inspected",
+              "letter",
+              "settlement",
+              "closed"
+            ],
+            "classification": "internal",
+            "description": "What.",
+            "required": true
+          },
+          {
+            "name": "note",
+            "kind": "text",
+            "max_length": 500,
+            "classification": "pii",
+            "description": "A few words about it."
+          }
+        ]
+      },
+      "classification": "internal",
+      "description": "What was done, in order."
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+parameters:
+    env(STORE_URL): http://example-store:8000
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        bind:
+            string $typesDirectory: '%kernel.project_dir%/types'
+
+    ContractRegister\Command\:
+        resource: ../src/Command/
+
+    ContractRegister\Store\StoreClient: ~
