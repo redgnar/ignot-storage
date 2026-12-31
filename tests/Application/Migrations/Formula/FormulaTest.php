@@ -99,6 +99,8 @@ final class FormulaTest extends MigrationTestCase
     #[TestWith(['text', 'replace(old.a, "", "x")', 'An empty text cannot be replaced.'])]
     #[TestWith(['text', 'substring(old.a, 0, 1.5)', 'A position, a length or a number of digits is not a whole number that can be used.'])]
     #[TestWith(['text', 'substring(old.a, 1000000000000000000000, 1)', 'A position, a length or a number of digits is not a whole number that can be used.'])]
+    #[TestWith(['text', 'substring(old.a, 9223372036854775807.0, 1)', 'A position, a length or a number of digits is not a whole number that can be used.'])]
+    #[TestWith(['text', 'substring(old.a, 0, 9223372036854775807.0)', 'A position, a length or a number of digits is not a whole number that can be used.'])]
     #[TestWith(['integer', 'old.n / old.m', 'A number is divided by zero.'])]
     #[TestWith(['integer', 'old.n / (0.1 - 0.1)', 'A number is divided by zero.'])]
     #[TestWith(['integer', 'number(old.a)', 'A text is not a number, written like 12 or 12.5, of up to 15 digits.'])]

@@ -17,6 +17,9 @@ final class FormulaWork
     /** From here on a decimal number is not exact to the unit. */
     private const float TOO_LARGE = 1e15;
 
+    /** Beyond any text, and as a decimal number still exact. */
+    private const int FAR = 1_000_000_000;
+
     public function __construct(private readonly ComputingCost $cost) {}
 
     /** @throws ValueNotValid */
@@ -68,7 +71,7 @@ final class FormulaWork
     {
         $this->cost->take(\strlen($text));
 
-        return $this->made(mb_substr($text, self::whole($start, \PHP_INT_MAX), self::whole($length, \PHP_INT_MAX), 'UTF-8'));
+        return $this->made(mb_substr($text, self::whole($start, self::FAR), self::whole($length, self::FAR), 'UTF-8'));
     }
 
     /** @throws ValueNotValid */
