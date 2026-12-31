@@ -119,7 +119,8 @@ What the client had to do instead:
 
 - **The rules between fields are checked by the client**: a company has a tax number and no birth date, an active contract has a number, a terminated one a termination. **They are said first, and those of the store
   only after them**, because a document cannot be checked without writing it. So somebody may correct a form twice.
-- **A number that no other contract has** is looked for before the write. Two that are saved at the same moment both get it.
+- **A number that no other contract has** is looked for before every write, also before a restoration: a number given away since comes back with an earlier revision or with a
+  deleted contract, and the first version did not see that. A number given between the question and the write is still there twice.
 - **Every name behind an id is a request of its own.** `id` is an unknown field for a filter, and a revision opens no reference. The history asks for each person in it, the page of a deletion for each object it names.
 - **The history comes from two lists**: the revisions say whether there is content and what was restored, the audit says what was done and to which fields. Each has a cursor of its own, and the client joins them by the number of
   the revision.
@@ -161,7 +162,7 @@ Nothing here is changed in passing.
 | 5 | **A filter does not go through a reference.** `counterparty.name` is an unknown field. | Contracts of the counterparties of one city need two queries, and the client joins them | A filter through one reference. Block 2 could do without it |
 | 6 | **A deletion leaves an empty entry in a list**: "a guarantor" of nobody. | Every client has to know and hide it | Removing the entry when its reference is cleared, as a choice in the definition |
 | 7 | **Two types cannot point at each other.** | A unit cannot name its manager among the employees | Changing a type, stage 5 |
-| 8 | **A type cannot require a field only of some objects**, nor a number that no other object has. | Block 3 checks the first in two classes of its own, and looks for the second before it writes, which two at once get around | A unique field, before conditions between fields: only the first cannot be done by a client |
+| 8 | **A type cannot require a field only of some objects**, nor a number that no other object has. | Block 3 checks the first in two classes of its own, and looks for the second before it saves or restores, which another write in between gets around | A unique field, before conditions between fields: only the first cannot be done by a client |
 | 9 | **A filter cannot name ids**, and a revision opens no reference. | One request for each name: up to 20 people in a page of history, and 10 objects of each type that points at one to be deleted | `id` as a field of a filter |
 | 10 | **A deletion with what goes along is not undone as a whole**, and nothing says afterwards what had gone along. | A counterparty comes back without the addresses | The deletion that took an object along, named in its audit |
 | 11 | **A document cannot be checked without writing it.** | The findings of the client and those of the store come one after the other | A write that only checks |

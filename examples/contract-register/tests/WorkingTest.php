@@ -267,6 +267,68 @@ final class WorkingTest extends TestCase
         self::assertStringContainsString('Agreed again', $browser->getCrawler()->filter('dl')->text());
     }
 
+    #[TestWith(["12345678901234567890123456789012345678901", 'more than 40 characters'])]
+    #[TestWith(["T/\0", 'NUL character'])]
+    public function testANumberThatNoContractCanHaveIsSaidAtItsField(string $number, string $reason): void
+    {
+        // GIVEN
+        $browser = self::somebody();
+        $new = $browser->request('GET', '/contracts/new?counterparty=' . self::counterparty());
+        $object = [
+            'counterparty' => $new->filter('select[name="object[counterparty]"] option[selected]')->attr('value'), 'unit' => self::option($new, 'unit', 5),
+            'category' => self::option($new, 'category', 1), 'status' => 'active', 'starts_on' => '2026-01-01', 'subject' => 'Typed', 'number' => $number,
+        ];
+
+        // WHEN
+        $page = $browser->request('POST', self::action($new), ['revision' => '0', 'object' => $object]);
+
+        // THEN
+        self::assertSame(422, $browser->getResponse()->getStatusCode());
+        self::assertStringContainsString($reason, $page->filter('#number .finding')->text());
+        self::assertSame('Typed', $page->filter('input[name="object[subject]"]')->attr('value'));
+    }
+
+    public function testANameThatIsTooLongToSearchForIsSaidAtItsRow(): void
+    {
+        // GIVEN
+        $browser = self::somebody();
+        $browser->request('GET', '/counterparties/new');
+        $begin = str_repeat('x', 200);
+
+        // WHEN
+        $page = $browser->submitForm('Save', self::PERSON + ['object[relations][0][find]' => $begin]);
+
+        // THEN
+        self::assertSame(422, $browser->getResponse()->getStatusCode());
+        self::assertStringContainsString('cannot be searched for', $page->filter('[id="relations/0/other"] .finding')->text());
+        self::assertSame($begin, $page->filter('input[name="object[relations][0][find]"]')->attr('value'));
+        self::assertSame("O'Neil <b>", $page->filter('input[name="object[name]"]')->attr('value'));
+    }
+
+    public function testARowStaysWhereItIsWhileItsCounterpartyIsLookedFor(): void
+    {
+        // GIVEN
+        [$first, $second, $id] = [self::counterparty(), self::counterparty(), self::counterparty()];
+        self::store('PUT', '/objects/counterparty/' . $id, ['relations' => [['kind' => 'owner', 'other' => $first], ['kind' => 'guarantor', 'other' => $second]]] + self::content($id));
+        $browser = self::somebody();
+        $browser->request('GET', \sprintf('/counterparties/%s/edit', $id));
+
+        // WHEN
+        $page = $browser->submitForm('Save', ['object[relations][0][kind]' => '', 'object[relations][0][other]' => '', 'object[relations][0][find]' => "O'Neil"]);
+
+        // THEN
+        self::assertStringContainsString('Choose one', $page->filter('[id="relations/0/other"] .finding')->text());
+        self::assertGreaterThan(2, $page->filter('[id="relations/0/other"] option')->count());
+        self::assertCount(0, $page->filter('[id="relations/1/other"] .finding'));
+        self::assertSame($second, $page->filter('[id="relations/1/other"] option[selected]')->attr('value'));
+
+        // WHEN
+        $browser->submitForm('Save', ['object[relations][0][kind]' => 'subsidiary', 'object[relations][0][other]' => $first]);
+
+        // THEN
+        self::assertEquals([['kind' => 'subsidiary', 'other' => $first], ['kind' => 'guarantor', 'other' => $second]], self::content($id)['relations']);
+    }
+
     public function testOfTwoWhoChangeTheSameCounterpartyTheSecondIsTold(): void
     {
         // GIVEN
@@ -352,6 +414,71 @@ final class WorkingTest extends TestCase
         // THEN
         self::assertSame($before, self::content($id));
         self::assertStringContainsString('restore of revision 1', $browser->clickLink('History')->filter('tbody tr')->first()->text());
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testARevisionWhoseNumberHasBeenGivenAwayIsNotRestored(bool $deletedBefore): void
+    {
+        // GIVEN
+        $browser = self::somebody();
+        $number = $deletedBefore ? 'REV/1' : 'REV/2';
+        [$id, $content] = self::contract($number);
+
+        if ($deletedBefore) {
+            self::store('DELETE', '/objects/contract/' . $id);
+        } else {
+            self::store('PUT', '/objects/contract/' . $id, ['number' => 'REV/3'] + $content);
+        }
+
+        self::contract($number);
+        $browser->request('GET', \sprintf('/contracts/%s/history/1', $id));
+
+        // WHEN
+        $page = $browser->submitForm('Restore this revision');
+
+        // THEN
+        self::assertSame(409, $browser->getResponse()->getStatusCode());
+        self::assertStringContainsString('Number: Another contract has this number.', $page->filter('.notice')->text());
+        self::assertCount(1, self::reader()->page(ObjectType::Contract, 'number', new Filter()->equal('number', $number))->objects);
+    }
+
+    public function testADeletedContractIsBroughtBack(): void
+    {
+        // GIVEN
+        $browser = self::somebody();
+        [$id, $content] = self::contract('DEL/1');
+        $browser->request('GET', \sprintf('/contracts/%s/delete', $id));
+
+        // WHEN
+        $browser->submitForm('Delete it');
+
+        // THEN
+        self::assertSame(410, self::store('GET', '/objects/contract/' . $id)->getStatusCode());
+
+        // WHEN
+        $browser->clickLink('1');
+        $browser->submitForm('Restore this revision');
+
+        // THEN
+        self::assertSame('Contract DEL/1', $browser->getCrawler()->filter('h1')->text());
+        self::assertSame($content, self::reader()->one(ObjectType::Contract, $id, '*')->content);
+    }
+
+    public function testADashInANameIsShownAsItIs(): void
+    {
+        // GIVEN
+        $browser = self::browser();
+        $id = self::counterparty();
+        $before = self::content($id);
+        self::store('PUT', '/objects/counterparty/' . $id, ['name' => 'Office – 2nd floor'] + $before);
+        self::store('PUT', '/objects/counterparty/' . $id, ['name' => 'Office 2nd floor', 'unit' => self::reader()->page(ObjectType::Unit, 'name', new Filter()->equal('name', 'Team 7'))->objects[0]->id] + $before);
+
+        // WHEN
+        $rows = $browser->request('GET', \sprintf('/counterparties/%s/history/2', $id))->filter('.differs')->each(static fn(Crawler $row): string => $row->text());
+
+        // THEN
+        self::assertSame(['Name Office – 2nd floor Office 2nd floor', 'Unit The organisation Team 7'], $rows);
     }
 
     public function testTheHistoryGoesOnBehindItsFirstPage(): void
@@ -546,6 +673,19 @@ final class WorkingTest extends TestCase
         self::assertSame(201, self::store('PUT', '/objects/counterparty/' . $id, ['kind' => 'person', 'name' => "O'Neil <b>", 'first_name' => 'Anna', 'unit' => $unit])->getStatusCode());
 
         return $id;
+    }
+
+    /** @return array{string, array<string, mixed>} the id of a new one and what the store holds of it */
+    private static function contract(string $number): array
+    {
+        $id = ObjectId::new()->value;
+        $content = [
+            'number' => $number, 'counterparty' => self::counterparty(), 'unit' => self::reader()->page(ObjectType::Unit, 'name', limit: 1)->objects[0]->id,
+            'category' => self::reader()->page(ObjectType::ContractCategory, 'name', limit: 1)->objects[0]->id, 'status' => 'active', 'starts_on' => '2026-01-01', 'yearly_value' => 1200.5,
+        ];
+        self::assertSame(201, self::store('PUT', '/objects/contract/' . $id, $content)->getStatusCode());
+
+        return [$id, self::reader()->one(ObjectType::Contract, $id, '*')->content];
     }
 
     /** @return string the path of a new one in the store */

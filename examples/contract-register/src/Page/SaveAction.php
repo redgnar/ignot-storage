@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace ContractRegister\Page;
 
 use ContractRegister\Form\Conflict;
-use ContractRegister\Form\ContractRules;
-use ContractRegister\Form\CounterpartyRules;
 use ContractRegister\Form\FormValues;
 use ContractRegister\Form\OtherCounterparties;
+use ContractRegister\Form\Rules;
 use ContractRegister\Store\ObjectId;
 use ContractRegister\Store\StoreReader;
 use ContractRegister\Store\StoreRefused;
@@ -28,7 +27,7 @@ final readonly class SaveAction
     public function __construct(
         private StoreReader $store,
         private StoreWriter $writer,
-        private ContractRules $contractRules,
+        private Rules $rules,
         private FormPage $page,
         private UrlGeneratorInterface $urls,
     ) {}
@@ -45,7 +44,7 @@ final readonly class SaveAction
         }
 
         $others = OtherCounterparties::askedFor($values, $this->store);
-        $findings = [...$others->findings, ...$section === Section::Contracts ? $this->contractRules->findings($id, $values) : CounterpartyRules::findings($values)];
+        $findings = [...$others->findings, ...$this->rules->findings($section->type(), $id, $values)];
 
         if ($findings !== []) {
             return $this->page->show($section, $id, $revision, $others->values, $findings, $others->found, status: Response::HTTP_UNPROCESSABLE_ENTITY);
