@@ -16,8 +16,7 @@ A profile is set up once. It says, for each type, which objects can be reached a
   "types": {
     "contract": {
       "filter": "unit == given.unit and status != 'draft'",
-      "classifications": {"internal": "show"},
-      "write": true
+      "classifications": {"internal": "show"}
     },
     "counterparty": {
       "classifications": {"internal": "show", "pii": "mask"},
@@ -58,10 +57,11 @@ All three on 2026-12-31, as proposed. The access tokens came after them: the val
    - **It is refused, always (proposed).** Whoever may see everything says so with a profile that shows everything. A forgotten header then never opens the store. Every client has to send one more header,
      the example too.
    - It sees everything, as today. Nothing changes for those who use the store now, and one forgotten header shows all personal data.
-2. **What may somebody write who does not see everything?** A `PUT` replaces the whole object, so a caller who does not see a field would delete its value without knowing.
-   - **What they do not see stays as it was (proposed).** The store keeps the hidden and masked values, and refuses a document that names such a field. Somebody who sees only the end of a tax number can
-     still correct the address. It is a block of its own.
-   - They may not write objects of that type at all. Simpler, and such callers need a second, wider profile for writing.
+2. **What may somebody write who does not see everything?** First decided: they may, and what they do not see stays as it was. Then the owner asked whether links should write at all, and the answer
+   below takes its place, if the owner starts the plan.
+   - **Only applications write, at the management door, without a profile (proposed).** An application changes the whole object for its users, and decides itself what each of them may change. It has to read the object with a token
+     that shows everything first: a mask it had read would be written as the value. The documentation says so, and nothing in the store can notice it.
+   - Whoever holds a token writes with it, and hidden fields stay. That needs a block of its own, and opens writing to browsers.
 3. **Can a profile get values from the caller?** "The contracts of my unit" differs from person to person.
    - **Yes, by name (proposed)**: the profile says `unit == given.unit`, and the application gives the unit when it asks for a token. One profile serves all units.
    - No: a profile for each unit. Nothing new in the filter, and hundreds of profiles that differ in one value.
@@ -74,11 +74,13 @@ Whoever can ask for a token can ask for any profile, so that must not be possibl
 
 | Door | Who reaches it | What it answers |
 |---|---|---|
-| `public` | browsers and whoever holds a token | objects, files, and the definitions the token shows |
-| `management` | applications, inside the network | the same, and `/access-tokens`, `/profiles`, defining types |
+| `public` | browsers and whoever holds a token | only reading: objects, files, and the definitions the token shows |
+| `management` | applications, inside the network | everything: reading, writing, deleting and restoring objects, uploading files, `/access-tokens`, `/profiles`, defining types |
 
-- **Without the setting it is the public door**, so a mistake closes something instead of opening it. There, an address of the management answers `404`.
-- **On both doors a request for objects needs a token.** One way, one set of tests.
+- **Without the setting it is the public door**, so a mistake closes something instead of opening it. There, everything that belongs to the management answers `404`.
+- **On both doors reading needs a token.** One way, one set of tests. Writing needs none: it is done by the applications that run the processes, never by a link or a browser.
+- **No path of its own for the management.** An object is read and written at the same address, so a prefix would mean two addresses for one thing. The port separates them. An installation with one port and a gateway needs one
+  rule: from outside, only `GET` on `/objects`, `/files` and `/types`.
 - **Who asks for a token is a port with adapters** (`TrustedCallers`). The first believes everybody who reaches the management door. The second takes a key for each application, for an installation whose
   network is shared. More, such as certificates or the tokens of a login service, come when an installation needs them.
 - **Every address belongs to one door**, and a test over all routes fails for one that names none. `ingot-forms` keeps its groups of addresses the same way, and leaves the rest to a gateway. Doors and tokens could be
@@ -109,23 +111,21 @@ This table is the heart of the stage. Each row gets a test on every database.
 | audit | the names of hidden fields are left out |
 | `/changes` | only for a profile without a filter on that type. Otherwise it would name objects the profile cannot see, or be silent when one leaves its view |
 | `GET /types` | types and fields that are not visible are missing |
-| writing | an object outside the filter is `404`, also when the id is taken. A write that would move an object out of the filter is refused |
-| a reference to something not visible | the same finding as for one that is not there |
+| writing, deleting, restoring, uploading | nothing at the public door, with or without a token |
 
 ## Blocks
 
 1. **Profiles and tokens**: the document with a finding at each wrong entry, `PUT`, `GET` and `DELETE /profiles/{name}`, a list; issuing, checking and ending tokens; the two doors and both adapters; the tables, documentation. No request for an object uses them yet.
 2. **Rows**: a token with every request, types and objects that are not visible, on every way of reading. A profile that hides or masks something is refused for reading until block 3, so that no half of it can be used.
 3. **Fields**: hidden and masked ones, in content, `select`, filters, order, revisions, audit and definitions.
-4. **Writing**: as decided in 2.
-5. **Proof**: a test that takes every route of the service, so that a new endpoint fails it until somebody says what it shows; the example with a profile for a unit and one for an auditor; the time
+4. **Proof**: a test that takes every route of the service, so that a new endpoint fails it until somebody says what it shows; the example with a profile for a unit and one for an auditor; the time
    of a list with and without a profile at 4.5 million objects; a review by three reviewers.
 
 ## What it gives up
 
 - **The token and its profile are read with every request**, one small query more. An application has to ask for a token first, and again when it ends.
 - **A filter of a profile is part of every list**, so it can make one slow. A [lookup](05-lookups.md) that begins with the field of the filter helps.
-- **Two requests can tell that something is there**: an id that is taken cannot be used again, and a page takes longer where more is left out. Ids are not guessable, so this is accepted.
+- **A page takes longer where more is left out**, so somebody who measures can guess that there is more. This is accepted.
 
 ## Deliberately left out
 
