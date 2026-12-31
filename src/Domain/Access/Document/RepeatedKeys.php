@@ -21,28 +21,30 @@ final class RepeatedKeys
 
         preg_match_all(self::TOKENS, $json, $tokens, \PREG_SET_ORDER);
         $findings = $path = $seen = [];
-        $depth = 0;
 
         foreach ($tokens as $token) {
+            $last = \count($seen) - 1;
+
             if ($token[0] === '{' || $token[0] === '[') {
-                ++$depth;
-                $seen[$depth] = [];
-                $path[$depth] = 0;
+                $path[] = 0;
+                $seen[] = [];
             } elseif ($token[0] === '}' || $token[0] === ']') {
-                unset($path[$depth--]);
+                array_pop($path);
+                array_pop($seen);
             } elseif ($token[0] === ',') {
                 // Behind a comma of an object comes a key, which takes the place of the number.
-                $path[$depth] = (int) $path[$depth] + 1;
+                $path[] = (int) array_pop($path) + 1;
             } elseif (isset($token[1])) {
                 /** @var string $key */
                 $key = json_decode($token[0], flags: \JSON_THROW_ON_ERROR);
-                $path[$depth] = $key;
+                array_pop($path);
+                $path[] = $key;
 
-                if (isset($seen[$depth][$key])) {
-                    $findings[] = new MappingError(JsonPointer::fromSegments(array_values($path)), 'source.repeated_key', 'It is there more than once.', $key);
+                if (isset($seen[$last][$key])) {
+                    $findings[] = new MappingError(JsonPointer::fromSegments($path), 'source.repeated_key', 'It is there more than once.', $key);
                 }
 
-                $seen[$depth][$key] = true;
+                $seen[$last][$key] = $key;
             }
         }
 

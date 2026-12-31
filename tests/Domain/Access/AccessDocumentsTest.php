@@ -67,6 +67,7 @@ final class AccessDocumentsTest extends TestCase
     public static function refusedProfiles(): iterable
     {
         yield 'not JSON' => ['{', [' source.malformed_json']];
+        yield 'not JSON, with a key that is there twice' => ['{"a": 1, "a": 2', [' source.malformed_json']];
         yield 'keys that are there twice' => [
             '{"description": "a \\" { [ , \\\\", "types": {"a": {"filter": "x", "fields": {"b": "hide"}, "fields": {}, "f\\u0069lter": "y"}, "b": {"fields": {"b": "hide"}} , "a" : {}}, "x": [[1, {"7": 1}], {"y": "y", "7": 2, "7": 3}], "types": 1}',
             ['/types/a/fields source.repeated_key', '/types/a/filter source.repeated_key', '/types/a source.repeated_key', '/x/1/7 source.repeated_key', '/types source.repeated_key'],
