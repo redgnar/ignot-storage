@@ -7,7 +7,7 @@
 {% macro moment(value) %}{{ value|date('Y-m-d H:i') }}{% endmacro %}
 
 {# Any value of a content, with the names of what its ids stand for. #}
-{% macro value(value, names = {}) %}{% if value is iterable %}{% for name, one in value %}{{ loop.first ? '' : name matches '/^\\d+$/' ? '; ' : ', ' }}{{ name matches '/^\\d+$/' ? '' : _self.words(name) ~ ': ' }}{{ _self.value(one, names) }}{% endfor %}{% else %}{{ (names[value ~ ''] ?? value ?? '—')|replace({'– ': ''}) }}{% endif %}{% endmacro %}
+{% macro value(value, names = {}) %}{% if value is iterable %}{% for name, one in value %}{{ loop.first ? '' : name matches '/^\\d+$/' ? '; ' : ', ' }}{{ name matches '/^\\d+$/' ? '' : _self.words(name) ~ ': ' }}{{ _self.value(one, names) }}{% endfor %}{% else %}{{ names[value ~ ''] ?? value ?? '—' }}{% endif %}{% endmacro %}
 
 {% macro actions(section, id) %}
     <p><a href="{{ path('edit', {section: section, id: id}) }}">Change</a> · <a href="{{ path('history', {section: section, id: id}) }}">History</a> · <a href="{{ path('removal', {section: section, id: id, removal: 'delete'}) }}">Delete</a> · <a href="{{ path('removal', {section: section, id: id, removal: 'erase'}) }}">Erase for good</a></p>

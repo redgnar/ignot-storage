@@ -36,7 +36,7 @@ final readonly class RevisionPage
             'subject' => $subject,
             'revision' => $revision,
             'rows' => $rows,
-            'names' => array_merge(...array_values($choices)),
+            'names' => Choices::names($choices),
             'writers' => $this->names->ofWriters($revision->changed),
             'reasons' => $reasons,
         ]), $status);

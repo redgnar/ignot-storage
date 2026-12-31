@@ -44,7 +44,7 @@ final readonly class FormPage
             'conflict' => $conflict,
             'writers' => $conflict === null ? [] : $this->names->ofWriters($conflict->current->changed),
             'notice' => $notice,
-            'names' => array_merge(...array_values($choices)),
+            'names' => Choices::names($choices),
             ...$choices,
         ]), $status);
     }

@@ -39,6 +39,18 @@ final readonly class Choices
         ];
     }
 
+    /**
+     * @param array{units: array<string, string>, employees: array<string, string>, categories: array<string, string>, counterparties: array<string, string>} $choices
+     *
+     * @return array<string, string> all of them by their ids, the units without the dashes of their level
+     */
+    public static function names(array $choices): array
+    {
+        $choices['units'] = array_map(static fn(string $name): string => preg_replace('/^(– )+/u', '', $name) ?? $name, $choices['units']);
+
+        return array_merge(...array_values($choices));
+    }
+
     /** @return array<string, string> those who still work here, with their units, because names repeat */
     public function employees(): array
     {
