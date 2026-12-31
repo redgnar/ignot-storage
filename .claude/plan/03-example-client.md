@@ -103,6 +103,39 @@ Whole pages with 4.5 million objects behind them, in the mode for development, m
 which takes three requests. Without its lookup, the active contracts of a unit took 800 ms. **The active contracts of all units that end soon took 777 ms**, and that lookup does not help them: it begins with the unit. A list
 of its own needs a lookup of its own.
 
+### 3. Working
+
+**What the building corrected:**
+
+What the store made easy:
+
+- **A form that is sent twice needs nothing.** The id is made with the empty form, and the second write finds its content there and succeeds.
+- **Somebody who was faster is found by `Expected-Revision`, and shown by the revisions.** The content the form was opened with is still there, so the client can tell what they changed from
+  what was typed. The first idea was to keep all that was typed: it would have taken back their changes in fields nobody touched. Now those go into the form, and only a field both changed is to be decided.
+- **A JSON Pointer is the name of an input**: `/phones/1/number` needs no table that translates it. The client only has to drop empty rows before it sends and shows them, or the numbers differ.
+- **Deleting is asked in advance**: `/referrers` says what is in the way, what goes along and what loses its reference, and a refusal names the same.
+
+What the client had to do instead:
+
+- **The rules between fields are checked by the client**: a company has a tax number and no birth date, an active contract has a number, a terminated one a termination. **They are said first, and those of the store
+  only after them**, because a document cannot be checked without writing it. So somebody may correct a form twice.
+- **A number that no other contract has** is looked for before every write, also before a restoration: a number given away since comes back with an earlier revision or with a
+  deleted contract, and the first version did not see that. A number given between the question and the write is still there twice.
+- **Every name behind an id is a request of its own.** `id` is an unknown field for a filter, and a revision opens no reference. The history asks for each person in it, the page of a deletion for each object it names.
+- **The history comes from two lists**: the revisions say whether there is content and what was restored, the audit says what was done and to which fields. Each has a cursor of its own, and the client joins them by the number of
+  the revision.
+- **A deletion is undone for one object only.** A counterparty comes back without the addresses, which are not versioned and so are gone, and nothing says what had gone along. Before a deleted one is erased, nothing
+  can tell either which others that would erase. The page can only warn of both.
+- **An entry of `relations` whose other counterparty was deleted** is left out of the form, and so goes with the next change.
+- **Another counterparty is found in two steps**: the beginning of the name, then a choice of ten, because a list of all of them is too long and there are no scripts here.
+
+Decided on the way:
+
+- **`Caller-Identity` is the id of the employee**, not the name or the e-mail: it stays in the audit after an erasure, and it does not change when a name does.
+- **Whoever writes is asked before the form is opened.** When the choice is lost in between, the form comes back instead of the question, so that nothing typed is lost.
+- **A form of another site is refused by its `Origin`**, for every request that writes, so no form can forget a token and there is none to keep.
+- **Addresses and the terms of a lease or a supply are only shown.** Their forms would ask the store for nothing new.
+
 ## What it showed so far
 
 Kept while the blocks are built; block 5 closes it. Measured on 2026-12-30 and 31 with PostgreSQL on a development machine, one read at a time.
@@ -129,7 +162,10 @@ Nothing here is changed in passing.
 | 5 | **A filter does not go through a reference.** `counterparty.name` is an unknown field. | Contracts of the counterparties of one city need two queries, and the client joins them | A filter through one reference. Block 2 could do without it |
 | 6 | **A deletion leaves an empty entry in a list**: "a guarantor" of nobody. | Every client has to know and hide it | Removing the entry when its reference is cleared, as a choice in the definition |
 | 7 | **Two types cannot point at each other.** | A unit cannot name its manager among the employees | Changing a type, stage 5 |
-| 8 | **A type cannot require a field only of some objects**, nor a number that no other object has. | The client checks the first; nobody can guarantee the second | To be judged in block 3 |
+| 8 | **A type cannot require a field only of some objects**, nor a number that no other object has. | Block 3 checks the first in two classes of its own, and looks for the second before it saves or restores, which another write in between gets around | A unique field, before conditions between fields: only the first cannot be done by a client |
+| 9 | **A filter cannot name ids**, and a revision opens no reference. | One request for each name: up to 20 people in a page of history, and 10 objects of each type that points at one to be deleted | `id` as a field of a filter |
+| 10 | **A deletion with what goes along is not undone as a whole**, and nothing says afterwards what had gone along. | A counterparty comes back without the addresses | The deletion that took an object along, named in its audit |
+| 11 | **A document cannot be checked without writing it.** | The findings of the client and those of the store come one after the other | A write that only checks |
 
 ## Deliberately left out
 

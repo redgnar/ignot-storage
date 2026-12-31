@@ -52,6 +52,22 @@ final class StoreReaderTest extends TestCase
         self::assertSame(['POST', 'GET Bearer a', 'POST', 'GET Bearer b', 'GET Bearer b', 'POST', 'GET Bearer c'], $this->asked);
     }
 
+    public function testOfManyOnlyTheRefusedAreAskedForAgainWithOneNewToken(): void
+    {
+        // GIVEN
+        $ids = array_map(static fn(int $number): string => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b1' . $number, range(1, 3));
+        $refusal = new MockResponse('{}', ['http_code' => 401]);
+        $store = $this->store(self::token('a'), self::unit($ids[0]), $refusal, $refusal, self::token('b'), self::unit($ids[1]), new MockResponse('{}', ['http_code' => 404]));
+
+        // WHEN
+        $units = $store->some(ObjectType::Unit, $ids, 'name');
+
+        // THEN
+        self::assertSame([$ids[0], $ids[1]], array_keys($units));
+        self::assertSame($ids[1], $units[$ids[1]]->id);
+        self::assertSame(['POST', 'GET Bearer a', 'GET Bearer a', 'GET Bearer a', 'POST', 'GET Bearer b', 'GET Bearer b'], $this->asked);
+    }
+
     public function testWithoutItsProfileNothingIsRead(): void
     {
         // THEN
@@ -77,6 +93,11 @@ final class StoreReaderTest extends TestCase
     private static function token(string $token, int $seconds = 900): MockResponse
     {
         return new MockResponse(\sprintf('{"token": "%s", "ends_at": "%s"}', $token, new \DateTimeImmutable(\sprintf('+%d seconds', $seconds))->format(\DATE_ATOM)), ['http_code' => 201]);
+    }
+
+    private static function unit(string $id): MockResponse
+    {
+        return new MockResponse(\sprintf('{"id": "%s", "revision": 1, "changed": {"at": "2026-12-31T00:00:00Z", "by": "a"}, "content": {"name": "a"}}', $id));
     }
 
     private static function page(): MockResponse

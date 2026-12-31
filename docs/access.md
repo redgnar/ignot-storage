@@ -121,7 +121,7 @@ The answer is `201`, and the only place where the token can be read:
 - **Without a filter**, a deleted object is `410`, and its revisions, its audit and its files can still be read.
 - **A type without a rule is missing from `GET /types`.** A reference to it is its id and cannot be opened: the braces of a `select` are then passed over, whatever is in them. In a definition such a field has no `to`.
 - `GET /types` also names a type that the profile shows only in part, which `GET /types/{name}` refuses.
-- **A refused deletion names everything that is in the way.** It is an answer to an application at the management door, which needs no token.
+- **A refused deletion names everything that is in the way.** Only trusted applications delete, at the management door and without a profile. What they pass on to their users is up to them.
 
 ### When it is refused
 

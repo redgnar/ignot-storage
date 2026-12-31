@@ -23,12 +23,26 @@ curl -G http://localhost:8001/objects/counterparty -H "Authorization: Bearer $TO
 
 ## The pages
 
-There is no login, and they are served to this machine only. They read with one token for everybody, of a [profile](profiles/register_reader.json) that shows everything, and keep it in their cache until
-shortly before it ends.
+There is no login, and they are served to this machine only. Whoever changes something chooses an employee first, who becomes the `Caller-Identity`.
+
+They read with one token for everybody, of a [profile](profiles/register_reader.json) that shows everything. It is kept in their cache until shortly before it ends, and replaced when the store does not take it any more.
+Writes need none.
 
 - **Counterparties** by the beginning of the name, kind, unit and tag, and a card for each with addresses, contracts and issues.
 - **Contracts** by unit, status and end.
 - **Addresses** by city and postal code, because a filter of the store does not reach them from their counterparty.
+- **Forms** for a counterparty and a contract. What is wrong is said at its field, and what was typed stays.
+- **When somebody else was faster**, the form comes back with their changes beside yours, and is saved only when you say so again.
+- **The history** of a counterparty and a contract, with every revision to look at and to restore.
+- **Deleting** names what would go along and what is in the way. **Erasing** is asked for on a page of its own.
+
+## How the forms work
+
+- **The page makes the id of a new object**, so a form that is sent twice creates one object.
+- **Every write sends the revision it was decided on** as `Expected-Revision`. The changes of somebody faster are found by comparing three contents: the revision the form was opened
+  with, the one that is there now, and what was typed.
+- **The checks a type cannot make** are in `CounterpartyRules` and `ContractRules`.
+- **A form is taken only from these pages**, by the `Origin` the browser sends with it. With `curl`, add `-H 'Origin: http://localhost:8002'`.
 
 ## The types
 

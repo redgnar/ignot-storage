@@ -12,9 +12,13 @@ services:
     ContractRegister\Command\:
         resource: ../src/Command/
 
+    ContractRegister\Form\:
+        resource: ../src/Form/
+
     ContractRegister\Page\:
         resource: ../src/Page/
 
     ContractRegister\Store\StoreAccess: ~
     ContractRegister\Store\StoreClient: ~
     ContractRegister\Store\StoreReader: ~
+    ContractRegister\Store\StoreWriter: ~

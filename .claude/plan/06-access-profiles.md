@@ -104,7 +104,8 @@ This table is the heart of the stage. Each row gets a test on every database.
 | one object, a list | an object outside the filter does not exist: `404`, and it is not in a list |
 | filter and order | a hidden or masked field is an unknown field, with the same words, otherwise the value could be guessed by asking |
 | an opened reference | under the rules of its own type. One that is not visible is its id and nothing else |
-| dependent objects, `referrers`, a deletion that is refused | only what is visible. A refusal says that something else is in the way too, not what |
+| dependent objects, `referrers` | only what is visible |
+| a deletion that is refused | everything that is in the way: only trusted applications delete, without a profile |
 | an address with a token for a file | that file and nothing else, until the token ends |
 | a file, and what is known about it | nothing when the field is hidden or masked, or the object is not visible |
 | revisions | under the same rules, if the object as it is now is visible. Of a deleted object only for a profile without a filter on that type |
@@ -164,7 +165,7 @@ Left for block 2:
 - **401 asks for another token, and 403 for another profile.** A value that is missing or no longer fits since the profile was changed is `401`, because a new token can have it. A filter that no longer fits its type is
   `403`: every token of the profile would fail alike.
 - **A filtered profile gets `404` for a deleted object, and nothing of its files.** The row the filter would look at is gone, so nothing says whether the object was one of theirs. `410` would confirm that it was there.
-- **A deletion that is refused still names everything.** The table of leaks wanted it narrowed to what is visible, but a deletion is a write, needs no token, and has no profile to narrow it by.
+- **A deletion that is refused still names everything.** The table of leaks wanted it narrowed to what is visible. But a deletion is for trusted applications, which have no profile to narrow it by, so the row was corrected.
 - **A reference to a type without a rule cannot be told from a broken one by guessing.** The refusal of a filter or a cursor used to name the type, and to accept its address. Now both take only an id there.
 - **What a `select` asks of a type without a rule is passed over**, not refused, so one request serves several profiles.
 - **The referrers of a request are read as a list is**, with its limit of time and in one snapshot. So they can be refused with `503`, which they could not before.
