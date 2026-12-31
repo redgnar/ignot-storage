@@ -96,7 +96,7 @@ test-file: ## make test-file FILE=tests/Domain (unit and integration)
 	@[ -n "$(FILE)" ] || { echo 'Set FILE'; exit 1; }
 	$(RUN) $(PHPUNIT) '$(FILE)'
 
-example: databases ## Fill a store of its own with a made-up register: make example [COUNTERPARTIES=2000]
+example: databases ## A store of its own with a made-up register, and pages to look at it: make example [COUNTERPARTIES=2000]
 	@docker compose exec -T postgresql sh -c \
 		"psql -U app -d storage -tAc \"SELECT 1 FROM pg_database WHERE datname = 'contract_register'\" | grep -q 1 || createdb -U app contract_register"
 	$(EXAMPLE_STORE) bin/console cache:clear
@@ -104,9 +104,12 @@ example: databases ## Fill a store of its own with a made-up register: make exam
 	docker compose up -d --wait --force-recreate --no-deps example-store
 	$(EXAMPLE) bin/console register:types
 	$(EXAMPLE) bin/console register:generate --counterparties=$(COUNTERPARTIES)
+	$(EXAMPLE) env APP_ENV=prod bin/console cache:clear
+	docker compose up -d --force-recreate --no-deps example
+	@echo 'The pages are on http://localhost:$(or $(EXAMPLE_PORT),8002)'
 
-example-clean: databases ## Stop the store of the example and drop its database
-	docker compose rm --stop --force example-store
+example-clean: databases ## Stop the example and its store, and drop its database
+	docker compose rm --stop --force example example-store
 	docker compose exec -T postgresql dropdb -U app --if-exists contract_register
 
 example-check: ## Every check of the example, against a store it starts itself

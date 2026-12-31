@@ -1,0 +1,7 @@
+{% extends 'base.html.twig' %}
+{% set titles = {400: 'The store does not take this', 404: 'Not found', 410: 'Deleted', 503: 'The store is busy, or the list takes too long'} %}
+{% block title %}{{ titles[status] }}{% endblock %}
+{% block main %}
+    <h1>{{ titles[status] }}</h1>
+    <ul>{% for reason in reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+{% endblock %}

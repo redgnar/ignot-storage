@@ -1,0 +1,3 @@
+pages:
+    resource: ../src/Page/
+    type: attribute

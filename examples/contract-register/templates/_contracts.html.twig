@@ -1,0 +1,13 @@
+{% import 'macros.html.twig' as show %}
+{% for contract in contracts %}
+    <tr>
+        <td>{{ contract.content.number ?? '—' }}</td>
+        {% if with_counterparty %}<td><a href="{{ path('counterparty', {id: contract.content.counterparty.id}) }}">{{ show.name(contract.content.counterparty) }}</a></td>{% endif %}
+        <td>{{ contract.content.unit.name }}</td>
+        <td>{{ contract.content.category.name }}</td>
+        <td>{{ contract.content.status }}</td>
+        <td>{{ contract.content.starts_on }}</td>
+        <td>{{ contract.content.ends_on ?? '—' }}</td>
+        <td class="number">{{ show.money(contract.content.yearly_value) }}</td>
+    </tr>
+{% endfor %}

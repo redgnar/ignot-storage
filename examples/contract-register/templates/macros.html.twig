@@ -1,0 +1,22 @@
+{% macro name(counterparty) %}{{ [counterparty.first_name ?? null, counterparty.name]|filter(part => part)|join(' ') }}{% endmacro %}
+
+{% macro words(value) %}{{ value|replace({'_': ' '}) }}{% endmacro %}
+
+{% macro money(value) %}{{ value is null ? '' : value|number_format(2, '.', ' ') }}{% endmacro %}
+
+{% macro choice(name, label, options, chosen) %}
+    <label>{{ label }}
+        <select name="{{ name }}">
+            <option value="">all</option>
+            {% for value, title in options %}<option value="{{ value }}"{{ value == chosen ? ' selected' }}>{{ title }}</option>{% endfor %}
+        </select>
+    </label>
+{% endmacro %}
+
+{% macro order(route, parameters, field, title, sort) %}
+    <a href="{{ path(route, parameters.with('sort', sort == field ? '-' ~ field : field)) }}">{{ title }}</a>{{ sort == field ? ' ↑' : sort == '-' ~ field ? ' ↓' }}
+{% endmacro %}
+
+{% macro next(route, parameters, page, more = {}) %}
+    {% if page.next is not null %}<p><a rel="next" href="{{ path(route, more|merge(parameters.with('cursor', page.next))) }}">Next page</a></p>{% endif %}
+{% endmacro %}
