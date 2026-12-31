@@ -26,8 +26,7 @@ final readonly class DbalAuditReader implements AuditReader
         $query = $this->connection->createQueryBuilder()
             ->select('seq', 'operation', 'rev', 'fields', 'created_at', 'created_by')
             ->from(TypeTableNames::changes($type->definition->name))
-            // Of those before the type was audited it is not known who made them.
-            ->where('object_id = :id AND created_by IS NOT NULL')
+            ->where('object_id = :id')
             ->setParameter('id', $id->value)
             ->orderBy('seq', 'DESC')
             ->setMaxResults($size->value + 1);
@@ -36,19 +35,27 @@ final readonly class DbalAuditReader implements AuditReader
             $query->andWhere('seq < :before')->setParameter('before', $before->value);
         }
 
-        /** @var list<array{seq: int|numeric-string, operation: string, rev: int|numeric-string, fields: string, created_at: string, created_by: string}> $rows */
+        /** @var list<array{seq: int|numeric-string, operation: string, rev: int|numeric-string, fields: string, created_at: string, created_by: ?string}> $rows */
         $rows = $query->fetchAllAssociative();
 
-        return new AuditEntries(...array_map(
-            static fn(array $row): AuditEntry => new AuditEntry(
+        $entries = [];
+
+        foreach ($rows as $row) {
+            // Nobody kept who made it, nor any before it: the type was not audited yet.
+            if ($row['created_by'] === null) {
+                break;
+            }
+
+            $entries[] = new AuditEntry(
                 new ChangeNumber((int) $row['seq']),
                 ChangeOperation::from($row['operation']),
                 new RevisionNumber((int) $row['rev']),
                 RegistryRow::authorship($row['created_by'], $row['created_at']),
                 self::fields($row['fields']),
-            ),
-            $rows,
-        ));
+            );
+        }
+
+        return new AuditEntries(...$entries);
     }
 
     private static function fields(string $json): FieldNames
