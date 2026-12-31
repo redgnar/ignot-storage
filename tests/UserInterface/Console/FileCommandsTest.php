@@ -91,6 +91,21 @@ final class FileCommandsTest extends ApiTestCase
         self::assertStringStartsWith('No object has named contract/' . self::ID, $output);
     }
 
+    public function testMissingBytesAreAFailureWhateverIsFoundAfterThem(): void
+    {
+        // GIVEN
+        $this->send('PUT', '/objects/contract/' . self::ID, \sprintf('{"scan": "%s"}', self::ID), caller: 'anna');
+        $this->upload(self::OTHER);
+        unlink('/tmp/files/contract/' . self::ID);
+
+        // WHEN
+        [$status, $output] = $this->execute('app:files:check');
+
+        // THEN
+        self::assertSame(1, $status);
+        self::assertStringEndsWith("Bytes missing in the storage: 1\nNot named by an object: 1\n", $output);
+    }
+
     private function age(string $id): void
     {
         $connection = self::getContainer()->get(Connection::class);

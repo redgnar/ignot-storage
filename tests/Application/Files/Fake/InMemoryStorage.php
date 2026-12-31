@@ -22,6 +22,9 @@ final class InMemoryStorage implements FileStorage
     /** @var (\Closure(): void)|null what happens while the bytes are on their way, or being removed */
     public ?\Closure $meanwhile = null;
 
+    /** @var (\Closure(): void)|null what happens right after somebody looked whether bytes are there */
+    public ?\Closure $afterLooking = null;
+
     /** @var array<string, StoragePlace> */
     public array $places = [];
 
@@ -56,7 +59,13 @@ final class InMemoryStorage implements FileStorage
 
     public function has(TypeName $type, FileId $id): bool
     {
-        return isset($this->places[self::place($type, $id)]);
+        $has = isset($this->places[self::place($type, $id)]);
+
+        if ($this->afterLooking !== null) {
+            ($this->afterLooking)();
+        }
+
+        return $has;
     }
 
     public function remove(TypeName $type, FileId $id): void

@@ -119,7 +119,7 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
   again.** New changes get numbers that were already given out, and nothing notices it for them.
 - **Stop the purge before a database is brought back from a copy**, and start it again when the callers have repeated their writes since then.
   Files that were named after the copy are unnamed in it, and the first purge would remove those older than 24 hours.
-  For the same reason copy the database first, and the files after it.
+- **Stop the purge while copies are made too**, and copy the database first, and the files after it. Otherwise a file the copied database still names can be in neither copy.
 
 ## Checks
 

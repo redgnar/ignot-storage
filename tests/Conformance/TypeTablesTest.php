@@ -195,6 +195,18 @@ final class TypeTablesTest extends ConformanceTestCase
         self::assertSame(1, (int) $this->connection->executeStatement("UPDATE data_order_v1 SET n = 2 WHERE f191 <> ''"));
     }
 
+    public function testFilesAreFoundByTheirObjectAndByTheirState(): void
+    {
+        // GIVEN
+        $this->create(self::definition('order', [['name' => 'scan', 'kind' => 'file']]));
+
+        // WHEN
+        $indexes = $this->connection->createSchemaManager()->introspectTable('data_order_files')->getIndexes();
+
+        // THEN
+        self::assertSame([['object_id', 'id'], ['state', 'id']], [$indexes['ix1_data_order_files']->getColumns(), $indexes['ix2_data_order_files']->getColumns()]);
+    }
+
     public function testNamesMayBeWordsOfSqlAndAsLongAsAllowed(): void
     {
         // GIVEN

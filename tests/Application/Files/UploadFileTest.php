@@ -99,6 +99,27 @@ final class UploadFileTest extends DefinitionTestCase
         self::assertTrue($this->storage->has(new TypeName('customer'), new FileId(self::ID)));
     }
 
+    public function testLostBytesDoNotComeBackUnderAnIdThatWasUsedAgain(): void
+    {
+        // GIVEN
+        $this->upload('content');
+        $this->storage->remove(new TypeName('customer'), new FileId(self::ID));
+        $this->storage->afterLooking = function (): void {
+            $this->storage->afterLooking = null;
+            $this->files->delete($this->type, new FileId(self::ID));
+            $this->upload('other');
+        };
+
+        try {
+            // WHEN
+            $this->upload('content');
+            self::fail('The file was accepted.');
+        } catch (FileIdTaken) {
+            // THEN
+            self::assertSame(['customer/' . self::ID . ' content', 'customer/' . self::ID . ' other'], $this->storage->puts);
+        }
+    }
+
     public function testAnotherFileUnderTheSameIdIsRefusedAndTouchesNothing(): void
     {
         // GIVEN

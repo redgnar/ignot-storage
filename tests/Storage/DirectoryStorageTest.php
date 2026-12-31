@@ -8,6 +8,7 @@ use App\Domain\Files\FileId;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Storage\FilesystemFactory;
 use App\Infrastructure\Storage\FlysystemFileStorage;
+use League\Flysystem\StorageAttributes;
 use League\Flysystem\UnableToDeleteFile;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -34,6 +35,24 @@ final class DirectoryStorageTest extends FileStorageTestCase
         } finally {
             rmdir($directory);
         }
+    }
+
+    public function testAnErasureTakesWhatAKilledUploadLeftAndNothingOfOthers(): void
+    {
+        // GIVEN
+        [$type, $id, $other] = [new TypeName('customer'), '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11', '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b12'];
+        $files = FilesystemFactory::create($this->url());
+        $files->write("customer/$id", 'content');
+        $files->write(".unfinished/customer.$id.0a1b", 'con');
+        $files->write(".unfinished/customer.$other.0a1b", 'con');
+
+        // WHEN
+        new FlysystemFileStorage($files)->remove($type, new FileId($id));
+
+        // THEN
+        $left = array_map(static fn(StorageAttributes $file): string => $file->path(), $files->listContents('.unfinished')->toArray());
+        $files->delete(".unfinished/customer.$other.0a1b");
+        self::assertSame([".unfinished/customer.$other.0a1b"], $left);
     }
 
     protected function url(): string
