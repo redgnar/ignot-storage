@@ -74,6 +74,12 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         ["buyer == '0195c1a2-7b3e-7f10-9c44-100000000007'", 'placed_on'],
     ];
 
+    private const array LOOKUPS = [
+        ["buyer == '0195c1a2-7b3e-7f10-9c44-100000000001' and status == 'closed'", 'placed_on'],
+        ["buyer == '0195c1a2-7b3e-7f10-9c44-100000000001' and status == 'closed'", '-placed_on'],
+        ["buyer == '0195c1a2-7b3e-7f10-9c44-100000000001' and status == 'closed' and placed_on >= '2026-06-01' and placed_on < '2026-07-01'", 'placed_on'],
+    ];
+
     public function testAPageIsReadThroughAnIndex(): void
     {
         // GIVEN
@@ -89,7 +95,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
                 ['name' => 'street', 'kind' => 'text', 'max_length' => 100, 'classification' => 'public', 'description' => 'A field.'],
             ]],
             ['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 20, 'filterable' => true]],
-        ]);
+        ], lookups: [['equal' => ['buyer', 'status'], 'sort' => 'placed_on']]);
         $this->fill();
         $reader = new class (self::reader($this->connection)) implements ObjectReader {
             public ?ObjectQuery $asked = null;
@@ -109,7 +115,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         $list = $this->listObjects($reader);
         $unread = [];
 
-        foreach (self::LISTS as [$filter, $sort]) {
+        foreach ([...self::LISTS, ...self::LOOKUPS] as [$filter, $sort]) {
             $cursor = '';
 
             foreach (['first', 'second'] as $page) {
@@ -124,7 +130,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
                     $plan = $this->plan($part->setMaxResults(51)->getSQL(), $part->getParameters());
                     fwrite(\STDERR, '    ' . str_replace("\n", "\n    ", $plan) . "\n");
 
-                    if (!$this->usesAnIndex($plan)) {
+                    if (!$this->usesAnIndex($plan) || (\in_array([$filter, $sort], self::LOOKUPS, true) && !str_contains($plan, 'lk'))) {
                         $unread[] = \sprintf('%s by %s, %s page', $filter, $sort, $page);
                     }
                 }

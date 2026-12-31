@@ -31,8 +31,8 @@ names the implementation of a port.
 
 - **A write locks the registry rows of what it points at**, in the order of type and id, after its own object. Whoever deletes an object takes
   `FOR UPDATE` on its row, and looks for what points at it afterwards, through the index of each reference field. What is deleted with it is locked the same way first, and what loses a reference afterwards. A write of an object takes `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at it meanwhile.
-- **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one.
-- **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name.
+- **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one. A [lookup](type-definition.md#lookups) has one on its fields and the id.
+- **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name. That of a lookup begins with `lk` and a hash of its fields.
 - **An object and its lists are read in one transaction of the level `REPEATABLE READ`**, one query for each list and page.
 - Moments are kept in UTC, to the second.
 - `TypeDefinition` is read from the database on every request, so a type is known to every worker at once.

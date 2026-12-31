@@ -858,6 +858,8 @@ components:
           type: boolean
         erasable:
           type: boolean
+        lookups:
+          $ref: '#/components/schemas/Lookups'
       type: object
       additionalProperties: false
     TypeName:
@@ -1287,6 +1289,31 @@ components:
       type: integer
       maximum: 1000
       minimum: 1
+    Lookups:
+      type: array
+      items:
+        $ref: '#/components/schemas/Lookup'
+      maxItems: 8
+    Lookup:
+      required:
+        - equal
+      properties:
+        equal:
+          $ref: '#/components/schemas/ComparedFields'
+        sort:
+          anyOf:
+            -
+              $ref: '#/components/schemas/FieldName'
+            -
+              type: 'null'
+      type: object
+      additionalProperties: false
+    ComparedFields:
+      type: array
+      items:
+        $ref: '#/components/schemas/FieldName'
+      maxItems: 3
+      minItems: 1
     SimpleFields:
       type: array
       items:
