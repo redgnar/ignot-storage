@@ -332,6 +332,66 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
         $this->restore('contract', 1, 1, 'anna', '15:00:00');
     }
 
+    /** What a former migration made of it is not of the present version either. */
+    public function testWhatWasWrittenIsRestoredWhenItFitsAgain(): void
+    {
+        // GIVEN
+        $title = ['name' => 'title', 'kind' => 'text', 'max_length' => 50];
+        $this->define('contract', [self::TITLE], versioned: true);
+        $this->write($this->connection, 'contract', 1, '{"title":"a"}');
+        $this->start(['name' => 'name'] + $title, [['rename' => ['from' => 'title', 'to' => 'name']]], true);
+        new Migrator($this->connection)->run();
+        $this->write($this->connection, 'contract', 1, '{"name":"b"}');
+
+        // WHEN
+        $this->start($title, [['rename' => ['from' => 'name', 'to' => 'title']]], true);
+        new Migrator($this->connection)->run();
+
+        // THEN
+        self::assertSame(3, $this->restore('contract', 1, 1, 'anna', '15:00:00'));
+        self::assertSame('{"title":"a"}', $this->contentOf('contract', 1));
+    }
+
+    public function testADeletedObjectComesBackWithoutAFieldThatCameAndWent(): void
+    {
+        // GIVEN
+        $title = ['name' => 'title', 'kind' => 'text', 'max_length' => 50];
+        $this->define('contract', [self::TITLE], versioned: true);
+        $this->write($this->connection, 'contract', 1, '{"title":"a"}');
+        $with = ['name' => 'contract', 'description' => 'A type.', 'fields' => [self::described($title), self::described(['name' => 'size', 'kind' => 'text'])], 'versioned' => true];
+        new Migrator($this->connection)->start($with, [['set' => ['field' => 'size', 'value' => 'old.title']]]);
+        new Migrator($this->connection)->run();
+        $this->delete($this->connection, 'contract', 1);
+
+        // WHEN
+        $this->start($title, [['remove' => ['field' => 'size']]], true);
+        new Migrator($this->connection)->run();
+
+        // THEN
+        self::assertSame(3, $this->restore('contract', 1, 1, 'anna', '15:00:00'));
+        self::assertSame('{"title":"a"}', $this->contentOf('contract', 1));
+    }
+
+    /** Neither is of the present version, and only one of them fits it. */
+    public function testWhatAFormerMigrationMadeIsRestoredWhenWhatWasWrittenDoesNotFit(): void
+    {
+        // GIVEN
+        $name = ['name' => 'name', 'kind' => 'text', 'max_length' => 50];
+        $this->define('contract', [self::TITLE], versioned: true);
+        $this->write($this->connection, 'contract', 1, '{"title":"a"}');
+        $this->start($name, [['rename' => ['from' => 'title', 'to' => 'name']]], true);
+        new Migrator($this->connection)->run();
+        $this->write($this->connection, 'contract', 1, '{"name":"b"}');
+
+        // WHEN
+        $this->start(['max_length' => 40] + $name, [['cast' => ['field' => 'name']]], true);
+        new Migrator($this->connection)->run();
+
+        // THEN
+        self::assertSame(3, $this->restore('contract', 1, 1, 'anna', '15:00:00'));
+        self::assertSame('{"name":"a"}', $this->contentOf('contract', 1));
+    }
+
     /** What the migration made of an object is in no revision until somebody changes the object. */
     public function testWhatAMigrationMadeOfAnObjectCanBeBroughtBack(): void
     {

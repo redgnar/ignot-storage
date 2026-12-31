@@ -62,8 +62,8 @@ final readonly class RestoreRevision
             $type->refuseWhileMigrating();
             $object = $this->objects->find($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
             $everything = VisibleType::everything($type);
-            // What a migration made of it fits the type better than what was written.
-            $revision = ($this->revisions->find($everything, $id, $number, RevisionContent::Migrated) ?? $this->revisions->find($everything, $id, $number))->revision ?? throw RevisionNotFound::of($id, $number);
+            $written = $this->revisions->find($everything, $id, $number) ?? throw RevisionNotFound::of($id, $number);
+            $migrated = $written->hasMigrated ? $this->revisions->find($everything, $id, $number, RevisionContent::Migrated) : null;
             $before = $object->revision;
 
             // It holds that already, though a migration may have made something else of it than what was written.
@@ -71,7 +71,7 @@ final readonly class RestoreRevision
                 return $before;
             }
 
-            $object->restore(self::now($type, $revision), new Authorship($caller, $this->clock->now()), $expected);
+            $object->restore(self::fitting($type, $written, $migrated), new Authorship($caller, $this->clock->now()), $expected);
 
             if ($object->revision === $before) {
                 return $before;
@@ -85,6 +85,32 @@ final readonly class RestoreRevision
 
             return $object->revision;
         }, $typeName);
+    }
+
+    /**
+     * What a migration made of it for the present version, or else what was written, or else what the migration made of it.
+     *
+     * @throws RevisionNotRestorable
+     */
+    private static function fitting(Type $type, SeenRevision $written, ?SeenRevision $migrated): ObjectRevision
+    {
+        if ($migrated === null) {
+            return self::now($type, $written->revision);
+        }
+
+        if ($migrated->major->value === $type->version->major->value) {
+            return self::now($type, $migrated->revision);
+        }
+
+        try {
+            return self::now($type, $written->revision);
+        } catch (RevisionNotRestorable $refusal) {
+            try {
+                return self::now($type, $migrated->revision);
+            } catch (RevisionNotRestorable) {
+                throw $refusal;
+            }
+        }
     }
 
     /** Another version of the type may have written it, and what is not in the definition any more is refused as in any write. */

@@ -164,6 +164,7 @@ Left for the blocks after it:
 - **A migration that fails on every run says so itself**, in `obstacle`, and goes after the others. Whether a run died is known only by the next one: it finds that the migration was begun and got no further. Found by the review.
 - **What a migration made of an object was in no revision**, so the next change lost it, and a deleted object could not come back when its revisions did not fit the type any more.
   Now the first change after a migration keeps it, in a table of its own beside the revisions and under the number of the newest one. A revision of its own would be a change nobody made. A column would have to be added to a table that is already large, and be empty in nearly every row. Found by the review.
+- **What a former migration made of a revision can fit worse than what was written.** A field that is renamed and renamed back, or comes and goes, left a deleted object that could not come back at all. So it counts first only while its version is the active one.
 - Measured with a million objects of four fields, a structure and a list of two entries, and five steps, one of them computed. Somebody else wrote another type and read this one all the time:
 
   | | PostgreSQL | MariaDB | SQLite |

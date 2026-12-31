@@ -61,14 +61,15 @@ final readonly class DbalRevisionReader implements RevisionReader
             return null;
         }
 
-        $seen = new SeenVersions($this->types, $type)->of(new TypeVersion(new MajorVersion((int) $row['type_major']), new MinorVersion((int) $row['type_minor'])));
+        $major = new MajorVersion((int) $row['type_major']);
+        $seen = new SeenVersions($this->types, $type)->of(new TypeVersion($major, new MinorVersion((int) $row['type_minor'])));
 
         return new SeenRevision(new ObjectRevision(
             $number,
             $row['content'] === null ? null : self::content($type, $seen, $row['content']),
             RegistryRow::authorship($row['created_by'], $row['created_at']),
             self::number($row['restored_rev']),
-        ), $seen, $row['migrated_rev'] !== null);
+        ), $major, $seen, $row['migrated_rev'] !== null);
     }
 
     public function list(VisibleType $type, ObjectId $id, PageSize $size, ?RevisionNumber $before): RevisionSummaries
