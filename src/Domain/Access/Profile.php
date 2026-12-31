@@ -15,4 +15,10 @@ final readonly class Profile
         public ParameterNames $parameters,
         public TypeRules $types,
     ) {}
+
+    /** Whether the values leave no parameter open, also one that was added after they were given. */
+    public function isFilledBy(GivenValues $values): bool
+    {
+        return array_all(iterator_to_array($this->parameters), static fn(ParameterName $parameter): bool => $values->of($parameter) !== null);
+    }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\RevisionNotFound;
 use App\Application\Objects\Exception\RevisionNotRestorable;
@@ -60,7 +61,7 @@ final readonly class RestoreRevision
             $type = ($this->getType)($typeName);
             $type->refuseWhileMigrating();
             $object = $this->objects->find($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
-            $revision = $this->revisions->find($type, $id, $number) ?? throw RevisionNotFound::of($id, $number);
+            $revision = $this->revisions->find(VisibleType::everything($type), $id, $number) ?? throw RevisionNotFound::of($id, $number);
             $before = $object->revision;
             $object->restore(self::now($type, $revision), new Authorship($caller, $this->clock->now()), $expected);
 

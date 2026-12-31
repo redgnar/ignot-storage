@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Files;
 
+use App\Application\Access\Reader;
+use App\Application\Access\VisibleTypes;
 use App\Application\Files\DownloadFile;
 use App\Application\Files\Exception\FileNotFound;
 use App\Application\Files\LocalFile;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\GetType;
+use App\Domain\Access\FileScope;
 use App\Domain\Files\FileFacts;
 use App\Domain\Files\FileHash;
 use App\Domain\Files\FileId;
@@ -24,6 +27,7 @@ use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
+use App\Tests\Application\Access\Readers;
 use App\Tests\Application\Files\Fake\InMemoryFiles;
 use App\Tests\Application\Files\Fake\InMemoryStorage;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
@@ -31,6 +35,7 @@ use App\Tests\Application\Objects\Fake\InMemoryObjects;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
 use App\Tests\Domain\Types\DefinitionTestCase;
 use Ingot\Error\MappingError;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Clock\MockClock;
 
 final class FilesOfObjectsTest extends DefinitionTestCase
@@ -119,22 +124,82 @@ final class FilesOfObjectsTest extends DefinitionTestCase
         $this->file(1, 'scan');
         $this->file(2, 'scan');
         $this->write(1, ['scan' => self::id(1)]);
-        $download = new DownloadFile(new GetType($this->types), $this->files, $this->storage);
+        $download = new DownloadFile(new VisibleTypes(new GetType($this->types)), $this->objects, $this->files, $this->storage);
 
         // WHEN
-        $file = $download(new TypeName('customer'), new FileId(self::id(1)));
+        $file = $download(Readers::ofAll('customer'), new TypeName('customer'), new FileId(self::id(1)));
 
         // THEN
         self::assertSame(['a.pdf', 'bytes of 1'], [$file->facts->name->value, stream_get_contents($file->open()->stream)]);
 
         foreach ([2, 3] as $number) {
             try {
-                $download(new TypeName('customer'), new FileId(self::id($number)));
+                $download(Readers::ofAll('customer'), new TypeName('customer'), new FileId(self::id($number)));
                 self::fail('The file was given out.');
             } catch (FileNotFound $refusal) {
                 self::assertSame(\sprintf('No object of the type "customer" has a file "%s".', self::id($number)), $refusal->getMessage());
             }
         }
+    }
+
+    /** @param list<int> $opened */
+    #[TestWith(['scan', 1, [1]])]
+    #[TestWith(['scan', 2, []])]
+    #[TestWith(['pages', 1, []])]
+    #[TestWith(['nothing', 1, []])]
+    public function testATokenForOneFileOpensTheOneItsObjectHasNow(string $field, int $object, array $opened): void
+    {
+        // GIVEN
+        foreach ([[1, 'scan'], [2, 'pages'], [3, 'scan'], [4, 'scan']] as [$number, $of]) {
+            $this->file($number, $of);
+        }
+
+        $this->write(1, ['scan' => self::id(4)]);
+        $this->write(1, ['scan' => self::id(1), 'pages' => [self::id(2)]]);
+        $this->write(3, ['scan' => self::id(3)]);
+        $scope = new FileScope(new TypeName('customer'), new ObjectId(self::id($object)), new FieldPath($field));
+
+        // THEN
+        self::assertSame($opened, $this->opened(Readers::with(['customer' => []], only: $scope)));
+        self::assertSame([], $this->opened(Readers::with(['customer' => \sprintf("same == '%s'", self::id(9))], only: $scope)));
+    }
+
+    public function testATokenForAFileOfAnotherTypeOpensNothing(): void
+    {
+        // GIVEN
+        $this->file(1, 'scan');
+        $this->write(1, ['scan' => self::id(1)]);
+
+        // THEN
+        self::assertSame([], $this->opened(Readers::with(['customer' => [], 'other' => []], only: new FileScope(new TypeName('other'), new ObjectId(self::id(1)), new FieldPath('scan')))));
+        self::assertSame([1], $this->opened(Readers::ofAll('customer')));
+    }
+
+    public function testAFileOfAnObjectThatIsNotVisibleIsNotThere(): void
+    {
+        // GIVEN
+        $this->file(1, 'scan');
+        $this->file(2, 'scan');
+        $this->write(1, ['scan' => self::id(1), 'same' => []]);
+        $this->write(2, ['scan' => self::id(2)]);
+        $this->write(2, ['scan' => self::id(2), 'same' => [self::id(1)]]);
+
+        // THEN
+        self::assertSame([2], $this->opened(Readers::with(['customer' => \sprintf("same == '%s'", self::id(1))])));
+    }
+
+    /** @return list<int> which of the first four files */
+    private function opened(Reader $reader): array
+    {
+        $download = new DownloadFile(new VisibleTypes(new GetType($this->types)), $this->objects, $this->files, $this->storage);
+
+        return array_values(array_filter([1, 2, 3, 4], static function (int $number) use ($download, $reader): bool {
+            try {
+                return $download($reader, new TypeName('customer'), new FileId(self::id($number)))->facts->name->value === 'a.pdf';
+            } catch (FileNotFound) {
+                return false;
+            }
+        }));
     }
 
     private function file(int $number, string $field, bool $stored = true): void

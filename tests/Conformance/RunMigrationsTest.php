@@ -20,6 +20,7 @@ use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalFileRepository;
+use App\Tests\Application\Access\Readers;
 use Doctrine\DBAL\DriverManager;
 
 final class RunMigrationsTest extends ObjectsConformanceTestCase
@@ -84,15 +85,15 @@ final class RunMigrationsTest extends ObjectsConformanceTestCase
         self::assertSame([['document', 'stored'], ['old_scan', 'left']], $this->connection->fetchAllNumeric('SELECT field, state FROM data_contract_files ORDER BY id'));
 
         // WHEN
-        $found = $this->listObjects()(new TypeName('contract'), new ListParameters('no', "no == 'c-1' and size > 5", 'id', '', new PageSize(10)));
+        $found = $this->listObjects()(Readers::ofAll('contract', 'unit'), new TypeName('contract'), new ListParameters('no', "no == 'c-1' and size > 5", 'id', '', new PageSize(10)));
         self::assertFalse($this->write($this->connection, 'contract', 3, '{"no":"new","size":3}'));
         self::assertTrue($this->write($this->connection, 'contract', 9, '{"no":"nine"}'));
         $this->delete($this->connection, 'contract', 2);
 
         // THEN
         self::assertCount(1, $found->objects);
-        self::assertSame('{"no":"new","size":3}', $this->content('contract', 3));
-        self::assertNull($this->content('contract', 2));
+        self::assertSame('{"no":"new","size":3}', $this->contentOf('contract', 3));
+        self::assertNull($this->contentOf('contract', 2));
     }
 
     /** Whatever was done when it broke off, objects are read as before, and the next run ends where one that was not disturbed does. */
@@ -129,7 +130,7 @@ final class RunMigrationsTest extends ObjectsConformanceTestCase
             self::assertSame(self::migrated(), $this->contents(), \sprintf('After %d statements.', $statements));
             $job = new Migrator($this->connection)->find('contract', $id);
             self::assertSame([MigrationState::Switched, 5, 5, 0, ['label' => 2, 'size' => 1]], [$job->state, $job->total, $job->copied, $job->failed, self::sorted($job->emptied)]);
-            array_map($this->forget(...), ['contract', 'unit']);
+            array_map($this->forgetType(...), ['contract', 'unit']);
         }
 
         self::assertGreaterThan(30, $statements);
@@ -230,7 +231,7 @@ final class RunMigrationsTest extends ObjectsConformanceTestCase
         $contents = [];
 
         foreach (range(1, 6) as $number) {
-            $contents[$number] = $this->content('contract', $number);
+            $contents[$number] = $this->contentOf('contract', $number);
         }
 
         return $contents;

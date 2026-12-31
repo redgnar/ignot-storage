@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\ListParameters;
@@ -213,8 +214,8 @@ final class ListsTest extends ObjectsConformanceTestCase
         }
 
         foreach ([
-            '2' => static fn(): mixed => $reader->read(ObjectQuery::one($type, new ObjectId(self::id(1))))->last(),
-            '3' => fn(): mixed => $this->listObjects($reader)(new TypeName('order'), new ListParameters('', '', 'number', '', new PageSize(10)))->objects->last()?->view,
+            '2' => static fn(): mixed => $reader->read(ObjectQuery::one(VisibleType::everything($type), new ObjectId(self::id(1))))->last(),
+            '3' => fn(): mixed => $this->listObjects($reader)($this->everybody(), new TypeName('order'), new ListParameters('', '', 'number', '', new PageSize(10)))->objects->last()?->view,
         ] as $next => $read) {
             $before = $this->stored($type, 1);
             $interrupted->afterTheFirst = function () use ($write, $next): void {
@@ -239,7 +240,7 @@ final class ListsTest extends ObjectsConformanceTestCase
         // GIVEN
         $type = $this->order();
         $this->write($this->connection, 'order', 1, '{"tags": ["a"]}');
-        $page = ObjectQuery::page($type, $type->definition->fields, null, new ObjectSort(), new PageSize(1), null);
+        $page = ObjectQuery::page(VisibleType::everything($type), $type->definition->fields, null, new ObjectSort(), new PageSize(1), null);
         $platform = $this->connection->getDatabasePlatform();
 
         if ($platform instanceof SQLitePlatform) {
@@ -278,12 +279,12 @@ final class ListsTest extends ObjectsConformanceTestCase
 
     private function stored(Type $type, int $number): ObjectContent
     {
-        return self::reader($this->connection)->read(ObjectQuery::one($type, new ObjectId(self::id($number))))->last()->content ?? self::fail('The object is not there.');
+        return self::reader($this->connection)->read(ObjectQuery::one(VisibleType::everything($type), new ObjectId(self::id($number))))->last()->content ?? self::fail('The object is not there.');
     }
 
     private function page(ListParameters $parameters): ObjectPage
     {
-        return $this->listObjects()(new TypeName('order'), $parameters);
+        return $this->listObjects()($this->everybody(), new TypeName('order'), $parameters);
     }
 
     /** @return array<int, mixed> the tags of each object, by its number */

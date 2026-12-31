@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace ContractRegister\Tests;
 
 use ContractRegister\Kernel;
+use ContractRegister\Store\ReadingProfile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
-use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -18,14 +17,7 @@ final class PagesTest extends TestCase
 
     public static function setUpBeforeClass(): void
     {
-        $_SERVER['STORE_URL'] = RunningStore::URL;
-        self::$store = new RunningStore();
-        $application = new Application(new Kernel('test', true));
-        $application->setAutoExit(false);
-
-        foreach ([['command' => 'register:types'], ['command' => 'register:generate', '--counterparties' => '120']] as $command) {
-            self::assertSame(0, new ApplicationTester($application)->run($command));
-        }
+        self::$store = RunningStore::filled();
     }
 
     public static function tearDownAfterClass(): void
@@ -84,7 +76,7 @@ final class PagesTest extends TestCase
     public function testTheCardOfACounterpartyShowsWhatBelongsToThem(): void
     {
         // GIVEN
-        $link = self::page('/contracts?status=terminated')->filter('tbody a')->first();
+        $link = self::page('/contracts?status=terminated')->filter('tbody td:nth-child(2) a')->first();
 
         // WHEN
         $card = self::page((string) $link->attr('href'));
@@ -160,7 +152,7 @@ final class PagesTest extends TestCase
     private static function page(string $path, int $status = 200): Crawler
     {
         $kernel = new Kernel('test', true);
-        $response = $kernel->handle(Request::create($path));
+        $response = $kernel->handle(Request::create($path, cookies: RunningStore::chosen(ReadingProfile::Everything)));
         self::assertSame($status, $response->getStatusCode(), (string) $response->getContent());
 
         return new Crawler((string) $response->getContent(), 'http://localhost' . $path);

@@ -9,14 +9,19 @@ use App\Application\Expressions\ExpressionTree;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\QueryFinding;
+use App\Application\Types\TypeNames;
+use App\Domain\Access\GivenValues;
 use App\Domain\Access\ParameterName;
+use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Exception\NameNotValid;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\BooleanField;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Value\BooleanValue;
+use App\Domain\Types\Value\ReferenceValue;
 use App\Domain\Types\Value\SimpleValue;
 use Symfony\Component\ExpressionLanguage\Node\ArrayNode;
 use Symfony\Component\ExpressionLanguage\Node\BinaryNode;
@@ -41,16 +46,32 @@ final class FilterParser
     /** @var list<ParameterUse> */
     private array $parameters = [];
 
-    /** @param bool $inProfile whether a field can be compared with a value that is given later, such as "given.unit" */
-    private function __construct(private readonly Fields $fields, private readonly bool $inProfile = false) {}
+    /**
+     * @param TypeNames|null $known the types whose names can be used and said, null for all of them
+     * @param bool $inProfile whether a field can be compared with a parameter, such as "given.unit"
+     * @param GivenValues|null $values of the parameters, null when they are given later
+     */
+    private function __construct(private readonly Fields $fields, private readonly ?TypeNames $known = null, private readonly bool $inProfile = false, private readonly ?GivenValues $values = null) {}
 
-    /** @throws QueryNotValid with everything that is wrong */
-    public static function parse(string $expression, Fields $fields): ObjectFilter
+    /**
+     * @param TypeNames|null $known as whoever sent it knows them
+     *
+     * @throws QueryNotValid with everything that is wrong
+     */
+    public static function parse(string $expression, Fields $fields, ?TypeNames $known = null): ObjectFilter
     {
-        $parser = new self($fields);
-        $filter = $parser->expression($expression);
+        return new self($fields, $known)->filter($expression);
+    }
 
-        return $filter !== null && $parser->findings === [] ? $filter : throw new QueryNotValid(...$parser->findings);
+    /**
+     * The filter of a profile with the values of a token.
+     *
+     * @throws QueryNotValid when it does not fit the fields
+     * @throws ValueNotValid when a value is missing, or a field it is compared with cannot have it
+     */
+    public static function filled(string $expression, Fields $fields, GivenValues $values): ObjectFilter
+    {
+        return new self($fields, inProfile: true, values: $values)->filter($expression);
     }
 
     /**
@@ -62,10 +83,18 @@ final class FilterParser
      */
     public static function parameters(string $expression, Fields $fields): ParameterUses
     {
-        $parser = new self($fields, true);
+        $parser = new self($fields, inProfile: true);
         $parser->expression($expression);
 
         return $parser->findings === [] ? new ParameterUses(...$parser->parameters) : throw new QueryNotValid(...$parser->findings);
+    }
+
+    /** @throws QueryNotValid */
+    private function filter(string $expression): ObjectFilter
+    {
+        $filter = $this->expression($expression);
+
+        return $filter !== null && $this->findings === [] ? $filter : throw new QueryNotValid(...$this->findings);
     }
 
     private function expression(string $expression): ?ObjectFilter
@@ -301,21 +330,27 @@ final class FilterParser
         }
 
         try {
-            return $field->read(\is_int($value) || \is_float($value) ? $sign * $value : $value);
+            // Taking an address, or saying what a right one is, would confirm the name of a type that is not known.
+            return $field->field instanceof ReferenceField && $this->known?->has($field->field->to) === false
+                ? new ReferenceValue(new ObjectId(\is_string($value) ? $value : ''))
+                : $field->read(\is_int($value) || \is_float($value) ? $sign * $value : $value);
         } catch (ValueNotValid $refusal) {
             return $this->refuse('query.not_valid', \sprintf('The field "%s" cannot have this value. %s', $field->path(), $refusal->getMessage()));
         }
     }
 
-    private function given(LocatedField $field, string $name): null
+    /** @throws ValueNotValid */
+    private function given(LocatedField $field, string $name): ?SimpleValue
     {
         try {
-            $this->parameters[] = new ParameterUse(new ParameterName($name), $field);
+            $parameter = new ParameterName($name);
         } catch (NameNotValid $refusal) {
             return $this->refuse('query.not_valid', $refusal->getMessage());
         }
 
-        return null;
+        $this->parameters[] = new ParameterUse($parameter, $field);
+
+        return $this->values === null ? null : $field->read($this->values->of($parameter)->value ?? throw new ValueNotValid(\sprintf('The parameter "%s" has no value.', $name)));
     }
 
     private function notAllowed(): null

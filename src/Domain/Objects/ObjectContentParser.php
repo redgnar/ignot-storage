@@ -9,11 +9,13 @@ use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\MaskedField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Value\FieldValue;
 use App\Domain\Types\Value\FieldValues;
 use App\Domain\Types\Value\ListValue;
+use App\Domain\Types\Value\MaskedValue;
 use App\Domain\Types\Value\NamedValue;
 use App\Domain\Types\Value\StructureValue;
 use Ingot\Error\ErrorReport;
@@ -31,12 +33,12 @@ final class ObjectContentParser
     /** @var list<MappingError> */
     private array $findings = [];
 
-    private function __construct() {}
+    private function __construct(private readonly bool $strict) {}
 
     /** @throws ObjectNotValid with everything that is wrong */
     public static function parse(Fields $fields, string $json): ObjectContent
     {
-        $parser = new self();
+        $parser = new self(true);
 
         if (self::countValues($json) > ObjectContent::MAX_VALUES) {
             throw new ObjectNotValid(ErrorReport::of(
@@ -55,6 +57,21 @@ final class ObjectContentParser
         }
 
         return new ObjectContent($fields, ...$values);
+    }
+
+    /**
+     * What somebody sees of a stored content. A masked value gets no further than here, and what the fields do not name is passed over.
+     *
+     * @param Fields $fields as somebody sees them
+     *
+     * @throws ObjectNotValid
+     */
+    public static function shown(Fields $fields, string $json): ObjectContent
+    {
+        $parser = new self(false);
+        $values = $parser->values($fields, JsonNode::of(Source::json($json)));
+
+        return $parser->findings === [] ? new ObjectContent($fields, ...$values) : throw new ObjectNotValid(ErrorReport::of(...$parser->findings));
     }
 
     /**
@@ -84,7 +101,7 @@ final class ObjectContentParser
             }
         }
 
-        foreach ($members as $member) {
+        foreach ($this->strict ? $members : [] as $member) {
             $this->refuse($member->path(), 'object.unknown_field', 'The type has no such field.');
         }
 
@@ -96,6 +113,7 @@ final class ObjectContentParser
         try {
             return match (true) {
                 $field instanceof SimpleField => $field->read($member),
+                $field instanceof MaskedField => $this->masked($field, $member),
                 $field instanceof StructureField => $this->structure($field, $member),
                 $field instanceof ListField => $this->list($field, $member),
                 default => throw new \LogicException(\sprintf('No value for a field of class %s.', $field::class)),
@@ -136,12 +154,19 @@ final class ObjectContentParser
 
             if ($value !== null) {
                 $entries[] = $value;
-            } elseif (\count($this->findings) === $refused) {
+            } elseif ($this->strict && \count($this->findings) === $refused) {
                 $this->refuse($entry->path(), 'object.empty_entry', 'An entry has to have a value.');
             }
         }
 
         return $entries === [] || \count($this->findings) > $before ? null : new ListValue($field->maxItems, ...$entries);
+    }
+
+    private function masked(MaskedField $field, JsonNode $member): ?MaskedValue
+    {
+        return $field->field instanceof SimpleField
+            ? $field->mask($member->raw())
+            : ($this->value($field->field, $member) === null ? null : $field->mask(null));
     }
 
     /** Before they are decoded, because small ones take a hundred times their length. */

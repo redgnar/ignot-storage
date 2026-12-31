@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\Filter\AnyFilter;
 use App\Application\Objects\Filter\ComparisonOperator;
 use App\Application\Objects\Filter\EntryFilter;
@@ -14,8 +15,11 @@ use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectQuery;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\MaskedField;
+use App\Domain\Types\Field\MaskedPart;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
@@ -73,33 +77,70 @@ final readonly class ObjectQueryCompiler
         $columns = ['parent_id'];
 
         foreach ($list->fields() as $index => $field) {
-            $columns[] = \sprintf('%s AS f%d', $this->connection->quoteSingleIdentifier($field->name->value), $index);
+            $columns[] = \sprintf('%s AS f%d', $this->shown($type, $field, 'e.'), $index);
         }
 
         $select = $this->connection->createQueryBuilder()
             ->select(...$columns)
-            ->from(TypeTableNames::part($type->definition->name, $type->version->major, $list->name))
+            ->from(TypeTableNames::part($type->definition->name, $type->version->major, $list->name), 'e')
             ->orderBy('parent_id')
             ->addOrderBy(TypeTableNames::POSITION);
 
-        return $select->where($select->expr()->in('parent_id', array_map(static fn(ObjectId $id): string => $select->createNamedParameter($id->value), $objects)));
+        // One of which every field is hidden would say that it is there, also to whoever only counts them.
+        return $select->where($this->anyOf($list->fields(), 'e.'))->andWhere($select->expr()->in('parent_id', array_map(static fn(ObjectId $id): string => $select->createNamedParameter($id->value), $objects)));
     }
 
-    /** The ids of the first objects that depend on each of the owners, with that of the owner. */
-    public function dependents(Type $type, ReferenceField $owner, int $each, ObjectId ...$owners): QueryBuilder
+    /** The ids of the first visible objects that depend on each of the owners, with that of the owner. */
+    public function dependents(VisibleType $type, ReferenceField $owner, int $each, ObjectId ...$owners): QueryBuilder
     {
-        $one = \sprintf('SELECT id, owner_id FROM (SELECT id, %2$s AS owner_id FROM %1$s WHERE %2$s = ? ORDER BY id LIMIT %3$d) few', TypeTableNames::data($type->definition->name, $type->version->major), $this->connection->quoteSingleIdentifier($owner->name->value), $each);
+        $select = $this->connection->createQueryBuilder()->select('id', 'owner_id');
+        $visible = $type->rows === null ? '' : \sprintf(' AND (%s)', $this->condition($select, $type->type, $type->rows, true));
+        $column = 'd.' . $this->connection->quoteSingleIdentifier($owner->name->value);
+        $every = array_map(fn(ObjectId $id): string => \sprintf(
+            'SELECT id, owner_id FROM (SELECT d.id, %1$s AS owner_id FROM %2$s WHERE %1$s = %3$s%4$s ORDER BY d.id LIMIT %5$d) few',
+            $column,
+            $this->tables($type),
+            $select->createNamedParameter($id->value),
+            $visible,
+            $each,
+        ), $owners);
 
-        return $this->connection->createQueryBuilder()
-            ->select('id', 'owner_id')
-            ->from('(' . implode(' UNION ALL ', array_fill(0, \count($owners), $one)) . ')', 'every_owner')
-            ->setParameters(array_map(static fn(ObjectId $id): string => $id->value, array_values($owners)));
+        return $select->from('(' . implode(' UNION ALL ', $every) . ')', 'every_owner');
+    }
+
+    /**
+     * Leaves only the rows of visible objects.
+     *
+     * @param string $id the column with the id of the object, with the name of its table: without that it would be the one of the condition
+     */
+    public function within(QueryBuilder $select, VisibleType $type, string $id): QueryBuilder
+    {
+        return $type->rows === null
+            ? $select
+            : $select->andWhere(\sprintf('EXISTS (SELECT 1 FROM %s WHERE d.id = %s AND (%s))', $this->tables($type), $id, $this->condition($select, $type->type, $type->rows, true)));
+    }
+
+    /** The table of the objects, as "d", and those the condition of a profile needs beside it. */
+    private function tables(VisibleType $type): string
+    {
+        $tables = self::data($type->type) . ' d';
+
+        foreach (self::usedIn($type->rows) as $structure) {
+            $tables .= \sprintf(' JOIN %s %2$s ON %2$s.parent_id = d.id', TypeTableNames::part($type->type->definition->name, $type->type->version->major, $structure->name), self::alias($structure));
+        }
+
+        return $tables;
+    }
+
+    private static function data(Type $type): string
+    {
+        return TypeTableNames::data($type->definition->name, $type->version->major);
     }
 
     private function select(ObjectQuery $query): QueryBuilder
     {
         $type = $query->type;
-        $structures = self::usedIn($query->filter);
+        $structures = self::usedIn($query->filter) + self::usedIn($query->rows);
 
         if ($query->sort->field?->part instanceof StructureField) {
             $structures[$query->sort->field->part->name->value] = $query->sort->field->part;
@@ -118,7 +159,11 @@ final readonly class ObjectQueryCompiler
         }
 
         if ($query->filter !== null) {
-            $select->andWhere($this->condition($select, $type, $query->filter));
+            $select->andWhere($this->condition($select, $type, $query->filter, $query->ids !== null));
+        }
+
+        if ($query->rows !== null) {
+            $select->andWhere($this->condition($select, $type, $query->rows, $query->ids !== null));
         }
 
         // MariaDB sorts the whole table unless the id is of the table that the index is on.
@@ -135,19 +180,21 @@ final readonly class ObjectQueryCompiler
         foreach ($fields as $index => $field) {
             if ($field instanceof SimpleField) {
                 $columns[] = \sprintf('%s AS f%d', $this->column(new LocatedField($field)), $index);
+            } elseif ($field instanceof MaskedField) {
+                $columns[] = \sprintf('%s AS f%d', $this->shown($type, $field, 'd.'), $index);
+                $structures += $field->field instanceof StructureField ? [$field->name->value => $field->field] : [];
             } elseif ($field instanceof StructureField) {
                 $structures[$field->name->value] = $field;
 
                 foreach ($field->fields as $number => $inner) {
-                    \assert($inner instanceof SimpleField);
-                    $columns[] = \sprintf('%s AS f%d_%d', $this->column(new LocatedField($inner, $field)), $index, $number);
+                    $columns[] = \sprintf('%s AS f%d_%d', $this->shown($type, $inner, self::alias($field) . '.'), $index, $number);
                 }
             }
         }
 
         $select = $this->connection->createQueryBuilder()
             ->select(...$columns)
-            ->from(TypeTableNames::data($type->definition->name, $type->version->major), 'd')
+            ->from(self::data($type), 'd')
             ->setParameter('type', $type->id->value)
             ->join('d', TypeTableNames::objects($type->definition->name), 'o', 'o.id = d.id');
 
@@ -159,12 +206,54 @@ final readonly class ObjectQueryCompiler
         return $select;
     }
 
-    private function condition(QueryBuilder $part, Type $type, ObjectFilter $filter): string
+    /**
+     * The value of a field, or no more of it than its mask leaves: an empty text when there is a value and nothing of it is shown.
+     *
+     * @param string $table the one that has its column, with a dot
+     */
+    private function shown(Type $type, Field $field, string $table): string
+    {
+        $column = $table . $this->connection->quoteSingleIdentifier($field->name->value);
+
+        if (!$field instanceof MaskedField) {
+            return $column;
+        }
+
+        $platform = $this->connection->getDatabasePlatform();
+        $length = $platform->getLengthExpression($column);
+
+        return match (true) {
+            $field->field instanceof StructureField => \sprintf("CASE WHEN %s THEN '' END", $this->anyOf($field->field->fields, self::alias($field->field) . '.')),
+            $field->field instanceof ListField => \sprintf(
+                "CASE WHEN EXISTS (SELECT 1 FROM %s m WHERE m.parent_id = d.id AND (%s)) THEN '' END",
+                TypeTableNames::part($type->definition->name, $type->version->major, $field->name),
+                $this->anyOf($field->field->fields(), 'm.'),
+            ),
+            $field->shows() === MaskedPart::LastCharacters => \sprintf(
+                "CASE WHEN %s >= %d THEN %s WHEN %s IS NOT NULL THEN '' END",
+                $length,
+                MaskedField::LEAST_CHARACTERS,
+                $platform->getSubstringExpression($column, \sprintf('%s - %d', $length, MaskedField::SHOWN_CHARACTERS - 1)),
+                $column,
+            ),
+            $field->shows() === MaskedPart::Year => $platform->getSubstringExpression(\sprintf('CAST(%s AS CHAR(10))', $column), '1', '4'),
+            default => \sprintf("CASE WHEN %s IS NOT NULL THEN '' END", $column),
+        };
+    }
+
+    /** Whether one of the fields has a value. */
+    private function anyOf(Fields $fields, string $table): string
+    {
+        return implode(' OR ', array_map(fn(Field $field): string => $table . $this->connection->quoteSingleIdentifier($field->name->value) . ' IS NOT NULL', iterator_to_array($fields)));
+    }
+
+    /** @param bool $ofFew whether the rest of the query leaves few objects, so that their entries are looked up and not those that match */
+    private function condition(QueryBuilder $part, Type $type, ObjectFilter $filter, bool $ofFew): string
     {
         return match (true) {
-            $filter instanceof EveryFilter => $this->joined($part, $type, ' AND ', $filter->filters),
-            $filter instanceof AnyFilter => $this->joined($part, $type, ' OR ', $filter->filters),
-            $filter instanceof EntryFilter => $this->entry($part, $type, $filter),
+            $filter instanceof EveryFilter => $this->joined($part, $type, ' AND ', $filter->filters, $ofFew),
+            $filter instanceof AnyFilter => $this->joined($part, $type, ' OR ', $filter->filters, $ofFew),
+            $filter instanceof EntryFilter => $this->entry($part, $type, $filter, $ofFew),
             $filter instanceof FieldPresence => $this->column($filter->field) . ($filter->present ? ' IS NOT NULL' : ' IS NULL'),
             $filter instanceof FieldComparison => \sprintf('%s %s %s', $this->column($filter->field), match ($filter->operator) {
                 ComparisonOperator::Equal => '=',
@@ -175,21 +264,23 @@ final readonly class ObjectQueryCompiler
         };
     }
 
-    private function entry(QueryBuilder $part, Type $type, EntryFilter $filter): string
+    private function entry(QueryBuilder $part, Type $type, EntryFilter $filter, bool $ofFew): string
     {
         $entries = TypeTableNames::part($type->definition->name, $type->version->major, $filter->list->name) . ' e';
-        $condition = $this->condition($part, $type, $filter->condition);
+        $condition = $this->condition($part, $type, $filter->condition, $ofFew);
 
         // Each database starts from the index of the entries for the first, and MariaDB collects every entry for NOT EXISTS.
-        return $filter->some
-            ? \sprintf('d.id IN (SELECT e.parent_id FROM %s WHERE %s)', $entries, $condition)
-            : \sprintf('(SELECT 1 FROM %s WHERE e.parent_id = d.id AND %s LIMIT 1) IS NULL', $entries, $condition);
+        return match (true) {
+            !$filter->some => \sprintf('(SELECT 1 FROM %s WHERE e.parent_id = d.id AND %s LIMIT 1) IS NULL', $entries, $condition),
+            $ofFew => \sprintf('EXISTS (SELECT 1 FROM %s WHERE e.parent_id = d.id AND %s)', $entries, $condition),
+            default => \sprintf('d.id IN (SELECT e.parent_id FROM %s WHERE %s)', $entries, $condition),
+        };
     }
 
     /** @param list<ObjectFilter> $filters */
-    private function joined(QueryBuilder $part, Type $type, string $with, array $filters): string
+    private function joined(QueryBuilder $part, Type $type, string $with, array $filters, bool $ofFew): string
     {
-        return '(' . implode($with, array_map(fn(ObjectFilter $filter): string => $this->condition($part, $type, $filter), $filters)) . ')';
+        return '(' . implode($with, array_map(fn(ObjectFilter $filter): string => $this->condition($part, $type, $filter, $ofFew), $filters)) . ')';
     }
 
     private function after(QueryBuilder $part, ObjectQuery $query): QueryBuilder

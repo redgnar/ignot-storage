@@ -32,12 +32,16 @@ abstract class ConformanceTestCase extends KernelTestCase
 
     protected function tearDown(): void
     {
+        $this->emptyTheSystemTables();
+        $this->connection->close();
+        parent::tearDown();
+    }
+
+    protected function emptyTheSystemTables(): void
+    {
         foreach (['access_tokens', 'profiles', 'migration_jobs', 'type_references', 'type_versions', 'types'] as $table) {
             $this->connection->executeStatement('DELETE FROM ' . $table);
         }
-
-        $this->connection->close();
-        parent::tearDown();
     }
 
     /** A run that was interrupted leaves its tables behind. */

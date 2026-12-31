@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\Reader;
+use App\Application\Access\VisibleTypes;
 use App\Application\Files\ClaimFiles;
 use App\Application\Objects\CheckReferences;
 use App\Application\Objects\DeleteObject;
@@ -46,6 +48,7 @@ use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
+use App\Tests\Application\Access\Readers;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Schema\Name\OptionallyQualifiedName;
@@ -59,11 +62,25 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
 
     protected function tearDown(): void
     {
+        $this->forget();
+        parent::tearDown();
+    }
+
+    /** Every type there is, with its objects, and every profile. */
+    protected function forget(): void
+    {
         foreach ($this->defined as $name) {
             $this->dropTables($name);
         }
 
-        parent::tearDown();
+        $this->defined = [];
+        $this->emptyTheSystemTables();
+    }
+
+    /** Through the service, so that it goes with the others. */
+    protected function alsoDefined(TypeName $name): void
+    {
+        $this->defined[] = $name;
     }
 
     /** Those of every version, none before those that point at it. */
@@ -130,7 +147,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
         return $names;
     }
 
-    protected function forget(string $type): void
+    protected function forgetType(string $type): void
     {
         $this->dropTables(new TypeName($type));
         $id = $this->type($type)->id->value;
@@ -145,7 +162,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
         return new DbalTypeRepository($this->connection, new TypeDefinitionParser())->find(new TypeName($name)) ?? self::fail('The type is not there.');
     }
 
-    protected function content(string $type, int $number): ?string
+    protected function contentOf(string $type, int $number): ?string
     {
         return self::repository($this->connection)->find($this->type($type), new ObjectId(self::id($number)))?->content?->toJson();
     }
@@ -237,7 +254,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new GetVersionedType(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()))),
             new DbalWriteTransaction($this->connection, 1),
             self::repository($this->connection),
-            new DbalRevisionReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser())),
+            new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser())),
             self::saveObject($this->connection),
             new MockClock('2026-12-29 ' . $time . ' +01:00'),
         )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;
@@ -263,14 +280,25 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
 
     protected function listObjects(?ObjectReader $objects = null): ListObjects
     {
-        return new ListObjects(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser())), $this->selections(), new ReadSelection($objects ?? self::reader($this->connection)));
+        return new ListObjects($this->visible(), $this->selections(), new ReadSelection($objects ?? self::reader($this->connection)));
     }
 
     protected function selections(): SelectionParser
     {
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
 
-        return new SelectionParser(new GetType($types), new DbalReferrerReader($this->connection, $types));
+        return new SelectionParser($this->visible(), new DbalReferrerReader($this->connection, $types));
+    }
+
+    protected function visible(): VisibleTypes
+    {
+        return new VisibleTypes(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser())));
+    }
+
+    /** Of every type a test has defined. */
+    protected function everybody(): Reader
+    {
+        return Readers::ofAll(...array_map(static fn(TypeName $name): string => $name->value, $this->defined));
     }
 
     protected static function id(int $number): string

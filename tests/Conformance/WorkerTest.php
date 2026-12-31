@@ -7,6 +7,7 @@ namespace App\Tests\Conformance;
 use App\Domain\Types\Field\FileMaxSize;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
+use App\Tests\StoredAccess;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 
@@ -41,15 +42,16 @@ final class WorkerTest extends ObjectsConformanceTestCase
             ['GET', '/objects/ticket/' . self::id(9)],
             ['GET', '/types/ticket'],
         ];
+        $token = $this->token('ticket', 'broken');
         $this->server = new RunningServer('http.pool.debug=true');
-        $fresh = array_map(fn(array $request): array => $this->server->answer(...$request), $requests);
+        $fresh = $this->answers($requests, $token);
         $this->server->stop();
 
         // WHEN
         $this->server = new RunningServer('http.pool.num_workers=1');
         $worker = $this->server->workers();
-        $forwards = array_map(fn(array $request): array => $this->server->answer(...$request), $requests);
-        $backwards = array_map(fn(array $request): array => $this->server->answer(...$request), array_reverse($requests));
+        $forwards = $this->answers($requests, $token);
+        $backwards = $this->answers(array_reverse($requests), $token);
 
         // THEN
         self::assertSame([200, 200, 400, 500, 422, 200, 404, 200], array_column($fresh, 0));
@@ -99,7 +101,7 @@ final class WorkerTest extends ObjectsConformanceTestCase
             $second = $this->server->upload($address, $path, 'żółć.pdf', 'application/pdf');
             $hash = hash_file('sha256', $path);
             $named = $this->server->answer('PUT', '/objects/ticket/' . self::id(1), \sprintf('{"scan": "%s"}', self::id(1)))[0];
-            $download = $this->server->download('/files/ticket/' . self::id(1));
+            $download = $this->server->download('/files/ticket/' . self::id(1), $this->token('ticket'));
             $file->fwrite('x');
             $file->ftruncate(FileMaxSize::MAX + 1);
             $larger = $this->server->upload('/files/ticket/' . self::id(2) . '?field=scan', $path, 'a.pdf', 'application/pdf');
@@ -121,16 +123,17 @@ final class WorkerTest extends ObjectsConformanceTestCase
         // GIVEN
         $a = ['name' => 'a', 'kind' => 'text', 'max_length' => 5];
         $this->define('ticket', [$a], versioned: true);
+        $token = $this->token('ticket');
         $this->server = new RunningServer('http.pool.num_workers=1');
         $worker = $this->server->workers();
         $object = '/objects/ticket/' . self::id(1);
-        $before = [$this->server->answer('PUT', $object, '{"a":"old"}')[0], $this->server->answer('PUT', $object, '{"a":"longer","b":1}')[0], $this->server->answer('GET', '/objects/ticket?filter=b%3E0')[0]];
+        $before = [$this->server->answer('PUT', $object, '{"a":"old"}')[0], $this->server->answer('PUT', $object, '{"a":"longer","b":1}')[0], $this->server->answer('GET', '/objects/ticket?filter=b%3E0', token: $token)[0]];
 
         // WHEN
         $this->changeType(self::definitionOf('ticket', [['max_length' => 10] + $a, ['name' => 'b', 'kind' => 'integer', 'filterable' => true]], versioned: true));
         $written = $this->server->answer('PUT', $object, '{"a":"longer","b":1}')[0];
-        [$found, $list] = $this->server->answer('GET', '/objects/ticket?filter=b%3E0');
-        [, $revision] = $this->server->answer('GET', $object . '/revisions/1');
+        [$found, $list] = $this->server->answer('GET', '/objects/ticket?filter=b%3E0', token: $token);
+        [, $revision] = $this->server->answer('GET', $object . '/revisions/1', token: $token);
 
         // THEN
         self::assertSame([201, 422, 400], $before);
@@ -145,6 +148,7 @@ final class WorkerTest extends ObjectsConformanceTestCase
         // GIVEN
         $a = ['name' => 'a', 'kind' => 'text', 'max_length' => 60, 'required' => true];
         $this->define('ticket', [$a]);
+        $token = $this->token('ticket');
         $this->server = new RunningServer('http.pool.num_workers=4');
         $new = self::json(self::definitionOf('ticket', [['required' => false, 'filterable' => true] + $a, ['name' => 'b', 'kind' => 'integer', 'filterable' => true], ['name' => 'place', 'kind' => 'structure', 'fields' => [['name' => 'city', 'kind' => 'text']]]]));
         $writes = array_map(static fn(int $number): array => ['/objects/ticket/' . self::id($number), \sprintf('{"a":"%d"}', $number)], range(1, 600));
@@ -161,7 +165,36 @@ final class WorkerTest extends ObjectsConformanceTestCase
             self::assertEquals(600, $this->connection->fetchOne('SELECT COUNT(*) FROM ' . $table));
         }
 
-        self::assertStringContainsString('"version":"1.1"', $this->server->answer('GET', '/types/ticket')[1]);
+        self::assertStringContainsString('"version":"1.1"', $this->server->answer('GET', '/types/ticket', token: $token)[1]);
+    }
+
+    public function testAWorkerNeverMixesUpWhoReadsNorWritesDownWithWhat(): void
+    {
+        // GIVEN
+        $this->define('ticket', [['name' => 'points', 'kind' => 'integer', 'filterable' => true]]);
+
+        foreach ([1, 2] as $number) {
+            $this->write($this->connection, 'ticket', $number, \sprintf('{"points": %d}', $number));
+        }
+
+        $tokens = array_map(fn(int $points): string => $this->access()->token('reader', ['ticket' => ['filter' => 'points == given.points', 'classifications' => ['public' => 'show']]], ['points' => $points]), [1 => 1, 2 => 2]);
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $statuses = [];
+
+        // WHEN
+        foreach ([1, 2, null, 1, 2] as $who) {
+            foreach ([1, 2] as $number) {
+                $statuses[] = $this->server->answer('GET', '/objects/ticket/' . self::id($number), token: $who === null ? null : $tokens[$who])[0];
+            }
+        }
+
+        $statuses[] = $this->server->answer('GET', '/files/ticket/' . self::id(1) . '?access_token=' . $tokens[1])[0];
+        $this->server->stop();
+
+        // THEN
+        self::assertSame([200, 404, 404, 200, 401, 401, 200, 404, 404, 200, 401], $statuses);
+        self::assertStringNotContainsString($tokens[1], $this->server->log());
+        self::assertStringNotContainsString('access_token', $this->server->log());
     }
 
     /** SQLite has no connection to lose, and answers all the same. */
@@ -170,7 +203,8 @@ final class WorkerTest extends ObjectsConformanceTestCase
         // GIVEN
         $this->server = new RunningServer('http.pool.num_workers=1');
         $worker = $this->server->workers();
-        $before = $this->server->answer('GET', '/types');
+        $token = $this->token('nothing');
+        $before = $this->server->answer('GET', '/types', token: $token);
         $platform = $this->connection->getDatabasePlatform();
 
         // WHEN
@@ -187,12 +221,35 @@ final class WorkerTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame(200, $before[0]);
-        self::assertSame($before, $this->server->answer('GET', '/types'));
+        self::assertSame($before, $this->server->answer('GET', '/types', token: $token));
         self::assertSame($worker, $this->server->workers());
     }
 
     private static function json(TypeDefinition $definition): string
     {
         return new TypeDefinitionParser()->write($definition);
+    }
+
+    /**
+     * @param list<array{0: non-empty-string, 1: string, 2?: string}> $requests
+     *
+     * @return list<array{int, string}>
+     */
+    private function answers(array $requests, string $token): array
+    {
+        $server = $this->server ?? self::fail('There is no server.');
+
+        return array_map(static fn(array $request): array => $server->answer($request[0], $request[1], $request[2] ?? null, token: $token), $requests);
+    }
+
+    /** @return string a token that shows everything of these types */
+    private function token(string ...$types): string
+    {
+        return $this->access()->token('everything', array_fill_keys($types, ['classifications' => ['public' => 'show']]));
+    }
+
+    private function access(): StoredAccess
+    {
+        return StoredAccess::in(self::getContainer());
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Migrations;
 
+use App\Application\Access\VisibleType;
 use App\Application\Migrations\Port\FailedObjectStore;
 use App\Application\Migrations\Port\MigrationTables;
 use App\Application\Objects\Exception\QueryNotValid;
@@ -79,7 +80,7 @@ final readonly class CopyObjects
     {
         $until = $this->clock->now()->modify(\sprintf('+%d seconds', self::MAX_SECONDS));
         [$last] = iterator_to_array($ids, false);
-        $views = $snapshot->read(\count($ids) === 1 ? ObjectQuery::one($type, $last) : ObjectQuery::named($type, $type->definition->fields, $ids))->byId();
+        $views = $snapshot->read(\count($ids) === 1 ? ObjectQuery::one(VisibleType::everything($type), $last) : ObjectQuery::named(VisibleType::everything($type), $type->definition->fields, $ids))->byId();
         $migrated = $passed = $failed = [];
         $emptied = EmptiedFields::none();
 

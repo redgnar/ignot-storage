@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}{% endblock %} · Register of contracts</title>
     <style>
-        :root { color-scheme: light dark; --line: light-dark(#d8dde3, #3a4149); --soft: light-dark(#f4f6f8, #22272d); --link: light-dark(#0b5cad, #7db7f5); --mute: light-dark(#5a6572, #9aa5b1); }
+        :root { color-scheme: light dark; --line: light-dark(#d8dde3, #3a4149); --soft: light-dark(#f4f6f8, #22272d); --link: light-dark(#0b5cad, #7db7f5); --mute: light-dark(#5a6572, #9aa5b1); --wrong: light-dark(#b3261e, #f2a19b); }
         body { font: 15px/1.5 system-ui, sans-serif; margin: 0; }
         header { border-bottom: 1px solid var(--line); padding: .75rem 1.5rem; display: flex; gap: 1.5rem; align-items: baseline; }
         header a { text-decoration: none; }
@@ -27,14 +27,27 @@
         dd { margin: 0; }
         .tag { background: var(--soft); border: 1px solid var(--line); border-radius: 1rem; padding: 0 .5rem; font-size: .85rem; white-space: nowrap; }
         .empty { color: var(--mute); }
+        .edit { display: grid; max-width: 60rem; }
+        .edit > label { max-width: 30rem; }
+        fieldset { border: 1px solid var(--line); }
+        legend { font-size: .85rem; color: var(--mute); }
+        .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: start; margin-bottom: .5rem; }
+        .notice { background: var(--soft); border: 1px solid var(--line); border-left: 4px solid var(--wrong); padding: .5rem 1rem; margin-bottom: 1rem; }
+        .finding { color: var(--wrong); max-width: 20rem; }
+        [aria-invalid] { outline: 2px solid var(--wrong); }
+        .differs { background: var(--soft); font-weight: 600; }
+        .who { margin-left: auto; }
     </style>
 </head>
 <body>
 <header>
     {% set route = app.current_route %}
-    {% for name, title in {counterparties: 'Counterparties', contracts: 'Contracts', addresses: 'Addresses'} %}
+    {% set chosen = reader.chosen %}
+    {% for name, title in {counterparties: 'Counterparties', contracts: 'Contracts'}|merge(chosen and not chosen.profile.showsEverything ? {} : {addresses: 'Addresses'}) %}
         <a href="{{ path(name) }}"{{ route == name ? ' aria-current="page"' }}>{{ title }}</a>
     {% endfor %}
+    {% set who = app.request.cookies.get('employee_name') %}
+    <span class="who">{{ who ? 'You are ' ~ who ~ '.' }} {{ chosen ? 'You see ' ~ chosen.profile.label ~ '.' }} <a href="{{ path('employee', app.request.methodSafe and route != 'employee' ? {back: app.request.requestUri} : {}) }}">{{ who ? 'Choose again' : 'Say who you are' }}</a></span>
 </header>
 <main>{% block main %}{% endblock %}</main>
 </body>

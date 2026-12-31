@@ -43,7 +43,7 @@ final readonly class Fields implements \Countable, \IteratorAggregate
             throw new ValueNotValid('Two fields have the same name.');
         }
 
-        if (\count(array_filter($fields, static fn(Field $field): bool => !$field instanceof SimpleField)) > self::MAX_PARTS) {
+        if (\count(array_filter($fields, static fn(Field $field): bool => $field instanceof StructureField || $field instanceof ListField)) > self::MAX_PARTS) {
             throw new ValueNotValid(\sprintf('A type has at most %d structures and lists together.', self::MAX_PARTS));
         }
 
@@ -102,6 +102,12 @@ final readonly class Fields implements \Countable, \IteratorAggregate
     private static function isOwner(Field $field): bool
     {
         return $field instanceof ReferenceField && $field->onDelete === OnDelete::Cascade;
+    }
+
+    /** Whether one of them has a value whenever one of the others has, of which these are a part. */
+    public function fillAsMuchAs(self $all): bool
+    {
+        return \count($this) === \count($all) || array_any($this->fields, static fn(Field $field): bool => $field->required);
     }
 
     public function first(): self

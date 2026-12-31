@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\Filter\FilterParser;
 use App\Application\Objects\LocatedField;
@@ -184,7 +185,7 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
     {
         // GIVEN
         $type = $this->define('order', [['name' => 'n', 'kind' => 'integer', 'filterable' => true]]);
-        $query = ObjectQuery::page($type, $type->definition->fields, null, new ObjectSort(), new PageSize(1), null);
+        $query = ObjectQuery::page(VisibleType::everything($type), $type->definition->fields, null, new ObjectSort(), new PageSize(1), null);
         $platform = $this->connection->getDatabasePlatform();
 
         if ($platform instanceof SQLitePlatform) {
@@ -236,7 +237,7 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
         $sort = new ObjectSort(self::sorted($fields, 'n'));
 
         // WHEN
-        new DbalObjectReader($connection, new ObjectQueryCompiler($this->connection), 1)->read(ObjectQuery::page($type, $fields, null, $sort, new PageSize(1), null));
+        new DbalObjectReader($connection, new ObjectQueryCompiler($this->connection), 1)->read(ObjectQuery::page(VisibleType::everything($type), $fields, null, $sort, new PageSize(1), null));
 
         // THEN
         preg_match_all('/(?:statement_timeout|max_statement_time) = ([0-9.]+)/', implode("\n", $statements), $limits);
@@ -260,7 +261,7 @@ final class FilterObjectsTest extends ObjectsConformanceTestCase
         $fields = $type->definition->fields;
         $numbers = [];
         $field = self::sorted($fields, ltrim($sort, '-'));
-        $query = ObjectQuery::page($type, $fields, FilterParser::parse($expression, $fields), new ObjectSort($field, str_starts_with($sort, '-')), new PageSize(100), null);
+        $query = ObjectQuery::page(VisibleType::everything($type), $fields, FilterParser::parse($expression, $fields), new ObjectSort($field, str_starts_with($sort, '-')), new PageSize(100), null);
 
         foreach (self::reader($this->connection)->read($query) as $object) {
             $numbers[] = (int) substr($object->id->value, -12);

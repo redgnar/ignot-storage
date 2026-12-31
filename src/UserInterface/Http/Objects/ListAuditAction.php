@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Objects;
 
+use App\Application\Access\Reader;
 use App\Application\Objects\AuditEntry;
 use App\Application\Objects\ListAudit;
 use App\Application\PageSize;
@@ -11,6 +12,7 @@ use App\Domain\Objects\ChangeNumber;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Access\ReaderResolver;
 use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -28,6 +30,7 @@ final readonly class ListAuditAction
     #[OA\Get(
         summary: 'Who changed an object, when, and which of its fields. Newest first.',
         description: 'The "next" of a page is the "cursor" of the one after it.',
+        security: ReaderResolver::SECURITY,
     )]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Response(
@@ -42,15 +45,18 @@ final readonly class ListAuditAction
         ),
     )]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 401, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 403, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 409, ref: '#/components/responses/Problem')]
     public function __invoke(
+        Reader $reader,
         TypeName $type,
         ObjectId $id,
         #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         ListAuditQuery $query = new ListAuditQuery(),
     ): JsonResponse {
-        $page = ($this->listAudit)($type, $id, new PageSize($query->limit), $query->cursor === null ? null : new ChangeNumber($query->cursor));
+        $page = ($this->listAudit)($reader, $type, $id, new PageSize($query->limit), $query->cursor === null ? null : new ChangeNumber($query->cursor));
 
         return new JsonResponse([
             'entries' => array_map(self::entry(...), iterator_to_array($page->entries)),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\Exception\RevisionNotRestorable;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Filter\FilterParser;
@@ -69,7 +70,7 @@ final class ReferencesTest extends ObjectsConformanceTestCase
         // THEN
         self::assertJsonStringEqualsJsonString(
             self::json(customer: 1, products: [2], related: [11, 12]),
-            self::reader($this->connection)->read(ObjectQuery::one($this->order, new ObjectId(self::id(12))))->last()?->content->toJson() ?? '',
+            self::reader($this->connection)->read(ObjectQuery::one(VisibleType::everything($this->order), new ObjectId(self::id(12))))->last()?->content->toJson() ?? '',
         );
         self::assertSame([11], $this->found(\sprintf("customer == '%s'", self::id(2))));
         self::assertSame([12, 13], $this->found(\sprintf("customer != '/objects/customer/%s'", self::id(2))));
@@ -271,7 +272,7 @@ final class ReferencesTest extends ObjectsConformanceTestCase
     {
         $fields = $this->order->definition->fields;
         $sorted = LocatedField::find($fields, $sort);
-        $query = ObjectQuery::page($this->order, $fields, $filter === '' ? null : FilterParser::parse($filter, $fields), new ObjectSort($sorted instanceof LocatedField ? $sorted : null), new PageSize(100), null);
+        $query = ObjectQuery::page(VisibleType::everything($this->order), $fields, $filter === '' ? null : FilterParser::parse($filter, $fields), new ObjectSort($sorted instanceof LocatedField ? $sorted : null), new PageSize(100), null);
         $numbers = [];
 
         foreach (self::reader($this->connection)->read($query) as $object) {

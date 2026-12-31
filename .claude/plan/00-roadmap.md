@@ -297,19 +297,18 @@ Outlines, not commitments. Each gets a plan of its own when it starts.
 |---|---|---|
 | 2. History ([plan](01-history.md)) | revisions, **restoring them**, audit, expected revision, changes since N | restoring a revision of an older type version; the header for the expected revision; the shape of an audit diff |
 | 3. References ([plan](02-references.md)) | references, sub-objects, dependent objects, deletion, who points at an object, `select`, files | files get a plan of their own |
-| 4. Profiles ([plan](06-access-profiles.md)) | row filters, hidden and masked fields, rules by classification | how the caller passes a profile |
+| 4. Profiles ([plan](06-access-profiles.md)), **built** | row filters, hidden and masked fields, rules by classification, access tokens and two doors | — |
 | 5. Type evolution ([plan](08-type-changes.md)) | changes in place, migrations, dry run, cutover, drift check | what stays readable and writable at each step |
 | 6. Extensions | chosen by real use; [wished for already](#wished-for-by-the-owner) | — |
 
-**Until stage 4 there is no access control.** Whoever reaches the service reads everything, so
-until then it is not exposed beyond trusted callers.
+**Reading needs an access token since stage 4.** Whoever reaches the management door writes everything, so it is not exposed beyond trusted callers.
 
 ## Wished for by the owner
 
 - **HTTP caching of objects by their version** (2026-12-31). A file has it already: an `ETag`, and `304` when nothing changed. For an object there are two cases:
   - An address with a revision always answers with the same content, so it can be kept for long. An erased object is the exception.
   - The address of the object itself can answer `304` as long as its version is the one the caller has. An answer with opened references also depends on their versions.
-  - After stage 4 an answer also depends on the profile and its values, so it may be shared only among tokens that have both in common.
+  - An answer also depends on the profile and its values, so it may be shared only among tokens that have both in common.
 
 ## Deliberately left out of stage 1
 

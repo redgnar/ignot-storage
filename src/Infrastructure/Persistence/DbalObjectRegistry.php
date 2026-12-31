@@ -4,19 +4,21 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\ObjectPresence;
 use App\Application\Objects\Port\ObjectRegistry;
 use App\Domain\Objects\ObjectId;
-use App\Domain\Types\Type;
 use Doctrine\DBAL\Connection;
 
 final readonly class DbalObjectRegistry implements ObjectRegistry
 {
-    public function __construct(private Connection $connection) {}
+    public function __construct(private Connection $connection, private ObjectQueryCompiler $compiler) {}
 
-    public function presence(Type $type, ObjectId $id): ObjectPresence
+    public function presence(VisibleType $type, ObjectId $id): ObjectPresence
     {
-        $row = $this->connection->fetchAssociative(\sprintf('SELECT deleted FROM %s WHERE id = ?', TypeTableNames::objects($type->definition->name)), [$id->value]);
+        $select = $this->connection->createQueryBuilder()->select('o.deleted')->from(TypeTableNames::objects($type->type->definition->name), 'o');
+        $select->where('o.id = ' . $select->createNamedParameter($id->value));
+        $row = $this->compiler->within($select, $type, 'o.id')->fetchAssociative();
 
         return match (true) {
             $row === false => ObjectPresence::Never,

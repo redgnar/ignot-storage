@@ -1,0 +1,33 @@
+{% extends 'base.html.twig' %}
+{% import 'macros.html.twig' as show %}
+{% set heading = 'Revision ' ~ revision.revision ~ ' of ' ~ subject.name %}
+{% block title %}{{ heading }}{% endblock %}
+{% block main %}
+    <h1>{{ heading }}</h1>
+    <p>Written on {{ show.moment(revision.changed.at) }} by {{ writers[revision.changed.by] }}. <a href="{{ path('history', {section: subject.section.value, id: subject.id}) }}">All revisions</a></p>
+    {% if reasons %}<div class="notice" role="alert"><p>Nothing is restored:</p><ul>{% for reason in reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div>{% endif %}
+    {% if revision.content is null %}
+        <p class="notice">It has no content: it is a deletion, or it was erased.</p>
+    {% else %}
+        <div class="table"><table>
+            <thead><tr><th>Field</th><th>In this revision</th><th>Now</th></tr></thead>
+            <tbody>
+            {% for field, row in rows|filter(row => row.then is not null or row.now is not null) %}
+                <tr{{ row.differs ? ' class="differs"' }}>
+                    <td>{{ show.words(field)|capitalize }}</td>
+                    <td>{{ show.value(row.then, names) }}</td>
+                    <td>{{ show.value(row.now, names) }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% if rows|filter(row => row.masked) is not empty %}<p class="notice">Masked values are not compared: they can differ and look the same here.</p>{% endif %}
+        {% if revision.revision != subject.revision and reader.chosen.profile.showsEverything %}
+            <form method="post">
+                <input type="hidden" name="revision" value="{{ subject.revision }}">
+                <button>Restore this revision</button>
+            </form>
+            <p class="empty">It becomes the newest revision, and none is lost.{% if not subject.current %} What was deleted along with it, such as addresses, does not come back with it.{% endif %}</p>
+        {% endif %}
+    {% endif %}
+{% endblock %}

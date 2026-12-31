@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\RevisionSummary;
 use App\Application\PageSize;
 use App\Domain\Objects\ObjectId;
@@ -11,6 +12,7 @@ use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Infrastructure\Persistence\DbalRevisionReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
+use App\Infrastructure\Persistence\ObjectQueryCompiler;
 
 final class ReadRevisionsTest extends ObjectsConformanceTestCase
 {
@@ -34,9 +36,9 @@ final class ReadRevisionsTest extends ObjectsConformanceTestCase
         $id = new ObjectId(self::id(1));
 
         // WHEN
-        $first = new DbalRevisionReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->find($type, $id, new RevisionNumber(1));
-        $second = new DbalRevisionReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->find($type, $id, new RevisionNumber(2));
-        $listed = new DbalRevisionReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->list($type, $id, new PageSize(2), null);
+        $first = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->find(VisibleType::everything($type), $id, new RevisionNumber(1));
+        $second = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->find(VisibleType::everything($type), $id, new RevisionNumber(2));
+        $listed = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->list(VisibleType::everything($type), $id, new PageSize(2), null);
 
         // THEN
         self::assertSame($written, $first?->content?->toJson());
@@ -55,17 +57,17 @@ final class ReadRevisionsTest extends ObjectsConformanceTestCase
             $this->write($this->connection, 'order', 1, \sprintf('{"number": %d}', $number));
         }
 
-        $revisions = new DbalRevisionReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser()));
+        $revisions = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()));
         $numbers = static fn(int $size, ?int $before): array => array_map(
             static fn(RevisionSummary $summary): int => $summary->number->value,
-            iterator_to_array($revisions->list($type, new ObjectId(self::id(1)), new PageSize($size), $before === null ? null : new RevisionNumber($before))),
+            iterator_to_array($revisions->list(VisibleType::everything($type), new ObjectId(self::id(1)), new PageSize($size), $before === null ? null : new RevisionNumber($before))),
         );
 
         // THEN
         self::assertSame([12, 11, 10], $numbers(2, null));
         self::assertSame([4, 3, 2, 1], $numbers(100, 5));
         self::assertSame([], $numbers(100, 1));
-        self::assertNull($revisions->find($type, new ObjectId(self::id(2)), new RevisionNumber(2)));
-        self::assertNull($revisions->find($type, new ObjectId(self::id(1)), new RevisionNumber(RevisionNumber::MAX)));
+        self::assertNull($revisions->find(VisibleType::everything($type), new ObjectId(self::id(2)), new RevisionNumber(2)));
+        self::assertNull($revisions->find(VisibleType::everything($type), new ObjectId(self::id(1)), new RevisionNumber(RevisionNumber::MAX)));
     }
 }

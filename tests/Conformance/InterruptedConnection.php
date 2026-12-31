@@ -25,6 +25,7 @@ final class InterruptedConnection extends Connection
 
     public function fetchAssociative(string $query, array $params = [], array $types = []): array|false
     {
+        ++$this->reads;
         $row = parent::fetchAssociative($query, $params, $types);
         $this->interrupt();
 

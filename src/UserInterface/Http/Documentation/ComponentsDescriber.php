@@ -48,12 +48,22 @@ final readonly class ComponentsDescriber implements DescriberInterface
         $kinds = array_map(static fn(string $class): array => ['$ref' => '#/components/schemas/' . self::nameOf($class)], array_values(Field::SIMPLE_KINDS));
 
         // The generated schema would allow any field inside another.
-        return array_replace_recursive($schemas, [
+        $schemas = array_replace_recursive($schemas, [
             'StructureField' => ['properties' => ['fields' => ['$ref' => '#/components/schemas/SimpleFields']]],
             'SimpleFields' => ['type' => 'array', 'items' => ['anyOf' => $kinds], 'maxItems' => Fields::MAX, 'minItems' => 1],
             'ListField' => ['properties' => ['of' => ['$ref' => '#/components/schemas/ListEntry']]],
-            'ListEntry' => ['anyOf' => self::entries($schemas)],
+            'ReferenceField' => ['properties' => ['to' => ['description' => 'Mandatory when a type is defined. Left out of an answer when that type does not exist for who reads.']]],
         ]);
+        /** @var array{ReferenceField: array{required: list<string>}} $schemas */
+        $schemas['ReferenceField']['required'] = array_values(array_diff($schemas['ReferenceField']['required'], ['to']));
+
+        $entries = ['ListEntry' => ['anyOf' => self::entries($schemas)]];
+
+        foreach (Field::KINDS as $class) {
+            $schemas = array_replace_recursive($schemas, [self::nameOf($class) => ['properties' => ['masked' => ['type' => 'boolean', 'readOnly' => true, 'description' => 'True when who reads sees a part of the values at most, and can compare nothing with them.']]]]);
+        }
+
+        return $schemas + $entries;
     }
 
     /**
@@ -198,12 +208,18 @@ final readonly class ComponentsDescriber implements DescriberInterface
     }
 
     /** @return array<string, mixed> */
+    private static function masked(): array
+    {
+        return ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'JSON Pointers into the content, to each value that is there and masked: null, or the part that is shown. Left out when there is none.'];
+    }
+
+    /** @return array<string, mixed> */
     private static function revision(bool $withContent): array
     {
         $number = ['revision' => ['type' => 'integer'], 'changed' => self::authorship(), 'restored_from' => ['type' => ['integer', 'null'], 'description' => 'The revision whose content was restored.']];
-        $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['content' => ['type' => ['object', 'null'], 'description' => 'As in an object. Null when the change deleted the object, or when it was erased.']] : $number + ['has_content' => ['type' => 'boolean', 'description' => 'Whether it still has its content.']];
+        $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['content' => ['type' => ['object', 'null'], 'description' => 'As in an object. Null when the change deleted the object, or when it was erased.'], 'masked' => self::masked()] : $number + ['has_content' => ['type' => 'boolean', 'description' => 'Whether it still has its content.']];
 
-        return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
+        return ['type' => 'object', 'required' => array_values(array_diff(array_keys($properties), ['masked'])), 'properties' => $properties];
     }
 
     /** @return array<string, mixed> */
@@ -214,7 +230,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
             'operation' => ['type' => 'string', 'enum' => array_column(ChangeOperation::cases(), 'value')],
             'revision' => ['type' => 'integer', 'description' => 'The revision the object was at after the change.'],
             'changed' => self::authorship(),
-            'fields' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'The fields that got another value, or lost it.'],
+            'fields' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'The fields that got another value, or lost it, as far as who reads can see them.'],
         ];
 
         return ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties];
@@ -232,6 +248,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
                 'created' => self::authorship(),
                 'changed' => self::authorship(),
                 'content' => self::content(),
+                'masked' => self::masked(),
             ],
         ];
     }

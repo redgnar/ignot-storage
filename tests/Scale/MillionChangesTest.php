@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Scale;
 
+use App\Application\Access\VisibleType;
 use App\Application\PageSize;
 use App\Domain\Objects\ChangeNumber;
 use App\Domain\Objects\ObjectId;
@@ -13,6 +14,7 @@ use App\Infrastructure\Persistence\DbalAuditReader;
 use App\Infrastructure\Persistence\DbalChangeReader;
 use App\Infrastructure\Persistence\DbalRevisionReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
+use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use App\Tests\Conformance\ObjectsConformanceTestCase;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\DriverManager;
@@ -61,10 +63,10 @@ final class MillionChangesTest extends ObjectsConformanceTestCase
         $reads = [
             'the first changes' => static fn(): object => new DbalChangeReader($connection)->list($type, $size, null),
             'changes in the middle' => static fn(): object => new DbalChangeReader($connection)->list($type, $size, $middle),
-            'the newest revisions' => static fn(): object => new DbalRevisionReader($connection, new DbalTypeRepository($connection, new TypeDefinitionParser()))->list($type, $id, $size, null),
-            'revisions in the middle' => static fn(): object => new DbalRevisionReader($connection, new DbalTypeRepository($connection, new TypeDefinitionParser()))->list($type, $id, $size, new RevisionNumber(500)),
-            'the newest entries of the audit' => static fn(): object => new DbalAuditReader($connection)->list($type, $id, $size, null),
-            'entries in the middle' => static fn(): object => new DbalAuditReader($connection)->list($type, $id, $size, $middle),
+            'the newest revisions' => static fn(): object => new DbalRevisionReader($connection, new ObjectQueryCompiler($connection), new DbalTypeRepository($connection, new TypeDefinitionParser()))->list(VisibleType::everything($type), $id, $size, null),
+            'revisions in the middle' => static fn(): object => new DbalRevisionReader($connection, new ObjectQueryCompiler($connection), new DbalTypeRepository($connection, new TypeDefinitionParser()))->list(VisibleType::everything($type), $id, $size, new RevisionNumber(500)),
+            'the newest entries of the audit' => static fn(): object => new DbalAuditReader($connection, new ObjectQueryCompiler($connection))->list(VisibleType::everything($type), $id, $size, null),
+            'entries in the middle' => static fn(): object => new DbalAuditReader($connection, new ObjectQueryCompiler($connection))->list(VisibleType::everything($type), $id, $size, $middle),
         ];
         $unread = [];
 

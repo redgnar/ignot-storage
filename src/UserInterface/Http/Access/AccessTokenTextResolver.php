@@ -16,6 +16,12 @@ final readonly class AccessTokenTextResolver implements ValueResolverInterface
 {
     public const string HEADER = 'Authorization';
 
+    /** @return string an empty one when there is none */
+    public static function inHeader(#[\SensitiveParameter] ?string $header): string
+    {
+        return preg_match('/^Bearer +(\S+)$/iD', (string) $header, $parts) === 1 ? $parts[1] : '';
+    }
+
     /** @return iterable<AccessTokenText> */
     public function resolve(Request $request, ArgumentMetadata $argument): iterable
     {
@@ -24,7 +30,7 @@ final readonly class AccessTokenTextResolver implements ValueResolverInterface
         }
 
         try {
-            return [new AccessTokenText(preg_match('/^Bearer +(\S+)$/iD', (string) $request->headers->get(self::HEADER), $parts) === 1 ? $parts[1] : '')];
+            return [new AccessTokenText(self::inHeader($request->headers->get(self::HEADER)))];
         } catch (ValueNotValid $refusal) {
             throw new RequestNotValid([['header' => self::HEADER, 'code' => 'header.not_valid', 'message' => 'It is "Bearer", a space and the token. ' . $refusal->getMessage()]]);
         }

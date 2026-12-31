@@ -9,13 +9,11 @@ use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectPage;
 use App\Application\Objects\ReadSelection;
 use App\Application\PageSize;
-use App\Application\Types\GetType;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldName;
-use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalObjectRegistry;
-use App\Infrastructure\Persistence\DbalTypeRepository;
+use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class ReadObjectsTest extends ObjectsConformanceTestCase
@@ -120,7 +118,7 @@ final class ReadObjectsTest extends ObjectsConformanceTestCase
         $this->write($this->connection, 'order', 2, '{"number": 3}');
 
         // WHEN
-        $object = new GetObject($this->getType(), $this->selections(), new ReadSelection(self::reader($this->connection)), new DbalObjectRegistry($this->connection))(new TypeName('order'), new ObjectId(self::id(1)))->view;
+        $object = new GetObject($this->visible(), $this->selections(), new ReadSelection(self::reader($this->connection)), new DbalObjectRegistry($this->connection, new ObjectQueryCompiler($this->connection)))($this->everybody(), new TypeName('order'), new ObjectId(self::id(1)))->view;
 
         // THEN
         self::assertSame([self::id(1), 2, 2], [$object->id->value, $object->revision->value, $object->content->valueOf(new FieldName('number'))?->toJson()]);
@@ -151,11 +149,6 @@ final class ReadObjectsTest extends ObjectsConformanceTestCase
 
     private function page(ListParameters $parameters): ObjectPage
     {
-        return $this->listObjects()(new TypeName('order'), $parameters);
-    }
-
-    private function getType(): GetType
-    {
-        return new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()));
+        return $this->listObjects()($this->everybody(), new TypeName('order'), $parameters);
     }
 }

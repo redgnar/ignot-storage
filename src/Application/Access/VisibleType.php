@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Access;
+
+use App\Application\Objects\Filter\ObjectFilter;
+use App\Application\Objects\LocatedField;
+use App\Application\Types\TypeNames;
+use App\Domain\Access\FieldRule;
+use App\Domain\Access\TypeRule;
+use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Type;
+use App\Domain\Types\TypeName;
+
+/** What somebody sees of a type. The whole type is not in it, so nothing that is given one can show more by mistake. */
+final readonly class VisibleType
+{
+    /**
+     * @param Type $type with the fields they see only: a hidden one is not there, and a MaskedField stands for a masked one
+     * @param ObjectFilter|null $rows the condition every visible object meets, null when all of them are
+     * @param TypeNames|null $known the types that exist for who reads, null when all of them do
+     * @param bool $isWhole whether nothing of the type is kept back, no object and no field
+     */
+    private function __construct(public Type $type, public ?ObjectFilter $rows, public ?TypeNames $known, public bool $isWhole) {}
+
+    /**
+     * @param Type $type the whole one
+     *
+     * @return self|null null when nothing of it is shown, or the rule does not fit it
+     */
+    public static function by(TypeRule $rule, Type $type, ?ObjectFilter $rows, TypeNames $known): ?self
+    {
+        $shown = self::fits($rule, $type->definition->fields) ? $rule->shown($type->definition->fields) : null;
+
+        return $shown === null ? null : new self($type->showing($shown), $rows, $known, $rows === null && $rule->showsAllOf($type->definition->fields));
+    }
+
+    /** Whether every field the rule names is there. One that is gone may have another name now, under which nothing hides it. */
+    public static function fits(TypeRule $rule, Fields $fields): bool
+    {
+        return array_all(iterator_to_array($rule->fields), static fn(FieldRule $field): bool => LocatedField::find($fields, $field->field->value) !== null);
+    }
+
+    /** For writes, which no profile limits, and for the upkeep. */
+    public static function everything(Type $type): self
+    {
+        return new self($type, null, null, true);
+    }
+
+    public function knows(TypeName $type): bool
+    {
+        return $this->known === null || $this->known->has($type);
+    }
+}

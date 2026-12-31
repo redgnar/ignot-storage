@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Migrations;
 
+use App\Application\Access\VisibleType;
 use App\Application\Migrations\DryRunReport;
 use App\Application\Migrations\FailedObject;
 use App\Application\Migrations\FindingCount;
@@ -179,7 +180,12 @@ final class TryMigrationTest extends MigrationTestCase
                 return $work($this);
             }
 
-            public function firstDependents(Type $type, ObjectIds $owners, int $each): DependentIds
+            public function ids(ObjectQuery $query): ObjectIds
+            {
+                return new ObjectIds();
+            }
+
+            public function firstDependents(VisibleType $type, ObjectIds $owners, int $each): DependentIds
             {
                 return new DependentIds();
             }

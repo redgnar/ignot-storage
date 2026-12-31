@@ -21,6 +21,7 @@ use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\TypeName;
+use App\Infrastructure\Persistence\DbalAccessReader;
 use App\Infrastructure\Persistence\DbalAccessTokenRepository;
 use App\Infrastructure\Persistence\DbalProfileCatalogue;
 use App\Infrastructure\Persistence\DbalProfileRepository;
@@ -30,6 +31,7 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class AccessTest extends ConformanceTestCase
 {
@@ -102,6 +104,7 @@ final class AccessTest extends ConformanceTestCase
         // GIVEN
         self::profiles($this->connection)->save(self::profile('worker'));
         $tokens = new DbalAccessTokenRepository($this->connection);
+        $access = new DbalAccessReader($this->connection, new AccessDocuments());
         $values = new GivenValues(...array_map(
             static fn(string $name, string|int|float|bool $value): GivenValue => new GivenValue(new ParameterName($name), $value),
             ['a', 'b', 'c', 'd'],
@@ -115,10 +118,51 @@ final class AccessTest extends ConformanceTestCase
         $tokens->add($whole);
 
         // THEN
-        self::assertEquals($plain, $tokens->find($plain->hash));
-        self::assertEquals($whole, $tokens->find($whole->hash));
-        self::assertSame(2.0, iterator_to_array($tokens->find($whole->hash)->grant->values ?? [])[2]->value);
-        self::assertNull($tokens->find(self::hash('c')));
+        self::assertEquals($plain, $access->find($plain->hash)?->token);
+        self::assertEquals($whole, $access->find($whole->hash)?->token);
+        self::assertEquals(self::profile('worker'), $access->find($plain->hash)?->profile);
+        self::assertSame(2.0, iterator_to_array($access->find($whole->hash)->token->grant->values ?? [])[2]->value);
+        self::assertNull($access->find(self::hash('c')));
+    }
+
+    public function testATokenAndItsProfileTakeOneQuery(): void
+    {
+        // GIVEN
+        self::profiles($this->connection)->save(self::profile('worker'));
+        new DbalAccessTokenRepository($this->connection)->add(self::token('a', 'worker', '2026-12-31 13:00:00 UTC'));
+        $connection = DriverManager::getConnection(['wrapperClass' => InterruptedConnection::class] + $this->connection->getParams());
+
+        // WHEN
+        $access = new DbalAccessReader($connection, new AccessDocuments())->find(self::hash('a'));
+        $connection->close();
+
+        // THEN
+        self::assertSame(['worker', 1], [$access?->profile->name->value, $connection->reads]);
+    }
+
+    #[TestWith(['tokens', ['only_type' => 'contract']])]
+    #[TestWith(['tokens', ['only_type' => 'contract', 'only_id' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11']])]
+    #[TestWith(['tokens', ['only_file' => 'scan']])]
+    #[TestWith(['tokens', ['given' => '[']])]
+    #[TestWith(['profiles', ['document' => '{}']])]
+    #[TestWith(['profiles', ['document' => 'x']])]
+    public function testWhatIsStoredWrongOpensNothing(string $where, mixed $columns): void
+    {
+        // GIVEN
+        self::assertIsArray($columns);
+        self::profiles($this->connection)->save(self::profile('worker'));
+        new DbalAccessTokenRepository($this->connection)->add(self::token('a', 'worker', '2026-12-31 13:00:00 UTC'));
+        $table = $where === 'tokens' ? 'access_tokens' : 'profiles';
+
+        foreach ($columns as $column => $value) {
+            $this->connection->executeStatement(\sprintf('UPDATE %s SET %s = ?', $table, $column), [$value]);
+        }
+
+        // THEN
+        $this->expectException($columns === ['given' => '['] ? \JsonException::class : \LogicException::class);
+
+        // WHEN
+        new DbalAccessReader($this->connection, new AccessDocuments())->find(self::hash('a'));
     }
 
     public function testTokensGoOneByOneByTheirEndOrWithTheirProfile(): void

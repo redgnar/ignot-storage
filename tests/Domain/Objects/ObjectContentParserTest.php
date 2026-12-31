@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Domain\Objects;
 
+use App\Domain\Access\Document\AccessDocuments;
+use App\Domain\Access\ProfileName;
 use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectContentParser;
@@ -12,7 +14,12 @@ use App\Domain\Types\Field\Classification;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\MaskedField;
+use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\TypeDefinitionParser;
+use App\Domain\Types\TypeName;
+use App\Domain\Types\Value\MaskedValue;
 use Ingot\Error\MappingError;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -259,6 +266,60 @@ final class ObjectContentParserTest extends ObjectsTestCase
 
         // WHEN
         ObjectContentParser::parse(new Fields($field), '{"a": 1}');
+    }
+
+    /** @param array<string, string> $rules */
+    #[DataProvider('shown')]
+    public function testWhatIsReadOfAStoredContentIsWhatIsShown(Fields $fields, array $rules, string $stored, string $expected): void
+    {
+        // GIVEN
+        $rule = json_encode(['classifications' => ['public' => 'show'], 'fields' => (object) $rules], \JSON_THROW_ON_ERROR);
+        $shown = new AccessDocuments()->profile(\sprintf('{"description": "A.", "types": {"order": %s}}', $rule))->named(new ProfileName('reader'))->types->of(new TypeName('order'))?->shown($fields);
+        self::assertNotNull($shown);
+
+        // WHEN
+        $content = ObjectContentParser::shown($shown, $stored);
+
+        // THEN
+        self::assertJsonStringEqualsJsonString($expected, $content->toJson());
+        self::assertStringNotContainsString('secret', serialize($content));
+    }
+
+    /** @return iterable<string, array{Fields, array<string, string>, string, string}> */
+    public static function shown(): iterable
+    {
+        yield 'everything' => [self::withLists(), [], '{"items": [{"quantity": 1}], "tags": ["a"]}', '{"items": [{"quantity": 1}], "tags": ["a"]}'];
+        yield 'a hidden field' => [self::fields(), ['text' => 'hide'], '{"integer": 1, "text": "secret"}', '{"integer": 1}'];
+        yield 'a masked text' => [self::fields(), ['text' => 'mask'], '{"integer": 1, "text": "secret1234"}', '{"integer": 1, "text": "…1234"}'];
+        yield 'a field that is required is hidden' => [self::withStructures(), ['address.city' => 'hide'], '{"address": {"city": "secret", "floor": 1}, "contact": {"phone": "1"}}', '{"address": {"floor": 1}, "contact": {"phone": "1"}}'];
+        yield 'nothing is left of a structure' => [self::withStructures(), ['address.city' => 'hide', 'contact.phone' => 'hide'], '{"address": {"city": "secret"}, "contact": {"phone": "secret", "mail": "b"}}', '{"contact": {"mail": "b"}}'];
+        yield 'nothing is left of an entry' => [self::withLists(), ['items.quantity' => 'hide'], '{"items": [{"quantity": 1}, {"quantity": 2, "name": "a"}], "tags": ["a"]}', '{"items": [{"name": "a"}], "tags": ["a"]}'];
+        yield 'nothing is left of a list' => [self::withLists(), ['items.quantity' => 'hide'], '{"items": [{"quantity": 1}], "tags": ["a"]}', '{"tags": ["a"]}'];
+        yield 'a masked entry' => [self::withLists(), ['items.name' => 'mask'], '{"items": [{"quantity": 1, "name": "secret1234"}, {"quantity": 2}]}', '{"items": [{"quantity": 1, "name": "…1234"}, {"quantity": 2}]}'];
+    }
+
+    public function testAMaskedStructureOrListIsThereOnlyWithSomethingInside(): void
+    {
+        // GIVEN
+        $mask = static fn(Fields $fields): Fields => new Fields(...array_map(static fn(Field $field): Field => $field instanceof StructureField || $field instanceof ListField ? new MaskedField($field) : $field, iterator_to_array($fields)));
+        $structures = ObjectContentParser::shown($mask(self::withStructures()), '{"address": {"city": "a"}, "contact": {}}');
+        $lists = ObjectContentParser::shown($mask(self::withLists()), '{"items": [{"quantity": 1}, {"quantity": 2}], "tags": []}');
+        $masked = new MaskedValue(null);
+
+        // THEN
+        self::assertEquals($masked, $structures->valueOf(new FieldName('address')));
+        self::assertNull($structures->valueOf(new FieldName('contact')));
+        self::assertEquals($masked, $lists->valueOf(new FieldName('items')));
+        self::assertNull($lists->valueOf(new FieldName('tags')));
+    }
+
+    public function testAStoredValueThatIsNoneIsRefused(): void
+    {
+        // THEN
+        $this->expectException(ObjectNotValid::class);
+
+        // WHEN
+        ObjectContentParser::shown(self::fields(), '{"integer": "a"}');
     }
 
     private static function withStructures(): Fields

@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Log\Logger;
 use Symfony\Component\Routing\RouterInterface;
 
 final class DoorsTest extends WebTestCase
@@ -67,10 +68,10 @@ final class DoorsTest extends WebTestCase
         }
     }
 
-    #[TestWith(['HEAD', '/types', 200])]
+    #[TestWith(['HEAD', '/types', 401])]
     #[TestWith(['HEAD', '/health', 200])]
     #[TestWith(['GET', '/types/', 301])]
-    #[TestWith(['GET', '/types/order', 404])]
+    #[TestWith(['GET', '/types/order', 401])]
     public function testThePublicDoorReads(string $method, string $path, int $status): void
     {
         // WHEN
@@ -113,7 +114,7 @@ final class DoorsTest extends WebTestCase
 
     public function testThePublicDoorNeedsNoSettingForCallers(): void
     {
-        self::assertSame(200, self::ask(self::at(['DOOR' => 'public', 'TRUSTED_CALLERS' => '']), 'GET', '/types')->getStatusCode());
+        self::assertSame(401, self::ask(self::at(['DOOR' => 'public', 'TRUSTED_CALLERS' => '']), 'GET', '/types')->getStatusCode());
     }
 
     #[TestWith(['both'])]
@@ -143,18 +144,24 @@ final class DoorsTest extends WebTestCase
     #[TestWith(['GET', '/types', 'wrong', 401])]
     #[TestWith(['GET', '/nowhere', 'wrong', 401])]
     #[TestWith(['POST', '/types', 'wrong', 401])]
-    #[TestWith(['GET', '/types', 'right', 200])]
+    #[TestWith(['GET', '/profiles', 'right', 200])]
     #[TestWith(['GET', '/health', null, 200])]
     public function testAnApplicationShowsItsKey(string $method, string $path, ?string $key, int $status): void
     {
         // GIVEN
         $client = self::at(['TRUSTED_CALLERS' => 'key', 'APPLICATION_KEYS' => 'billing:' . hash('sha256', 'right')]);
+        $log = fopen('php://memory', 'w+');
+        self::assertIsResource($log);
+        self::getContainer()->set('access_log', new Logger('info', $log));
 
         // WHEN
         $response = self::ask($client, $method, $path, $key === null ? [] : ['HTTP_APPLICATION_KEY' => $key]);
 
         // THEN
         self::assertSame($status, $response->getStatusCode());
+
+        rewind($log);
+        self::assertSame($status === 401, str_ends_with($line = (string) stream_get_contents($log), "[info] Access refused with 401: no known application key. Profile: not known.\n"), $line);
 
         if ($status === 401) {
             self::assertSame(['application/problem+json', 'Application-Key'], [$response->headers->get('Content-Type'), $response->headers->get('WWW-Authenticate')]);

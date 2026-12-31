@@ -10,6 +10,7 @@ use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
 use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Exception\TypeNeedsMigration;
+use App\Domain\Types\Field\Fields;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
 use Ingot\JsonPointer;
@@ -119,6 +120,12 @@ final class Type
     public function keepsFiles(): bool
     {
         return $this->hadFiles || $this->definition->fields->haveFiles();
+    }
+
+    /** The same type as somebody sees it. */
+    public function showing(Fields $fields): self
+    {
+        return new self($this->id, $this->definition->showing($fields), $this->version, $this->state, $this->createdAt, $this->versionCreatedAt, $this->migration, $this->keepsFiles());
     }
 
     public function activate(): void

@@ -7,6 +7,7 @@ namespace App\Tests\Application\Access;
 use App\Domain\Access\FileScope;
 use App\Domain\Access\TokenLifetime;
 use App\Domain\Access\Visibility;
+use App\Domain\Types\Field\MaskedField;
 
 final class DocumentedAccessTest extends AccessTestCase
 {
@@ -50,6 +51,11 @@ final class DocumentedAccessTest extends AccessTestCase
     {
         self::assertStringContainsString(\sprintf('seconds: %d unless it is given, and %d at most', TokenLifetime::USUAL, TokenLifetime::MAX), self::read('docs/access.md'));
         self::assertStringContainsString(\sprintf('valid for %d seconds unless `valid_for` says otherwise, and for %d at most', FileScope::USUAL_LIFETIME, FileScope::MAX_LIFETIME), self::read('docs/access.md'));
+    }
+
+    public function testTheDocumentedMaskIsThatOfTheCode(): void
+    {
+        self::assertStringContainsString(\sprintf('| a text of %d characters or more |', MaskedField::LEAST_CHARACTERS), self::read('docs/access.md'));
     }
 
     /** @return list<string> */

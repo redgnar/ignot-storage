@@ -10,6 +10,7 @@ use App\Application\PageSize;
 use App\Domain\Migrations\MigrationState;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\TableStatistics;
+use App\Tests\Application\Access\Readers;
 use App\Tests\Conformance\Migrator;
 use App\Tests\Conformance\ObjectsConformanceTestCase;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
@@ -61,7 +62,7 @@ final class MillionMigratedTest extends ObjectsConformanceTestCase
             }
 
             $between = microtime(true);
-            $this->listObjects(self::reader($quiet))(new TypeName('contract'), new ListParameters('', '', '', '', new PageSize(50)));
+            $this->listObjects(self::reader($quiet))(Readers::ofAll('contract', 'unit'), new TypeName('contract'), new ListParameters('', '', '', '', new PageSize(50)));
             $longest[$state] = [$longest[$state][0] ?? $before - $start, max($longest[$state][1] ?? 0, $between - $before), max($longest[$state][2] ?? 0, microtime(true) - $between)];
             preg_match('/^VmHWM:\s+(\d+)/m', (string) @file_get_contents(\sprintf('/proc/%d/status', $process->getPid() ?? 0)), $used);
             $memory = max($memory, (int) ($used[1] ?? 0));

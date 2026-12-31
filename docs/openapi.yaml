@@ -194,6 +194,13 @@ paths:
             type: string
             format: uuid
         -
+          name: access_token
+          in: query
+          description: 'In place of the header, a token that is "only" for this file.'
+          required: false
+          schema:
+            type: string
+        -
           name: If-None-Match
           in: header
           description: 'The "ETag" of an earlier answer.'
@@ -228,10 +235,20 @@ paths:
           description: 'The caller has these bytes already.'
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
         '410':
           $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
     put:
       summary: 'Uploads a file for a field of a type.'
       description: 'The same file can be sent again, and changes nothing. Its id is then the value of the field.'
@@ -388,7 +405,7 @@ paths:
   '/types/{name}/migrations/{id}/failed_objects':
     get:
       summary: 'The objects that do not pass a migration, by their ids.'
-      description: 'They are kept until the next migration of the type begins. The "next" of a page is the "cursor" of the one after it.'
+      description: 'They are kept until the next migration of the type begins. The "next" of a page is the "cursor" of the one after it. The token has to show everything of the type.'
       operationId: get_list_failed_objects
       parameters:
         -
@@ -438,8 +455,18 @@ paths:
                 type: object
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
   '/types/{name}/migrations':
     get:
       summary: 'All migrations of a type, the newest first.'
@@ -555,12 +582,22 @@ paths:
                 $ref: '#/components/schemas/Object'
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
         '410':
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
     put:
       summary: 'Creates an object, or replaces its content.'
       description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards.'
@@ -747,10 +784,22 @@ paths:
                 type: object
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
         '410':
           $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
   '/objects/{type}/{id}/revisions/{revision}':
     get:
       summary: 'One revision of an object, with every field of its type or those "select" names.'
@@ -794,10 +843,20 @@ paths:
                 $ref: '#/components/schemas/Revision'
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
   '/objects/{type}/{id}/audit':
     get:
       summary: 'Who changed an object, when, and which of its fields. Newest first.'
@@ -852,10 +911,20 @@ paths:
                 type: object
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
   '/changes/{type}':
     get:
       summary: 'What changed in a type after a change its reader has already seen, oldest first.'
@@ -902,10 +971,20 @@ paths:
                 type: object
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
   '/objects/{type}':
     get:
       summary: 'Objects of a type, a page at a time.'
@@ -971,10 +1050,20 @@ paths:
                 type: object
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
   '/objects/{type}/{id}/revisions':
     get:
       summary: 'The revisions of an object, newest first and without their contents.'
@@ -1030,10 +1119,20 @@ paths:
                 type: object
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
   '/objects/{type}/{id}/revisions/{revision}/restore':
     post:
       summary: 'Gives an object the content of one of its revisions.'
@@ -1141,7 +1240,7 @@ paths:
           $ref: '#/components/responses/Problem'
   '/types/{name}':
     get:
-      summary: 'One type, as it was defined. Members that have their default value are left out.'
+      summary: 'One type, as it was defined. Members that have their default value are left out, and so are the hidden fields, the lookups that a hidden or masked one is in, and the "to" of a reference to a type that does not exist for who reads.'
       operationId: get_get_type
       parameters:
         -
@@ -1164,8 +1263,18 @@ paths:
                   version: { type: string, example: '1.0' }
                   definition: { $ref: '#/components/schemas/TypeDefinition' }
                 type: object
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
     put:
       summary: 'Gives a type another definition.'
       description: 'The whole definition is sent. It answers when objects can be written by it, which can take longer the more objects there are. When a difference needs a migration, nothing is changed, and the answer is 409 with a finding for each of those. The same can be sent again, and finishes what was interrupted.'
@@ -1250,6 +1359,16 @@ paths:
                 type: object
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
     post:
       summary: 'Defines a type.'
       description: 'The same definition can be sent again, and gets the same answer.'
@@ -1375,6 +1494,10 @@ components:
           $ref: '#/components/schemas/TextMaxLength'
         min_length:
           $ref: '#/components/schemas/TextMinLength'
+        masked:
+          description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     FieldName:
@@ -1424,6 +1547,10 @@ components:
               $ref: '#/components/schemas/IntegerValue'
             -
               type: 'null'
+        masked:
+          description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     IntegerValue:
@@ -1465,6 +1592,10 @@ components:
               $ref: '#/components/schemas/DecimalLimit'
             -
               type: 'null'
+        masked:
+          description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     DecimalPrecision:
@@ -1508,6 +1639,10 @@ components:
               $ref: '#/components/schemas/DateValue'
             -
               type: 'null'
+        masked:
+          description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     DateValue:
@@ -1543,6 +1678,10 @@ components:
               $ref: '#/components/schemas/DateTimeValue'
             -
               type: 'null'
+        masked:
+          description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     DateTimeValue:
@@ -1566,6 +1705,10 @@ components:
           type: boolean
         filterable:
           type: boolean
+        masked:
+          description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     ChoiceField:
@@ -1590,6 +1733,10 @@ components:
           type: boolean
         options:
           $ref: '#/components/schemas/ChoiceOptions'
+        masked:
+          description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     ChoiceOptions:
@@ -1619,6 +1766,10 @@ components:
           type: boolean
         filterable:
           type: boolean
+        masked:
+          description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     ReferenceField:
@@ -1627,7 +1778,6 @@ components:
         - name
         - classification
         - description
-        - to
       properties:
         kind:
           const: reference
@@ -1639,6 +1789,7 @@ components:
           $ref: '#/components/schemas/Description'
         to:
           $ref: '#/components/schemas/TypeName'
+          description: 'Mandatory when a type is defined. Left out of an answer when that type does not exist for who reads.'
         required:
           type: boolean
         filterable:
@@ -1648,6 +1799,10 @@ components:
             - refuse
             - clear
             - cascade
+        masked:
+          description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     FileField:
@@ -1673,6 +1828,10 @@ components:
           $ref: '#/components/schemas/MediaTypes'
         max_size:
           $ref: '#/components/schemas/FileMaxSize'
+        masked:
+          description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     MediaTypes:
@@ -1709,6 +1868,10 @@ components:
           $ref: '#/components/schemas/SimpleFields'
         required:
           type: boolean
+        masked:
+          description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     ListField:
@@ -1733,6 +1896,10 @@ components:
           type: boolean
         max_items:
           $ref: '#/components/schemas/MaxItems'
+        masked:
+          description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     MaxItems:
@@ -1936,12 +2103,12 @@ components:
         -
           required:
             - kind
-            - to
           properties:
             kind:
               const: reference
             to:
               $ref: '#/components/schemas/TypeName'
+              description: 'Mandatory when a type is defined. Left out of an answer when that type does not exist for who reads.'
             filterable:
               type: boolean
             on_delete:
@@ -2184,6 +2351,11 @@ components:
         content:
           description: 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out. With "select", an opened reference and a file are objects with their "id" and what was selected of them, and the objects that depend on this one are at the name of their type: "objects", and "next" for the list that goes on.'
           type: object
+        masked:
+          description: 'JSON Pointers into the content, to each value that is there and masked: null, or the part that is shown. Left out when there is none.'
+          type: array
+          items:
+            type: string
       type: object
     Revision:
       required:
@@ -2219,6 +2391,11 @@ components:
           type:
             - object
             - 'null'
+        masked:
+          description: 'JSON Pointers into the content, to each value that is there and masked: null, or the part that is shown. Left out when there is none.'
+          type: array
+          items:
+            type: string
       type: object
     RevisionSummary:
       required:
@@ -2283,7 +2460,7 @@ components:
               type: string
           type: object
         fields:
-          description: 'The fields that got another value, or lost it.'
+          description: 'The fields that got another value, or lost it, as far as who reads can see them.'
           type: array
           items:
             type: string
@@ -2656,7 +2833,7 @@ components:
       in: header
     token:
       type: http
-      description: 'An access token.'
+      description: 'An access token. Everything that shows a type, an object or a file needs one.'
       scheme: bearer
 security:
   - {}

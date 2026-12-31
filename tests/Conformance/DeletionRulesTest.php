@@ -49,7 +49,7 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame(['address' => [12], 'customer' => [2], 'note' => [22], 'order' => [31, 32]], $this->there());
-        self::assertSame(self::json('{"seller":"2","others":["2"]}'), $this->content('order', 31));
+        self::assertSame(self::json('{"seller":"2","others":["2"]}'), $this->contentOf('order', 31));
         self::assertSame(['1 2 delete'], $this->changes('customer', 2));
         self::assertSame(['11 2 delete'], $this->changes('address', 2));
         self::assertSame(['21 2 delete'], $this->changes('note', 2));
@@ -102,7 +102,7 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame(['address' => [11], 'customer' => [1, 2], 'note' => [], 'order' => [31, 32]], $this->there());
-        self::assertSame(self::json('{"payer":"1"}'), $this->content('order', 31));
+        self::assertSame(self::json('{"payer":"1"}'), $this->contentOf('order', 31));
     }
 
     public function testWhatGotAnotherOwnerMeanwhileStays(): void
@@ -145,7 +145,7 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame(4, $this->restore('address', 11, 2, 'anna', '15:00:00'));
-        self::assertSame(self::json('{"owner":"2"}'), $this->content('address', 11));
+        self::assertSame(self::json('{"owner":"2"}'), $this->contentOf('address', 11));
     }
 
     public function testWhatPointsSomewhereElseMeanwhileIsNotChanged(): void
@@ -158,7 +158,7 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
         $this->delete($this->connection, 'customer', 1, objects: $objects);
 
         // THEN
-        self::assertSame(self::json('{"payer":"2"}'), $this->content('order', 31));
+        self::assertSame(self::json('{"payer":"2"}'), $this->contentOf('order', 31));
         self::assertSame(['31 1 create', '31 2 update'], $this->changes('order', 0));
     }
 
@@ -172,7 +172,7 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
         $this->delete($this->connection, 'customer', 1, objects: $objects);
 
         // THEN
-        self::assertSame(self::json('{"seller":"2"}'), $this->content('order', 31));
+        self::assertSame(self::json('{"seller":"2"}'), $this->contentOf('order', 31));
     }
 
     public function testNothingStartsToPointAtADependentOnceItIsLocked(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\AuditEntry;
 use App\Application\Objects\Exception\ObjectReferenced;
 use App\Application\Objects\Exception\RevisionNotRestorable;
@@ -24,6 +25,7 @@ use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\MediaType;
 use App\Infrastructure\Persistence\DbalAuditReader;
 use App\Infrastructure\Persistence\DbalFileRepository;
+use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Clock\MockClock;
@@ -135,7 +137,7 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
         self::assertSame([$after, 'stored'], [$state(1)?->value, $state(2)?->value]);
         self::assertArrayNotHasKey('data_v1', $this->tables('contract'));
         self::assertFalse(new Migrator($this->connection)->find('contract', $id)->hasTables);
-        self::assertSame(\sprintf('{"photo":"%s"}', self::id(2)), $this->content('contract', 1));
+        self::assertSame(\sprintf('{"photo":"%s"}', self::id(2)), $this->contentOf('contract', 1));
     }
 
     public function testObjectsDependOnTheOneTheNewVersionNames(): void
@@ -169,7 +171,7 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
         $this->delete($this->connection, 'partner', 2);
 
         // THEN
-        self::assertSame([null, \sprintf('{"unit":"%s","partner":"%s"}', self::id(2), self::id(1))], [$this->content('contract', 1), $this->content('contract', 2)]);
+        self::assertSame([null, \sprintf('{"unit":"%s","partner":"%s"}', self::id(2), self::id(1))], [$this->contentOf('contract', 1), $this->contentOf('contract', 2)]);
 
         // WHEN
         new Migrator($this->connection, new MockClock('2027-02-01'))->run();
@@ -201,7 +203,7 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
             $this->connection->fetchAllNumeric('SELECT object_id, rev, type_major, content, created_by FROM data_contract_revisions ORDER BY object_id, rev'),
         );
         self::assertSame(4, $this->restore('contract', 1, 2, 'anna', '15:00:00'));
-        self::assertSame('{"name":"b"}', $this->content('contract', 1));
+        self::assertSame('{"name":"b"}', $this->contentOf('contract', 1));
     }
 
     public function testTheAuditBeginsWithTheVersionThatKeepsIt(): void
@@ -214,7 +216,7 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
         // WHEN
         new Migrator($this->connection)->run();
         $this->write($this->connection, 'contract', 1, '{"name":"b"}', 'anna');
-        $entries = iterator_to_array(new DbalAuditReader($this->connection)->list($this->type('contract'), new ObjectId(self::id(1)), new PageSize(10), null), false);
+        $entries = iterator_to_array(new DbalAuditReader($this->connection, new ObjectQueryCompiler($this->connection))->list(VisibleType::everything($this->type('contract')), new ObjectId(self::id(1)), new PageSize(10), null), false);
 
         // THEN
         self::assertSame([[2, 'anna']], array_map(static fn(AuditEntry $one): array => [$one->revision->value, $one->authorship->by->value], $entries));

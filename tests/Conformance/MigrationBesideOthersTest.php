@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\VisibleTypes;
 use App\Application\Migrations\MigrationProgress;
 use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
@@ -16,6 +17,8 @@ use App\Domain\Migrations\MigrationState;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalTypeRepository;
+use App\Tests\Application\Access\Readers;
+use App\Tests\StoredAccess;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -40,10 +43,11 @@ final class MigrationBesideOthersTest extends ObjectsConformanceTestCase
         // GIVEN
         $this->define('contract', [self::TITLE]);
         $this->write($this->connection, 'contract', 1, '{"title":"one"}');
+        $token = StoredAccess::in(self::getContainer())->token('everything', ['contract' => ['classifications' => ['public' => 'show']]]);
         $this->server = new RunningServer('http.pool.num_workers=1');
         $worker = $this->server->workers();
         $object = '/objects/contract/' . self::id(1);
-        $first = $this->server->answer('GET', $object)[1];
+        $first = $this->server->answer('GET', $object, token: $token)[1];
         $body = json_encode(['definition' => ['name' => 'contract', 'description' => 'A type.', 'fields' => [self::described(['name' => 'name', 'kind' => 'text', 'max_length' => 50])]], 'steps' => [['rename' => ['from' => 'title', 'to' => 'name']]]], \JSON_THROW_ON_ERROR);
 
         // WHEN
@@ -55,8 +59,8 @@ final class MigrationBesideOthersTest extends ObjectsConformanceTestCase
             $isSwitched = $progress->migration->state === MigrationState::Switched;
             $answers[] = [
                 $isSwitched,
-                $this->server->answer('GET', $object)[1] === ($isSwitched ? str_replace('"title"', '"name"', $first) : $first),
-                $this->server->answer('GET', '/objects/contract')[0],
+                $this->server->answer('GET', $object, token: $token)[1] === ($isSwitched ? str_replace('"title"', '"name"', $first) : $first),
+                $this->server->answer('GET', '/objects/contract', token: $token)[0],
                 $this->server->answer('PUT', $object, $isSwitched ? '{"name":"one"}' : '{"title":"two"}')[0],
                 $this->server->answer('POST', '/types/contract/migrations', $body)[0],
             ];
@@ -88,7 +92,7 @@ final class MigrationBesideOthersTest extends ObjectsConformanceTestCase
         };
 
         // WHEN
-        $page = $this->listObjects(self::reader($reader))(new TypeName('contract'), new ListParameters('*,unit{title}', '', '', '', new PageSize(10)));
+        $page = $this->listObjects(self::reader($reader))(Readers::ofAll('contract', 'unit'), new TypeName('contract'), new ListParameters('*,unit{title}', '', '', '', new PageSize(10)));
 
         // THEN
         self::assertTrue($isOvertaken);
@@ -108,7 +112,7 @@ final class MigrationBesideOthersTest extends ObjectsConformanceTestCase
         $late->afterTheFirst = fn() => new Migrator($this->connection)->run();
 
         // WHEN
-        $page = new ListObjects(new GetType(new DbalTypeRepository($late, new TypeDefinitionParser())), $this->selections(), new ReadSelection(self::reader($this->connection)))(new TypeName('contract'), new ListParameters('', '', '', '', new PageSize(10)));
+        $page = new ListObjects(new VisibleTypes(new GetType(new DbalTypeRepository($late, new TypeDefinitionParser()))), $this->selections(), new ReadSelection(self::reader($this->connection)))(Readers::ofAll('contract', 'unit'), new TypeName('contract'), new ListParameters('', '', '', '', new PageSize(10)));
         $late->close();
 
         // THEN
@@ -135,7 +139,7 @@ final class MigrationBesideOthersTest extends ObjectsConformanceTestCase
         // Readers of SQLite have the file as it was.
         self::assertCount($this->isSqlite() ? 0 : 1, $failures);
         self::assertSame(MigrationState::Switched, new Migrator($this->connection)->find('contract', $id)->state);
-        self::assertSame('{"name":"one"}', $this->content('contract', 1));
+        self::assertSame('{"name":"one"}', $this->contentOf('contract', 1));
 
         // WHEN
         $reader->rollBack();
@@ -187,7 +191,7 @@ final class MigrationBesideOthersTest extends ObjectsConformanceTestCase
         self::assertStringContainsString('1300 of 1300 objects copied, 0 do not pass', $last->getOutput());
         self::assertSame(MigrationState::Switched, $this->job($id)->state);
         self::assertEquals([1300, 2600], [$this->connection->fetchOne('SELECT COUNT(*) FROM data_contract_v2'), $this->connection->fetchOne('SELECT COUNT(*) FROM data_contract_v2_tags')]);
-        self::assertSame('{"name":"1300","tags":["a","b"]}', $this->content('contract', 1300));
+        self::assertSame('{"name":"1300","tags":["a","b"]}', $this->contentOf('contract', 1300));
     }
 
     public function testTheCommandWaitsForMigrationsUntilItIsStopped(): void

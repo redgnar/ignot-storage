@@ -120,8 +120,8 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
 - With `APP_ENV=prod`, clear and warm up `var/cache` with every release: nothing notices that the code has changed.
 - `GET /health` says that a worker answers, and nothing about the database. **It waits for a free worker like any other
   request**, so a probe needs a timeout well above the five seconds a list may take, and at the management door above the ten of a [dry run](type-definition.md#what-a-dry-run-says).
-- **The access log has whole addresses, filters included**, so values of classified fields can end up in it. Setting
-  `logs.channels.http.level` to `error` leaves the requests out.
+- **There is no access log.** It would have whole addresses, with the values in filters and with [tokens for a file](access.md#for-one-file). Whoever sets `logs.channels.http.level` to `info`, or logs in
+  a proxy, has to leave the query out.
 - What RoadRunner refuses itself, such as a body above `max_request_size`, is answered in plain text. So is an upload when the temporary directory is full, and that with `400`.
 
 ## Two doors
@@ -133,12 +133,13 @@ The same image is started twice, each time with a port of its own, and the setti
 | `public`, also when it is not set | whoever only reads | `GET` on `/objects`, `/files` and `/types`; everything else is `404`, also what exists at the other door |
 | `management` | applications inside the network | everything |
 
-- **At both doors everything can be read without a token for now.** Do not open the public one to anybody who may not see everything.
+- **At both doors reading needs a [token](access.md).**
 - **The management door asks who calls**, before every request but `/health`. `TRUSTED_CALLERS` says how:
   - `network` believes everybody who reaches it, so only the network protects it;
   - `key` asks for the header `Application-Key`, and answers `401` without a known one. `APPLICATION_KEYS` holds the name of each application and the SHA-256 of its key:
     `billing:9f86d0…,archive:60303a…`. Make a key with `openssl rand -hex 32`, and its hash with `printf %s "$KEY" | sha256sum`. A key has to be random, because its hash is a fast one.
 - **The service does not start with a setting it cannot use**: another door, a management door without `TRUSTED_CALLERS`, `key` without keys, or keys with `network`.
+- **Whoever upgrades from a version without doors has to set `DOOR=management` and `TRUSTED_CALLERS`.** Without the first the store answers `/health` and refuses every write, and without the second it does not start.
 - **Every route says which door it belongs to** in its `defaults`, and `DoorKeeper` is the only place that reads it. `DoorsTest` fails for a route that says nothing.
 - `/changes` is at the management door, because it names every object of a type.
 
@@ -148,6 +149,26 @@ The same image is started twice, each time with a port of its own, and the setti
 
 **Run `bin/console app:access-tokens:purge` once a night.** It removes the tokens that have ended. They open nothing before that either.
 
+**The clocks of all machines that share a database have to agree**: one sets the end of a token, and another compares it.
+
+### Who reads
+
+`ReaderResolver` turns the token into a `Reader`, with one query for the token and its profile together. Every action that reads asks for it first, so nothing about a request is judged before the token.
+
+- **Every request refused with `401` or `403` writes one line** of the level `info`, with the reason and, where it is known, the name of the profile. It has no token, value, person or address. Nothing limits these lines, so limit requests in the proxy.
+- **`VisibleTypes` is the only place that decides what a reader reaches.** Every use case that reads gets its types from there: a `VisibleType` is a type together with the condition its objects have to meet,
+  with the values of the token in it.
+- **The type in a `VisibleType` has only the fields the reader sees**: `TypeRule::shown()` leaves the hidden ones out and puts a `MaskedField` around the masked ones. The whole type cannot be reached from it.
+  Whatever looks for a hidden field finds none, and a `MaskedField` is no `SimpleField`, so nothing can be compared with one. Only the condition of the profile is read against the whole type.
+- **A masked value stays in the database**: `ObjectQueryCompiler::shown()` selects the part that may be seen. A revision is one JSON document, so `ObjectContentParser::shown()` drops and masks while it is read.
+  `MaskedField` has the rule for both, and refuses a part that is longer.
+- **The ports that read an object, its revisions, its audit or its files ask for a `VisibleType`, not for a type**, so none of it can be read without that decision. `/changes` gets its type from `VisibleTypes` too. `ObjectQueryCompiler` is the only place that turns the condition into SQL.
+- `VisibleType::everything()` is for writes and for the upkeep of files.
+- **`tests/EveryRoute.php` says what each route shows, and a new endpoint fails the tests until it is there**: as one that reads with a token, whatever its method is, or as one that needs none, with what it answers.
+  `EveryRouteTest` asks those that read in a store with hidden types, fields, objects and files and in the same store without them, at both doors, and compares status, headers and body.
+  `ReadingNeedsATokenTest` holds the list to the code: only an action that gets a `Reader` reads.
+- `EveryReadingUseCaseTest` walks the use cases the same way. `RowsTest` tries every form of a filter on every way to an object, and `FieldsTest` a field of every kind, hidden and masked, in every place.
+
 ## Where files are kept
 
 The bytes of a file are under `{type}/{id}` in the storage `FILE_STORAGE_URL` names: a directory, or a bucket of S3. [`.env.dist`](../.env.dist) shows how it is written.
@@ -156,7 +177,8 @@ The database knows everything else about a file. **The variable has to be set**:
 - **With a directory, every machine that serves needs the same one.** Give it one of its own, not the root of a volume: one `lost+found` it cannot read stops the check.
   Its directory `.unfinished` belongs to it: without that the purge takes it for another one, and fails until the next upload.
 - **A row is written before the first byte**, in the state `uploading`, and becomes `stored` after the last. An upload that broke off is one that stayed `uploading`.
-- **A download keeps its worker until the last byte is sent.** Where clients are slow or many, plan more workers.
+- **A download keeps its worker until the last byte is sent.** Four slow clients, or one with a token for one file, are enough to block a public door with four workers. So put a proxy in front of it
+  that takes whole answers from the store and limits the connections of each client.
 - An exchange with S3 in which nothing moves for 20 seconds is given up, because a worker waits for it. Nothing is tried again. A slow one goes on.
 - Bytes that are missing in the storage are `500` and a line in the log.
 - RoadRunner receives a whole request before a worker gets it, and writes the file to the temporary directory of the system. Plan its space as the number of uploads at once times 64 MB.
@@ -189,6 +211,9 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 - A list that takes over five seconds is given up on PostgreSQL and MariaDB. SQLite has no such limit.
 - **On MariaDB, a value that very many entries of a list have is slow to find in the order of another field.** Among a million objects, a page of
   a tag that a hundred thousand have took 1.1 s, and 0.06 s on PostgreSQL. In the order of the ids it took 0.01 s on both.
+  One that nine hundred thousand have took 5.2 s, more than a list may take. So do not make such a condition the filter of a [profile](access.md): give the object a field of its own for it.
+- **The filter of a profile is a condition of every list**, so think of it when you choose [lookups](type-definition.md#lookups). Among 1.5 million contracts on PostgreSQL, the first page of the active ones of a unit, by
+  their end, took 0.44 s, and 0.04 s with a lookup of unit, status and end. Lists without a further condition took 0.03 to 0.06 s, whatever the size of the unit. The token itself costs one small query.
 - **On MariaDB, `or` between conditions on lists takes longer with each of them**, when few entries meet them: two took up to 3 s, ten over
   five. `in` asks for several values of one field at once.
 - SQLite has one writer at a time for the whole file. Reading does not hold it up, because a migration sets the journal to `WAL`;

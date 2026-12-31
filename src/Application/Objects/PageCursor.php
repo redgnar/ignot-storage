@@ -7,6 +7,7 @@ namespace App\Application\Objects;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\MajorVersion;
+use App\Domain\Types\Value\ReferenceValue;
 use Ingot\Error\MappingFailed;
 use Ingot\Source;
 use Ingot\Tree\JsonNode;
@@ -29,11 +30,15 @@ final class PageCursor
     {
         try {
             $parts = JsonNode::of(Source::json((string) base64_decode(strtr($cursor, '-_', '+/'), true)));
-            $value = $parts->get('/1');
+            $written = $parts->get('/1');
+            $value = $sort->field === null || $written->isNull() ? null : $sort->field->field->read($written);
 
-            if ($parts->get('/0')->string() === $sort->toString() && ($sort->field === null || $parts->get('/3')->int() === $major->value)) {
+            $ofThisOrder = $parts->get('/0')->string() === $sort->toString() && ($sort->field === null || $parts->get('/3')->int() === $major->value);
+
+            // An address of a reference is not how a cursor is written, and taking it would confirm the name of a type.
+            if ($ofThisOrder && !($value instanceof ReferenceValue && $written->string() !== $value->toJson())) {
                 return new PagePosition(
-                    $sort->field === null || $value->isNull() ? null : $sort->field->field->read($value),
+                    $value,
                     new ObjectId($parts->get('/2')->string()),
                 );
             }

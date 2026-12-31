@@ -40,18 +40,24 @@ final readonly class RunningServer
         $this->process->stop();
     }
 
+    /** Everything it and its workers wrote until now. */
+    public function log(): string
+    {
+        return $this->process->getOutput() . $this->process->getErrorOutput();
+    }
+
     /**
      * @param non-empty-string $method
      *
      * @return array{int, string} the status and the body
      */
-    public function answer(string $method, string $uri, ?string $body = null, string $caller = 'somebody'): array
+    public function answer(string $method, string $uri, ?string $body = null, string $caller = 'somebody', ?string $token = null): array
     {
         // Unlike a stream, it does not copy a large body.
         $request = curl_init(\sprintf('http://127.0.0.1:%d%s', self::PORT, $uri));
         curl_setopt_array($request, [
             \CURLOPT_CUSTOMREQUEST => $method,
-            \CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Caller-Identity: ' . $caller],
+            \CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Caller-Identity: ' . $caller, ...($token === null ? [] : ['Authorization: Bearer ' . $token])],
             \CURLOPT_RETURNTRANSFER => true,
         ] + ($body === null ? [] : [\CURLOPT_POSTFIELDS => $body]));
         $answer = curl_exec($request);
@@ -77,10 +83,11 @@ final readonly class RunningServer
     }
 
     /** @return array{int, int, string} the status, the length the server announced, and the SHA-256 of the bytes */
-    public function download(string $uri): array
+    public function download(string $uri, string $token): array
     {
         $request = curl_init(\sprintf('http://127.0.0.1:%d%s', self::PORT, $uri));
         $hash = hash_init('sha256');
+        curl_setopt($request, \CURLOPT_HTTPHEADER, ['Authorization: Bearer ' . $token]);
         curl_setopt($request, \CURLOPT_WRITEFUNCTION, static function (\CurlHandle $request, string $bytes) use ($hash): int {
             hash_update($hash, $bytes);
 

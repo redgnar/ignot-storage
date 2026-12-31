@@ -1,0 +1,22 @@
+{
+  "description": "Works in one unit, and sees of personal data what it takes to look after its counterparties.",
+  "parameters": ["unit"],
+  "types": {
+    "unit": {"classifications": {"public": "show", "internal": "show"}},
+    "contract_category": {"classifications": {"public": "show"}},
+    "employee": {
+      "filter": "unit == given.unit",
+      "classifications": {"internal": "show"},
+      "fields": {"last_name": "show", "first_name": "show"}
+    },
+    "counterparty": {
+      "filter": "unit == given.unit",
+      "classifications": {"internal": "show", "pii": "mask"},
+      "fields": {"name": "show", "first_name": "show", "phones": "show", "phones.number": "mask", "relations": "hide"}
+    },
+    "contract": {
+      "filter": "unit == given.unit",
+      "classifications": {"internal": "show"}
+    }
+  }
+}

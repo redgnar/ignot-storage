@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Migrations;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\ObjectQuery;
@@ -70,7 +71,7 @@ final readonly class TryMigration
     {
         try {
             return $this->objects->snapshot(function (ObjectSnapshot $snapshot) use ($type, $plan, $report, $after, $size, $until): Portion {
-                $views = $snapshot->read(ObjectQuery::page($type, $type->definition->fields, null, new ObjectSort(), new PageSize($size), $after === null ? null : new PagePosition(null, $after)));
+                $views = $snapshot->read(ObjectQuery::page(VisibleType::everything($type), $type->definition->fields, null, new ObjectSort(), new PageSize($size), $after === null ? null : new PagePosition(null, $after)));
                 $byId = $views->byId();
                 $migrated = [];
                 $last = $after;

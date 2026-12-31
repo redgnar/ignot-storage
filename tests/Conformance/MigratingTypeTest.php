@@ -32,6 +32,7 @@ use App\Infrastructure\Persistence\DbalWriteTransaction;
 use App\Infrastructure\Storage\FilesystemFactory;
 use App\Infrastructure\Storage\FinfoContentInspector;
 use App\Infrastructure\Storage\FlysystemFileStorage;
+use App\Tests\Application\Access\Readers;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Clock\MockClock;
 
@@ -71,7 +72,7 @@ final class MigratingTypeTest extends ObjectsConformanceTestCase
     public function testNobodyWritesTheObjectsOfATypeOnItsWay(string $state): void
     {
         // GIVEN
-        $before = [$this->content('contract', 1), $this->content('contract', 2), $this->content('contract', 3)];
+        $before = [$this->contentOf('contract', 1), $this->contentOf('contract', 2), $this->contentOf('contract', 3)];
         $id = $this->start();
         $this->runUntil($state);
         $writes = [
@@ -100,7 +101,7 @@ final class MigratingTypeTest extends ObjectsConformanceTestCase
             }
         }
 
-        self::assertSame($before, [$this->content('contract', 1), $this->content('contract', 2), $this->content('contract', 3)]);
+        self::assertSame($before, [$this->contentOf('contract', 1), $this->contentOf('contract', 2), $this->contentOf('contract', 3)]);
         self::assertSame(2, $this->delete($this->connection, 'unit', 2));
         self::assertTrue($this->write($this->connection, 'note', 1, \sprintf('{"on":"%s"}', self::id(1))));
 
@@ -108,9 +109,9 @@ final class MigratingTypeTest extends ObjectsConformanceTestCase
         $this->migrator->run();
 
         // THEN
-        self::assertSame(\sprintf('{"name":"one","unit":"%1$s","partner":"%1$s"}', self::id(1)), $this->content('contract', 1));
+        self::assertSame(\sprintf('{"name":"one","unit":"%1$s","partner":"%1$s"}', self::id(1)), $this->contentOf('contract', 1));
         self::assertSame(2, $this->delete($this->connection, 'partner', 1));
-        self::assertSame([null, null], [$this->content('contract', 1), $this->content('note', 1)]);
+        self::assertSame([null, null], [$this->contentOf('contract', 1), $this->contentOf('note', 1)]);
     }
 
     #[TestWith(['waiting'])]
@@ -139,7 +140,7 @@ final class MigratingTypeTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame(MigrationState::Switched, $this->migrator->find('contract', $second)->state);
-        self::assertSame('{"name":"x","partner":"' . self::id(1) . '"}', $this->content('contract', 1));
+        self::assertSame('{"name":"x","partner":"' . self::id(1) . '"}', $this->contentOf('contract', 1));
         $this->expectException(MigrationAlreadySwitched::class);
         $this->migrator->abandon('contract', $second);
     }
@@ -200,7 +201,7 @@ final class MigratingTypeTest extends ObjectsConformanceTestCase
     public function testAListGoesOnAcrossASwitch(): void
     {
         // GIVEN
-        $page = fn(string $cursor): ObjectPage => $this->listObjects()(new TypeName('contract'), new ListParameters('', '', '', $cursor, new PageSize(1)));
+        $page = fn(string $cursor): ObjectPage => $this->listObjects()(Readers::ofAll('contract', 'unit'), new TypeName('contract'), new ListParameters('', '', '', $cursor, new PageSize(1)));
         $first = $page('');
         $this->start();
         $this->migrator->run();

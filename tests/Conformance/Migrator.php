@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\VisibleTypes;
 use App\Application\Migrations\AbandonMigration;
 use App\Application\Migrations\AdvanceMigration;
 use App\Application\Migrations\CopyObjects;
@@ -40,6 +41,7 @@ use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
+use App\Tests\Application\Access\Readers;
 use Doctrine\DBAL\Connection;
 use Ingot\Error\MappingError;
 use Psr\Clock\ClockInterface;
@@ -130,7 +132,7 @@ final readonly class Migrator
         $after = null;
 
         do {
-            $page = new ListFailedObjects(new GetMigration($this->getType, $this->migrations), new DbalFailedObjectStore($this->connection))(new TypeName($type), $id, new PageSize(2), $after);
+            $page = new ListFailedObjects(new VisibleTypes($this->getType), new GetMigration($this->getType, $this->migrations), new DbalFailedObjectStore($this->connection))(Readers::ofAll($type), new TypeName($type), $id, new PageSize(2), $after);
 
             foreach ($page->objects as $one) {
                 $failures[(int) substr($one->id->value, -12)] = array_map(static fn(MappingError $finding): string => $finding->pointer->toString() . ' ' . $finding->code, $one->findings->errors);

@@ -2,6 +2,8 @@
 
 How they are written: [`writing-objects.md`](writing-objects.md).
 
+**Every request here needs an access token**, as `Authorization: Bearer …`, and shows only what its profile reaches: [`access.md`](access.md).
+
 ## One object
 
 `GET /objects/{type}/{id}` answers with every field of the type, or with what [`select`](#what-to-show) names:
@@ -32,7 +34,8 @@ How they are written: [`writing-objects.md`](writing-objects.md).
 - A field without a value is `null`, and a list without entries is `[]`. An entry of a list shows only the fields that have a value.
 - **An object is shown as it was at one moment**, with its structures and lists, whatever is written meanwhile.
 - Every moment is in UTC, whatever offset it was written with.
-- `content` can be sent back with `PUT` as it is, unless its `null`s take a very large one over the limits of a document.
+- **Send a `content` back only when it was read with a profile that shows everything of the type.** Otherwise what is [hidden](access.md#hidden-fields) gets lost, and a [mask](access.md#masked-fields) becomes the value.
+- Such a `content` can be sent back with `PUT` as it is, unless its `null`s take a very large one over the limits of a document.
 
 ## A list
 
@@ -78,6 +81,7 @@ select=number,customer{name},items{quantity,product{name}}
 - **Dependent objects come 20 at a time**: `"customer_address": {"objects": [{"id": "…", "city": "Lublin"}, …], "next": "…"}`, in the order of their ids. When `next` is
   not `null`, it is the `cursor` of their own list: `GET /objects/customer_address?filter=customer == '0195…'&cursor=…`.
 - What only points at an object, without depending on it, is found with a filter.
+- **A reference to an object that cannot be seen stays its id**, and dependent objects that cannot be seen are missing.
 - **Everything in an answer is of one moment.**
 - **An object that is already on the way there is shown as its id**: the `customer` of a `customer_address` that was reached from that customer.
 - **A selection goes through at most 4 levels** of objects, the first ones included, and has at most 4000 characters.
@@ -142,7 +146,7 @@ For a `versioned` type, the content after each change is a [revision](writing-ob
 - The numbers have no gaps, and the newest revision is the current state.
 - `restored_from` is the revision whose content was restored, and `null` for any other change.
 - **A revision can be without content**, `"content": null`: it is a deletion, or the object was erased. In the list `has_content` says so.
-- The revisions of a deleted object can still be read.
+- The revisions of a deleted object can still be read, unless the profile has a filter on the type.
 
 ## Files
 
@@ -160,7 +164,7 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 `{"entries": [{"change": 12, "operation": "update", "revision": 3, "changed": {…}, "fields": ["status"]}, …], "next": 12}`
 
 - `operation` is `create`, `update`, `restore`, `delete` or `erase`.
-- **`fields` are those that got another value, or lost it.** The values are not here, but in the
+- **`fields` are those that got another value, or lost it**, without the [hidden](access.md#hidden-fields) ones. The values are not here, but in the
   [revisions](#revisions), if the type is `versioned`.
 - `change` is the number of the change among those of the whole type.
 - Every change has an entry. A write that changed nothing, a refused one and a read have none.
@@ -168,7 +172,7 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 
 ## What changed since
 
-`GET /changes/{type}?after=120` answers with the next changes of a type, oldest first, for any type:
+`GET /changes/{type}?after=120` answers with the next changes of a type, oldest first, for any type and for a profile without a filter on it:
 
 `{"changes": [{"operation": "update", "id": "…", "revision": 7, "at": "…"}, …], "last": "220", "more": true}`
 
@@ -193,7 +197,8 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 | Status | When |
 |---|---|
 | `400` | a parameter or the id is wrong; a wrong selection, a wrong filter and a wrong order are named at once, a cursor is judged once its order is right |
-| `404` | there is no such type, object, revision or file |
+| `401`, `403` | the token opens nothing, or [not this](access.md#when-it-is-refused) |
+| `404` | there is no such type, object, revision or file, or none that this profile reaches |
 | `410` | the object was deleted, or the file removed |
 | `409` | revisions are asked of a type that is not `versioned`, or the audit of one that is not `audited`; or the changes after one that has not happened |
 | `503` | the list, or what was opened, took too long. SQLite has no such limit |

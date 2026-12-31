@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Files;
 
+use App\Application\Access\VisibleType;
 use App\Application\Files\Port\FileReader;
 use App\Application\Files\Port\FileStorage;
 use App\Domain\Files\FileId;
@@ -69,7 +70,7 @@ final readonly class CheckFiles
             $file->removed !== null && $file->isRemoved() => $file->removed < $overdue ? FileProblem::RemovalOverdue : null,
             $file->object === null => $file->uploaded->at < $abandoned ? FileProblem::RemovalOverdue : FileProblem::Unclaimed,
             // What was uploaded or removed since the storage was listed is no loss.
-            !$hasBytes && !$this->storage->has($type->definition->name, $file->id) && $this->files->find($type, $file->id)?->isStored() === true => FileProblem::BytesMissing,
+            !$hasBytes && !$this->storage->has($type->definition->name, $file->id) && $this->files->find(VisibleType::everything($type), $file->id)?->isStored() === true => FileProblem::BytesMissing,
             default => null,
         };
     }
@@ -92,6 +93,6 @@ final readonly class CheckFiles
 
     private function isKnown(?Type $type, FileId $id): bool
     {
-        return $type !== null && $this->files->find($type, $id) !== null;
+        return $type !== null && $this->files->find(VisibleType::everything($type), $id) !== null;
     }
 }

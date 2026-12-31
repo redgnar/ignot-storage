@@ -28,6 +28,14 @@ final class ListField extends Field
         $this->fields()->checkInside($required);
     }
 
+    /** As StructureField::showing(), for each of its entries. */
+    public function showing(Fields $fields): self
+    {
+        return $this->of instanceof StructureField
+            ? clone($this, ['of' => $this->of->showing($fields), 'required' => $this->required && $fields->fillAsMuchAs($this->of->fields)])
+            : $this;
+    }
+
     /** What an entry is made of: the fields of a structure, or the entry itself. */
     public function fields(): Fields
     {

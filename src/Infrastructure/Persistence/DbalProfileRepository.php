@@ -60,8 +60,13 @@ final readonly class DbalProfileRepository implements ProfileRepository
         /** @var string|false $document */
         $document = $this->connection->fetchOne('SELECT document FROM profiles WHERE name = ?' . $lock, [$name->value]);
 
+        return $document === false ? null : self::stored($this->documents, $name, $document);
+    }
+
+    public static function stored(AccessDocuments $documents, ProfileName $name, string $document): Profile
+    {
         try {
-            return $document === false ? null : $this->documents->profile($document)->named($name);
+            return $documents->profile($document)->named($name);
         } catch (ProfileNotValid $exception) {
             throw new \LogicException(\sprintf('The stored profile "%s" is not valid.', $name->value), previous: $exception);
         }

@@ -3,10 +3,10 @@
 An access profile says which objects can be reached and what is seen of them. An access token stands for a profile and for the person who
 reads, and an application gets one before that person does.
 
-**Reading is not judged by tokens yet.** Profiles can be set up and tokens issued, but nothing asks for a token: whoever reaches the store
-reads everything, at both [doors](architecture.md#two-doors). Until that changes, do not show the public door to anybody who may not see everything.
+**Everything that shows a type, an object or a file needs a token**, at both [doors](architecture.md#two-doors). Writing needs none: only applications write, at the management door,
+and decide themselves what each of their users may change. Before writing an object back, read it with a profile that shows everything of its type.
 
-Everything here is answered at the management door only.
+Profiles and tokens are set up at the management door only.
 
 ## Profiles
 
@@ -44,11 +44,14 @@ Everything here is answered at the management door only.
 | Word | What is seen of a field |
 |---|---|
 | `show` | the value |
-| `mask` | that there is one, and a part of it at most |
+| `mask` | that there is one, and [a part of it](#masked-fields) at most |
 | `hide` | nothing, not even that there is such a field |
+
+A structure or a list of which every field is hidden is hidden too.
 
 `201` with a `Location` answers a new profile, and `204` one that existed. A refusal is `422` and has a finding at the pointer of each wrong entry. A document has at most 256 KiB.
 
+- **The last `PUT` wins**, also over a restriction somebody else has just added: read the profile right before you change it.
 - `GET /profiles/{name}` answers with the document as it can be sent back. What says nothing, such as an empty list of parameters, is left out.
 - `GET /profiles` lists names and descriptions, with `limit` and `cursor` as in every list.
 - **`DELETE /profiles/{name}` ends every token of the profile.**
@@ -72,8 +75,9 @@ The answer is `201`, and the only place where the token can be read:
 {"token": "3q2-7wAB…", "ends_at": "2026-12-31T12:15:00Z"}
 ```
 
-- **Whoever holds the token has what it stands for**, and can change none of it. Send it as `Authorization: Bearer …`, and never write it to a log.
+- **Whoever holds the token has what it stands for**, and can change none of it. Send it as `Authorization: Bearer …`, and never write it to a log or into an address.
 - **`values`** gives every parameter of the profile a value that the fields it is compared with can have. One that is missing, unknown or does not fit is a finding.
+- **A profile that no longer fits one of its types gets no tokens**, whatever the token is for: the finding is at `/profile`.
 - **`actor`** says who reads: 1 to 200 printable ASCII characters. The store does not check it.
 - **`valid_for`** is a number of seconds: 900 unless it is given, and 86400 at most.
 - The store keeps only a hash of the token.
@@ -92,10 +96,78 @@ The answer is `201`, and the only place where the token can be read:
 ```
 
 - It is valid for 60 seconds unless `valid_for` says otherwise, and for 300 at most.
-- The type has to be one of the profile. Whether the object exists is not checked.
+- The type has to be one of the profile, and the profile has to show the field: one that it hides or masks is refused like one that is not there. Whether the object exists is not checked.
 - A file in a list cannot be named, because its field holds several.
+- **It opens the file that is in that field now, and nothing else**: any other file is `404`, and every other request `403`.
+- **Only such a token is also taken from an address**: `/files/contract/0195…?access_token=…`. Any other one there is refused, and so is a token in both places.
 
 ### Ending one early
 
 `DELETE /access-tokens` with the token in `Authorization: Bearer …` ends it. The answer is `204` also when it had ended or never existed, so the request can be repeated.
-Never put a token into an address: those end up in logs.
+
+## What a token opens
+
+- **What the profile does not reach was never there.** An object outside the filter gets the same `404` as an id nobody has used, a type without a rule the same as a name nobody has defined.
+- **The filter is a part of every query**, beside the one a request may bring. So pages, cursors and limits count only what can be seen, and no filter or cursor of a request reaches further.
+- **A profile is read with every request**: a change of it counts at once, for tokens issued before too.
+
+| Way | With a filter on the type |
+|---|---|
+| an object, a list | only objects that meet it |
+| an opened reference | one that does not meet it stays its id |
+| dependent objects, referrers | only those that meet it, and only of types with a rule |
+| revisions, audit, files | those of objects that meet it as they are now, whatever they held before. Nothing of a deleted object |
+| `/changes` | `403`: it names every object of a type |
+
+- **Without a filter**, a deleted object is `410`, and its revisions, its audit and its files can still be read.
+- **A type without a rule is missing from `GET /types`.** A reference to it is its id and cannot be opened: the braces of a `select` are then passed over, whatever is in them. In a definition such a field has no `to`.
+- `GET /types` also names a type with a rule that shows none of its fields, which every other way refuses with `403`.
+- **A refused deletion names everything that is in the way.** Only trusted applications delete, at the management door and without a profile. What they pass on to their users is up to them.
+
+### Hidden fields
+
+**For this profile the type has no such field.** Whoever names it in a `select`, a filter or an order gets the same refusal as for a name nobody has used.
+
+- It is missing from every object, from revisions, and from the definition, with every lookup it is in.
+- **A hidden reference says nothing about the other side either**: the objects that have it are missing from the [referrers](reading-objects.md) of the object it points at, and from the dependent ones a `select` can add.
+- The file of a hidden field is `404`.
+- **The audit leaves its name out.** An entry stays when only hidden fields were changed, with an empty `fields`: the number of the revision has grown, and says as much. A structure or a list is named when anything in it was
+  changed, also a field of it that is hidden.
+- What is written in a description can be read, whatever it says about hidden fields.
+- The filter of the profile may use hidden and masked fields. No answer and no refusal mentions that.
+
+### Masked fields
+
+The object says beside its content which values are not the real ones, with a JSON Pointer to each:
+
+```
+{"id": "0195…", "content": {"name": "Hill Bakery", "email": "….org", "born_on": "1980", "tax_number": null, "phones": [{"number": "…4567"}]},
+ "masked": ["/email", "/born_on", "/tax_number", "/phones/0/number"]}
+```
+
+| Kind | What is left |
+|---|---|
+| a text of 8 characters or more | `…` and the last four |
+| a date | the year, as a text |
+| everything else, and a shorter text | `null` |
+
+- **A field without a value is `null` too, and not in `masked`.** A mask says that there is a value. Hide the field where that is a secret already.
+- **A mask on a structure or a list covers all of it**, also how many entries there are.
+- **Four characters can say a lot**: of a text such as `Bay 1234` they are the half that matters. Hide what must not be guessed from its end.
+- Characters are Unicode code points, so an accent that is written as a character of its own counts as one.
+- `masked` also points into what a `select` opens, such as `/unit/name`. It is missing when nothing is masked.
+- **A masked field can be named in a `select`, and nowhere else.** For a filter and an order it does not exist. What stands in braces after it is passed over, and its file is `404`. References that are masked are in no referrers.
+- In the definition it has `"masked": true`, and is not `filterable`.
+- **Never write back what was read with a mask**: it would be stored as the value. Read with a profile that shows everything first.
+
+### When it is refused
+
+| Status | What helps |
+|---|---|
+| 401 | **another token.** There was none, or it is unknown, malformed, has ended or was withdrawn. Or its profile was changed since, and asks for a value the token has not, or for one that no longer fits. The answer never says which, but [the log of the store](architecture.md#who-reads) does |
+| 403 | **another profile, or a change of it.** The profile shows no field of the type, or its filter or a rule in `fields` does not fit the type any more; the changes are asked for with a filter; or the token is for one file |
+| 404 | nothing: for this profile it is not there |
+
+A stored profile or token that cannot be understood opens nothing either: it is `500`, with a line in the log.
+
+**No answer may be kept by anything that several people share**, and each says so with `Cache-Control: private`. The `ETag` of a file is compared only after the token was accepted.

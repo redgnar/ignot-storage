@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\AuditEntry;
 use App\Application\Objects\Exception\ObjectReferenced;
 use App\Application\Objects\Exception\TypeChangedMeanwhile;
@@ -35,7 +36,9 @@ use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalRevisionReader;
 use App\Infrastructure\Persistence\DbalTypeIndexes;
 use App\Infrastructure\Persistence\DbalTypeRepository;
+use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use App\Infrastructure\Persistence\TypeGate;
+use App\Tests\Application\Access\Readers;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
@@ -72,10 +75,10 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
         // THEN
         self::assertSame('1.1', $type->version->toString());
         self::assertSame($this->tables('book'), $this->tables('contract'));
-        self::assertSame($before, $this->content('contract', 1));
+        self::assertSame($before, $this->contentOf('contract', 1));
         self::assertTrue($this->write($this->connection, 'contract', 2, $after));
         self::assertFalse($this->write($this->connection, 'contract', 1, $after));
-        self::assertSame([$after, $after], [$this->content('contract', 1), $this->content('contract', 2)]);
+        self::assertSame([$after, $after], [$this->contentOf('contract', 1), $this->contentOf('contract', 2)]);
         self::assertSame(2, $this->delete($this->connection, 'contract', 2));
         self::assertSame(1, $this->rows('data_contract_v1'));
     }
@@ -159,7 +162,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame(['id'], $this->tables('contract')['data_v1'][1]);
-        self::assertSame('{"a":"x","b":"y"}', $this->content('contract', 1));
+        self::assertSame('{"a":"x","b":"y"}', $this->contentOf('contract', 1));
     }
 
     #[DataProvider('ways')]
@@ -208,7 +211,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
             }
 
             $this->changeType($new);
-            $this->forget('contract');
+            $this->forgetType('contract');
         }
     }
 
@@ -284,7 +287,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertContains('a,b,c,id', $this->tables('contract')['data_v1'][1]);
-        self::assertStringContainsString(\sprintf('"c":"%s"', $longest), (string) $this->content('contract', 1));
+        self::assertStringContainsString(\sprintf('"c":"%s"', $longest), (string) $this->contentOf('contract', 1));
     }
 
     /** What the first one left wider is in the way of the second, whatever the order of the fields. */
@@ -318,7 +321,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame(['found,id', 'id', 'longer,id', 'new,id', 'optional,id'], $this->tables('contract')['data_v1'][1]);
-        self::assertSame($object, $this->content('contract', 1));
+        self::assertSame($object, $this->contentOf('contract', 1));
         $this->write($this->connection, 'contract', 2, \sprintf('{"longer":"%s","outgrown":"%s"}', str_repeat('x', 200), str_repeat('x', 5000)));
     }
 
@@ -332,7 +335,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
             $this->write($this->connection, 'contract', $number, \sprintf('{"size":%d,"title":"old"}', $number));
         }
 
-        $page = $this->listObjects()(new TypeName('contract'), new ListParameters('', '', 'size', '', new PageSize(2)));
+        $page = $this->listObjects()(Readers::ofAll('contract', 'unit'), new TypeName('contract'), new ListParameters('', '', 'size', '', new PageSize(2)));
         $new = [$former[0], ['max_length' => 50, 'filterable' => true] + $former[1], ['name' => 'note', 'kind' => 'text', 'max_length' => 20, 'filterable' => true], ['name' => 'place', 'kind' => 'structure', 'fields' => [self::CITY]], ['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'integer', 'filterable' => true]]];
 
         // WHEN
@@ -348,8 +351,8 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
         // THEN
         self::assertSame([1], $this->numbers(self::filter("note == 'x' and place.city == 'Lublin'")));
         self::assertSame([1, 3, 2], $this->numbers(new ListParameters('', '', '-note', '', new PageSize(10))));
-        $revisions = new DbalRevisionReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser()));
-        $shown = static fn(int $number): ?string => $revisions->find($type, new ObjectId(self::id(1)), new RevisionNumber($number))?->content?->toJson();
+        $revisions = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()));
+        $shown = static fn(int $number): ?string => $revisions->find(VisibleType::everything($type), new ObjectId(self::id(1)), new RevisionNumber($number))?->content?->toJson();
         self::assertSame(['{"size":1,"title":"old"}', '{"size":1,"title":"longer than before","note":"x","place":{"city":"Lublin"},"tags":[7]}'], [$shown(1), $shown(2)]);
         self::assertSame([[1, 0], [1, 1]], $this->connection->fetchAllNumeric('SELECT type_major, type_minor FROM data_contract_revisions WHERE object_id = ? ORDER BY rev', [self::id(1)]));
 
@@ -360,9 +363,9 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame([3, 2, 3], [$restored, $deleted, $back]);
-        self::assertSame(['{"size":1,"title":"old"}', '{"size":2,"title":"old"}'], [$this->content('contract', 1), $this->content('contract', 2)]);
+        self::assertSame(['{"size":1,"title":"old"}', '{"size":2,"title":"old"}'], [$this->contentOf('contract', 1), $this->contentOf('contract', 2)]);
         self::assertCount(7, new DbalChangeReader($this->connection)->list($type, new PageSize(100), null));
-        $audited = new DbalAuditReader($this->connection)->list($type, new ObjectId(self::id(1)), new PageSize(100), null);
+        $audited = new DbalAuditReader($this->connection, new ObjectQueryCompiler($this->connection))->list(VisibleType::everything($type), new ObjectId(self::id(1)), new PageSize(100), null);
         self::assertSame([4, 4, 2], array_values(array_map(static fn(AuditEntry $entry): int => iterator_count($entry->fields), iterator_to_array($audited))));
         self::assertTrue(new DbalTypeRepository($this->connection, new TypeDefinitionParser())->definitionIn($type, TypeVersion::first())->equals($first->definition));
         self::assertSame(['active', 'former'], $this->connection->fetchFirstColumn('SELECT state FROM type_versions v JOIN types t ON t.id = v.type_id WHERE t.name = ? ORDER BY state', ['contract']));
@@ -408,8 +411,8 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
             self::assertSame('1.1', $this->type('contract')->version->toString());
             self::assertSame($this->tables('book'), $this->tables('contract'), \sprintf('After %d statements.', $statements));
             self::assertSame([2, 2], [$this->rows('data_contract_v1'), $this->rows('data_contract_v1_place')]);
-            self::assertSame([self::json('{"a":"y","b":"99"}'), self::json('{"a":"z","b":"99"}')], [$this->content('contract', 2), $this->content('contract', 3)]);
-            $this->forget('contract');
+            self::assertSame([self::json('{"a":"y","b":"99"}'), self::json('{"a":"z","b":"99"}')], [$this->contentOf('contract', 2), $this->contentOf('contract', 3)]);
+            $this->forgetType('contract');
         }
 
         // SQLite does all of it in one transaction.
@@ -449,7 +452,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
                 self::assertFalse($this->write($this->connection, 'contract', 1, self::json('{"a":"x","b":"99","place":3,"c":true}')));
             }
 
-            $this->forget('contract');
+            $this->forgetType('contract');
         }
     }
 
@@ -476,7 +479,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame([1, 1], [$this->rows('data_contract_v1'), $this->rows('data_contract_v1_place')]);
-        self::assertSame(self::json('{"a":"x","b":"99"}'), $this->content('contract', $number));
+        self::assertSame(self::json('{"a":"x","b":"99"}'), $this->contentOf('contract', $number));
         self::assertSame([$number], $this->numbers(self::filter('place.city == null')));
         self::assertSame(!$this->isSqlite(), $steps > 10);
         $breaking->close();
@@ -620,7 +623,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
         $this->write($this->connection, 'unit', 3, self::json('{"above":"1","contract":"2"}'));
 
         // THEN
-        self::assertSame(self::json('{"above":"1","contract":"2"}'), $this->content('unit', 3));
+        self::assertSame(self::json('{"above":"1","contract":"2"}'), $this->contentOf('unit', 3));
     }
 
     public function testWhoStillKnowsTheFormerDefinitionIsAskedToReadAgain(): void
@@ -657,7 +660,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
                 $this->changeType(self::definitionOf('contract', [$new]));
             }
 
-            return $snapshot->read(ObjectQuery::one($former, new ObjectId(self::id(1))));
+            return $snapshot->read(ObjectQuery::one(VisibleType::everything($former), new ObjectId(self::id(1))));
         });
 
         // THEN
@@ -732,7 +735,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
     {
         $numbers = [];
 
-        foreach ($this->listObjects()(new TypeName('contract'), $parameters)->objects as $object) {
+        foreach ($this->listObjects()(Readers::ofAll('contract', 'unit'), new TypeName('contract'), $parameters)->objects as $object) {
             $numbers[] = (int) substr($object->view->id->value, -12);
         }
 

@@ -23,6 +23,11 @@ final readonly class GivenValues implements \IteratorAggregate
         $this->values = array_values($values);
     }
 
+    public function of(ParameterName $parameter): ?GivenValue
+    {
+        return array_find($this->values, static fn(GivenValue $value): bool => $value->parameter->value === $parameter->value);
+    }
+
     public function getIterator(): \Traversable
     {
         return new \ArrayIterator($this->values);

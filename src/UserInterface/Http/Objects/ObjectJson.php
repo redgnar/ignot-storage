@@ -13,16 +13,18 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\MaskedField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Value\FieldValue;
 use App\Domain\Types\Value\FieldValues;
 use App\Domain\Types\Value\FileValue;
 use App\Domain\Types\Value\ListValue;
+use App\Domain\Types\Value\MaskedValue;
 use App\Domain\Types\Value\StructureValue;
 use Ingot\JsonPointer;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-/** An object in an answer. Its "content" can be sent back as it is. */
+/** An object in an answer. Its "content" can be sent back as it is, unless something of it is masked. */
 final class ObjectJson
 {
     /**
@@ -43,8 +45,7 @@ final class ObjectJson
             'revision' => $object->view->revision->value,
             'created' => self::authorship($object->view->created),
             'changed' => self::authorship($object->view->changed),
-            'content' => self::shown($object),
-        ];
+        ] + self::withMasks(self::shown($object));
     }
 
     /** @return array<string, mixed> */
@@ -52,7 +53,7 @@ final class ObjectJson
     {
         return ['id' => $view->id->value]
             + self::revision($view->revision->number, $view->revision->authorship, $view->revision->restoredFrom)
-            + ['content' => $view->revision->content === null ? null : self::content($view->revision->content->values, $view->shown)];
+            + ($view->revision->content === null ? ['content' => null] : self::withMasks(self::content($view->revision->content->values, $view->shown)));
     }
 
     /** @return array{revision: int, changed: array{at: string, by: string}, restored_from: int|null} */
@@ -83,6 +84,46 @@ final class ObjectJson
     }
 
     /**
+     * An opened object has no place where a member could not be taken for one of its fields, so the masks of all are named beside the content.
+     *
+     * @param array<string, mixed> $content
+     *
+     * @return array{content: array<mixed>, masked?: list<string>}
+     */
+    private static function withMasks(array $content): array
+    {
+        $masked = [];
+        $content = self::masksIn($content, '', $masked);
+
+        return $masked === [] ? ['content' => $content] : ['content' => $content, 'masked' => $masked];
+    }
+
+    /**
+     * @param array<mixed> $values
+     * @param string $within a JSON Pointer
+     * @param list<string> $masked
+     *
+     * @return array<mixed>
+     */
+    private static function masksIn(array $values, string $within, array &$masked): array
+    {
+        foreach ($values as $name => $value) {
+            $at = $within . '/' . $name;
+
+            if ($value instanceof MaskedValue) {
+                $values[$name] = $value->toJson();
+                $masked[] = $at;
+            } elseif (\is_array($value)) {
+                $values[$name] = self::masksIn($value, $at, $masked);
+            } elseif ($value instanceof \stdClass) {
+                $values[$name] = (object) self::masksIn((array) $value, $at, $masked);
+            }
+        }
+
+        return $values;
+    }
+
+    /**
      * @param ShownObject|null $holder null when nothing is opened
      *
      * @return array<string, mixed>
@@ -103,11 +144,19 @@ final class ObjectJson
     {
         $field = $selected->field;
 
+        if ($field instanceof MaskedField && $field->field instanceof ListField && $value === null) {
+            return [];
+        }
+
         if ($field instanceof ListField) {
+            $inside = $selected->inside ?? SelectedFields::all($field->fields());
             $entries = [];
 
             foreach ($value instanceof ListValue ? $value->entries : [] as $position => $entry) {
-                $entries[] = self::entry($entry, $selected, $holder, $at->append($position));
+                $entries[] = $entry instanceof StructureValue
+                    // The empty fields of a thousand entries would make it too large to be sent back.
+                    ? (object) array_filter(self::content($entry->values, $inside, $holder, $at->append($position)), static fn(mixed $one): bool => $one !== null)
+                    : self::simple($entry, $selected, $holder, $at->append($position));
             }
 
             return $entries;
@@ -120,16 +169,6 @@ final class ObjectJson
         return self::simple($value, $selected, $holder, $at);
     }
 
-    private static function entry(FieldValue $entry, SelectedField $selected, ?ShownObject $holder, JsonPointer $at): mixed
-    {
-        if ($entry instanceof StructureValue && $selected->inside !== null) {
-            // The empty fields of a thousand entries would make it too large to be sent back.
-            return (object) array_filter(self::content($entry->values, $selected->inside, $holder, $at), static fn(mixed $value): bool => $value !== null);
-        }
-
-        return self::simple($entry, $selected, $holder, $at);
-    }
-
     private static function simple(?FieldValue $value, SelectedField $selected, ?ShownObject $holder, JsonPointer $at): mixed
     {
         $opened = $selected->opened === null ? null : $holder?->openedAt($at);
@@ -139,7 +178,7 @@ final class ObjectJson
         }
 
         if (!$value instanceof FileValue) {
-            return $value?->toJson();
+            return $value instanceof MaskedValue ? $value : $value?->toJson();
         }
 
         $facts = $holder?->factsAt($at, $value->id);

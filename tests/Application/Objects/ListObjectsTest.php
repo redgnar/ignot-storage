@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
+use App\Application\Access\VisibleTypes;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\GetObject;
 use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
+use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\ObjectPage;
+use App\Application\Objects\ObjectSort;
+use App\Application\Objects\PageCursor;
+use App\Application\Objects\PagePosition;
 use App\Application\Objects\QueryFinding;
 use App\Application\Objects\ReadSelection;
 use App\Application\Objects\Selection\SelectedField;
@@ -20,9 +25,12 @@ use App\Application\PageSize;
 use App\Application\Types\GetType;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Types\Exception\ValueNotValid;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Tests\Application\Access\Readers;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
 use App\Tests\Application\Objects\Filter\FilterConditions;
@@ -132,6 +140,21 @@ final class ListObjectsTest extends DefinitionTestCase
         }
     }
 
+    public function testACursorNeverSaysWhichTypeAReferencePointsAt(): void
+    {
+        // GIVEN
+        $field = LocatedField::find(self::parse([self::field(['name' => 'to', 'kind' => 'reference', 'to' => 'secret'])])->fields, 'to');
+        self::assertInstanceOf(LocatedField::class, $field);
+        $read = static fn(string $value): PagePosition => PageCursor::read(self::cursor(\sprintf('["to","%s","%s",1]', $value, self::id(1))), new ObjectSort($field), new MajorVersion(1));
+        self::assertSame(self::id(2), $read(self::id(2))->value?->toJson());
+
+        // THEN
+        $this->expectException(ValueNotValid::class);
+
+        // WHEN
+        $read('/objects/secret/' . self::id(2));
+    }
+
     public function testACursorCarriesAnyText(): void
     {
         // WHEN
@@ -145,19 +168,19 @@ final class ListObjectsTest extends DefinitionTestCase
     public function testAnObjectThatIsNotThereIsNotFound(): void
     {
         // GIVEN
-        $get = new GetObject(new GetType($this->types), new SelectionParser(new GetType($this->types), $this->objects), new ReadSelection($this->objects), $this->objects);
+        $get = new GetObject(new VisibleTypes(new GetType($this->types)), new SelectionParser(new VisibleTypes(new GetType($this->types)), $this->objects), new ReadSelection($this->objects), $this->objects);
 
         // THEN
-        self::assertSame(self::id(4), $get(new TypeName('customer'), new ObjectId(self::id(4)))->view->id->value);
+        self::assertSame(self::id(4), $get(Readers::ofAll('customer'), new TypeName('customer'), new ObjectId(self::id(4)))->view->id->value);
         $this->expectException(ObjectNotFound::class);
 
         // WHEN
-        $get(new TypeName('customer'), new ObjectId(self::id(5)));
+        $get(Readers::ofAll('customer'), new TypeName('customer'), new ObjectId(self::id(5)));
     }
 
     private function list(string $fields = '', string $sort = '', string $cursor = '', int $size = 50, string $filter = '', string $type = 'customer'): ObjectPage
     {
-        return new ListObjects(new GetType($this->types), new SelectionParser(new GetType($this->types), $this->objects), new ReadSelection($this->objects))(new TypeName($type), new ListParameters($fields, $filter, $sort, $cursor, new PageSize($size)));
+        return new ListObjects(new VisibleTypes(new GetType($this->types)), new SelectionParser(new VisibleTypes(new GetType($this->types)), $this->objects), new ReadSelection($this->objects))(Readers::ofAll('customer', 'order'), new TypeName($type), new ListParameters($fields, $filter, $sort, $cursor, new PageSize($size)));
     }
 
     public function testAFilterIsPagedLikeAnythingElse(): void

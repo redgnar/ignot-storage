@@ -5,15 +5,21 @@ declare(strict_types=1);
 namespace App\Tests\Application\Access;
 
 use App\Application\Access\Exception\AccessTokenRefused;
-use App\Application\Access\FindAccessToken;
+use App\Application\Access\FindReader;
 use App\Application\Access\IssuedToken;
+use App\Application\Access\Reader;
+use App\Application\Access\RefusalReason;
 use App\Application\Access\RemoveEndedTokens;
 use App\Application\Access\WithdrawAccessToken;
-use App\Domain\Access\AccessToken;
 use App\Domain\Access\AccessTokenText;
+use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\GivenValue;
+use App\Domain\Access\ProfileName;
+use App\Domain\Types\TypeName;
+use App\Tests\Application\Access\Fake\InMemoryAccess;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class AccessTokensTest extends AccessTestCase
 {
@@ -22,7 +28,7 @@ final class AccessTokensTest extends AccessTestCase
         parent::setUp();
 
         $this->save('worker', '{"description": "A.", "parameters": ["unit", "city"], "types": {"contract": {"filter": "unit == given.unit and place.city in [given.city, \'x\'] and tags != given.city"}, "unit": {}}}');
-        $this->save('auditor', '{"description": "B.", "types": {"contract": {}}}');
+        $this->save('auditor', '{"description": "B.", "types": {"contract": {"classifications": {"public": "show"}}}}');
     }
 
     public function testATokenStandsForWhatWasAsked(): void
@@ -31,7 +37,7 @@ final class AccessTokensTest extends AccessTestCase
         $issued = $this->issue(\sprintf('{"profile": "worker", "actor": "u-17", "values": {"unit": "/objects/unit/%s", "city": "a"}}', self::UNIT));
 
         // THEN
-        $token = $this->find($issued->text);
+        $token = $this->tokens->find($issued->text->hash()) ?? self::fail('There is no token.');
         self::assertSame('2026-12-31 12:15:00', $issued->endsAt->format('Y-m-d H:i:s'));
         self::assertEquals($issued->endsAt, $token->endsAt);
         self::assertSame(['worker', 'u-17', null], [$token->grant->profile->value, $token->grant->actor->value, $token->grant->only]);
@@ -45,7 +51,7 @@ final class AccessTokensTest extends AccessTestCase
         $issued = $this->issue(self::forFile('contract', $file));
 
         // THEN
-        self::assertSame($file, $this->find($issued->text)->grant->only?->file->value);
+        self::assertSame($file, $this->find($issued->text)->only?->file->value);
         self::assertSame('2026-12-31 12:01:00', $issued->endsAt->format('Y-m-d H:i:s'));
     }
 
@@ -111,7 +117,7 @@ final class AccessTokensTest extends AccessTestCase
         $this->clock->modify('+60 seconds');
 
         // THEN
-        $messages = [];
+        $messages = $reasons = [];
 
         foreach ([$ended, $withdrawn, AccessTokenText::random()] as $text) {
             try {
@@ -119,11 +125,13 @@ final class AccessTokensTest extends AccessTestCase
                 self::fail('The token was accepted.');
             } catch (AccessTokenRefused $refusal) {
                 $messages[] = $refusal->getMessage();
+                $reasons[] = [$refusal->reason, $refusal->profile?->value];
             }
         }
 
-        self::assertSame(array_fill(0, 3, 'The access token is not valid.'), $messages);
-        self::assertSame('auditor', $this->find($valid)->grant->profile->value);
+        self::assertSame(array_fill(0, 3, 'Reading needs a valid access token.'), $messages);
+        self::assertSame([[RefusalReason::TokenEnded, 'auditor'], [RefusalReason::TokenUnknown, null], [RefusalReason::TokenUnknown, null]], $reasons);
+        self::assertNotNull($this->find($valid)->ruleOf(new TypeName('contract')));
     }
 
     public function testOnlyTokensThatHaveEndedAreRemoved(): void
@@ -139,9 +147,82 @@ final class AccessTokensTest extends AccessTestCase
         self::assertNotNull($this->tokens->find($valid->hash()));
     }
 
-    private function find(AccessTokenText $text): AccessToken
+    public function testOnlyATokenForAFileIsTakenFromAnAddress(): void
     {
-        return new FindAccessToken($this->tokens, $this->clock)($text);
+        // GIVEN
+        $file = $this->issue(self::forFile('contract', 'scan'))->text;
+        $usual = $this->issue('{"profile": "auditor", "actor": "u-17"}')->text;
+
+        // THEN
+        self::assertSame('scan', $this->find($file, true)->only?->file->value);
+        self::assertSame('scan', $this->find($file)->only?->file->value);
+        $this->expectExceptionObject(new AccessTokenRefused(RefusalReason::TokenInAddress));
+
+        // WHEN
+        $this->find($usual, true);
+    }
+
+    public function testATokenWithoutAValueItsProfileAsksForNowIsRefused(): void
+    {
+        // GIVEN
+        $token = $this->issue('{"profile": "auditor", "actor": "u-17"}')->text;
+        $this->save('auditor', '{"description": "B.", "types": {"contract": {}, "unit": {}}}');
+        self::assertNotNull($this->find($token)->ruleOf(new TypeName('unit')));
+        $this->save('auditor', '{"description": "B.", "parameters": ["n"], "types": {"contract": {"filter": "number == given.n"}, "unit": {}}}');
+
+        // THEN
+        $this->expectException(AccessTokenRefused::class);
+
+        // WHEN
+        $this->find($token);
+    }
+
+    /** @param list<string> $expected */
+    #[DataProvider('changedTypes')]
+    public function testAProfileThatNoLongerFitsItsTypeGetsNoTokens(string $rule, array $expected): void
+    {
+        // GIVEN
+        $this->profiles->save(new AccessDocuments()->profile(\sprintf('{"description": "B.", "parameters": ["n"], "types": {"unit": {}, "contract": %s}}', $rule))->named(new ProfileName('auditor')));
+
+        // THEN
+        self::assertRefused($expected, fn(): IssuedToken => $this->issue('{"profile": "auditor", "actor": "u-17", "values": {"n": 100}}'));
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function changedTypes(): iterable
+    {
+        $gone = '/profile token.profile_does_not_fit "auditor"';
+
+        yield 'a filter with a field that is gone' => ['{"filter": "colour == given.n"}', [$gone]];
+        yield 'a filter with a value its field cannot have now' => ['{"filter": "number == 100"}', [$gone]];
+        yield 'a rule for a field that is gone' => ['{"filter": "number == given.n", "fields": {"colour": "hide"}}', [$gone, '/values/n token.value_not_valid 100']];
+        yield 'both' => ['{"filter": "colour == given.n", "fields": {"colour": "hide"}}', [$gone]];
+    }
+
+    #[TestWith(['"scan": "hide"', 'scan'])]
+    #[TestWith(['"scan": "mask"', 'scan'])]
+    #[TestWith(['"place.plan": "hide"', 'place.plan'])]
+    #[TestWith(['"place": "mask"', 'place.plan'])]
+    #[TestWith(['', 'scan', 'internal'])]
+    public function testAFileThatIsNotShownGetsNoToken(string $fields, string $file, string $shown = 'public'): void
+    {
+        // GIVEN
+        $this->save('auditor', \sprintf('{"description": "B.", "types": {"contract": {"classifications": {"%s": "show"}, "fields": {%s}}}}', $shown, $fields));
+
+        // WHEN
+        $messages = [];
+
+        foreach ([$file, 'nothing'] as $asked) {
+            [$messages[]] = self::assertRefused([\sprintf('/only/file token.not_one_file "%s"', $asked)], fn(): IssuedToken => $this->issue(self::forFile('contract', $asked)));
+        }
+
+        // THEN
+        self::assertSame($messages[1], strtr($messages[0], [$file => 'nothing']));
+    }
+
+    private function find(AccessTokenText $text, bool $inAddress = false): Reader
+    {
+        return new FindReader(new InMemoryAccess($this->tokens, $this->profiles), $this->clock)($text, $inAddress);
     }
 
     private static function forFile(string $type, string $file, int $seconds = 0): string

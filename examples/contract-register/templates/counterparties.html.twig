@@ -2,18 +2,18 @@
 {% import 'macros.html.twig' as show %}
 {% block title %}Counterparties{% endblock %}
 {% block main %}
-    {% set sort = parameters.get('sort', 'name') %}
     <h1>Counterparties</h1>
+    {% if reader.chosen.profile.showsEverything %}<p><a href="{{ path('new', {section: 'counterparties'}) }}">New counterparty</a></p>{% endif %}
     <form>
         {% if parameters.get('sort') %}<input type="hidden" name="sort" value="{{ parameters.get('sort') }}">{% endif %}
-        <label>Name begins with <input name="name" value="{{ parameters.get('name') }}"></label>
+        {% if shown.comparable('name') %}<label>Name begins with <input name="name" value="{{ parameters.get('name') }}"></label>{% endif %}
         {{ show.choice('kind', 'Kind', {person: 'person', company: 'company'}, parameters.get('kind')) }}
         {{ show.choice('unit', 'Unit', units, parameters.get('unit')) }}
         <label>Tag <input name="tag" value="{{ parameters.get('tag') }}"></label>
         <button>Show</button>
     </form>
     <div class="table"><table>
-        <thead><tr><th>{{ show.order('counterparties', parameters, 'name', 'Name', sort) }}</th><th>Kind</th><th>Unit</th><th>{{ show.order('counterparties', parameters, 'known_since', 'Known since', sort) }}</th><th>Tags</th></tr></thead>
+        <thead><tr><th>{{ shown.comparable('name') ? show.order('counterparties', parameters, 'name', 'Name', sort) : 'Name' }}</th><th>Kind</th><th>Unit</th><th>{{ show.order('counterparties', parameters, 'known_since', 'Known since', sort) }}</th><th>Tags</th></tr></thead>
         <tbody>
         {% for one in page.objects %}
             <tr>
@@ -24,7 +24,7 @@
                 <td>{% for tag in one.content.tags %}<span class="tag">{{ tag }}</span> {% endfor %}</td>
             </tr>
         {% else %}
-            <tr><td colspan="5" class="empty">None. The letters have to be in the same case: “Now” finds Nowak, “now” does not.</td></tr>
+            <tr><td colspan="5" class="empty">None.{% if parameters.get('name') %} The letters have to be in the same case: “Now” finds Nowak, “now” does not.{% endif %}</td></tr>
         {% endfor %}
         </tbody>
     </table></div>

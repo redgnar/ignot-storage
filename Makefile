@@ -103,6 +103,7 @@ example: databases ## A store of its own with a made-up register, and pages to l
 	$(EXAMPLE_STORE) bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 	docker compose up -d --wait --force-recreate --no-deps example-store
 	$(EXAMPLE) bin/console register:types
+	$(EXAMPLE) bin/console register:profiles
 	$(EXAMPLE) bin/console register:generate --counterparties=$(COUNTERPARTIES)
 	$(EXAMPLE) env APP_ENV=prod bin/console cache:clear
 	docker compose up -d --force-recreate --no-deps example

@@ -11,7 +11,7 @@ use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Twig\Environment;
 
-/** Shows a refusal as a page with what the store said. */
+/** Shows a refusal as a page, with what the store said if it was the store. */
 final readonly class RefusedByTheStore
 {
     public function __construct(private Environment $twig) {}
@@ -25,7 +25,11 @@ final readonly class RefusedByTheStore
             $event->setResponse(new Response($this->twig->render('refused.html.twig', ['status' => 503, 'reasons' => ['The store does not answer. Is it running?']]), 503));
         }
 
-        if ($refusal instanceof StoreRefused && \in_array($refusal->status, [400, 404, 410, 503], true)) {
+        if ($refusal instanceof NotEverythingShown) {
+            $event->setResponse(new Response($this->twig->render('refused.html.twig', ['status' => 403, 'reasons' => ['Your profile does not show everything. What it hides or masks would be lost when this is saved. Choose the whole register to change something.']]), 403));
+        }
+
+        if ($refusal instanceof StoreRefused && ($refusal->status < 500 || $refusal->status === 503)) {
             $event->setResponse(new Response($this->twig->render('refused.html.twig', ['status' => $refusal->status, 'reasons' => $refusal->reasons()]), $refusal->status));
         }
     }

@@ -1,7 +1,13 @@
 {% extends 'base.html.twig' %}
-{% set titles = {400: 'The store does not take this', 404: 'Not found', 410: 'Deleted', 503: 'The store is busy, or the list takes too long'} %}
-{% block title %}{{ titles[status] }}{% endblock %}
+{% set titles = {400: 'The store does not take this', 403: 'Not allowed', 404: 'Not found', 410: 'Deleted', 503: 'The store is busy, or the list takes too long'} %}
+{% set request = app.request %}
+{% block title %}{{ titles[status] ?? 'The store refused this' }}{% endblock %}
 {% block main %}
-    <h1>{{ titles[status] }}</h1>
+    <h1>{{ titles[status] ?? 'The store refused this' }}</h1>
     <ul>{% for reason in reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+    {% if status == 503 and not request.methodSafe %}<p>Reload this page to send it again. What is sent twice is done once.</p>{% endif %}
+    {% if status == 410 and request.attributes.has('section') and request.attributes.has('id') %}
+        {% set section = request.attributes.get('section') %}
+        <p><a href="{{ path('history', {section: section.value ?? section, id: request.attributes.get('id')}) }}">Its history</a></p>
+    {% endif %}
 {% endblock %}

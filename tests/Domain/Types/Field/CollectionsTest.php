@@ -14,6 +14,8 @@ use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\IntegerField;
+use App\Domain\Types\Field\MaskedField;
+use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Field\TextField;
 use App\Domain\Types\TypeDefinition;
 use App\Tests\Domain\Types\DefinitionTestCase;
@@ -37,6 +39,7 @@ final class CollectionsTest extends DefinitionTestCase
     public static function acceptedFields(): iterable
     {
         yield 'as many as allowed' => [self::integers(100, 32)];
+        yield 'as many structures as allowed, and masked fields' => [[...array_map(static fn(int $number): StructureField => new StructureField(new FieldName('s' . $number), new Classification('public'), new Description('A field.'), new Fields(...self::integers(1, 0))), range(1, 10)), ...array_map(static fn(int $number): MaskedField => new MaskedField(new IntegerField(new FieldName('m' . $number), new Classification('public'), new Description('A field.'))), range(1, 11))]];
         yield 'as much filterable text as allowed' => [[...self::texts(5), self::choice(), self::text('last', 161), self::text('plain', 1000, false)]];
     }
 

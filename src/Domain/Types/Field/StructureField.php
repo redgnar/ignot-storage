@@ -24,4 +24,10 @@ final class StructureField extends Field
         $fields->checkInside($required);
         parent::__construct($name, $classification, $description, $required);
     }
+
+    /** What somebody sees of it. They can miss a value that is required when nothing they see is. */
+    public function showing(Fields $fields): self
+    {
+        return clone($this, ['fields' => $fields, 'required' => $this->required && $fields->fillAsMuchAs($this->fields)]);
+    }
 }

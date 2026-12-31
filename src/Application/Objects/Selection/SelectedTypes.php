@@ -4,43 +4,70 @@ declare(strict_types=1);
 
 namespace App\Application\Objects\Selection;
 
+use App\Application\Access\Exception\AccessTokenRefused;
+use App\Application\Access\Exception\TokenForOneFile;
+use App\Application\Access\Exception\TypeNotReadable;
+use App\Application\Access\Reader;
+use App\Application\Access\VisibleType;
+use App\Application\Access\VisibleTypes;
+use App\Application\Objects\PointingField;
 use App\Application\Objects\Port\PointingFieldReader;
 use App\Application\Types\Exception\TypeNotFound;
-use App\Application\Types\GetType;
 use App\Domain\Types\Field\OnDelete;
-use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 
 /** The types of one selection, each of them read once. */
 final class SelectedTypes
 {
-    /** @var array<string, Type> */
+    /** @var array<string, VisibleType|null> */
     private array $types = [];
 
-    /** @var array<string, array<string, Type>> */
+    /** @var array<string, array<string, PointingField>> */
     private array $dependents = [];
 
-    public function __construct(private readonly GetType $getType, private readonly PointingFieldReader $pointing) {}
+    public function __construct(private readonly Reader $reader, private readonly VisibleTypes $visible, private readonly PointingFieldReader $pointing) {}
 
-    /** @throws TypeNotFound */
-    public function named(TypeName $name): Type
+    /**
+     * @return VisibleType|null null when it does not exist for who reads
+     *
+     * @throws TypeNotReadable
+     * @throws TokenForOneFile
+     * @throws AccessTokenRefused
+     */
+    public function named(TypeName $name): ?VisibleType
     {
-        return $this->types[$name->value] ??= ($this->getType)($name);
+        if (!\array_key_exists($name->value, $this->types)) {
+            try {
+                $this->types[$name->value] = $this->visible->find($this->reader, $name);
+            } catch (TypeNotFound) {
+                $this->types[$name->value] = null;
+            }
+        }
+
+        return $this->types[$name->value];
     }
 
-    /** The type of this name whose objects depend on those of another. */
-    public function dependent(string $name, TypeName $on): ?Type
+    /**
+     * The type of this name whose objects depend on those of another.
+     *
+     * @throws TypeNotReadable
+     * @throws TokenForOneFile
+     * @throws AccessTokenRefused
+     */
+    public function dependent(string $name, TypeName $on): ?VisibleType
     {
         if (!isset($this->dependents[$on->value])) {
             $this->dependents[$on->value] = [];
 
             foreach ($this->pointing->fields($on) as $field) {
                 if ($field->onDelete === OnDelete::Cascade) {
-                    $this->dependents[$on->value][$field->type->definition->name->value] = $field->type;
+                    $this->dependents[$on->value][$field->type->definition->name->value] = $field;
                 }
             }
         }
 
-        return $this->dependents[$on->value][$name] ?? null;
+        $field = $this->dependents[$on->value][$name] ?? null;
+
+        return $field === null ? null : $this->visible->through($this->reader, $field);
     }
 }
