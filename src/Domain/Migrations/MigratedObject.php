@@ -1,0 +1,22 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Migrations;
+
+use App\Domain\Objects\ObjectContent;
+use App\Domain\Types\Field\FieldPath;
+use Ingot\Error\ErrorReport;
+
+/** What a migration makes of one object: its new content, or everything that is wrong with it. */
+final readonly class MigratedObject
+{
+    /** @var list<FieldPath> of the new definition, whose values did not fit and were left out */
+    public array $emptied;
+
+    /** @param ObjectContent|null $content null when it does not pass */
+    public function __construct(public ?ObjectContent $content, public ErrorReport $findings, FieldPath ...$emptied)
+    {
+        $this->emptied = array_values($emptied);
+    }
+}
