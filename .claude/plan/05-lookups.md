@@ -33,7 +33,8 @@ On 2026-12-31, on copies of the 1.5 million contracts of the example. The first 
 
 - MariaDB ran with its default memory, which is far smaller than the table. More would help the first column. It chose the index by itself in every case.
 - One key on MariaDB has at most 3072 bytes: three texts of 243 characters with a number and the id fit.
-- **Not measured yet:** what a lookup costs a write. Block 1 does it.
+- **A write costs 0.01 to 0.03 ms more for each lookup**, on every database: rows of the shape of a contract, one at a time, into a table of 200 000 with eight indexes, the same rows with
+  and without the lookup in turns. PostgreSQL 0.18 and 0.19 ms, MariaDB 0.27 and 0.29, SQLite 0.08 and 0.10 for a new row. Changing the status alone was 0.25 and 0.25, 0.18 and 0.21, 0.01 and 0.03.
 
 ## Decided by the owner
 
@@ -75,3 +76,11 @@ A database chooses an index by its statistics, so an old picture of a table can 
 ## Order
 
 Started at once, on top of the chain with files, because both change the tables of a type and the documentation of a definition. Merged after it. The example's block 2, "Looking up", comes after this one.
+
+## What the building corrected
+
+### Block 1
+
+- **Two lookups with the same fields in the same order are one**, wherever `sort` begins, because one index serves both. The second is a finding.
+- **A lookup of one field is a finding too**, instead of an index nobody needs.
+- **An index is named after its fields**, not after its place in the list, so that block 2 can add and remove one without touching the others.
