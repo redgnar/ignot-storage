@@ -1,6 +1,6 @@
 # 06 — access profiles: who sees which objects and which fields
 
-**Status: draft, waits for the owner.** Requirements: [`docs/prd.md`](../../docs/prd.md), "Profiles". How a block is executed is in `CLAUDE.md`, "Executing a plan".
+**Status: the three questions are decided, the plan waits for the owner's start.** Requirements: [`docs/prd.md`](../../docs/prd.md), "Profiles". How a block is executed is in `CLAUDE.md`, "Executing a plan".
 
 Done when two callers with different profiles send the same request and get different objects and differently masked fields, and when a test that walks every endpoint finds no way to learn what a
 profile keeps back.
@@ -33,7 +33,9 @@ A caller says with each request which profile it acts under. The profile says, f
 - **`show`, `mask` or `hide`** for each classification, and for a single field where it differs from its classification.
 - **A profile is replaced as a whole** with `PUT /profiles/{name}`, and holds from the next request.
 
-## To be decided by the owner
+## Decided by the owner
+
+All three on 2026-12-31, as proposed.
 
 1. **What happens to a request that names no profile?**
    - **It is refused, always (proposed).** Whoever may see everything says so with a profile that shows everything. A forgotten header then never opens the store. Every client has to send one more header,
