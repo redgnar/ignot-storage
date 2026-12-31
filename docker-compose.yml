@@ -4,7 +4,7 @@ services:
       context: docker
       args:
         PHP_VERSION: ${PHP_VERSION:-8.5}
-    image: ignot-storage-dev:${PHP_VERSION:-8.5}
+    image: ${COMPOSE_PROJECT_NAME}-dev:${PHP_VERSION:-8.5}
     working_dir: /app
     environment:
       DOOR: ${DOOR:-management}
@@ -31,7 +31,7 @@ services:
 
   # The store of the example, with a database of its own: make example
   example-store:
-    image: ignot-storage-dev:${PHP_VERSION:-8.5}
+    image: ${COMPOSE_PROJECT_NAME}-dev:${PHP_VERSION:-8.5}
     working_dir: /app
     command: rr serve
     environment:
@@ -55,7 +55,7 @@ services:
 
   # The pages of the example, for this machine only: make example
   example:
-    image: ignot-storage-dev:${PHP_VERSION:-8.5}
+    image: ${COMPOSE_PROJECT_NAME}-dev:${PHP_VERSION:-8.5}
     working_dir: /app/examples/contract-register
     command: php -S 0.0.0.0:8000 -t public public/index.php
     environment:
