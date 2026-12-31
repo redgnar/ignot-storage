@@ -202,7 +202,6 @@ Left for the block after it:
 - **The example changes the type of its contracts twice**: a date is added in place, and a migration gives a field another name and turns a text into a number. Its pages ask the definition which names there are, so the same program works before, during and after.
   A form that was open comes back in the new fields with what was typed, and nobody loses an entry.
 - **A store from before block 3 could not write some objects any more.** A type that depends on two others kept `owner_id` as required in its registry, also after a migration made another reference the owner. `app:types:check` named it on the copy of an old store, which no test had. A schema migration corrects it.
-- **The former content is not kept anywhere once an object is erased**, so the comparison before and after was made with a copy of the whole database.
 - **The definition a page was asked with can be the former one.** The only refusals in 247 000 reads were 12 of the code `400` for a field with its former name, right after the switch. The client asks for the definition again.
 
 Measured with a copy of a register of 1 499 550 contracts, with six readers of three profiles and two writers of other types, on a machine that others used too:
