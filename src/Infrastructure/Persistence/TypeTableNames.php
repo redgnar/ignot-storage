@@ -58,7 +58,7 @@ final class TypeTableNames
     {
         $names = array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($lookup->fields(), false));
 
-        return \sprintf('lk%s_%s', hash('crc32b', implode(',', $names)), $table);
+        return \sprintf('lk%s_%s', hash('xxh64', implode(',', $names)), $table);
     }
 
     public static function foreignKey(string $table): string

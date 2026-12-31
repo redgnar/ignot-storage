@@ -219,7 +219,7 @@ This keeps the active contracts of a unit in the order of their end fast: `GET /
 - **The same lookup serves the other direction** (`sort=-ends_on`), **a range of the last field** (`ends_on < '2031-01-01'`), and a list that uses only its first fields.
   So put first what most lists compare.
 - **It changes the speed and nothing else.** Every filter and order is allowed without it too, and no request names it.
-- The fields are `filterable` ones of the type itself, not of a `structure` or a `list`. Counted as for `filterable`, they can have 700 characters together.
+- The fields are `filterable` ones of the type itself, not of a `structure` or a `list`. Counted as for `filterable`, they can have 650 characters together.
 - Each lookup takes space and makes every write a little slower, so name the lists somebody waits for.
 
 ## Refusals

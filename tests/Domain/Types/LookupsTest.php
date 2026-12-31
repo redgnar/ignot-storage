@@ -67,7 +67,7 @@ final class LookupsTest extends DefinitionTestCase
         yield 'a field twice' => [[['equal' => ['a', 'b', 'a'], 'sort' => 'b']], ['/lookups/0/equal/2 definition.duplicate_lookup_field', '/lookups/0/sort definition.duplicate_lookup_field'], 'The lookup has the field "a" already.'];
         yield 'one field' => [[['equal' => ['a']]], ['/lookups/0 definition.needless_lookup'], 'A lookup needs two fields: one alone is fast already.'];
         yield 'the same twice' => [[['equal' => ['a', 'b']], ['equal' => ['b', 'a']], ['equal' => ['a'], 'sort' => 'b']], ['/lookups/2 definition.duplicate_lookup'], 'It has the same fields in the same order as lookup 0.'];
-        yield 'too much text' => [[['equal' => ['long', 'longer', 'last'], 'sort' => 'ref']], ['/lookups/0 definition.too_much_lookup_text'], 'The fields of a lookup can have 700 characters together, counted as for "filterable"; these have 701.'];
+        yield 'too much text' => [[['equal' => ['long', 'longer', 'last'], 'sort' => 'ref']], ['/lookups/0 definition.too_much_lookup_text'], 'The fields of a lookup can have 650 characters together, counted as for "filterable"; these have 651.'];
         yield 'too many fields' => [[['equal' => ['a', 'b', 'c', 'long']]], ['/lookups/0/equal schema.maxItems']];
         yield 'no field' => [[['equal' => [], 'sort' => 'a']], ['/lookups/0/equal schema.minItems']];
         yield 'too many' => [array_fill(0, 9, ['equal' => ['a', 'b']]), ['/lookups schema.maxItems']];
@@ -76,7 +76,7 @@ final class LookupsTest extends DefinitionTestCase
     public function testAsMuchTextAsAllowedIsAccepted(): void
     {
         // WHEN
-        $definition = new TypeDefinitionParser()->parse(self::withLookups([['equal' => ['long', 'longer', 'last'], 'sort' => 'a'], ['equal' => ['long', 'longer', 'kind'], 'sort' => 'ref']]));
+        $definition = new TypeDefinitionParser()->parse(self::withLookups([['equal' => ['long', 'longer', 'exact'], 'sort' => 'a'], ['equal' => ['long', 'longer', 'kind'], 'sort' => 'ref']]));
 
         // THEN
         self::assertCount(2, $definition->lookups);
@@ -105,7 +105,7 @@ final class LookupsTest extends DefinitionTestCase
         yield 'an unknown field' => [static fn() => self::define(self::lookup(['a', 'x'])), 'A lookup needs filterable fields of the type itself, and "x" is none.'];
         yield 'a field that is not filterable' => [static fn() => self::define(self::lookup(['a', 'plain'])), 'A lookup needs filterable fields of the type itself, and "plain" is none.'];
         yield 'a structure' => [static fn() => self::define(self::lookup(['a', 'place'])), 'A lookup needs filterable fields of the type itself, and "place" is none.'];
-        yield 'too much text' => [static fn() => self::define(self::lookup(['long', 'longer', 'last'], 'ref')), 'The fields of a lookup can have 700 characters together.'];
+        yield 'too much text' => [static fn() => self::define(self::lookup(['long', 'longer', 'last'], 'ref')), 'The fields of a lookup can have 650 characters together.'];
     }
 
     public function testAsManyAsAllowedCanBeBuilt(): void
@@ -138,7 +138,7 @@ final class LookupsTest extends DefinitionTestCase
     {
         return self::document(['lookups' => $lookups, 'fields' => $fields ?? [
             ...array_map(static fn(string $name): \stdClass => self::field(['name' => $name, 'kind' => 'integer', 'filterable' => true]), ['a', 'b', 'c']),
-            ...array_map(static fn(string $name, int $length): \stdClass => self::field(['name' => $name, 'max_length' => $length, 'filterable' => true]), ['long', 'longer', 'last'], [255, 255, 155]),
+            ...array_map(static fn(string $name, int $length): \stdClass => self::field(['name' => $name, 'max_length' => $length, 'filterable' => true]), ['long', 'longer', 'last', 'exact'], [255, 255, 105, 140]),
             self::field(['name' => 'kind', 'kind' => 'choice', 'options' => ['a'], 'filterable' => true]),
             self::field(['name' => 'ref', 'kind' => 'reference', 'to' => 'other']),
             self::field(['name' => 'plain', 'kind' => 'integer']),

@@ -183,16 +183,19 @@ final class TypeTablesTest extends ConformanceTestCase
     {
         // GIVEN
         $fields = [
-            ...array_map(static fn(int $length): array => ['name' => 'f' . $length, 'kind' => 'text', 'max_length' => $length, 'filterable' => true], [255, 254, 191]),
-            ['name' => 'n', 'kind' => 'integer', 'filterable' => true],
+            ...array_map(static fn(int $length): array => ['name' => 'f' . $length, 'kind' => 'text', 'max_length' => $length, 'filterable' => true], [255, 254, 141]),
+            ['name' => 'n', 'kind' => 'decimal', 'precision' => 15, 'scale' => 7, 'filterable' => true],
         ];
-        $this->create(self::definition('order', $fields, lookups: [['equal' => ['f255', 'f254', 'f191'], 'sort' => 'n']]));
+        $this->create(self::definition('order', $fields, lookups: [['equal' => ['f255', 'f254', 'f141'], 'sort' => 'n']]));
+
+        // PostgreSQL compresses a text that repeats itself, and then looks at its size.
+        $text = static fn(int $length): string => implode('', array_map(static fn(int $place): string => mb_chr(0x20000 + ($place * $place * 31 + $place * 7919) % 42000), range($length, 2 * $length - 1)));
 
         // WHEN
-        $this->insert('data_order_v1', ['id' => $this->plantObject(1), 'n' => 1] + array_combine(['f255', 'f254', 'f191'], array_map(static fn(int $length): string => str_repeat('😀', $length), [255, 254, 191])));
+        $this->insert('data_order_v1', ['id' => $this->plantObject(1), 'n' => '12345678.1234567'] + array_combine(['f255', 'f254', 'f141'], array_map($text, [255, 254, 141])));
 
         // THEN
-        self::assertSame(1, (int) $this->connection->executeStatement("UPDATE data_order_v1 SET n = 2 WHERE f191 <> ''"));
+        self::assertSame(1, (int) $this->connection->executeStatement("UPDATE data_order_v1 SET n = 2 WHERE f141 <> ''"));
     }
 
     public function testFilesAreFoundByTheirObjectAndByTheirState(): void

@@ -38,7 +38,7 @@ On 2026-12-31, on copies of the 1.5 million contracts of the example. The first 
 
 ## Decided by the owner
 
-1. **At most 8 lookups in a type, and 700 characters in the fields of one**, counted as for `filterable`. MariaDB allows 64 indexes on a table, and 32 fields can have one already.
+1. **At most 8 lookups in a type, and 650 characters in the fields of one**, counted as for `filterable`. MariaDB allows 64 indexes on a table, and 32 fields can have one already.
 2. **They are changed by `PUT /types/{name}/lookups` with the whole set**, answered with `204`. Sending it again changes nothing, or finishes what was interrupted. Defining the type again with other
    lookups stays `409`, so nobody changes them by accident.
 3. **A change of lookups makes no new version of the type.** No object and no revision is read differently. The PRD counts a new index as a minor version, and that line changes.
@@ -82,5 +82,7 @@ Started at once, on top of the chain with files, because both change the tables 
 ### Block 1
 
 - **Two lookups with the same fields in the same order are one**, wherever `sort` begins, because one index serves both. The second is a finding.
+- **650 characters and not the 700 that were agreed.** 700 came from MariaDB alone. PostgreSQL allows 2704 bytes in a key, so an object whose texts are full of rare characters got `500`.
+  The first test missed it, because PostgreSQL compresses a text of one character before it looks at the size.
 - **A lookup of one field is a finding too**, instead of an index nobody needs.
 - **An index is named after its fields**, not after its place in the list, so that block 2 can add and remove one without touching the others.

@@ -18,8 +18,8 @@ final readonly class Lookups implements \Countable, \IteratorAggregate
     /** Each has an index, and MariaDB allows 64 on a table. */
     public const int MAX = 8;
 
-    /** Of one lookup: MariaDB allows 3072 bytes in a key, four for a character, and the id is in it too. */
-    public const int MAX_CHARACTERS = 700;
+    /** Of one lookup: PostgreSQL allows 2704 bytes in a key, four for a character, and the order and the id are in it too. */
+    public const int MAX_CHARACTERS = 650;
 
     /** @var list<Lookup> */
     private array $lookups;
