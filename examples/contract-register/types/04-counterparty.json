@@ -1,0 +1,163 @@
+{
+  "name": "counterparty",
+  "description": "A person or a company the organisation has contracts with.",
+  "versioned": true,
+  "audited": true,
+  "erasable": true,
+  "fields": [
+    {
+      "name": "kind",
+      "kind": "choice",
+      "options": [
+        "person",
+        "company"
+      ],
+      "classification": "internal",
+      "description": "A person or a company.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "name",
+      "kind": "text",
+      "max_length": 200,
+      "min_length": 1,
+      "classification": "pii",
+      "description": "The last name of a person, or the name of a company.",
+      "required": true,
+      "filterable": true
+    },
+    {
+      "name": "first_name",
+      "kind": "text",
+      "max_length": 100,
+      "classification": "pii",
+      "description": "The first name of a person."
+    },
+    {
+      "name": "born_on",
+      "kind": "date",
+      "min": "1900-01-01",
+      "classification": "pii",
+      "description": "The birth date of a person.",
+      "filterable": true
+    },
+    {
+      "name": "tax_number",
+      "kind": "text",
+      "max_length": 20,
+      "classification": "pii",
+      "description": "The tax number of a company.",
+      "filterable": true
+    },
+    {
+      "name": "email",
+      "kind": "text",
+      "max_length": 200,
+      "classification": "pii",
+      "description": "Where to write.",
+      "filterable": true
+    },
+    {
+      "name": "phones",
+      "kind": "list",
+      "max_items": 5,
+      "of": {
+        "kind": "structure",
+        "fields": [
+          {
+            "name": "number",
+            "kind": "text",
+            "max_length": 20,
+            "classification": "pii",
+            "description": "With the code of the country.",
+            "required": true
+          },
+          {
+            "name": "note",
+            "kind": "text",
+            "max_length": 100,
+            "classification": "internal",
+            "description": "When to call there, or whom to ask for."
+          }
+        ]
+      },
+      "classification": "pii",
+      "description": "Where to call, the best one first."
+    },
+    {
+      "name": "unit",
+      "kind": "reference",
+      "to": "unit",
+      "classification": "internal",
+      "description": "The unit that looks after the counterparty.",
+      "required": true
+    },
+    {
+      "name": "contact",
+      "kind": "reference",
+      "to": "employee",
+      "on_delete": "clear",
+      "classification": "internal",
+      "description": "The employee the counterparty talks to."
+    },
+    {
+      "name": "known_since",
+      "kind": "date",
+      "classification": "internal",
+      "description": "The first day of working together.",
+      "filterable": true
+    },
+    {
+      "name": "tags",
+      "kind": "list",
+      "max_items": 20,
+      "of": {
+        "kind": "text",
+        "max_length": 30,
+        "filterable": true
+      },
+      "classification": "internal",
+      "description": "Our own words for the counterparty."
+    },
+    {
+      "name": "relations",
+      "kind": "list",
+      "max_items": 30,
+      "of": {
+        "kind": "structure",
+        "fields": [
+          {
+            "name": "other",
+            "kind": "reference",
+            "to": "counterparty",
+            "on_delete": "clear",
+            "classification": "pii",
+            "description": "The other counterparty."
+          },
+          {
+            "name": "kind",
+            "kind": "choice",
+            "options": [
+              "owner",
+              "subsidiary",
+              "guarantor",
+              "subcontractor"
+            ],
+            "classification": "pii",
+            "description": "What the other one is to this counterparty.",
+            "required": true
+          },
+          {
+            "name": "since",
+            "kind": "date",
+            "classification": "pii",
+            "description": "Since when."
+          }
+        ]
+      },
+      "classification": "pii",
+      "description": "Other counterparties this one has to do with."
+    }
+  ]
+}
