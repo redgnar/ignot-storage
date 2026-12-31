@@ -60,6 +60,7 @@ How they are read: [`reading-objects.md`](reading-objects.md#revisions).
 - **It can always be undone**: the state it replaces is a revision too.
 - Restoring what the object already holds changes nothing.
 - **A revision from before a [migration](type-definition.md#migrating-a-type)** is restored as the migration made it, when it was the newest one then and no other migration has followed. Any other is restored as it was written, if that fits the type as it is now. When it does not, and a former migration made something of it that fits, that is taken.
+- **No value comes back under the name of another field.** When migrations have swapped two names, or removed a field and used its name again, each such value is a finding `object.other_field`, and nothing is restored. A field that was renamed and renamed back is the same one.
 
 ## Deleting
 

@@ -30,6 +30,8 @@ use App\Infrastructure\Persistence\DbalFileRepository;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Ingot\Error\MappingError;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Clock\MockClock;
 
@@ -390,6 +392,116 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
         // THEN
         self::assertSame(3, $this->restore('contract', 1, 1, 'anna', '15:00:00'));
         self::assertSame('{"name":"a"}', $this->contentOf('contract', 1));
+    }
+
+    /**
+     * The first revision has only what was written, and the second also what the first migration made of it.
+     *
+     * @param array{list<string>, list<array<string, array<string, string>>>} $first the texts after a migration, and its steps
+     * @param array{list<string>, list<array<string, array<string, string>>>} $second of the one that follows when the object is deleted
+     * @param list<string> $findings of the first revision
+     * @param string|null $restored the second revision, null when it is refused with the same findings
+     */
+    #[DataProvider('namesUsedAgain')]
+    public function testNoValueIsRestoredUnderTheNameOfAnotherField(array $first, array $second, array $findings, ?string $restored): void
+    {
+        // GIVEN
+        $this->define('contract', self::texts('title', 'label'), versioned: true);
+        $this->write($this->connection, 'contract', 1, '{"title":"a","label":"b"}');
+        $this->write($this->connection, 'contract', 1, '{"title":"c","label":"d"}');
+        $this->migrateTexts(...$first);
+        $this->delete($this->connection, 'contract', 1);
+        $this->migrateTexts(...$second);
+
+        // THEN
+        self::assertSame($findings, $this->refusedToRestore(1));
+
+        if ($restored === null) {
+            self::assertSame($findings, $this->refusedToRestore(2));
+        } else {
+            self::assertSame(4, $this->restore('contract', 1, 2, 'anna', '15:00:00'));
+            self::assertSame($restored, $this->contentOf('contract', 1));
+        }
+    }
+
+    /** @return iterable<string, array{array{list<string>, list<array<string, array<string, string>>>}, array{list<string>, list<array<string, array<string, string>>>}, list<string>, string|null}> */
+    public static function namesUsedAgain(): iterable
+    {
+        $swap = [['rename' => ['from' => 'title', 'to' => 'label']], ['rename' => ['from' => 'label', 'to' => 'title']]];
+        $note = [['set' => ['field' => 'note', 'value' => "'x'"]]];
+        $both = ['/title object.other_field', '/label object.other_field'];
+
+        yield 'swapped, and changed once more' => [[['title', 'label'], $swap], [['title', 'label', 'note'], $note], $both, '{"title":"d","label":"c"}'];
+        yield 'changed, and then swapped' => [[['title', 'label', 'note'], $note], [['title', 'label', 'note'], $swap], $both, null];
+        yield 'removed and added again' => [[['label'], [['remove' => ['field' => 'title']]]], [['title', 'label'], [['set' => ['field' => 'title', 'value' => "'x'"]]]], ['/title object.other_field'], '{"label":"d"}'];
+        yield 'renamed, and the name given to another' => [
+            [['title', 'name'], [['rename' => ['from' => 'label', 'to' => 'name']]]],
+            [['title', 'name', 'label'], [['set' => ['field' => 'label', 'value' => "'x'"]]]],
+            ['/label object.other_field'],
+            '{"title":"c","name":"d"}',
+        ];
+    }
+
+    /** In a list each entry is named, and what is not a field any more is said in the same answer. */
+    public function testEveryValueUnderAnotherNameIsNamed(): void
+    {
+        // GIVEN
+        $part = static fn(string $kind, string ...$names): array => ['fields' => array_map(static fn(string $name): array => self::described(['name' => $name, 'kind' => $kind]), array_values($names))];
+        $fields = static fn(string $place, string ...$parts): array => [
+            ['name' => 'items', 'kind' => 'list', 'of' => ['kind' => 'structure'] + $part('integer', 'a', 'b')],
+            ['name' => $place, 'kind' => 'structure'] + $part('text', ...$parts),
+        ];
+        $this->define('contract', [...$fields('place', 'town', 'street'), ['name' => 'gone', 'kind' => 'text']], versioned: true);
+        $this->write($this->connection, 'contract', 1, '{"items":[{"a":1},{"a":2,"b":3}],"place":{"town":"x","street":"y"},"gone":"z"}');
+        $this->write($this->connection, 'contract', 1, '{}');
+        new Migrator($this->connection)->start(['name' => 'contract', 'description' => 'A type.', 'fields' => array_map(self::described(...), $fields('place', 'town', 'street')), 'versioned' => true], [
+            ['rename' => ['from' => 'items.a', 'to' => 'items.b']],
+            ['rename' => ['from' => 'items.b', 'to' => 'items.a']],
+            ['rename' => ['from' => 'place.town', 'to' => 'place.street']],
+            ['rename' => ['from' => 'place.street', 'to' => 'place.town']],
+            ['remove' => ['field' => 'gone']],
+        ]);
+
+        // WHEN
+        new Migrator($this->connection)->run();
+
+        // THEN
+        self::assertEqualsCanonicalizing([
+            '/items/0/a object.other_field',
+            '/items/1/a object.other_field',
+            '/items/1/b object.other_field',
+            '/place/town object.other_field',
+            '/place/street object.other_field',
+            '/gone object.unknown_field',
+        ], $this->refusedToRestore(1));
+    }
+
+    /**
+     * @param list<string> $names of the fields afterwards
+     * @param list<array<string, array<string, string>>> $steps
+     */
+    private function migrateTexts(array $names, array $steps): void
+    {
+        new Migrator($this->connection)->start(['name' => 'contract', 'description' => 'A type.', 'fields' => self::texts(...$names), 'versioned' => true], $steps);
+        new Migrator($this->connection)->run();
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function texts(string ...$names): array
+    {
+        return array_map(static fn(string $name): array => ['name' => $name, 'kind' => 'text', 'max_length' => 50, 'classification' => 'public', 'description' => 'A field.'], array_values($names));
+    }
+
+    /** @return list<string> why */
+    private function refusedToRestore(int $revision): array
+    {
+        try {
+            $this->restore('contract', 1, $revision, 'anna', '15:00:00');
+        } catch (RevisionNotRestorable $refusal) {
+            return array_map(static fn(MappingError $finding): string => $finding->pointer->toString() . ' ' . $finding->code, $refusal->findings->errors);
+        }
+
+        self::fail('It was restored as ' . $this->contentOf('contract', 1));
     }
 
     /** What the migration made of an object is in no revision until somebody changes the object. */

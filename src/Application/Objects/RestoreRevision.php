@@ -27,6 +27,8 @@ use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
+use App\Domain\Types\TypeRepository;
+use Ingot\Error\ErrorReport;
 use Psr\Clock\ClockInterface;
 
 final readonly class RestoreRevision
@@ -36,6 +38,7 @@ final readonly class RestoreRevision
         private WriteTransaction $transaction,
         private ObjectRepository $objects,
         private RevisionReader $revisions,
+        private TypeRepository $types,
         private SaveObject $saveObject,
         private ClockInterface $clock,
     ) {}
@@ -71,7 +74,7 @@ final readonly class RestoreRevision
                 return $before;
             }
 
-            $object->restore(self::fitting($type, $written, $migrated), new Authorship($caller, $this->clock->now()), $expected);
+            $object->restore($this->fitting($type, $written, $migrated), new Authorship($caller, $this->clock->now()), $expected);
 
             if ($object->revision === $before) {
                 return $before;
@@ -92,36 +95,52 @@ final readonly class RestoreRevision
      *
      * @throws RevisionNotRestorable
      */
-    private static function fitting(Type $type, SeenRevision $written, ?SeenRevision $migrated): ObjectRevision
+    private function fitting(Type $type, SeenRevision $written, ?SeenRevision $migrated): ObjectRevision
     {
         if ($migrated === null) {
-            return self::now($type, $written->revision);
+            return $this->now($type, $written);
         }
 
         if ($migrated->major->value === $type->version->major->value) {
-            return self::now($type, $migrated->revision);
+            return $this->now($type, $migrated);
         }
 
         try {
-            return self::now($type, $written->revision);
+            return $this->now($type, $written);
         } catch (RevisionNotRestorable $refusal) {
             try {
-                return self::now($type, $migrated->revision);
+                return $this->now($type, $migrated);
             } catch (RevisionNotRestorable) {
                 throw $refusal;
             }
         }
     }
 
-    /** Another version of the type may have written it, and what is not in the definition any more is refused as in any write. */
-    private static function now(Type $type, ObjectRevision $revision): ObjectRevision
+    /**
+     * Another version of the type may have written it. What is not in the definition any more is refused as in any write.
+     *
+     * @throws RevisionNotRestorable
+     */
+    private function now(Type $type, SeenRevision $seen): ObjectRevision
     {
-        try {
-            $content = $revision->content === null ? null : ObjectContentParser::parse($type->definition->fields, $revision->content->toJson());
-        } catch (ObjectNotValid $refusal) {
-            throw RevisionNotRestorable::for($revision->number, $refusal->findings);
+        $revision = $seen->revision;
+
+        if ($revision->content === null) {
+            return $revision;
         }
 
-        return new ObjectRevision($revision->number, $content, $revision->authorship, $revision->restoredFrom);
+        $others = $seen->major->value === $type->version->major->value
+            ? ErrorReport::of()
+            : OtherFields::in($revision->content, $this->types->history($type)->successionFrom($seen->major), $type->definition->fields);
+
+        try {
+            $content = ObjectContentParser::parse($type->definition->fields, $revision->content->toJson());
+        } catch (ObjectNotValid $refusal) {
+            throw RevisionNotRestorable::for($revision->number, ErrorReport::of(...$others->errors, ...$refusal->findings->errors));
+        }
+
+        return $others->isEmpty()
+            ? new ObjectRevision($revision->number, $content, $revision->authorship, $revision->restoredFrom)
+            : throw RevisionNotRestorable::for($revision->number, $others);
     }
 }
