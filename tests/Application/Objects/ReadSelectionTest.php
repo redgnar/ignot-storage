@@ -9,12 +9,24 @@ use App\Application\Objects\GetObject;
 use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectPage;
+use App\Application\Objects\OpenedObjects;
 use App\Application\Objects\OpeningBudget;
 use App\Application\Objects\ReadSelection;
 use App\Application\Objects\ShownObject;
+use App\Application\Objects\ShownSize;
 use App\Application\PageSize;
 use App\Application\Types\GetType;
+use App\Domain\Files\FileFacts;
+use App\Domain\Files\FileHash;
+use App\Domain\Files\FileId;
+use App\Domain\Files\FileName;
+use App\Domain\Files\FileSize;
+use App\Domain\Files\StoredFile;
+use App\Domain\Objects\Authorship;
+use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Types\Field\FieldPath;
+use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\TypeName;
 use Ingot\JsonPointer;
 
@@ -225,6 +237,75 @@ final class ReadSelectionTest extends SelectionTestCase
         }
     }
 
+    public function testWhatIsKnownAboutTheFilesOfALevelIsReadAtOnce(): void
+    {
+        // GIVEN
+        $this->file(1, 'scan');
+        $this->file(2, 'parts.photo');
+        $this->file(3, 'pages');
+        $this->file(4, 'scan');
+        $this->write('paper', 1, '{"scan": "1", "parts": [{"note": "x"}, {"photo": "2"}], "pages": ["3", "3"]}');
+        $this->write('paper', 2, '{"scan": "4"}');
+        $this->write('folder', 1, '{"papers": ["1", "2"]}');
+
+        // WHEN
+        $folder = $this->get('folder', 1, 'papers{scan{name,size},parts{photo{media_type}},pages}');
+
+        // THEN
+        $papers = array_map(static fn(int $at): ?ShownObject => $folder->openedAt(JsonPointer::fromString('/papers/' . $at)), [0, 1]);
+        $facts = static fn(int $paper, string $at, int $file): ?array => $papers[$paper]?->factsAt(JsonPointer::fromString($at), new FileId(self::id($file)));
+        self::assertSame(['name' => '1.pdf', 'size' => 1], $facts(0, '/scan', 1));
+        self::assertSame(['media_type' => 'application/pdf'], $facts(0, '/parts/1/photo', 2));
+        self::assertNull($facts(0, '/pages/0', 3));
+        self::assertSame(['name' => '4.pdf', 'size' => 4], $facts(1, '/scan', 4));
+        self::assertSame([3], $this->objects->fileReads);
+    }
+
+    public function testFilesCountAsOftenAsTheyAreShown(): void
+    {
+        // GIVEN
+        $this->file(1, 'pages', str_repeat('x', 255));
+        $papers = static fn(int $count): string => json_encode(['papers' => array_fill(0, $count, '1')], \JSON_THROW_ON_ERROR);
+        $this->write('paper', 1, json_encode(['pages' => array_fill(0, 99, '1')], \JSON_THROW_ON_ERROR));
+        $this->write('folder', 1, $papers(100));
+
+        // THEN
+        self::assertSame(self::id(1), $this->get('folder', 1, 'papers{pages{name}}')->view->id->value);
+        $this->write('folder', 1, $papers(101));
+
+        try {
+            // WHEN
+            $this->get('folder', 1, 'papers{pages{name}}');
+            self::fail('The object was shown.');
+        } catch (QueryNotValid $refusal) {
+            // THEN
+            self::assertSame('query.too_many_objects', $refusal->findings[0]->code);
+        }
+    }
+
+    public function testWhatIsShownOfFilesCountsInTheAnswer(): void
+    {
+        // GIVEN
+        $this->file(1, 'pages');
+        $this->write('paper', 1, json_encode(['pages' => array_fill(0, 990, '1')], \JSON_THROW_ON_ERROR));
+        $this->write('customer', 1, json_encode(['name' => str_repeat('x', 100_000)], \JSON_THROW_ON_ERROR));
+        $this->write('folder', 1, json_encode(['papers' => array_fill(0, 10, '1')], \JSON_THROW_ON_ERROR));
+
+        // WHEN
+        $folder = $this->get('folder', 1, 'papers{pages{*}}');
+
+        // THEN
+        // 9900 files with four facts each, and the entries themselves.
+        $size = new ShownSize($folder->openedAt(JsonPointer::fromString('/papers/0')) ?? self::fail('It is not opened.'));
+        self::assertLessThan(OpeningBudget::MAX_VALUES, 10 * $size->values + 9900 * 4);
+        $this->expectException(QueryNotValid::class);
+        $budget = new OpeningBudget();
+        $budget->weigh(OpeningBudget::MAX_VALUES - 9900 * 4, 0);
+
+        // WHEN
+        new OpenedObjects($this->objects, $budget)->addTo($folder);
+    }
+
     public function testNothingIsKeptAfterTheAnswer(): void
     {
         // GIVEN
@@ -259,6 +340,14 @@ final class ReadSelectionTest extends SelectionTestCase
     private function get(string $type, int $number, string $select): ShownObject
     {
         return new GetObject(new GetType($this->types), $this->parser(), new ReadSelection($this->objects), $this->objects)(new TypeName($type), new ObjectId(self::id($number)), $select);
+    }
+
+    private function file(int $number, string $field, ?string $name = null): void
+    {
+        $facts = new FileFacts(new FileName($name ?? $number . '.pdf'), new MediaType('application/pdf'), new FileSize($number), new FileHash(str_repeat('a', 64)));
+        $file = StoredFile::upload(new FileId(self::id($number)), new FieldPath($field), $facts, new Authorship(new CallerIdentity('anna'), new \DateTimeImmutable('2026-12-30')));
+        $file->complete();
+        $this->files->add($this->type('paper'), $file);
     }
 
     private static function number(ShownObject|ObjectId $object): int

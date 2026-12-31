@@ -235,3 +235,9 @@ level. What it shows counts in the limits of a selection.
 - The line about a file nobody named goes to the output of the command, not to the log of the service. It has no name of the file, which can be personal.
 - **A file nobody named is known by its row, not by the purge that found it.** Of two purges at once, one could mark the file and the other remove it, and neither wrote the line.
 - The check does not report what is younger than a day: it can be the work of somebody right now.
+
+### Block 4
+
+- **Files count among the 10 000 objects a request can open**, each as often as it is shown, and what is shown of them among the values and the bytes.
+- **A revision shows a file as its id**, like a reference: it opens nothing.
+- What is shown is read in the moment of the objects, so a file is never gone from an object that still names it.

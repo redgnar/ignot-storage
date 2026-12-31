@@ -9,6 +9,8 @@ use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\ReadInterrupted;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectViews;
+use App\Domain\Files\FileIds;
+use App\Domain\Files\StoredFiles;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Types\Type;
 
@@ -30,4 +32,7 @@ interface ObjectSnapshot
      * @throws ReadInterrupted
      */
     public function firstDependents(Type $type, ObjectIds $owners, int $each): DependentIds;
+
+    /** @throws ReadInterrupted */
+    public function files(Type $type, FileIds $ids): StoredFiles;
 }

@@ -16,6 +16,7 @@ use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Value\FieldValue;
 use App\Domain\Types\Value\FieldValues;
+use App\Domain\Types\Value\FileValue;
 use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\StructureValue;
 use Ingot\JsonPointer;
@@ -82,7 +83,7 @@ final class ObjectJson
     }
 
     /**
-     * @param ShownObject|null $holder null when no reference is opened
+     * @param ShownObject|null $holder null when nothing is opened
      *
      * @return array<string, mixed>
      */
@@ -116,9 +117,7 @@ final class ObjectJson
             return self::content($value->values, $selected->inside ?? SelectedFields::all($field->fields), $holder, $at);
         }
 
-        $opened = $selected->opened === null ? null : $holder?->openedAt($at);
-
-        return $opened === null ? $value?->toJson() : self::connected($opened);
+        return self::simple($value, $selected, $holder, $at);
     }
 
     private static function entry(FieldValue $entry, SelectedField $selected, ?ShownObject $holder, JsonPointer $at): mixed
@@ -128,9 +127,24 @@ final class ObjectJson
             return (object) array_filter(self::content($entry->values, $selected->inside, $holder, $at), static fn(mixed $value): bool => $value !== null);
         }
 
+        return self::simple($entry, $selected, $holder, $at);
+    }
+
+    private static function simple(?FieldValue $value, SelectedField $selected, ?ShownObject $holder, JsonPointer $at): mixed
+    {
         $opened = $selected->opened === null ? null : $holder?->openedAt($at);
 
-        return $opened === null ? $entry->toJson() : self::connected($opened);
+        if ($opened !== null) {
+            return self::connected($opened);
+        }
+
+        if (!$value instanceof FileValue) {
+            return $value?->toJson();
+        }
+
+        $facts = $holder?->factsAt($at, $value->id);
+
+        return $facts === null ? $value->toJson() : ['id' => $value->toJson()] + $facts;
     }
 
     public static function moment(\DateTimeImmutable $moment): string

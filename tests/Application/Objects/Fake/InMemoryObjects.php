@@ -27,6 +27,8 @@ use App\Application\Objects\Port\ObjectSnapshot;
 use App\Application\Objects\Port\ReferenceTargets;
 use App\Application\Objects\Port\ReferrerReader;
 use App\Application\Objects\SaveObject;
+use App\Domain\Files\FileIds;
+use App\Domain\Files\StoredFiles;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectCreated;
 use App\Domain\Objects\Event\ObjectDeleted;
@@ -52,6 +54,11 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
 {
     /** @var list<string> the operation, the type and the revision */
     public array $changes = [];
+
+    /** @var list<int> how many files each read asked for */
+    public array $fileReads = [];
+
+    private InMemoryFiles $files;
 
     /** @var array<string, DataObject> */
     private array $objects = [];
@@ -109,6 +116,8 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
 
     public function saving(InMemoryFiles $files = new InMemoryFiles()): SaveObject
     {
+        $this->files = $files;
+
         return new SaveObject($this, new CheckReferences($this), new ClaimFiles($files), $files);
     }
 
@@ -219,6 +228,13 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         }
 
         return $dependents;
+    }
+
+    public function files(Type $type, FileIds $ids): StoredFiles
+    {
+        $this->fileReads[] = \count($ids);
+
+        return $this->files->findAll($type, $ids);
     }
 
     /** @param FieldValue|null $entry of the list a condition is about */

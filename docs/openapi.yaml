@@ -151,7 +151,7 @@ paths:
   '/objects/{type}/{id}':
     get:
       summary: 'One object, with every field of its type or with what "select" names.'
-      description: '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure or a list, or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}.'
+      description: '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure, a list or a file ("name", "media_type", "size", "sha256"), or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}.'
       operationId: get_get_object
       parameters:
         -
@@ -536,7 +536,7 @@ paths:
   '/objects/{type}':
     get:
       summary: 'Objects of a type, a page at a time.'
-      description: '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure or a list, or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}. "filter" is a condition on filterable fields, such as: status == ''open'' and total > 100. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.'
+      description: '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure, a list or a file ("name", "media_type", "size", "sha256"), or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}. "filter" is a condition on filterable fields, such as: status == ''open'' and total > 100. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.'
       operationId: get_list_objects
       parameters:
         -
@@ -1536,7 +1536,7 @@ components:
               type: string
           type: object
         content:
-          description: 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out. With "select", an opened reference is an object with its "id" and what was selected of it, and the objects that depend on this one are at the name of their type: "objects", and "next" for the list that goes on.'
+          description: 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out. With "select", an opened reference and a file are objects with their "id" and what was selected of them, and the objects that depend on this one are at the name of their type: "objects", and "next" for the list that goes on.'
           type: object
       type: object
     Revision:
