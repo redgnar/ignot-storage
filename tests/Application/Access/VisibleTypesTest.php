@@ -9,6 +9,7 @@ use App\Application\Access\Exception\ChangesNotReadable;
 use App\Application\Access\Exception\TokenForOneFile;
 use App\Application\Access\Exception\TypeNotReadable;
 use App\Application\Access\Reader;
+use App\Application\Access\RefusalReason;
 use App\Application\Access\VisibleType;
 use App\Application\Access\VisibleTypes;
 use App\Application\Objects\Exception\TypeNotVersioned;
@@ -104,7 +105,7 @@ final class VisibleTypesTest extends AccessTestCase
     #[DataProvider('unfit')]
     public function testWhatCannotBeDecidedIsClosedOnEveryWay(Reader $reader, string $refusal): void
     {
-        foreach ([...$this->ways(), fn(Reader $reader, TypeName $name): mixed => $this->visible()->through($reader, $this->pointing()) ?? throw TypeNotReadable::named($name)] as $way) {
+        foreach ([...$this->ways(), fn(Reader $reader, TypeName $name): mixed => $this->visible()->through($reader, $this->pointing()) ?? throw TypeNotReadable::named($name, $reader->profile)] as $way) {
             try {
                 // WHEN
                 $way($reader, new TypeName('contract'));
@@ -112,6 +113,7 @@ final class VisibleTypesTest extends AccessTestCase
             } catch (TypeNotReadable|AccessTokenRefused $exception) {
                 // THEN
                 self::assertInstanceOf($refusal, $exception);
+                self::assertSame(['reader', $refusal === TypeNotReadable::class ? RefusalReason::TypeNotReadable : RefusalReason::ValueUnfit], [$exception->profile?->value, $exception->reason]);
             }
         }
     }
@@ -120,12 +122,27 @@ final class VisibleTypesTest extends AccessTestCase
     public static function unfit(): iterable
     {
         yield 'nothing is shown' => [Readers::with(['contract' => ['classifications' => ['internal' => 'show']]]), TypeNotReadable::class];
+        foreach (['colour', 'place.street', 'clauses.text', 'number.a'] as $path) {
+            foreach (['hide', 'mask', 'show'] as $word) {
+                yield \sprintf('a rule to %s "%s", which is gone', $word, $path) => [Readers::with(['contract' => ['fields' => [$path => $word]]]), TypeNotReadable::class];
+            }
+        }
+
         yield 'the filter names a field that is gone' => [Readers::with(['contract' => 'colour == 1']), TypeNotReadable::class];
         yield 'the filter has a value its field cannot have now' => [Readers::with(['contract' => 'number == 100']), TypeNotReadable::class];
         yield 'the filter is none' => [Readers::with(['contract' => 'number ==']), TypeNotReadable::class];
         yield 'a value does not fit' => [Readers::with(['contract' => 'number == given.n'], ['n' => 100]), AccessTokenRefused::class];
         yield 'a value of another kind' => [Readers::with(['contract' => 'number == given.n'], ['n' => 'a']), AccessTokenRefused::class];
         yield 'a value is missing' => [Readers::with(['contract' => 'number == given.n'], ['m' => 1]), AccessTokenRefused::class];
+    }
+
+    public function testARuleForAnyFieldThatIsThereFits(): void
+    {
+        // GIVEN
+        $rules = array_fill_keys(['unit', 'number', 'note', 'scan', 'place', 'place.city', 'place.plan', 'clauses', 'clauses.level', 'photos', 'tags'], 'show');
+
+        // THEN
+        self::assertCount(8, $this->visible()->find(Readers::with(['contract' => ['fields' => $rules]]), new TypeName('contract'))->type->definition->fields);
     }
 
     public function testTheLimitOfAFieldIsStillAValueOfAToken(): void

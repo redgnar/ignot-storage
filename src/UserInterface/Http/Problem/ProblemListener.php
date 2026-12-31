@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Problem;
 
+use App\Application\Access\Exception\AccessRefusal;
 use App\Application\Access\Exception\AccessTokenRefused;
 use App\Application\Access\Exception\ChangesNotReadable;
 use App\Application\Access\Exception\ProfileNotFound;
@@ -40,6 +41,7 @@ use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
@@ -48,8 +50,10 @@ use Symfony\Component\Serializer\Exception\ExtraAttributesException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /** The only place where an exception is given an HTTP status. */
-final class ProblemListener
+final readonly class ProblemListener
 {
+    public function __construct(private LoggerInterface $refusals) {}
+
     /** Before the framework logs the exception: a refusal is not an error of the service. */
     #[AsEventListener(priority: 16)]
     public function refusal(ExceptionEvent $event): void
@@ -79,6 +83,10 @@ final class ProblemListener
         if ($response !== null) {
             $event->setResponse($response);
         }
+
+        if ($exception instanceof AccessRefusal && $response !== null) {
+            $this->log($response->getStatusCode(), $exception);
+        }
     }
 
     /** After the framework logged the exception, which is the only place that says what went wrong. */
@@ -90,6 +98,16 @@ final class ProblemListener
             ? [$exception->getStatusCode(), $exception->getHeaders()]
             : [Response::HTTP_INTERNAL_SERVER_ERROR, []];
         $event->setResponse(new Problem($status, 'The service failed to answer.')->toResponse($headers));
+    }
+
+    /** One line for each refused request, however many there are: to limit them is up to the proxy in front. */
+    private function log(int $status, AccessRefusal $refusal): void
+    {
+        try {
+            $this->refusals->info('Access refused with {status}: {reason}. Profile: {profile}.', ['status' => $status, 'reason' => $refusal->reason->value, 'profile' => $refusal->profile->value ?? 'not known']);
+        } catch (\Throwable) {
+            // The answer matters more than the line.
+        }
     }
 
     private static function bodyNotValid(DefinitionNotValid|ObjectNotValid|ProfileNotValid|AccessTokenRequestNotValid $exception): Problem

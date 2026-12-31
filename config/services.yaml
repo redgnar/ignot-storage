@@ -68,8 +68,19 @@ services:
                 factory: ['App\UserInterface\Http\Door\Door', fromSetting]
                 arguments: ['%env(DOOR)%']
 
+    App\UserInterface\Http\Problem\ProblemListener:
+        arguments: ['@access_log']
+
+    # The logger of the framework leaves "info" out, and would write whole addresses with it.
+    access_log:
+        class: Symfony\Component\HttpKernel\Log\Logger
+        arguments: [info]
+
 when@test:
     services:
         # A test that makes the service fail on purpose would log into the output.
         logger: '@Psr\Log\NullLogger'
+        access_log:
+            class: Psr\Log\NullLogger
+            public: true
         Psr\Log\NullLogger: ~

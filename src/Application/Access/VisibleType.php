@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Application\Access;
 
 use App\Application\Objects\Filter\ObjectFilter;
+use App\Application\Objects\LocatedField;
 use App\Application\Types\TypeNames;
+use App\Domain\Access\FieldRule;
 use App\Domain\Access\TypeRule;
+use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 
@@ -23,13 +26,19 @@ final readonly class VisibleType
     /**
      * @param Type $type the whole one
      *
-     * @return self|null null when nothing of it is shown
+     * @return self|null null when nothing of it is shown, or the rule does not fit it
      */
     public static function by(TypeRule $rule, Type $type, ?ObjectFilter $rows, TypeNames $known): ?self
     {
-        $shown = $rule->shown($type->definition->fields);
+        $shown = self::fits($rule, $type->definition->fields) ? $rule->shown($type->definition->fields) : null;
 
         return $shown === null ? null : new self($type->showing($shown), $rows, $known);
+    }
+
+    /** Whether every field the rule names is there. One that is gone may have another name now, under which nothing hides it. */
+    public static function fits(TypeRule $rule, Fields $fields): bool
+    {
+        return array_all(iterator_to_array($rule->fields), static fn(FieldRule $field): bool => LocatedField::find($fields, $field->field->value) !== null);
     }
 
     /** For writes, which no profile limits, and for the upkeep. */

@@ -129,6 +129,8 @@ final class ReadingTest extends ApiTestCase
     {
         // GIVEN
         $this->put('PUT', '/objects/contract/' . self::MINE, ['unit' => self::UNIT, 'scan' => self::SCAN, 'seat' => ['of' => self::UNIT], 'parts' => [['of' => self::UNIT], ['of' => self::UNIT]]]);
+        $this->profile('partial', ['contract' => ['classifications' => self::SHOW]]);
+        $forScan = $this->token('partial', ['only' => ['type' => 'contract', 'id' => self::MINE, 'file' => 'scan']]);
         $this->profile('partial', ['contract' => ['classifications' => self::SHOW, 'fields' => ['unit' => 'mask', 'scan' => 'mask', 'seat' => 'mask', 'parts.of' => 'mask', 'plan' => 'hide']], 'unit' => ['classifications' => self::SHOW]]);
         $token = $this->token('partial');
         $expected = [
@@ -150,7 +152,7 @@ final class ReadingTest extends ApiTestCase
         );
         self::assertSame([['scan', true]], array_map(static fn(mixed $field): array => [((array) $field)['name'], ((array) $field)['masked'] ?? null], \array_slice((array) $definition['fields'], 5)));
         self::assertProblem(404, [], $this->read($token, '/files/contract/' . self::SCAN));
-        self::assertProblem(404, [], $this->read(null, '/files/contract/' . self::SCAN . '?access_token=' . $this->token('partial', ['only' => ['type' => 'contract', 'id' => self::MINE, 'file' => 'scan']])));
+        self::assertProblem(404, [], $this->read(null, '/files/contract/' . self::SCAN . '?access_token=' . $forScan));
         self::assertSame(['others'], array_column((array) self::json($this->read($token, '/objects/unit/' . self::UNIT . '/referrers'))['referrers'], 'field'));
     }
 
@@ -190,6 +192,10 @@ final class ReadingTest extends ApiTestCase
         self::assertSame(200, $this->read($token, $scan)->getStatusCode());
         self::assertProblem(404, [], $this->read(null, '/files/contract/' . self::PLAN . '?access_token=' . $token));
         self::assertProblem(404, [], $this->read(null, '/files/unit/' . self::SCAN . '?access_token=' . $token));
+
+        foreach ([$this->worker(), $token] as $second) {
+            self::assertProblem(401, [], $this->read($second, $scan . '?access_token=' . $token));
+        }
 
         foreach (['/types', '/types/contract', '/objects/contract', '/objects/contract/' . self::MINE, '/objects/contract/' . self::MINE . '/revisions', '/changes/contract'] as $path) {
             $refused = $this->read(null, $path . '?access_token=' . $token);

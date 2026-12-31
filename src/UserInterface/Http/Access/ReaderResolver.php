@@ -7,6 +7,7 @@ namespace App\UserInterface\Http\Access;
 use App\Application\Access\Exception\AccessTokenRefused;
 use App\Application\Access\FindReader;
 use App\Application\Access\Reader;
+use App\Application\Access\RefusalReason;
 use App\Domain\Access\AccessTokenText;
 use App\Domain\Types\Exception\ValueNotValid;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
@@ -58,7 +59,7 @@ final readonly class ReaderResolver implements ValueResolverInterface
         $inAddress = $request->attributes->get(self::IN_ADDRESS);
 
         if ($header !== null && $inAddress !== null) {
-            throw new AccessTokenRefused();
+            throw new AccessTokenRefused(RefusalReason::TokenInTwoPlaces);
         }
 
         try {
@@ -67,7 +68,7 @@ final readonly class ReaderResolver implements ValueResolverInterface
                 default => AccessTokenTextResolver::inHeader($header),
             });
         } catch (ValueNotValid) {
-            throw new AccessTokenRefused();
+            throw new AccessTokenRefused(RefusalReason::NoToken);
         }
 
         return [($this->findReader)($text, $inAddress !== null)];

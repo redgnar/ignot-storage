@@ -28,7 +28,7 @@ final class Readers
      */
     public static function with(array $types, array $values = [], ?FileScope $only = null): Reader
     {
-        return new Reader(self::rules($types, array_keys($values)), new GivenValues(...array_map(
+        return new Reader(new ProfileName('reader'), self::rules($types, array_keys($values)), new GivenValues(...array_map(
             static fn(string $name, string|int $value): GivenValue => new GivenValue(new ParameterName($name), $value),
             array_keys($values),
             $values,

@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Log\Logger;
 use Symfony\Component\Routing\RouterInterface;
 
 final class DoorsTest extends WebTestCase
@@ -149,12 +150,18 @@ final class DoorsTest extends WebTestCase
     {
         // GIVEN
         $client = self::at(['TRUSTED_CALLERS' => 'key', 'APPLICATION_KEYS' => 'billing:' . hash('sha256', 'right')]);
+        $log = fopen('php://memory', 'w+');
+        self::assertIsResource($log);
+        self::getContainer()->set('access_log', new Logger('info', $log));
 
         // WHEN
         $response = self::ask($client, $method, $path, $key === null ? [] : ['HTTP_APPLICATION_KEY' => $key]);
 
         // THEN
         self::assertSame($status, $response->getStatusCode());
+
+        rewind($log);
+        self::assertSame($status === 401, str_ends_with($line = (string) stream_get_contents($log), "[info] Access refused with 401: no known application key. Profile: not known.\n"), $line);
 
         if ($status === 401) {
             self::assertSame(['application/problem+json', 'Application-Key'], [$response->headers->get('Content-Type'), $response->headers->get('WWW-Authenticate')]);

@@ -96,7 +96,7 @@ final readonly class VisibleTypes
     {
         $visible = $this->find($reader, $name);
 
-        return $visible->rows === null ? $visible->type : throw ChangesNotReadable::of($name);
+        return $visible->rows === null ? $visible->type : throw ChangesNotReadable::of($name, $reader->profile);
     }
 
     /**
@@ -109,12 +109,12 @@ final readonly class VisibleTypes
             // The filter of a profile can use what is hidden or masked for its readers.
             $rows = $rule->filter === null ? null : FilterParser::filled($rule->filter->expression, $type->definition->fields, $reader->values);
 
-            return VisibleType::by($rule, $type, $rows, $known) ?? throw TypeNotReadable::named($rule->type);
+            return VisibleType::by($rule, $type, $rows, $known) ?? throw TypeNotReadable::named($rule->type, $reader->profile);
         } catch (QueryNotValid) {
-            throw TypeNotReadable::named($rule->type);
+            throw TypeNotReadable::named($rule->type, $reader->profile);
         } catch (ValueNotValid) {
             // Another token can have a value that fits.
-            throw new AccessTokenRefused();
+            throw new AccessTokenRefused(RefusalReason::ValueUnfit, $reader->profile);
         }
     }
 }

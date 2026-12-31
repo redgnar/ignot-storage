@@ -22,14 +22,20 @@ final readonly class FindReader
     {
         $access = $this->access->find($text->hash());
 
-        if ($access === null
-            || !$access->token->isValidAt($this->clock->now())
-            || !$access->profile->isFilledBy($access->token->grant->values)
-            || ($inAddress && $access->token->grant->only === null)
-        ) {
-            throw new AccessTokenRefused();
+        if ($access === null) {
+            throw new AccessTokenRefused(RefusalReason::TokenUnknown);
         }
 
-        return new Reader($access->profile->types, $access->token->grant->values, $access->token->grant->only);
+        $grant = $access->token->grant;
+        $reason = match (true) {
+            !$access->token->isValidAt($this->clock->now()) => RefusalReason::TokenEnded,
+            !$access->profile->isFilledBy($grant->values) => RefusalReason::ValueMissing,
+            $inAddress && $grant->only === null => RefusalReason::TokenInAddress,
+            default => null,
+        };
+
+        return $reason === null
+            ? new Reader($grant->profile, $access->profile->types, $grant->values, $grant->only)
+            : throw new AccessTokenRefused($reason, $grant->profile);
     }
 }
