@@ -120,7 +120,7 @@ example-check: ## Every check of the example, against a store it starts itself
 	$(EXAMPLE) composer audit --abandoned=report
 
 mutation: ## Mutation testing over src/Domain
-	$(RUN) vendor/bin/infection --threads=$(INFECTION_THREADS) --no-progress --test-framework-options="--testsuite=unit"
+	$(RUN) php -d memory_limit=1G vendor/bin/infection --threads=$(INFECTION_THREADS) --no-progress --test-framework-options="--testsuite=unit"
 
 docs: ## Write docs/openapi.yaml from the code
 	$(RUN) sh -c 'mkdir -p .cache && bin/console nelmio:apidoc:dump --format=yaml > .cache/openapi.yaml && cp .cache/openapi.yaml docs/openapi.yaml'
