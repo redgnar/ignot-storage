@@ -6,15 +6,18 @@ namespace App\Infrastructure\Persistence;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 
 final class TableStatistics
 {
     public static function renew(Connection $connection, string $table): void
     {
         $name = $connection->quoteSingleIdentifier($table);
+        $platform = $connection->getDatabasePlatform();
 
-        if (!$connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
-            $connection->executeStatement('ANALYZE ' . $name);
+        if (!$platform instanceof AbstractMySQLPlatform) {
+            // An index that is being built waits for every query, also for one that waits for the index.
+            $connection->executeStatement(($platform instanceof PostgreSQLPlatform ? 'ANALYZE (SKIP_LOCKED) ' : 'ANALYZE ') . $name);
 
             return;
         }

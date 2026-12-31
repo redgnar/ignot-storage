@@ -37,6 +37,27 @@ final class TypeStatisticsTest extends ObjectsConformanceTestCase
         self::assertSame(['data_sale_changes', 'data_sale_objects', 'data_sale_revisions', 'data_sale_v1', 'data_sale_v1_tags'], $counted);
     }
 
+    public function testATableSomebodyIsWorkingOnIsNotWaitedFor(): void
+    {
+        // GIVEN
+        $type = $this->define('sale', [['name' => 'number', 'kind' => 'text', 'max_length' => 20, 'filterable' => true]]);
+        $this->write($this->connection, 'sale', 1, '{"number": "A-1"}');
+        $other = $this->otherConnection();
+
+        if ($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            $other->beginTransaction();
+            $other->executeStatement('LOCK TABLE data_sale_v1 IN SHARE UPDATE EXCLUSIVE MODE');
+            $this->connection->executeStatement("SET lock_timeout = '1s'");
+        }
+
+        // WHEN
+        new DbalTypeTables($this->connection)->renew($type);
+        $other->close();
+
+        // THEN
+        self::assertEquals(1, $this->connection->fetchOne('SELECT COUNT(*) FROM data_sale_v1'));
+    }
+
     public function testStatisticsThatAreNotRenewedAreAFailure(): void
     {
         // THEN
