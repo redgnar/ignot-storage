@@ -126,7 +126,7 @@ final readonly class ObjectQueryCompiler
     {
         $tables = self::data($type->type) . ' d';
 
-        foreach (self::usedIn($type->rows) as $structure) {
+        foreach (self::usedIn($type->rows, true) as $structure) {
             $tables .= \sprintf(' JOIN %s %2$s ON %2$s.parent_id = d.id', TypeTableNames::part($type->type->definition->name, $type->type->version->major, $structure->name), self::alias($structure));
         }
 
@@ -141,7 +141,7 @@ final readonly class ObjectQueryCompiler
     private function select(ObjectQuery $query): QueryBuilder
     {
         $type = $query->type;
-        $structures = self::usedIn($query->filter) + self::usedIn($query->rows);
+        $structures = self::usedIn($query->filter, $query->ids !== null) + self::usedIn($query->rows, $query->ids !== null);
 
         if ($query->sort->field?->part instanceof StructureField) {
             $structures[$query->sort->field->part->name->value] = $query->sort->field->part;
@@ -255,8 +255,7 @@ final readonly class ObjectQueryCompiler
             $filter instanceof EveryFilter => $this->joined($part, $type, ' AND ', $filter->filters, $ofFew),
             $filter instanceof AnyFilter => $this->joined($part, $type, ' OR ', $filter->filters, $ofFew),
             $filter instanceof EntryFilter => $this->entry($part, $type, $filter, $ofFew),
-            // Whoever has no text does not have the part either.
-            $filter instanceof TextSearch => \sprintf($filter->contains ? "%s LIKE %s ESCAPE '!'" : "(%s LIKE %s ESCAPE '!') IS NOT TRUE", $this->column($filter->field, true), $part->createNamedParameter(SearchText::within($filter->part->value))),
+            $filter instanceof TextSearch => $this->search($part, $type, $filter, $ofFew),
             $filter instanceof FieldPresence => $this->column($filter->field) . ($filter->present ? ' IS NOT NULL' : ' IS NULL'),
             $filter instanceof FieldComparison => \sprintf('%s %s %s', $this->column($filter->field), match ($filter->operator) {
                 ComparisonOperator::Equal => '=',
@@ -265,6 +264,25 @@ final readonly class ObjectQueryCompiler
             }, self::parameter($part, $filter->value)),
             default => throw new \LogicException(\sprintf('No SQL for "%s".', $filter::class)),
         };
+    }
+
+    private function search(QueryBuilder $part, Type $type, TextSearch $filter, bool $ofFew): string
+    {
+        $alone = self::searchedAlone($filter, $ofFew);
+        $found = \sprintf("%s LIKE %s ESCAPE '!'", $this->column($filter->field, true), $part->createNamedParameter(SearchText::within($filter->part->value)));
+
+        return match (true) {
+            // Whoever has no text does not have the part either.
+            !$filter->contains => \sprintf('(%s) IS NOT TRUE', $found),
+            $alone !== null => \sprintf('d.id IN (SELECT %1$s.parent_id FROM %2$s %1$s WHERE %3$s)', self::alias($alone), TypeTableNames::part($type->definition->name, $type->version->major, $alone->name), $found),
+            default => $found,
+        };
+    }
+
+    /** MariaDB reads a structure beside each object ten times slower than all of them by themselves. */
+    private static function searchedAlone(TextSearch $filter, bool $ofFew): ?StructureField
+    {
+        return $filter->field->part instanceof StructureField && $filter->contains && !$ofFew ? $filter->field->part : null;
     }
 
     private function entry(QueryBuilder $part, Type $type, EntryFilter $filter, bool $ofFew): string
@@ -315,14 +333,14 @@ final readonly class ObjectQueryCompiler
         return 's_' . $structure->name->value;
     }
 
-    /** @return array<string, StructureField> by their names */
-    private static function usedIn(?ObjectFilter $filter): array
+    /** @return array<string, StructureField> those that have to stand beside the objects, by their names */
+    private static function usedIn(?ObjectFilter $filter, bool $ofFew): array
     {
         if ($filter instanceof EveryFilter || $filter instanceof AnyFilter) {
-            return array_merge(...array_map(self::usedIn(...), $filter->filters));
+            return array_merge(...array_map(static fn(ObjectFilter $one): array => self::usedIn($one, $ofFew), $filter->filters));
         }
 
-        $structure = $filter instanceof FieldComparison || $filter instanceof FieldPresence || $filter instanceof TextSearch ? $filter->field->part : null;
+        $structure = $filter instanceof FieldComparison || $filter instanceof FieldPresence || ($filter instanceof TextSearch && self::searchedAlone($filter, $ofFew) === null) ? $filter->field->part : null;
 
         return $structure instanceof StructureField ? [$structure->name->value => $structure] : [];
     }
