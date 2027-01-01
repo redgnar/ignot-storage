@@ -65,3 +65,41 @@ One pull request of its own, built beside stage 6.
 
 - **Traces through several systems** (OpenTelemetry). Worth it when a request goes through several services and somebody collects them. The store would be one step in them.
 - Screens of its own, alarms, and lookups that are added without asking.
+
+## What the building corrected
+
+### Block 1
+
+- **RoadRunner counts a part of it by itself**: requests by status and their duration, busy and free workers, their memory, and the requests inside it. Those that wait for a worker are the requests inside it without the ones being worked on.
+  The store counts only what RoadRunner cannot know: route, type, database, objects, locks. RoadRunner's numbers also have what never reaches a worker or broke it.
+- **The metrics are declared in `.rr.yaml`**, and not by the workers when they start, as the bundle would do it: with the connection to RoadRunner lost, a worker would not have started.
+- **The client of the library is not used.** It waits for the answer to every number, without a limit, so a RoadRunner that hangs would have stopped the workers. `OneWayConnection` writes all numbers of a request at once, after the answer
+  was sent, waits for nothing, and stays away for 10 seconds when that fails. What it could not hand over is lost.
+- **Nothing is collected over several requests.** It would save little, a killed worker would lose it, and a histogram takes one value at a time anyway.
+- **Migrations and files are measured by a process of its own**, `app:metrics:upkeep`, which RoadRunner runs beside the workers and which reads the database every 30 seconds. The commands that work on them run outside RoadRunner, often on another machine,
+  and a worker would know only what it saw last. Every type gets its number each time, also 0, and another metric says when that was, so an old number can be told from a new one. It costs the memory of one more worker, about 37 MB.
+- **A type is a label only when this request found it and its reader may know of it.** Every other name is an empty label: one that is not there, one the profile does not reach, every `401`, and the request that creates the type.
+- **Waiting is the time of the queries that ask for a lock**, because no database tells a client how long it waited. Without anybody in the way it is less than a millisecond. It is measured for writes of objects only. A change of a type that waits is seen in the
+  duration of its route.
+- **"Objects a page or a deletion had" became every write**, a deletion with all that goes with it. Other lists, such as `/changes`, are not in it.
+- **A name of a type is visible to whoever reaches the port**, so only the machine itself does unless `METRICS_ADDRESS` says otherwise.
+
+What it costs, on PostgreSQL with one worker, 2000 rounds of two requests in turn against the code before it, in microseconds (median). "Again" is a second server with the code before it, so its difference is what chance does:
+
+| | time before | time after | again | CPU of the worker before | after | again |
+|---|---|---|---|---|---|---|
+| `/health` | 1 575 | 1 357 (−13.8 %) | 1 350 (−14.3 %) | 1 236 | 1 196 (−3.3 %) | 1 130 (−8.6 %) |
+| an object | 6 571 | 6 630 (+0.9 %) | 6 620 (+0.7 %) | 4 844 | 4 928 (+1.7 %) | 4 841 (−0.1 %) |
+| a page of 20 | 8 929 | 8 967 (+0.4 %) | 8 927 (−0.0 %) | 6 519 | 6 599 (+1.2 %) | 6 485 (−0.5 %) |
+| a page of 100 | 12 190 | 12 257 (+0.5 %) | 12 112 (−0.6 %) | 9 712 | 9 850 (+1.4 %) | 9 638 (−0.8 %) |
+| a write | 8 877 | 9 027 (+1.7 %) | 8 901 (+0.3 %) | 5 147 | 5 342 (+3.8 %) | 5 144 (−0.1 %) |
+
+- **Nobody who asks waits more than 2 % longer**: 0.4 to 1.7 %. Chance alone made up to 0.7 %, and on `/health`, which is over in 1.4 ms and asks no database, far more than there was to measure. Against the second server its computing time grew by 66 microseconds, which is 6 %.
+- **A worker is busy a little longer than that**, because it sends its numbers after the answer: 80 to 200 microseconds for each request, which for a write is 3.8 % of its computing time. That counts only when all workers are busy all the time.
+  Sending takes about 80 of them, and most of the rest is counting queries. Measuring every row of a result would add about a quarter, so only SQLite does it, which finds them while they are fetched.
+- So **block 2 has little room left on writes**. It should take its numbers from `RequestMeasures` and not measure again.
+
+Left for the blocks after it:
+
+- `RequestMeasures` has the route, the type, the time and the share of the database of every request, which is what the log of slow requests needs. The shape of a list has to be added to it.
+- When each of the store's own commands ran last is not measured yet. The plan has it in block 3.
