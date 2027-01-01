@@ -6,10 +6,12 @@ namespace App\Tests\Domain\Types;
 
 use App\Domain\Migrations\MigrationId;
 use App\Domain\Types\Change\FieldSuccession;
+use App\Domain\Types\Description;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
 use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Exception\TypeNeedsMigration;
+use App\Domain\Types\Field\Classification;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\Fields;
@@ -21,7 +23,10 @@ use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeId;
+use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeState;
+use App\Domain\Types\Value\SimpleValue;
+use Ingot\Tree\JsonNode;
 
 final class TypeTest extends DefinitionTestCase
 {
@@ -110,6 +115,31 @@ final class TypeTest extends DefinitionTestCase
         // THEN
         self::assertSame($new, $type->definition);
         self::assertSame('1.0', $type->version->toString());
+    }
+
+    /** Otherwise the stored definition would be another one under the same version. */
+    public function testADifferenceThatNobodyComparesIsNotStored(): void
+    {
+        // GIVEN
+        $with = static fn(string $setting): TypeDefinition => new TypeDefinition(new TypeName('customer'), new Description('A.'), new Fields(new class (new FieldName('a'), $setting) extends SimpleField {
+            public function __construct(FieldName $name, public readonly string $setting)
+            {
+                parent::__construct($name, new Classification('public'), new Description('A.'));
+            }
+
+            public function read(JsonNode $json): SimpleValue
+            {
+                throw new \LogicException('It has no values.');
+            }
+        }));
+        $type = Type::define(new TypeId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b99'), $with('one'), new \DateTimeImmutable('2026-12-29'));
+        $type->change($with('one'), new \DateTimeImmutable('2026-12-31'));
+
+        // THEN
+        $this->expectException(\LogicException::class);
+
+        // WHEN
+        $type->change($with('two'), new \DateTimeImmutable('2026-12-31'));
     }
 
     public function testAChangeThatNeedsAMigrationChangesNothing(): void

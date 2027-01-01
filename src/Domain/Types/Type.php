@@ -73,6 +73,10 @@ final class Type
             throw TypeNeedsMigration::of($definition->name, $differences);
         }
 
+        if (\count($differences) === 0 && !$this->definition->equals($definition)) {
+            throw new \LogicException(\sprintf('The comparison of two definitions of "%s" says nothing of their difference.', $definition->name->value));
+        }
+
         if ($differences->makeAVersion()) {
             $this->version = $this->version->nextMinor();
             $this->versionCreatedAt = $now;
