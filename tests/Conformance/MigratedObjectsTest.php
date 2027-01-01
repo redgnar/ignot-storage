@@ -109,6 +109,22 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
         self::assertTrue($isGone || $moment > 1 || $this->isSqlite());
     }
 
+    public function testAFileIsFoundAlsoWhenANewerRevisionHasItsIdInAnotherField(): void
+    {
+        // GIVEN
+        $type = $this->define('contract', [self::TITLE, ['name' => 'scan', 'kind' => 'file']], versioned: true);
+        $file = StoredFile::upload(new FileId(self::id(1)), new FieldPath('scan'), new FileFacts(new FileName('a.pdf'), new MediaType('application/pdf'), new FileSize(3), new FileHash(str_repeat('a', 64))), new Authorship(new CallerIdentity('anna'), new \DateTimeImmutable('2026-12-31')));
+        $file->complete();
+        new DbalFileRepository($this->connection)->add($type, $file);
+        $this->write($this->connection, 'contract', 1, \sprintf('{"scan":"%s"}', self::id(1)));
+
+        // WHEN
+        $this->write($this->connection, 'contract', 1, \sprintf('{"title":"%s"}', self::id(1)));
+
+        // THEN
+        self::assertNotNull($this->fileReader()->find(VisibleType::everything($type), new FileId(self::id(1))));
+    }
+
     #[TestWith([false, 'removing'])]
     #[TestWith([true, 'stored'])]
     public function testFilesGoWithTheTablesThatNamedThem(bool $versioned, string $after): void

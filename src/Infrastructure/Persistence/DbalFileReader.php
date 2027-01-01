@@ -64,24 +64,19 @@ final readonly class DbalFileReader implements FileReader
     private function isNamedOnce(VisibleType $type, StoredFile $file, ObjectId $object): bool
     {
         $name = $type->type->definition->name;
-        $rows = [];
-
-        foreach ([TypeTableNames::revisions($name), ...TypeTableNames::hasMigrated($type->type->definition, $type->type->version->major) ? [TypeTableNames::migrated($name)] : []] as $table) {
-            /** @var list<array{type_major: int|numeric-string, type_minor: int|numeric-string, content: string}> $found */
-            $found = $this->connection->fetchAllAssociative(
-                \sprintf('SELECT r.type_major, r.type_minor, r.content FROM %1$s r JOIN (SELECT MAX(rev) AS rev FROM %1$s WHERE object_id = ? AND content LIKE ? GROUP BY type_major, type_minor) n ON n.rev = r.rev WHERE r.object_id = ?', $table),
-                [$object->value, '%"' . $file->id->value . '"%', $object->value],
-            );
-            array_push($rows, ...$found);
-        }
-
         $seen = new SeenVersions($this->types, $type);
 
-        foreach ($rows as $row) {
-            $fields = $seen->of(new TypeVersion(new MajorVersion((int) $row['type_major']), new MinorVersion((int) $row['type_minor'])));
+        foreach ([TypeTableNames::revisions($name), ...TypeTableNames::hasMigrated($type->type->definition, $type->type->version->major) ? [TypeTableNames::migrated($name)] : []] as $table) {
+            // Any of them, because a newer one can have the same id as that of an object it points at.
+            $rows = $this->connection->iterateAssociative(\sprintf('SELECT type_major, type_minor, content FROM %s WHERE object_id = ? AND content LIKE ? ORDER BY rev DESC', $table), [$object->value, '%"' . $file->id->value . '"%']);
 
-            if ($fields !== null && self::names($fields, ObjectContentParser::shown($fields, $row['content']), $file)) {
-                return true;
+            /** @var array{type_major: int|numeric-string, type_minor: int|numeric-string, content: string} $row */
+            foreach ($rows as $row) {
+                $fields = $seen->of(new TypeVersion(new MajorVersion((int) $row['type_major']), new MinorVersion((int) $row['type_minor'])));
+
+                if ($fields !== null && self::names($fields, ObjectContentParser::shown($fields, $row['content']), $file)) {
+                    return true;
+                }
             }
         }
 
