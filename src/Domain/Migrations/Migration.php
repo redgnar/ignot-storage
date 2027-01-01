@@ -79,6 +79,14 @@ final class Migration
         }
     }
 
+    /** @param int $failed how many of the copied objects do not pass because of each other */
+    public function reject(int $failed): void
+    {
+        $this->expect(MigrationState::Copying);
+        $this->copied -= $failed;
+        $this->failed += $failed;
+    }
+
     public function finishCopying(): void
     {
         $this->expect(MigrationState::Copying);

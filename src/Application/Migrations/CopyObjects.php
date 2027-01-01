@@ -34,6 +34,7 @@ final readonly class CopyObjects
     /** Whoever abandons the migration waits for the end of a portion. */
     private const int MAX_SECONDS = 2;
 
+    /** @param int $sharedAtOnce how many objects that share values fail in one transaction */
     public function __construct(
         private ObjectReader $objects,
         private OutsideChecks $outsideChecks,
@@ -42,6 +43,7 @@ final readonly class CopyObjects
         private MigrationRepository $migrations,
         private WriteTransaction $transaction,
         private ClockInterface $clock,
+        private int $sharedAtOnce = 5_000,
     ) {}
 
     public function __invoke(Migration $migration, Type $type, MigrationPlan $plan): void
@@ -49,8 +51,10 @@ final readonly class CopyObjects
         $ids = $this->tables->next($type, $migration->place, self::AT_ONCE);
         // Nobody writes objects of the type, so they can be read before the transaction.
         $copy = \count($ids) === 0 ? null : $this->copy($type, $plan, $ids);
+        // One object alone does not say it.
+        $shared = $copy === null ? $this->tables->shared($plan->new, $migration->to(), $this->sharedAtOnce) : new FailedObjects();
 
-        $this->transaction->run(function () use ($migration, $type, $plan, $copy): void {
+        $this->transaction->run(function () use ($migration, $type, $plan, $copy, $shared): void {
             $held = $this->migrations->lock($migration->type, $migration->id);
 
             // It was abandoned meanwhile.
@@ -58,7 +62,10 @@ final readonly class CopyObjects
                 return;
             }
 
-            if ($copy === null) {
+            if (\count($shared) > 0) {
+                $this->failedObjects->add($migration, $shared);
+                $held->reject(\count($shared));
+            } elseif ($copy === null) {
                 $held->finishCopying();
             } else {
                 $this->tables->keep($type, $plan->new, $migration->to(), $copy->passed);

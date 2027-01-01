@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence;
 
 use App\Application\Migrations\CopiedObjects;
+use App\Application\Migrations\FailedObjects;
 use App\Application\Migrations\Port\MigrationTables;
 use App\Application\Types\TypeGrowth;
 use App\Domain\Objects\ObjectId;
@@ -161,6 +162,11 @@ final readonly class DbalMigrationTables implements MigrationTables
                 [ArrayParameterType::STRING],
             );
         }
+    }
+
+    public function shared(TypeDefinition $new, MajorVersion $to, int $limit): FailedObjects
+    {
+        return new SharedValueFinder($this->connection)->objects(TypeTableNames::data($new->name, $to), $new->unique, TypeTableNames::rejected($new->name), $limit);
     }
 
     public function complete(TypeDefinition $new, MajorVersion $to): bool
