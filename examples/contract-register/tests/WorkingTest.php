@@ -262,7 +262,7 @@ final class WorkingTest extends TestCase
 
         // WHEN
         $page = $browser->submitForm('Save', [
-            'object[status]' => 'active', 'object[number]' => 'ONE/1', 'object[unit]' => self::option($new, 'unit', 5),
+            'object[status]' => 'active', 'object[number]' => " ONE/1\u{A0}", 'object[unit]' => self::option($new, 'unit', 5),
             'object[category]' => self::option($new, 'category', 1), 'object[starts_on]' => '2026-01-01', 'object[subject]' => 'Typed',
         ]);
 

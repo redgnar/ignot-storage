@@ -24,6 +24,11 @@ final readonly class FormValues
             }
         });
 
+        // A space nobody sees would make another number of it.
+        if (\is_string($typed['number'] ?? null)) {
+            $typed['number'] = mb_trim($typed['number'], " \t\u{A0}");
+        }
+
         return self::of($typed);
     }
 
