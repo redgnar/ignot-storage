@@ -145,17 +145,23 @@ final readonly class RunningServer
     /** @return list<int> the process ids of those that answer requests */
     public function workers(): array
     {
-        $workers = [];
+        return $this->processes('public/index.php');
+    }
+
+    /** @return list<int> the process ids of those it started whose command has this text in it */
+    public function processes(string $command): array
+    {
+        $processes = [];
 
         // A child is listed under the thread that started it.
         foreach (new \GlobIterator(\sprintf('/proc/%d/task/*/children', $this->process->getPid() ?? 0), \FilesystemIterator::CURRENT_AS_PATHNAME) as $children) {
             preg_match_all('/\d+/', (string) file_get_contents((string) $children), $ids);
-            array_push($workers, ...array_map(intval(...), $ids[0]));
+            array_push($processes, ...array_map(intval(...), $ids[0]));
         }
 
-        $workers = array_values(array_filter($workers, static fn(int $id): bool => str_contains((string) file_get_contents(\sprintf('/proc/%d/cmdline', $id)), 'public/index.php')));
-        sort($workers);
+        $processes = array_values(array_filter($processes, static fn(int $id): bool => str_contains((string) file_get_contents(\sprintf('/proc/%d/cmdline', $id)), $command)));
+        sort($processes);
 
-        return $workers;
+        return $processes;
     }
 }
