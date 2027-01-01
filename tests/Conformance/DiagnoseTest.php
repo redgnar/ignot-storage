@@ -46,12 +46,29 @@ final class DiagnoseTest extends ObjectsConformanceTestCase
         $statistics->add(new ListTallies($this->tally($type, 'unit == 1', 3_000, '+1 minute')), new ListTallies());
         $new = $this->shapes($type);
         $change(new TypeName('contract'), new SentLookups('{"lookups": [{"equal": ["unit"], "sort": "status"}]}'));
+        $same = $this->shapes($type);
 
         // THEN
         self::assertSame([[0, 0.0, 0.0]], $afterwards);
         self::assertSame([[0, 0.0, 0.0]], $late);
         self::assertSame([[1, 0.003, 0.003]], $new);
-        self::assertSame($new, $this->shapes($type), 'The same lookups again change nothing.');
+        self::assertSame($new, $same, 'The same lookups again change nothing.');
+    }
+
+    public function testTheSameLookupsInAnotherOrderForgetNothing(): void
+    {
+        // GIVEN
+        $type = $this->defineContract();
+        $change = self::getContainer()->get(ChangeLookups::class);
+        self::assertInstanceOf(ChangeLookups::class, $change);
+        $change(new TypeName('contract'), new SentLookups('{"lookups": [{"equal": ["unit"], "sort": "status"}, {"equal": ["status"], "sort": "unit"}]}'));
+        new DbalListStatistics($this->connection)->add(new ListTallies($this->tally($type, 'unit == 1', 3_000, '+1 minute')), new ListTallies());
+
+        // WHEN
+        $change(new TypeName('contract'), new SentLookups('{"lookups": [{"equal": ["status"], "sort": "unit"}, {"equal": ["unit"], "sort": "status"}]}'));
+
+        // THEN
+        self::assertSame([[1, 0.003, 0.003]], $this->shapes($type));
     }
 
     public function testWhatWasCountedFades(): void
@@ -62,7 +79,7 @@ final class DiagnoseTest extends ObjectsConformanceTestCase
         $tally = $this->tally($type, 'unit == 1', 1_000, '-10 days');
 
         for ($calls = 1; $calls < 90; ++$calls) {
-            $tally = $tally->and($this->tally($type, 'unit == 1', 1_000, 'now'));
+            $tally = $tally->and($this->tally($type, 'unit == 1', $calls === 1 ? 2_000 : 1_000, 'now'));
         }
 
         $statistics->add(new ListTallies($tally), new ListTallies());
@@ -75,8 +92,9 @@ final class DiagnoseTest extends ObjectsConformanceTestCase
         $statistics->tidy($now, CountLists::DAYS, CountLists::MOST_OF_A_TYPE);
 
         // THEN
-        self::assertSame([[90, 0.09, 0.001]], $before);
-        self::assertSame([[60, 0.06, 0.001]], $this->shapes($type));
+        self::assertSame([90, 0.091], [$before[0][0], $before[0][1]]);
+        $after = iterator_to_array(new DbalListCounts($this->connection)->of($type, new \DateTimeImmutable('-30 days')), false)[0];
+        self::assertEqualsWithDelta([60, 0.091 * 2 / 3, $before[0][2], 0.002], [$after->calls, $after->total, $after->typical, $after->longest], 0.000_001);
     }
 
     public function testTheLastRunOfACommandIsKept(): void

@@ -118,7 +118,7 @@ final class DiagnosisText
     private static function reason(ListAdvice $advice): string
     {
         return match ($advice->obstacle) {
-            Obstacle::ServedAlready => 'It has the index it needs, so it is slow for another reason: old statistics, or a database that has too much to do or too little memory.',
+            Obstacle::ServedAlready => 'By the definition of the type it has the index it needs. app:types:check tells whether that is missing in the database. If not, the statistics are old, or the database has too much to do or too little memory.',
             Obstacle::FewObjects => \sprintf('There are fewer than %s objects, so no lookup is missing. The database is slow for another reason.', Words::number(AdviseOnType::FEW_OBJECTS)),
             Obstacle::InsideAPart => \sprintf('No lookup serves it as a whole: "%s" is inside a structure or a list, and a lookup has only fields of the type itself.', $advice->condition),
             Obstacle::NotOneValue => \sprintf('No lookup serves it as a whole: it finds objects by one value of each field, and "%s" is another condition.', $advice->condition),
@@ -181,7 +181,9 @@ final class DiagnosisText
         $tooFew = array_sum(array_map(static fn(TypeAdvice $type): int => $type->tooFew, $types));
 
         if ($lists === []) {
-            return ['No list has been counted yet.'];
+            return [array_any($types, static fn(TypeAdvice $type): bool => $type->countedSince !== null)
+                ? \sprintf('No list has been counted in the last %d days, or none since the lookups of its type changed.', CountLists::DAYS)
+                : 'No list has been counted yet.'];
         }
 
         $calls = array_sum(array_map(static fn(CountedShape $one): int => $one->calls, $lists));

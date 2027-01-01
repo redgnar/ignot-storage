@@ -133,10 +133,10 @@ final readonly class DbalListStatistics implements ListStatistics
                 $less = intdiv($calls, 3);
                 $part = $calls === 0 ? 0 : $less / $calls;
                 $total = (int) ($row['total'] * $part);
-                // Taken off and not set, because others add to it. The last condition is for a second worker that does the same.
+                // Taken off and not set, because others add to it. The last conditions are for a second worker that does the same, and for forgetTimes().
                 $this->connection->executeStatement(
-                    'UPDATE list_shapes SET calls = calls - ?, total = total - ?, logarithms = logarithms - ?, longest = ?, faded_at = ? WHERE type_id = ? AND major = ? AND hash = ? AND faded_at = ?',
-                    [$less, $total, $row['logarithms'] * $part, $calls === 0 ? 0 : intdiv((int) $row['total'], $calls), self::moment($now), $row['type_id'], $row['major'], $row['hash'], $row['faded_at']],
+                    'UPDATE list_shapes SET calls = calls - ?, total = total - ?, logarithms = logarithms - ?, faded_at = ? WHERE type_id = ? AND major = ? AND hash = ? AND faded_at = ? AND calls >= ?',
+                    [$less, $total, $row['logarithms'] * $part, self::moment($now), $row['type_id'], $row['major'], $row['hash'], $row['faded_at'], $calls],
                 );
             }
         });

@@ -14,6 +14,8 @@ use Symfony\Component\Console\Output\BufferedOutput;
 
 final class DiagnoseCommandTest extends ApiTestCase
 {
+    private const string ID = '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11';
+
     public function testAnEmptyStoreHasNothingToDo(): void
     {
         self::assertSame([0, "There is nothing to do.\n\nNo list has been counted yet.\n"], $this->diagnose());
@@ -87,6 +89,54 @@ final class DiagnoseCommandTest extends ApiTestCase
             'no_lookup_because' => 'few_objects',
             'condition_in_the_way' => null,
         ], ((array) $type['slow_lists'])[0]);
+    }
+
+    public function testWhatIsKnownOnlyFromTheDefinitionIsSaidSo(): void
+    {
+        // GIVEN
+        $this->defineContract();
+        $this->countLists();
+        $this->connection()->executeStatement('UPDATE list_shapes SET shape = ?, calls = 30 WHERE calls = 1240', ['{"filter":{"field":"year","is":"=="},"profile":null,"sort":"ends_on","descending":false}']);
+        $this->connection()->executeStatement('UPDATE list_shapes SET logarithms = ?', [30 * log(440_000)]);
+        $this->send('PUT', '/objects/contract/' . self::ID, '{"year": 2027}', caller: 'anna');
+
+        foreach (['data_contract_objects', 'data_contract_v1'] as $table) {
+            /** @var array<string, string|int|null> $row */
+            $row = $this->connection()->fetchAssociative('SELECT * FROM ' . $table);
+            $columns = array_keys($row);
+            $this->connection()->executeStatement(\sprintf(
+                'INSERT INTO %s (%s) WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 9999) SELECT %s FROM %1$s, n',
+                $table,
+                implode(', ', $columns),
+                implode(', ', array_map(static fn(string $column): string => $column === 'id' ? 'i' : $column, $columns)),
+            ));
+        }
+
+        // THEN
+        self::assertStringContainsString('By the definition of the type it has the index it needs. app:types:check tells whether that is missing in the database.', $this->diagnose()[1]);
+
+        // WHEN
+        $this->connection()->executeStatement('UPDATE list_shapes SET calls = 0');
+
+        // THEN
+        self::assertStringEndsWith("No list has been counted in the last 30 days, or none since the lookups of its type changed.\n", $this->diagnose()[1]);
+    }
+
+    #[TestWith(['app:files:check'])]
+    #[TestWith(['app:files:purge'])]
+    public function testACommandWithoutAUsableStorageIsOneThatFailed(string $command): void
+    {
+        // GIVEN
+        $url = $_ENV['FILE_STORAGE_URL'];
+        $_ENV['FILE_STORAGE_URL'] = 'ftp://x';
+
+        // WHEN
+        $status = $this->application()->run(new ArrayInput(['command' => $command]), new BufferedOutput());
+        $_ENV['FILE_STORAGE_URL'] = $url;
+
+        // THEN
+        self::assertSame(1, $status);
+        self::assertEquals([[$command, 1]], $this->connection()->fetchAllNumeric('SELECT command, has_failed FROM command_runs'));
     }
 
     public function testAnotherFormatIsRefused(): void

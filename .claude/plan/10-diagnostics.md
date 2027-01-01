@@ -175,8 +175,14 @@ With 2.7 million its request was sent as it was printed and answered `204` after
 Found by the second review, in block 2:
 
 - **A type whose last shape had to leave the memory of a worker was not marked**, so this block could have called a used lookup unused. What had to go is now handed over by type and version.
-- **The counts were also tried after `/health`**, which took 5 s with the database away. They wait for a request that asked the database.
+- **The counts were also tried after `/health`**, which took 5 s with the database away. They wait for a request that asked the database. That a worker asks its connection before every request is from before, and stays: with a frozen database `/health` waits for that.
 - An empty `SLOW_REQUEST_SECONDS` refused every request. It counts as not set.
+
+Found by the review of this block:
+
+- A command whose storage cannot be used was not noted, because it could not even be made. It gets the storage when it needs it.
+- The same lookups in another order started the times again, and the first fading replaced the longest time by the mean.
+- "It has the index it needs" is known from the definition alone. It now says which command tells whether the index is there.
 
 Asked for by the owner on the same day, **whether a worker leaks**: `make test-memory` sends 20 000 requests of twelve kinds to one worker in the mode for production, a quarter of them lists with a new shape. The worker had 31.6 MB before the first, 49.6 after 2 500, 51.1 after 10 000 and 51.1 after 20 000.
 The process that measures migrations and files had 39.1 MB at all three, measuring every second. With a leak put into the worker on purpose, one small object for each list, it grew by 10.5 MB and the test failed.

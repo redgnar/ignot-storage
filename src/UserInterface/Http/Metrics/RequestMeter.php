@@ -62,7 +62,7 @@ final readonly class RequestMeter
             $this->metrics->request($measured);
             $this->slowRequests->tell($measured);
 
-            // /health has to answer in time also when the database is away.
+            // One that needs no database does not try to reach it for this.
             if ($measured->queries > 0) {
                 ($this->countLists)($measured->list);
             }

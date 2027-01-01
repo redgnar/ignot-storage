@@ -6,6 +6,8 @@ namespace App\Infrastructure\Metrics;
 
 use App\Application\Diagnostics\ForgetTimes;
 use App\Application\Metrics\RequestMeasures;
+use App\Domain\Types\Lookup;
+use App\Domain\Types\Lookups;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeHistory;
@@ -39,7 +41,7 @@ final readonly class MeasuredTypeRepository implements TypeRepository
         $former = $this->types->find($type->definition->name);
 
         // Before they are saved: when this breaks off, whoever sends them again finds them changed again.
-        if ($former !== null && !$former->definition->lookups->equals($type->definition->lookups)) {
+        if ($former !== null && !self::haveTheSameIndexes($former->definition->lookups, $type->definition->lookups)) {
             ($this->forgetTimes)($type);
         }
 
@@ -54,5 +56,12 @@ final readonly class MeasuredTypeRepository implements TypeRepository
     public function history(Type $type): TypeHistory
     {
         return $this->types->history($type);
+    }
+
+    /** In whatever order they were sent. */
+    private static function haveTheSameIndexes(Lookups $some, Lookups $others): bool
+    {
+        return \count($some) === \count($others)
+            && array_all(iterator_to_array($some, false), static fn(Lookup $one): bool => array_any(iterator_to_array($others, false), $one->isServedLike(...)));
     }
 }

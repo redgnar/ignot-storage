@@ -138,7 +138,7 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
 - **A service keeps nothing about a request.** One that has to implements `ResetInterface`, or is tagged `kernel.reset`. The one exception is `CountLists`, which counts [what lists compare](#what-lists-compare) between requests. `WorkerTest` compares the
   answers of one worker with those of fresh ones.
 - After an exception that is not a refusal, the worker starts over with a new container.
-- A worker checks its connection to the database before each request and replaces a lost one.
+- A worker checks its connection to the database before each request and replaces a lost one. A database that neither answers nor refuses holds every request up there, also `/health`.
 - **A worker may use 256 MB.** One that needs more dies, the request gets a `500` with an empty body, and a new worker takes its
   place. Plan the memory of the machine as the number of workers times this.
 - **A setting can be changed at the start**, such as `rr serve -o http.pool.num_workers=16`.
