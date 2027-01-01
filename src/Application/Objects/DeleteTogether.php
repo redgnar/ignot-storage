@@ -35,6 +35,12 @@ final readonly class DeleteTogether
         private LockObjects $lockObjects,
     ) {}
 
+    /** @see Deletion::__construct() */
+    public function begin(?ObjectId $of, ObjectKeys $written = new ObjectKeys()): Deletion
+    {
+        return new Deletion(new HeldFields($this->referrers), $of, $written);
+    }
+
     /**
      * Nothing is read under a lock yet, so what is reached can be another one a moment later. takeAlong() looks again.
      *
@@ -45,7 +51,7 @@ final readonly class DeleteTogether
     public function lock(Deletion $deletion, ObjectKeys $toDelete, bool $erase, ObjectKeys $targets = new ObjectKeys()): DeletionReach
     {
         try {
-            $reach = $this->reach($deletion, $toDelete, $erase, new HeldFields($this->referrers));
+            $reach = $this->reach($deletion, $toDelete, $erase);
         } catch (DeletionTooLarge|TypeIsMigrating) {
             // Whoever expects another revision, or deleted it before, has to hear that first.
             $reach = new DeletionReach($toDelete);
@@ -64,14 +70,13 @@ final readonly class DeleteTogether
      */
     public function takeAlong(Deletion $deletion, DeletionReach $locked, bool $erase, Authorship $authorship): void
     {
-        $fields = new HeldFields($this->referrers);
-        $reach = $this->reach($deletion, $deletion->keys(), $erase, $fields);
+        $reach = $this->reach($deletion, $deletion->keys(), $erase);
 
         // Nothing can begin to point at what is locked, so this comes to an end.
         while (!($missing = $reach->beyond($locked))->isEmpty()) {
             ($this->lockObjects)($missing->gone, $missing->cleared);
             $locked = $locked->with($missing);
-            $reach = $this->reach($deletion, $deletion->keys(), $erase, $fields);
+            $reach = $this->reach($deletion, $deletion->keys(), $erase);
         }
 
         foreach ($reach->gone->types() as $name) {
@@ -96,12 +101,11 @@ final readonly class DeleteTogether
     /** What keeps them from being deleted, without what goes or is written with them. */
     public function kept(Deletion $deletion, ObjectKeys $gone): ObjectReferrers
     {
-        $fields = new HeldFields($this->referrers);
         $others = $deletion->keys()->with($deletion->written);
         $kept = [];
 
         foreach ($gone->types() as $name) {
-            foreach ($fields->of($name, OnDelete::Refuse) as $field) {
+            foreach ($deletion->fields->of($name, OnDelete::Refuse) as $field) {
                 $source = $field->type->definition->name;
                 $ids = $this->referrers->pointing($field, $gone->idsOf($name), ObjectReferrers::NAMED + \count($others->idsOf($source)));
                 $ids = $ids->without($source, $others)->first(ObjectReferrers::NAMED);
@@ -118,7 +122,7 @@ final readonly class DeleteTogether
     /** What one of the deleted objects takes along, itself included. */
     public function with(Deletion $deletion, TypeName $type, ObjectId $id): ObjectKeys
     {
-        return $this->reach($deletion, ObjectKeys::ofType($type, new ObjectIds($id)), false, new HeldFields($this->referrers))->gone;
+        return $this->gone($deletion, ObjectKeys::ofType($type, new ObjectIds($id)), false);
     }
 
     /** Before the objects are saved, which the writes of others wait for. */
@@ -179,20 +183,13 @@ final readonly class DeleteTogether
      * @throws DeletionTooLarge
      * @throws TypeIsMigrating
      */
-    private function reach(Deletion $deletion, ObjectKeys $begin, bool $erase, HeldFields $fields): DeletionReach
+    private function reach(Deletion $deletion, ObjectKeys $begin, bool $erase): DeletionReach
     {
-        $gone = $last = $begin;
-
-        while (\count($last) > 0) {
-            $deletion->refuseIfTooMany(\count($gone));
-            $last = $this->dependents($last, $erase, $fields)->without($gone)->without($deletion->written);
-            $gone = $gone->with($last);
-        }
-
+        $gone = $this->gone($deletion, $begin, $erase);
         $cleared = [];
 
         foreach ($gone->types() as $name) {
-            foreach ($fields->of($name, OnDelete::Clear) as $field) {
+            foreach ($deletion->fields->of($name, OnDelete::Clear) as $field) {
                 $ids = $this->referrers->pointing($field, $gone->idsOf($name), Deletion::MAX_OBJECTS + 1);
                 $cleared[] = self::writable($field->type, $ids, $gone->with($deletion->written));
             }
@@ -204,7 +201,24 @@ final readonly class DeleteTogether
         return new DeletionReach($gone, $cleared);
     }
 
-    private function dependents(ObjectKeys $owners, bool $erase, HeldFields $fields): ObjectKeys
+    /**
+     * @throws DeletionTooLarge
+     * @throws TypeIsMigrating
+     */
+    private function gone(Deletion $deletion, ObjectKeys $begin, bool $erase): ObjectKeys
+    {
+        $gone = $last = $begin;
+
+        while (\count($last) > 0) {
+            $deletion->refuseIfTooMany(\count($gone));
+            $last = $this->dependents($deletion, $last, $erase)->without($gone)->without($deletion->written);
+            $gone = $gone->with($last);
+        }
+
+        return $gone;
+    }
+
+    private function dependents(Deletion $deletion, ObjectKeys $owners, bool $erase): ObjectKeys
     {
         $limit = Deletion::MAX_OBJECTS + 1;
         $found = [];
@@ -212,7 +226,7 @@ final readonly class DeleteTogether
         foreach ($owners->types() as $name) {
             $ids = $owners->idsOf($name);
 
-            foreach ($fields->of($name, OnDelete::Cascade) as $field) {
+            foreach ($deletion->fields->of($name, OnDelete::Cascade) as $field) {
                 $found[] = self::writable($field->type, $this->referrers->dependents($field, $ids, $erase, $limit));
             }
 

@@ -61,7 +61,7 @@ final readonly class DeleteObject
                 throw TypeNotErasable::named($typeName);
             }
 
-            $deletion = new Deletion($id);
+            $deletion = $this->deleteTogether->begin($id);
             $locked = $this->deleteTogether->lock($deletion, new ObjectKeys(new ObjectKey($typeName, $id)), $erase);
             $object = $this->objects->find($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
             $authorship = new Authorship($caller, $this->clock->now());

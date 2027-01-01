@@ -157,6 +157,30 @@ final class WriteObjectsTest extends ObjectsConformanceTestCase
         self::assertSame('{"number":2}', $this->contentOf('unit', 1));
     }
 
+    /** Also when the request names most of the objects there are, and it would be as cheap to look at them all. */
+    public function testAnObjectThatIsNotNamedIsNotWaitedFor(): void
+    {
+        if ($this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            // It has one lock for everything.
+            $this->expectException(WriteInterrupted::class);
+        }
+
+        // GIVEN
+        $all = static fn(int $value): string => self::writes(...array_map(static fn(int $number): string => self::put('unit', $number, $value), range(1, 1000)));
+        $this->writeTogether($this->connection, $all(1));
+        $other = $this->otherConnection();
+
+        // WHEN
+        $this->write($other, 'unit', 1001, '{"number": 1}');
+        $this->write($other, 'unit', 1001, '{"number": 2}', meanwhile: function () use ($all): void {
+            $this->writeTogether($this->connection, $all(2));
+        });
+
+        // THEN
+        $other->close();
+        self::assertSame(['{"number":2}', '{"number":2}'], [$this->contentOf('unit', 1), $this->contentOf('unit', 1001)]);
+    }
+
     /** The database itself says whether two of them waited for each other; a second try would hide it. */
     public function testWritersInEveryOrderNeverWaitForEachOther(): void
     {

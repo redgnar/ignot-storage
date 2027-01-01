@@ -63,6 +63,8 @@ final readonly class DbalWriteTransaction implements WriteTransaction
         // anything, and looking for a missing row blocks the creation of others.
         if ($platform instanceof AbstractMySQLPlatform) {
             $this->connection->executeStatement(\sprintf('SET innodb_lock_wait_timeout = %d', $this->seconds));
+            // Otherwise it can make a table of 1000 ids to join with, and lock every object of the type on the way.
+            $this->connection->executeStatement('SET in_predicate_conversion_threshold = 0');
             $this->connection->executeStatement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         }
 

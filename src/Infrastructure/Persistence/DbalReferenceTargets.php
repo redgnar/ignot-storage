@@ -42,7 +42,7 @@ final readonly class DbalReferenceTargets implements ReferenceTargets
         foreach (array_chunk(array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($ids)), self::AT_ONCE) as $some) {
             /** @var list<string> $found */
             $found = $this->connection->fetchFirstColumn(
-                \sprintf('SELECT id FROM %s WHERE id IN (?) AND NOT deleted ORDER BY id', TypeTableNames::objects($type)) . $lock,
+                \sprintf('SELECT id FROM %s WHERE id IN (?) AND NOT deleted ORDER BY id', TypeTableNames::lockable($type, $this->connection->getDatabasePlatform())) . $lock,
                 [$some],
                 [ArrayParameterType::STRING],
             );

@@ -67,7 +67,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
     public function lock(Type $type, ObjectIds $ids, bool $toDelete): void
     {
         $this->connection->fetchFirstColumn(
-            \sprintf('SELECT id FROM %s WHERE id IN (?) ORDER BY id%s', TypeTableNames::objects($type->definition->name), $this->lockClause($toDelete)),
+            \sprintf('SELECT id FROM %s WHERE id IN (?) ORDER BY id%s', TypeTableNames::lockable($type->definition->name, $this->connection->getDatabasePlatform()), $this->lockClause($toDelete)),
             [array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($ids, false))],
             [ArrayParameterType::STRING],
         );

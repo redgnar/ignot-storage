@@ -10,6 +10,8 @@ use App\Domain\Types\Lookup;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeName;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\AbstractPlatform;
 
 final class TypeTableNames
 {
@@ -23,6 +25,12 @@ final class TypeTableNames
     public static function objects(TypeName $type): string
     {
         return \sprintf('data_%s_objects', $type->value);
+    }
+
+    /** As objects(), to lock some of them by their ids: MariaDB also locks the rows it passes on a way of its own. */
+    public static function lockable(TypeName $type, AbstractPlatform $platform): string
+    {
+        return self::objects($type) . ($platform instanceof AbstractMySQLPlatform ? ' FORCE INDEX (PRIMARY)' : '');
     }
 
     public static function changes(TypeName $type): string

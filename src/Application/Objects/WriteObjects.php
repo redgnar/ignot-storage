@@ -75,7 +75,7 @@ final readonly class WriteObjects
             }
         }
 
-        $deletion = new Deletion(null, new ObjectKeys(...$written));
+        $deletion = $this->deleteTogether->begin(null, new ObjectKeys(...$written));
         $locked = $this->deleteTogether->lock($deletion, new ObjectKeys(...$deleted), false, new ObjectKeys()->with(...$targets));
         $authorship = new Authorship($caller, $this->clock->now());
         $objects = [];
@@ -225,6 +225,10 @@ final readonly class WriteObjects
         foreach ($writes as $index => $write) {
             if ($write->content !== null || !$deletion->deletes($write->type, $write->id)) {
                 continue;
+            }
+
+            if ($findings->isFull()) {
+                return;
             }
 
             foreach ($this->deleteTogether->kept($deletion, $this->deleteTogether->with($deletion, $write->type, $write->id)) as $referrers) {

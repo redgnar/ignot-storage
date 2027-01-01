@@ -34,10 +34,11 @@ final class Deletion
     private array $cleared = [];
 
     /**
+     * @param HeldFields $fields of one transaction, like the deletion itself
      * @param ObjectId|null $of null when several are deleted
      * @param ObjectKeys $written what the same request puts: it has the content that was sent, so the deletion neither takes it along nor clears it
      */
-    public function __construct(private readonly ?ObjectId $of, public readonly ObjectKeys $written = new ObjectKeys()) {}
+    public function __construct(public readonly HeldFields $fields, private readonly ?ObjectId $of, public readonly ObjectKeys $written = new ObjectKeys()) {}
 
     /** @throws DeletionTooLarge */
     public function refuseIfTooMany(int $objects): void
