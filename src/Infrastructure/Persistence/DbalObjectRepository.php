@@ -197,7 +197,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
         $this->updateRegistry($type, $object);
         $all = self::rowsOf($type, $object);
         $data = self::dataTable($type);
-        $row = array_filter($all[$data][0], static fn(string $name): bool => $name !== 'id' && $changed->has(new FieldName($name)), \ARRAY_FILTER_USE_KEY);
+        $row = array_filter($all[$data][0], static fn(string $name): bool => $name !== 'id' && $changed->has(TypeTableNames::fieldOf($name)), \ARRAY_FILTER_USE_KEY);
 
         if ($row !== []) {
             self::orValuesMet(fn() => $this->updateRow($data, $row, ['id' => $id]), $type, $object);

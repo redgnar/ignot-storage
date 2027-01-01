@@ -17,6 +17,9 @@ final class TypeTableNames
     /** The column with the place of an entry in its list, counted from 0. No field can have such a name. */
     public const string POSITION = '_position';
 
+    /** Before the name of a searchable field: the column with its text folded. No field can have such a name. */
+    private const string FOLDED = '_folded_';
+
     /** What the tables of all versions of a type end with. */
     public const array SHARED = ['objects', 'changes', 'revisions', 'migrated', 'owners', 'files', 'rejected'];
 
@@ -85,6 +88,22 @@ final class TypeTableNames
     public static function part(TypeName $type, MajorVersion $major, FieldName $part): string
     {
         return self::data($type, $major) . '_' . $part->value;
+    }
+
+    public static function folded(FieldName $field): string
+    {
+        return self::FOLDED . $field->value;
+    }
+
+    public static function isFolded(string $column): bool
+    {
+        return str_starts_with($column, self::FOLDED);
+    }
+
+    /** The field a column of a data table belongs to. */
+    public static function fieldOf(string $column): FieldName
+    {
+        return new FieldName(self::isFolded($column) ? substr($column, \strlen(self::FOLDED)) : $column);
     }
 
     /** No table can have such a name. PostgreSQL keeps the names of both in one place, and cuts them at 63 bytes. */

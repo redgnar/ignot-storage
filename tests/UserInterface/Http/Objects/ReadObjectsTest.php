@@ -45,6 +45,26 @@ final class ReadObjectsTest extends ApiTestCase
         self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $object['created']['at']);
     }
 
+    public function testAListIsSearchedByAPartOfATextAsSoonAsItIsSwitchedOn(): void
+    {
+        // GIVEN
+        $path = '/objects/order?filter=' . rawurlencode("note contains 'ZOL'");
+        $type = (array) self::json($this->send('GET', '/types/order'))['definition'];
+        self::assertIsArray($type['fields']);
+        $refused = $this->send('GET', $path);
+
+        // WHEN
+        $type['fields'][2] = ['name' => 'note', 'kind' => 'text', 'max_length' => 255, 'searchable' => true, 'classification' => 'public', 'description' => 'A note.'];
+        $changed = $this->send('POST', '/types', json_encode(['name' => 'letter'] + $type, \JSON_THROW_ON_ERROR));
+        $this->send('PUT', '/objects/letter/0195c1a2-7b3e-7f10-9c44-000000000003', '{"note": "Żółć"}', caller: 'jan');
+        $found = $this->send('GET', str_replace('order', 'letter', $path));
+
+        // THEN
+        self::assertSame([400, 201, 200], [$refused->getStatusCode(), $changed->getStatusCode(), $found->getStatusCode()]);
+        self::assertStringContainsString('query.not_searchable', (string) $refused->getContent());
+        self::assertStringContainsString('"note":"Żółć"', (string) $found->getContent());
+    }
+
     public function testTheContentCanBeSentBack(): void
     {
         // GIVEN

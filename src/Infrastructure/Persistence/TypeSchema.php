@@ -144,13 +144,31 @@ final readonly class TypeSchema
         $longest = [];
 
         foreach (LocatedField::all($definition->fields) as $located) {
-            $table = $located->part === null
-                ? TypeTableNames::data($definition->name, $major)
-                : TypeTableNames::part($definition->name, $major, $located->part->name);
-            $longest[$table][$located->field->name->value] = $located->field->characters();
+            $longest[self::tableOf($located, $definition, $major)][$located->field->name->value] = $located->field->characters();
         }
 
         return $longest;
+    }
+
+    /** @return array<string, list<FieldName>> the searchable fields by their tables */
+    public static function searchable(TypeDefinition $definition, MajorVersion $major): array
+    {
+        $fields = [];
+
+        foreach (LocatedField::all($definition->fields) as $located) {
+            if ($located->field instanceof TextField && $located->field->searchable) {
+                $fields[self::tableOf($located, $definition, $major)][] = $located->field->name;
+            }
+        }
+
+        return $fields;
+    }
+
+    private static function tableOf(LocatedField $located, TypeDefinition $definition, MajorVersion $major): string
+    {
+        return $located->part === null
+            ? TypeTableNames::data($definition->name, $major)
+            : TypeTableNames::part($definition->name, $major, $located->part->name);
     }
 
     /** @return list<string> without its indexes, and without foreign keys where they can be added later */
@@ -222,6 +240,11 @@ final readonly class TypeSchema
 
             [$type, $options] = $this->column($field);
             $table->addColumn(self::quoted($field->name->value), $type, ['notnull' => $required && ($field->required || $field === $list?->of)] + $options);
+
+            if ($field instanceof TextField && $field->searchable) {
+                [$type, $options] = $this->text(null);
+                $table->addColumn(self::quoted(TypeTableNames::folded($field->name)), $type, ['notnull' => false] + $options);
+            }
 
             if ($field->filterable) {
                 // The id makes the order of a page complete.

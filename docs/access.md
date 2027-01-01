@@ -157,7 +157,7 @@ The object says beside its content which values are not the real ones, with a JS
 - Characters are Unicode code points, so an accent that is written as a character of its own counts as one.
 - `masked` also points into what a `select` opens, such as `/unit/name`. It is missing when nothing is masked.
 - **A masked field can be named in a `select`, and nowhere else.** For a filter and an order it does not exist. What stands in braces after it is passed over, and its file is `404`. References that are masked are in no referrers.
-- In the definition it has `"masked": true`, and is not `filterable`.
+- In the definition it has `"masked": true`, and is neither `filterable` nor `searchable`.
 - **Never write back what was read with a mask**: it would be stored as the value. Read with a profile that shows everything first.
 
 ### When a type changes

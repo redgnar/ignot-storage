@@ -65,7 +65,7 @@ final readonly class VisibleDefinition
             $inside = $field instanceof ListField ? $document->of : $document;
 
             if ($masked || $within) {
-                unset($inside->filterable);
+                unset($inside->filterable, $inside->searchable);
             }
 
             if ($holds instanceof ReferenceField && !$visible->knows($holds->to)) {

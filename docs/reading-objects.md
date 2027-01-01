@@ -104,8 +104,9 @@ The expression is a value in a URL, so it has to be percent-encoded.
 - **A field of a structure** is written `address.city`. It has no value when the object has no such structure.
 - **A condition on a list holds when some entry meets it**: `items.quantity > 5`, or `tags == 'urgent'` for a list of simple values.
   See [below](#conditions-on-lists). Objects cannot be sorted by a list.
+- **`contains`** finds [a part of a text](#a-part-of-a-text).
 - **`== null` and `!= null`** ask whether there is a value.
-- **Without a value, only `==` with something, `<`, `<=`, `>`, `>=` and `in` fail; `!=` and `not in` hold.** So
+- **Without a value, only `==` with something, `<`, `<=`, `>`, `>=`, `in` and `contains` fail; `!=` and `not in` hold.** So
   `status != 'open'` also finds objects without a status, and `not (…)` always finds exactly the others.
 - **Values are written as in a document**: texts, dates and moments in quotes, a moment with its offset. In a
   text, `\` comes before a quote or another `\`, or in `\b`, `\f`, `\n`, `\r`, `\t`. Every other character is written
@@ -132,6 +133,20 @@ The expression is a value in a URL, so it has to be percent-encoded.
 - **Two conditions joined with `and` can be met by two different entries**: `items.product == 'chair' and items.quantity > 5` also finds
   an order of one chair and ten tables.
 - **Ask for several values with `in`**, not with `or`: `tags in ['urgent', 'late']` finds the objects from the index.
+
+### A part of a text
+
+```
+title contains 'lodz' and not (tags contains 'draft')
+```
+
+- **The field has to be [`searchable`](type-definition.md#searchable-texts)**, and need not be `filterable`. After `contains` comes one text in quotes, up to 255 characters.
+- **Neither case nor accents matter**, on either side: `lodz` finds `Łódź`, `żółw` finds `Zolw`, and `strasse` finds `Straße`. Letters without a plain form are taken as they are usually written: `ł` as `l`, `ø` as `o`, `đ` and `ð` as `d`, `ß` as `ss`, `æ` as `ae`, `œ` as `oe`, `þ` as `th`.
+  Every `i` is the same, with or without its dot. Greek and Cyrillic lose their accents too, so `й` is `и`.
+- **Every other character stands for itself**, also `%`, `_`, `*`, and each space.
+- An empty text, and one of nothing but accents, is refused.
+- **There is no index for it.** A search reads the texts one after another, so what few objects have takes longest. Another condition on a `filterable` field that few objects meet helps.
+- The filter of an [access profile](access.md) can use it, with a text of its own: `given.…` cannot stand after `contains`.
 
 ## Revisions
 

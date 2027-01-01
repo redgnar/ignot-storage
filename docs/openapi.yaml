@@ -1004,7 +1004,7 @@ paths:
   '/objects/{type}':
     get:
       summary: 'Objects of a type, a page at a time.'
-      description: '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure, a list or a file ("name", "media_type", "size", "sha256"), or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}. "filter" is a condition on filterable fields, such as: status == ''open'' and total > 100. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.'
+      description: '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure, a list or a file ("name", "media_type", "size", "sha256"), or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}. "filter" is a condition on filterable fields, such as: status == ''open'' and total > 100, or on a part of a searchable text: title contains ''lodz''. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.'
       operationId: get_list_objects
       parameters:
         -
@@ -1522,6 +1522,8 @@ components:
           $ref: '#/components/schemas/TextMaxLength'
         min_length:
           $ref: '#/components/schemas/TextMinLength'
+        searchable:
+          type: boolean
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
@@ -2010,6 +2012,8 @@ components:
               $ref: '#/components/schemas/TextMaxLength'
             min_length:
               $ref: '#/components/schemas/TextMinLength'
+            searchable:
+              type: boolean
           type: object
           additionalProperties: false
         -

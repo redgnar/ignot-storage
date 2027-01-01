@@ -12,6 +12,7 @@ use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
 use App\Application\Objects\Filter\ObjectFilter;
+use App\Application\Objects\Filter\TextSearch;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectQuery;
 use App\Domain\Objects\ObjectId;
@@ -254,6 +255,8 @@ final readonly class ObjectQueryCompiler
             $filter instanceof EveryFilter => $this->joined($part, $type, ' AND ', $filter->filters, $ofFew),
             $filter instanceof AnyFilter => $this->joined($part, $type, ' OR ', $filter->filters, $ofFew),
             $filter instanceof EntryFilter => $this->entry($part, $type, $filter, $ofFew),
+            // Whoever has no text does not have the part either.
+            $filter instanceof TextSearch => \sprintf($filter->contains ? "%s LIKE %s ESCAPE '!'" : "(%s LIKE %s ESCAPE '!') IS NOT TRUE", $this->column($filter->field, true), $part->createNamedParameter(SearchText::within($filter->part->value))),
             $filter instanceof FieldPresence => $this->column($filter->field) . ($filter->present ? ' IS NOT NULL' : ' IS NULL'),
             $filter instanceof FieldComparison => \sprintf('%s %s %s', $this->column($filter->field), match ($filter->operator) {
                 ComparisonOperator::Equal => '=',
@@ -296,7 +299,7 @@ final readonly class ObjectQueryCompiler
         return $part->andWhere(\sprintf('d.id %s %s', $beyond, $id), \sprintf('o.id %s %s', $beyond, $id));
     }
 
-    private function column(LocatedField $field): string
+    private function column(LocatedField $field, bool $folded = false): string
     {
         $table = match (true) {
             $field->part === null => 'd',
@@ -304,7 +307,7 @@ final readonly class ObjectQueryCompiler
             $field->part instanceof ListField => 'e',
         };
 
-        return $table . '.' . $this->connection->quoteSingleIdentifier($field->field->name->value);
+        return $table . '.' . $this->connection->quoteSingleIdentifier($folded ? TypeTableNames::folded($field->field->name) : $field->field->name->value);
     }
 
     private static function alias(StructureField $structure): string
@@ -319,7 +322,7 @@ final readonly class ObjectQueryCompiler
             return array_merge(...array_map(self::usedIn(...), $filter->filters));
         }
 
-        $structure = $filter instanceof FieldComparison || $filter instanceof FieldPresence ? $filter->field->part : null;
+        $structure = $filter instanceof FieldComparison || $filter instanceof FieldPresence || $filter instanceof TextSearch ? $filter->field->part : null;
 
         return $structure instanceof StructureField ? [$structure->name->value => $structure] : [];
     }

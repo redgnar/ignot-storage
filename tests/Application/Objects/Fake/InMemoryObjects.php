@@ -15,6 +15,7 @@ use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
 use App\Application\Objects\Filter\ObjectFilter;
+use App\Application\Objects\Filter\TextSearch;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectPresence;
 use App\Application\Objects\ObjectQuery;
@@ -49,10 +50,12 @@ use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\UniqueFields;
 use App\Domain\Types\Value\FieldValue;
+use App\Domain\Types\Value\FoldedText;
 use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\ReferenceValue;
 use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
+use App\Domain\Types\Value\TextValue;
 use App\Tests\Application\Files\Fake\InMemoryFiles;
 
 final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnapshot, ObjectRepository, ReferenceTargets, ReferrerReader, ValueHolders
@@ -309,6 +312,12 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
 
         if ($filter instanceof FieldPresence) {
             return (self::value($filter->field, $content, $entry) !== null) === $filter->present;
+        }
+
+        if ($filter instanceof TextSearch) {
+            $text = self::value($filter->field, $content, $entry);
+
+            return ($text instanceof TextValue && str_contains(new FoldedText($text)->value, $filter->part->value)) === $filter->contains;
         }
 
         if (!$filter instanceof FieldComparison) {
