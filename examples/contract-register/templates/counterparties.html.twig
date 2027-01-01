@@ -6,7 +6,7 @@
     {% if reader.chosen.profile.showsEverything %}<p><a href="{{ path('new', {section: 'counterparties'}) }}">New counterparty</a></p>{% endif %}
     <form>
         {% if parameters.get('sort') %}<input type="hidden" name="sort" value="{{ parameters.get('sort') }}">{% endif %}
-        {% if shown.searchable('name') %}<label>Part of the name <input name="name" value="{{ parameters.get('name') }}"></label>{% endif %}
+        {% if shown.searchable('name') %}<label>Part of the last name, or of the name of a company <input name="name" value="{{ parameters.get('name') }}"></label>{% endif %}
         {{ show.choice('kind', 'Kind', {person: 'person', company: 'company'}, parameters.get('kind')) }}
         {{ show.choice('unit', 'Unit', units, parameters.get('unit')) }}
         <label>Tag <input name="tag" value="{{ parameters.get('tag') }}"></label>

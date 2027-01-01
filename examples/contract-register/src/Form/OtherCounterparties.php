@@ -47,9 +47,9 @@ final readonly class OtherCounterparties
             }
 
             $findings[] = new Finding($place, match (true) {
-                $page->objects === [] => \sprintf('Nobody has “%s” in their name.', $part),
-                $page->next !== null => \sprintf('These are the first %d with “%s” in their name. Choose one, or type more of it.', self::SHOWN, $part),
-                default => \sprintf('These have “%s” in their name. Choose one.', $part),
+                $page->objects === [] => \sprintf('No last name and no name of a company has “%s” in it.', $part),
+                $page->next !== null => \sprintf('These are the first %d with “%s” in the last name or the name of the company. Choose one, or type more of it.', self::SHOWN, $part),
+                default => \sprintf('These have “%s” in the last name or the name of the company. Choose one.', $part),
             });
 
             foreach ($page->objects as $one) {

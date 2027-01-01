@@ -45,7 +45,7 @@ There is no login, and the pages are served to this machine only. Whoever opens 
 
 Whoever changes something becomes the `Caller-Identity`. Writes need no token.
 
-- **Counterparties** by a part of the name, whatever its case and accents, among those the profile shows. Also by kind, unit and tag, and a card for each with addresses, contracts and issues.
+- **Counterparties** by a part of the last name or of the name of a company, whatever its case and accents, among those the profile shows. Also by kind, unit and tag, and a card for each with addresses, contracts and issues.
 - **Contracts** by unit, status and end.
 - **Addresses** by city and postal code, because a filter of the store does not reach them from their counterparty.
 - **Forms** for a counterparty and a contract. What is wrong is said at its field, and what was typed stays.
