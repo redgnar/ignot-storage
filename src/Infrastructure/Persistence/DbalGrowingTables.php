@@ -198,14 +198,18 @@ final readonly class DbalGrowingTables implements GrowingTables
      */
     private function dropOutgrown(Table $present, Table $wanted, array $longest): void
     {
-        if ($this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+        $platform = $this->connection->getDatabasePlatform();
+
+        if ($platform instanceof SQLitePlatform) {
             return;
         }
 
         foreach ($present->getIndexes() as $index) {
+            // MariaDB has room for the longest texts that are unique, because their index is without the id.
+            $canOutgrow = TypeTableNames::isOfALookup($index->getName()) || ($platform instanceof PostgreSQLPlatform && TypeTableNames::isUnique($index->getName()));
             $characters = array_sum(array_map(static fn(string $column): int => $longest[$column] ?? 0, $index->getUnquotedColumns()));
 
-            if (TypeTableNames::isNamedAfterItsFields($index->getName()) && !$wanted->hasIndex($index->getName()) && $characters > Lookups::MAX_CHARACTERS) {
+            if ($canOutgrow && !$wanted->hasIndex($index->getName()) && $characters > Lookups::MAX_CHARACTERS) {
                 $this->dropIndex($present, $index->getName());
             }
         }

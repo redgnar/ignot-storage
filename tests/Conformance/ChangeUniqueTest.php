@@ -14,6 +14,7 @@ use App\Domain\Types\UniqueFields;
 use App\Infrastructure\Persistence\DbalTypeIndexes;
 use App\Infrastructure\Persistence\PresentIndexes;
 use App\Infrastructure\Persistence\TypeTableNames;
+use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
@@ -121,6 +122,43 @@ final class ChangeUniqueTest extends ObjectsConformanceTestCase
         self::assertSame(['number'], $this->unique());
     }
 
+    public function testAValueThatWasSharedForAMomentIsInNobodysWay(): void
+    {
+        // GIVEN
+        $this->define('contract', self::FIELDS);
+        $this->store(1, '{"number":"A-1"}');
+        $this->store(2, '{"number":"A-1"}');
+        $breaking = DriverManager::getConnection(['wrapperClass' => BreakingConnection::class] + $this->connection->getParams());
+
+        if ($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            $statements = 0;
+            // The second statement drops what the first one has left half built.
+            $breaking->beforeEach = function () use (&$statements): void {
+                if (++$statements === 2) {
+                    $this->delete($this->connection, 'contract', 2);
+                }
+            };
+        } else {
+            try {
+                $this->connection->executeStatement('CREATE UNIQUE INDEX uq0_shared ON data_contract_v1 (number)');
+                self::fail('The value is not shared.');
+            } catch (UniqueConstraintViolationException $exception) {
+                $breaking->failure = $exception;
+                $breaking->statementsLeft = 0;
+            }
+
+            $this->delete($this->connection, 'contract', 2);
+        }
+
+        // WHEN
+        new DbalTypeIndexes($breaking)->build(self::definitionOf('contract', self::FIELDS, unique: [['number']]), new MajorVersion(1));
+
+        // THEN
+        self::assertSame(['number'], $this->unique());
+        $breaking->close();
+        $this->change([['number']]);
+    }
+
     /** @param list<list<string>> $then what is sent afterwards */
     #[TestWith([[['number']], '1.1', true])]
     #[TestWith([[], '1.0', false])]
@@ -189,15 +227,21 @@ final class ChangeUniqueTest extends ObjectsConformanceTestCase
     {
         // GIVEN
         $texts = static fn(int ...$lengths): array => array_map(static fn(string $name, int $length): array => ['name' => $name, 'kind' => 'text', 'max_length' => $length, 'filterable' => true], ['a', 'b', 'c'], $lengths);
-        $content = static fn(int ...$lengths): string => json_encode(array_combine(['a', 'b', 'c'], array_map(static fn(int $length): string => str_repeat("\u{1F4C4}", $length), $lengths)), \JSON_THROW_ON_ERROR);
+        // Any others would be compressed.
+        mt_srand(1);
+        $characters = array_map(static fn(): string => mb_chr(mt_rand(0x10000, 0x10FFFF)), range(1, 255));
+        $content = static fn(int ...$lengths): string => json_encode(array_combine(['a', 'b', 'c'], array_map(static fn(int $length, int $from): string => implode('', \array_slice([...\array_slice($characters, $from), ...$characters], 0, $length)), $lengths, [0, 80, 160])), \JSON_THROW_ON_ERROR);
         $this->define('contract', $texts(200, 200, 140), unique: [['a', 'b', 'c'], ['c']]);
-        $this->store(1, $content(200, 200, 140));
+        $this->store(1, \sprintf('{"a":"%1$s","b":"%1$s","c":"c"}', str_repeat('a', 200)));
 
         // WHEN
-        $this->change($then, $texts(...$lengths));
+        $written = false;
+        $this->change($then, $texts(...$lengths), $this->indexes(switched: function () use ($content, $lengths, &$written): void {
+            $written = $this->store(2, $content(...$lengths));
+        }));
 
         // THEN
-        self::assertTrue($this->store(2, $content(...$lengths)));
+        self::assertTrue($written);
         self::assertSame($then !== [], $this->isTaken($content(...$lengths)));
     }
 
@@ -281,11 +325,12 @@ final class ChangeUniqueTest extends ObjectsConformanceTestCase
     /**
      * @param (\Closure(): mixed)|null $before what happens when the values were looked through
      * @param (\Closure(): mixed)|null $after what happens when the indexes are there, and the definition is still the former one
+     * @param (\Closure(): mixed)|null $switched what happens before the former indexes go
      */
-    private function indexes(?\Closure $before = null, ?\Closure $after = null): TypeIndexes
+    private function indexes(?\Closure $before = null, ?\Closure $after = null, ?\Closure $switched = null): TypeIndexes
     {
-        return new readonly class (new DbalTypeIndexes($this->connection), $before, $after) implements TypeIndexes {
-            public function __construct(private TypeIndexes $indexes, private ?\Closure $before, private ?\Closure $after) {}
+        return new readonly class (new DbalTypeIndexes($this->connection), $before, $after, $switched) implements TypeIndexes {
+            public function __construct(private TypeIndexes $indexes, private ?\Closure $before, private ?\Closure $after, private ?\Closure $switched) {}
 
             public function refuseSharedValues(TypeDefinition $definition, MajorVersion $major): void
             {
@@ -307,6 +352,10 @@ final class ChangeUniqueTest extends ObjectsConformanceTestCase
 
             public function dropOthers(TypeDefinition $definition, MajorVersion $major): void
             {
+                if ($this->switched !== null) {
+                    ($this->switched)();
+                }
+
                 $this->indexes->dropOthers($definition, $major);
             }
         };

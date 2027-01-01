@@ -56,7 +56,7 @@ names the implementation of a port.
 4. Foreign keys of new tables are added, and indexes nobody needs go.
 
 - **Everything is asked for with a short wait, again and again for 10 seconds**, because whoever comes after a waiting `ALTER TABLE` waits behind it. Then the answer is `503`.
-- **A text that is not `filterable` any more and gets longer than 255 characters loses its index before the switch**, because longer ones do not fit into it. So does a lookup, or an index of `unique`, that goes and whose texts together outgrow it. When the change breaks off there, the index is missing until the change, or the former definition, is sent again.
+- **A text that is not `filterable` any more and gets longer than 255 characters loses its index before the switch**, because longer ones do not fit into it. So does a lookup that goes and whose texts together outgrow it, and on PostgreSQL an index of `unique`. When the change breaks off there, the index is missing until the change, or the former definition, is sent again.
 - **A unique index refuses values from the moment it is there**, and who writes reads the former definition until the switch. So whatever the index refuses is looked up by the indexes of the table and not by the definition, after the transaction,
   because PostgreSQL has ended it. The answer is `409` with the object that has the value, never a failure.
 - **What is wider than the definition says stays.** A text that is not `filterable` any more keeps its `varchar` on MariaDB, and one that becomes `filterable` stays a `text` on PostgreSQL. A field that is required can stand in a column that allows `NULL` after an interrupted change. The values are checked before they are written.

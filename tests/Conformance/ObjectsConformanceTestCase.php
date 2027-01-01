@@ -379,7 +379,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
         return new DbalObjectRepository($connection, self::reader($connection));
     }
 
-    private static function saveObject(Connection $connection, ?ReferenceTargets $targets = null, ?ValueHolders $holders = null): SaveObject
+    protected static function saveObject(Connection $connection, ?ReferenceTargets $targets = null, ?ValueHolders $holders = null): SaveObject
     {
         $files = new DbalFileRepository($connection);
 

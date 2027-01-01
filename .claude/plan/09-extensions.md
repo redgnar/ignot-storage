@@ -102,3 +102,21 @@ One pull request for the whole stage.
 - Unique values in a structure or a list, or across types.
 - Restoring and uploading files in `POST /writes`, and writes chosen by a filter instead of by their ids.
 - **The other candidates**: filters through a reference, counts and sums, [HTTP caching](07-http-caching.md), archiving, tools for AI agents, a second protocol, pinned references, an expected version for types and profiles. None of them is in the way of these four.
+
+## What the building corrected
+
+### Block 1
+
+- **The index alone cannot say who has the value.** PostgreSQL ends the transaction with the refused statement. So the store looks for the holder before it writes, and when the index still refuses, after the transaction. The look before is for objects written in one transaction (block 2):
+  nobody else sees those, and the request would end with `503`.
+- **An index refuses values before the definition says so**, and for a moment after it stopped saying so. That cannot be avoided without stopping all writes while the index is built. Such a write is `409` with the holder too, and the finding says that a change of the type is not finished.
+  After an interrupted change it stays like that until the change, or the former definition, is sent again. `app:types:check` shows the index as `Left`.
+- **Duplicates are looked for twice**: before anything is touched, and when the index cannot be built because a value came to be shared meanwhile. Indexes built by then go at once, or the former definition would refuse what it allows. A value that was shared for a moment only does not end the change: three attempts.
+- **PostgreSQL leaves an index half built** when it finds a duplicate, and one left late in the build goes on refusing values. It is dropped before the answer.
+- **On PostgreSQL a unique index can go before the switch**, as a lookup does: when it is taken away and its three texts get longer than an index can hold. Broken off there, the former definition misses its index until something is sent again. MariaDB has room for three texts of 255, because the index is without the id.
+- **Each value is named, not each object**: the answer of `PUT /types/{name}` has up to 10 values, each with how many objects share it and the first 10 ids.
+- **Another `unique` is a minor version**, unlike other lookups: it says which objects there can be.
+- **A migration compares the objects when all are copied**, in the new tables, so values that only the steps make equal are found. All of the objects that share one fail, each with another one named, in portions of 5000. One that fails for another reason has no new content, so it is not compared yet.
+- **A dry run does not compare objects with each other**, because it looks at the first 10 000 only. The documentation says so.
+- **The pointer of several fields names the first of them**, and the message all.
+- **The two orders `["a", "b"]` and `["b", "a"]` are the same rule**, and both in one definition are refused.

@@ -8,9 +8,14 @@ use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Port\ValueHolders;
 use App\Application\Objects\TakenValues;
+use App\Domain\Objects\Authorship;
+use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\DataObject;
 use App\Domain\Objects\ObjectContent;
+use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Type;
+use App\Infrastructure\Persistence\DbalWriteTransaction;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
@@ -202,6 +207,23 @@ final class UniqueValuesTest extends ObjectsConformanceTestCase
         $isAlone = $this->connection->getDatabasePlatform() instanceof SQLitePlatform;
         self::assertSame([[!$isAlone], $isAlone ? null : ['/number 2']], [$written, $refusal]);
         $other->close();
+    }
+
+    public function testTwoObjectsOfOneTransactionDoNotShareAValueEither(): void
+    {
+        // GIVEN
+        $type = $this->define('contract', self::FIELDS, unique: self::UNIQUE);
+        $save = self::saveObject($this->connection);
+        $object = static fn(int $number): DataObject => DataObject::create(new ObjectId(self::id($number)), ObjectContentParser::parse($type->definition->fields, '{"number":"A-1"}'), new Authorship(new CallerIdentity('somebody'), new \DateTimeImmutable('2026-12-31')));
+
+        // WHEN
+        $refusal = $this->refusal(fn() => new DbalWriteTransaction($this->connection)->run(static function () use ($save, $type, $object): void {
+            $save($type, $object(1));
+            $save($type, $object(2));
+        }));
+
+        // THEN
+        self::assertSame([['/number 1'], null], [$refusal, $this->contentOf('contract', 1)]);
     }
 
     public function testNoMessageHasAValueOfAnObject(): void
