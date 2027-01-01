@@ -244,7 +244,7 @@ final class ReferencesTest extends ObjectsConformanceTestCase
         $other->rollBack();
         $define($definition);
         $tables->drop($definition->name, new MajorVersion(1));
-        $this->differences = ['Missing table data_visit_objects', 'Missing table data_visit_changes', 'Missing table data_visit_v1'];
+        $this->differences = ['Missing table data_visit_objects', 'Missing table data_visit_changes', 'Missing table data_visit_deletions', 'Missing table data_visit_v1'];
 
         // THEN
         self::assertSame($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform, $defined);
