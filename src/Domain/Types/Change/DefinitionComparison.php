@@ -178,6 +178,7 @@ final class DefinitionComparison
     private static function settings(Field $field): array
     {
         return ($field instanceof SimpleField ? ['filterable' => [$field->filterable, DifferenceKind::Filterable]] : []) + match (true) {
+            $field instanceof TextField => ['searchable' => [$field->searchable, DifferenceKind::Searchable]],
             $field instanceof DecimalField => ['precision' => [$field->precision->value, DifferenceKind::Digits], 'scale' => [$field->scale->value, DifferenceKind::Digits]],
             $field instanceof ReferenceField => ['to' => [$field->to->value, DifferenceKind::Target], 'on_delete' => [$field->onDelete->value, DifferenceKind::OnDelete]],
             default => [],

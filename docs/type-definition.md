@@ -123,8 +123,9 @@ What can be changed later is said [below](#changing-a-type).
 | `description` | mandatory | what somebody searching for a type needs to know |
 | `required` | default `false` | every object has to carry a value |
 | `filterable` | default `false` | the field is indexed, and objects can be filtered and sorted by it, in a `list` only filtered; a `structure` and a `list` have theirs inside |
+| `searchable` | default `false`, only for a `text` of at most 255 characters | objects can be found [by a part of it](#searchable-texts) |
 
-A definition has at most 512 KiB; a larger one is refused with `413`. At most 100 fields, 32 of them filterable. Filterable texts, counted by `max_length`, and filterable
+A definition has at most 512 KiB; a larger one is refused with `413`. At most 100 fields, 32 of them filterable and 32 searchable. Filterable texts, counted by `max_length`, and filterable
 choices, counted as 64, and references, counted as 36, can have 1500 characters together.
 
 Names of the store's own columns, names the databases keep for themselves and words of the filter
@@ -157,7 +158,7 @@ A structure is for **the one thing an object has**, such as the address of an in
 each object.
 
 - It holds every kind of field but a structure or a list. A type has at most 10 structures and lists together.
-- The limits on fields and on filterable ones hold for each structure by itself, and so do the names.
+- The limits on fields, on filterable and on searchable ones hold for each structure by itself, and so do the names.
 - **A required structure needs a value in at least one of its fields.** A required field inside an optional structure is
   needed only when the structure has some value.
 
@@ -252,6 +253,20 @@ No two contracts have the same `number`, and none of a unit has the `file_number
 - **It can be added to a type that has objects**, [in place](#changing-a-type). When some of them share a value, the answer is `409` and nothing is changed. Each finding `definition.values_shared` is one value, with how many objects have it and the first 10 of them in `ids`. At most 10 values are named.
 - **While it is added or taken away, a write can already or still be refused because of it.** The finding says so. When the change broke off, it stays like that until the change, or the former definition, is sent again.
 
+## Searchable texts
+
+```json
+{"name": "title", "kind": "text", "max_length": 80, "searchable": true, "classification": "public", "description": "What it is about."}
+```
+
+Objects can be found [by a part of the text](reading-objects.md#a-part-of-a-text), whatever its case and its accents: `title contains 'lodz'`.
+
+- It needs a `max_length` of at most 255. It can be a field of a `structure`, one of a `list` of structures, or the text in the `of` of a list.
+- **It has nothing to do with `filterable`.** A field can be one, the other or both, and only a `filterable` one is compared with whole values and sorted by.
+- **The text is kept a second time**, without its case and accents. There is no index, so a search reads the texts of all objects that the rest of the filter leaves.
+- **It can be switched on and off** [in place](#changing-a-type). `204` answers when the texts of all objects can be found.
+- **Update all servers of the store before the first type uses it.** An older one does not know the second column and writes none.
+
 ## Changing a type
 
 ```http
@@ -269,6 +284,7 @@ Content-Type: application/json
 | wider limits: a longer text, a new option, a lower `min`, a higher `max`, more items, larger files, more media types | in place |
 | `required` taken away | in place |
 | `filterable` switched on or off | in place |
+| `searchable` switched on or off | in place |
 | another description | in place |
 | another classification | in place |
 | another order of fields, options or media types | in place |
@@ -291,7 +307,7 @@ Content-Type: application/json
   What a profile begins to show is said only by this first answer. Sending the same again does not repeat it, so when the answer got lost, look at the profiles.
 - **A definition replaces the whole one.** Who sends a copy from before somebody else's change undoes that change, or is refused when that needs a migration. Read the type first.
 - Each change is a minor version, such as `1.1` after `1.0`. Other lookups alone are none. A revision is always read by the definition it was written with.
-- **It takes longer the more objects there are** when a field becomes `filterable`, fields become `unique`, a structure is added, or a text gets longer that is `filterable`. Objects are read and written meanwhile, by the former definition until the end.
+- **It takes longer the more objects there are** when a field becomes `filterable` or `searchable`, fields become `unique`, a structure is added, or a text gets longer that is `filterable`. Objects are read and written meanwhile, by the former definition until the end.
 - **Sending the same again is always safe**, and finishes what was interrupted. `503` says that somebody is changing a type at the moment, or that something long is running on its objects. Send it again later.
 
 ## Migrating a type

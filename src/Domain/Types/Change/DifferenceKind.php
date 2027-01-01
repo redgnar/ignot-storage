@@ -17,6 +17,7 @@ enum DifferenceKind
     /** The precision or the scale of a decimal number. */
     case Digits;
     case Filterable;
+    case Searchable;
     case Target;
     case OnDelete;
     case Description;
@@ -34,7 +35,7 @@ enum DifferenceKind
     {
         return match ($this) {
             self::RequiredField, self::Removal, self::Kind, self::Required, self::NarrowerLimit, self::Digits, self::Target, self::OnDelete, self::Option => true,
-            self::Field, self::Optional, self::WiderLimit, self::Filterable, self::Description, self::Classification, self::Order, self::Lookups, self::Unique => false,
+            self::Field, self::Optional, self::WiderLimit, self::Filterable, self::Searchable, self::Description, self::Classification, self::Order, self::Lookups, self::Unique => false,
         };
     }
 

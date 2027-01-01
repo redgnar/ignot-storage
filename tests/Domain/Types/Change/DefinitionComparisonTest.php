@@ -126,6 +126,9 @@ final class DefinitionComparisonTest extends DefinitionTestCase
         yield 'list of, one more field' => [$entry(self::CITY), $entry(self::CITY, self::ZIP), ['Field /fields/0/of/fields/1 status.zip']];
         yield 'list of, one less field' => [$entry(self::CITY, self::ZIP), $entry(self::CITY), ['Removal /fields/0/of/fields status.zip']];
 
+        yield 'text searchable' => [['kind' => 'text', 'max_length' => 9], ['kind' => 'text', 'max_length' => 9, 'searchable' => true], $at('Searchable', 'searchable')];
+        yield 'text searchable, not any more' => [['kind' => 'text', 'max_length' => 9, 'searchable' => true], ['kind' => 'text', 'max_length' => 9], $at('Searchable', 'searchable')];
+
         yield 'two complaints about one field' => [[], ['kind' => 'integer', 'required' => true], ['Required /fields/0/required status', 'Kind /fields/0/kind status']];
     }
 

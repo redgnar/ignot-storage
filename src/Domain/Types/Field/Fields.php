@@ -17,6 +17,9 @@ final readonly class Fields implements \Countable, \IteratorAggregate
     /** MariaDB allows 64 indexes on a table. */
     public const int MAX_FILTERABLE = 32;
 
+    /** MariaDB keeps up to 40 bytes of each of their second columns on the page of the row, which has 8 KB. */
+    public const int MAX_SEARCHABLE = 32;
+
     /** Structures and lists: each has a table of its own, and reading an object reads them all. */
     public const int MAX_PARTS = 10;
 
@@ -55,6 +58,10 @@ final readonly class Fields implements \Countable, \IteratorAggregate
 
         if (array_sum(array_map(static fn(SimpleField $field): int => $field->characters(), $filterable)) > self::MAX_FILTERABLE_CHARACTERS) {
             throw new ValueNotValid(\sprintf('Filterable fields can have %d characters together.', self::MAX_FILTERABLE_CHARACTERS));
+        }
+
+        if (\count(array_filter($fields, static fn(Field $field): bool => $field instanceof TextField && $field->searchable)) > self::MAX_SEARCHABLE) {
+            throw new ValueNotValid(\sprintf('At most %d fields can be searchable.', self::MAX_SEARCHABLE));
         }
 
         if (\count(array_filter($fields, self::isOwner(...))) > 1) {

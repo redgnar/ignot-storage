@@ -196,6 +196,7 @@ final class DefinitionRules
     {
         $seen = [];
         $filterable = 0;
+        $searchable = 0;
         $characters = 0;
         $parts = 0;
 
@@ -214,6 +215,10 @@ final class DefinitionRules
 
             if (self::isFilterable($field) && ++$filterable === Fields::MAX_FILTERABLE + 1) {
                 $this->add($at . ($field->filterable === null ? '/kind' : '/filterable'), 'definition.too_many_filterable', \sprintf('At most %d fields can be filterable, and every reference is.', Fields::MAX_FILTERABLE), $field->filterable ?? $field->kind);
+            }
+
+            if ($field->searchable === true && ++$searchable === Fields::MAX_SEARCHABLE + 1) {
+                $this->add($at . '/searchable', 'definition.too_many_searchable', \sprintf('At most %d fields can be searchable.', Fields::MAX_SEARCHABLE), true);
             }
 
             $characters += $this->field($field, $at);
@@ -254,6 +259,10 @@ final class DefinitionRules
 
         if ($field->of !== null) {
             $this->field($field->of, $at . '/of');
+        }
+
+        if ($field->searchable === true && $field->maxLength > TextMaxLength::MAX_SEARCHABLE) {
+            $this->add($at . '/max_length', 'definition.too_long_to_search', \sprintf('A searchable text needs a max_length of at most %d.', TextMaxLength::MAX_SEARCHABLE), $field->maxLength);
         }
 
         if ($field->kind === 'reference' && $field->filterable === false) {

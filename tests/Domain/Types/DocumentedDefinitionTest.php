@@ -42,6 +42,7 @@ final class DocumentedDefinitionTest extends DefinitionTestCase
             'wider limits' => DifferenceKind::WiderLimit,
             '`required` taken away' => DifferenceKind::Optional,
             '`filterable`' => DifferenceKind::Filterable,
+            '`searchable`' => DifferenceKind::Searchable,
             'another description' => DifferenceKind::Description,
             'another classification' => DifferenceKind::Classification,
             'another order' => DifferenceKind::Order,
