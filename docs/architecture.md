@@ -378,8 +378,8 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 
 - A list that takes over five seconds is given up on PostgreSQL and MariaDB. SQLite has no such limit.
 - **On MariaDB, a value that very many entries of a list have is slow to find in the order of another field.** Among a million objects, a page of
-  a tag that a hundred thousand have took 1.1 s, and 0.06 s on PostgreSQL. In the order of the ids it took 0.01 s on both.
-  One that nine hundred thousand have took 5.2 s, more than a list may take. So do not make such a condition the filter of a [profile](access.md): give the object a field of its own for it.
+  a tag that a hundred thousand have took 0.5 s, and 0.06 s on PostgreSQL. In the order of the ids it took 0.01 s on both.
+  One that nine hundred thousand have took 3.4 s. So do not make such a condition the filter of a [profile](access.md): give the object a field of its own for it.
 - **The filter of a profile is a condition of every list**, so think of it when you choose [lookups](type-definition.md#lookups). Among 1.5 million contracts on PostgreSQL, the first page of the active ones of a unit, by
   their end, took 0.44 s, and 0.04 s with a lookup of unit, status and end. Lists without a further condition took 0.03 to 0.06 s, whatever the size of the unit. The token itself costs one small query.
 - **On MariaDB, `or` between conditions on lists takes longer with each of them**, when few entries meet them: two took up to 3 s, ten over
