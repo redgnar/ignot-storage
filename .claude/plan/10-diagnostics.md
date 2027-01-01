@@ -1,6 +1,6 @@
 # 10 — diagnostics: what works, what is slow, and what to do about it
 
-**Status: proposed.** Asked for by the owner on 2027-01-01: observability and metrics, "so that one can diagnose what works and what has to be improved because it is not efficient". How a block is executed is in `CLAUDE.md`, "Executing a plan".
+**Status: approved on 2027-01-01.** Asked for by the owner on 2027-01-01: observability and metrics, "so that one can diagnose what works and what has to be improved because it is not efficient". How a block is executed is in `CLAUDE.md`, "Executing a plan".
 
 Done when somebody who does not know the code finds the slow list of the example with one command, adds the lookup it proposes, and sees in the numbers that it helped.
 
@@ -54,7 +54,7 @@ contract   unit == ? and status == ?   sort ends_on   1 240 times   0.44 s typic
 2. **Shapes and the log of slow requests.**
 3. **`app:diagnose`**, and its proof on the 1.5 million contracts of the example: the slow list is found, the proposed lookup is added, the list gets fast. What measuring costs is measured too: no more than 2 % of a request's time.
 
-One pull request, after stage 6.
+One pull request of its own, built beside stage 6.
 
 ## What it gives up
 
