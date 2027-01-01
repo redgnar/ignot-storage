@@ -1,0 +1,184 @@
+{
+  "definition": {
+    "name": "contract",
+    "description": "A contract of a unit with a counterparty.",
+    "versioned": true,
+    "audited": true,
+    "erasable": true,
+    "fields": [
+      {
+        "name": "number",
+        "kind": "text",
+        "max_length": 40,
+        "classification": "internal",
+        "description": "The number in the register. A draft has none yet.",
+        "filterable": true
+      },
+      {
+        "name": "counterparty",
+        "kind": "reference",
+        "to": "counterparty",
+        "classification": "internal",
+        "description": "The other side of the contract.",
+        "required": true
+      },
+      {
+        "name": "unit",
+        "kind": "reference",
+        "to": "unit",
+        "classification": "internal",
+        "description": "The unit that concluded the contract.",
+        "required": true
+      },
+      {
+        "name": "category",
+        "kind": "reference",
+        "to": "contract_category",
+        "classification": "internal",
+        "description": "What the contract is about.",
+        "required": true
+      },
+      {
+        "name": "status",
+        "kind": "choice",
+        "options": [
+          "draft",
+          "active",
+          "terminated",
+          "ended"
+        ],
+        "classification": "internal",
+        "description": "Where the contract is in its life.",
+        "required": true,
+        "filterable": true
+      },
+      {
+        "name": "signed_on",
+        "kind": "date",
+        "classification": "internal",
+        "description": "The day the last side signed.",
+        "filterable": true
+      },
+      {
+        "name": "starts_on",
+        "kind": "date",
+        "classification": "internal",
+        "description": "The first day of the contract.",
+        "required": true,
+        "filterable": true
+      },
+      {
+        "name": "runs_until",
+        "kind": "date",
+        "classification": "internal",
+        "description": "The last day, unless the contract is renewed.",
+        "filterable": true
+      },
+      {
+        "name": "subject",
+        "kind": "text",
+        "max_length": 500,
+        "classification": "internal",
+        "description": "What was agreed, in a few words."
+      },
+      {
+        "name": "yearly_value",
+        "kind": "decimal",
+        "precision": 10,
+        "scale": 2,
+        "min": 0,
+        "classification": "internal",
+        "description": "What the contract is worth in a year, in euro.",
+        "filterable": true
+      },
+      {
+        "name": "payment",
+        "kind": "structure",
+        "fields": [
+          {
+            "name": "times_a_year",
+            "kind": "integer",
+            "min": 1,
+            "max": 12,
+            "classification": "internal",
+            "description": "How many payments a year.",
+            "required": true,
+            "filterable": true
+          },
+          {
+            "name": "method",
+            "kind": "choice",
+            "options": [
+              "direct_debit",
+              "transfer"
+            ],
+            "classification": "internal",
+            "description": "In what way.",
+            "required": true,
+            "filterable": true
+          }
+        ],
+        "classification": "internal",
+        "description": "How it is paid."
+      },
+      {
+        "name": "termination",
+        "kind": "structure",
+        "fields": [
+          {
+            "name": "reason",
+            "kind": "choice",
+            "options": [
+              "by_us",
+              "by_counterparty",
+              "not_performed",
+              "not_paid",
+              "replaced"
+            ],
+            "classification": "internal",
+            "description": "The reason.",
+            "required": true,
+            "filterable": true
+          },
+          {
+            "name": "on",
+            "kind": "date",
+            "classification": "internal",
+            "description": "The day the termination was received.",
+            "required": true
+          }
+        ],
+        "classification": "internal",
+        "description": "Why and when the contract was terminated."
+      }
+    ],
+    "lookups": [
+      {
+        "equal": [
+          "unit",
+          "status"
+        ],
+        "sort": "runs_until"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "rename": {
+        "from": "ends_on",
+        "to": "runs_until"
+      }
+    },
+    {
+      "set": {
+        "field": "payment.times_a_year",
+        "value": "old.payment.frequency == 'monthly' ? 12 : old.payment.frequency == 'quarterly' ? 4 : old.payment.frequency == 'half_yearly' ? 2 : 1"
+      }
+    },
+    {
+      "remove": {
+        "field": "payment.frequency"
+      }
+    }
+  ]
+}

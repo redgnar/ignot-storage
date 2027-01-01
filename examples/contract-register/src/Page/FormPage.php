@@ -9,12 +9,13 @@ use ContractRegister\Form\Conflict;
 use ContractRegister\Form\FormValues;
 use ContractRegister\Form\Names;
 use ContractRegister\Store\Finding;
+use ContractRegister\Store\ShownTypes;
 use Symfony\Component\HttpFoundation\Response;
 use Twig\Environment;
 
 final readonly class FormPage
 {
-    public function __construct(private Choices $choices, private Names $names, private Environment $twig) {}
+    public function __construct(private Choices $choices, private Names $names, private ShownTypes $shown, private Environment $twig) {}
 
     /**
      * @param int $revision the one the values were read from, 0 for a new object
@@ -35,6 +36,7 @@ final readonly class FormPage
 
         return new Response($this->twig->render($section->type()->value . '_form.html.twig', [
             'section' => $section,
+            'shown' => $this->shown->of($section->type()),
             'id' => $id,
             'revision' => $revision,
             'values' => $values->fields,

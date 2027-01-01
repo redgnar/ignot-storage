@@ -10,5 +10,5 @@ use App\Domain\Objects\ObjectRevision;
 
 final readonly class RevisionView
 {
-    public function __construct(public ObjectId $id, public SelectedFields $shown, public ObjectRevision $revision) {}
+    public function __construct(public ObjectId $id, public SelectedFields $shown, public ObjectRevision $revision, public bool $hasMigrated) {}
 }

@@ -23,11 +23,20 @@ final readonly class DbalReferenceTargets implements ReferenceTargets
     {
         $platform = $this->connection->getDatabasePlatform();
         // On PostgreSQL the target can still be changed. MariaDB has no such lock.
-        $lock = match (true) {
+        return $this->read($type, $ids, match (true) {
             $platform instanceof PostgreSQLPlatform => ' FOR KEY SHARE',
             $platform instanceof SQLitePlatform => '',
             default => ' LOCK IN SHARE MODE',
-        };
+        });
+    }
+
+    public function there(TypeName $type, ObjectIds $ids): ObjectIds
+    {
+        return $this->read($type, $ids, '');
+    }
+
+    private function read(TypeName $type, ObjectIds $ids, string $lock): ObjectIds
+    {
         $there = [];
 
         foreach (array_chunk(array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($ids)), self::AT_ONCE) as $some) {

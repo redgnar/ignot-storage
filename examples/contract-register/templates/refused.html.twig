@@ -1,5 +1,5 @@
 {% extends 'base.html.twig' %}
-{% set titles = {400: 'The store does not take this', 403: 'Not allowed', 404: 'Not found', 410: 'Deleted', 503: 'The store is busy, or the list takes too long'} %}
+{% set titles = {400: 'The store does not take this', 403: 'Not allowed', 404: 'Not found', 409: 'Not now', 410: 'Deleted', 503: 'The store is busy, or the list takes too long'} %}
 {% set request = app.request %}
 {% block title %}{{ titles[status] ?? 'The store refused this' }}{% endblock %}
 {% block main %}

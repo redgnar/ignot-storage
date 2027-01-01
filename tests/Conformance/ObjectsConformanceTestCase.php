@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\FindAffectedProfiles;
 use App\Application\Access\Reader;
 use App\Application\Access\VisibleTypes;
 use App\Application\Files\ClaimFiles;
@@ -19,25 +20,39 @@ use App\Application\Objects\RestoreRevision;
 use App\Application\Objects\SaveObject;
 use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Objects\WriteObject;
+use App\Application\Types\ChangeType;
+use App\Application\Types\CheckTypes;
 use App\Application\Types\DefineType;
 use App\Application\Types\GetType;
+use App\Application\Types\Port\GrowingTables;
+use App\Application\Types\Port\TypeIndexes;
 use App\Application\Types\ReferencedTypes;
+use App\Domain\Access\Document\AccessDocuments;
+use App\Domain\Migrations\Document\MigrationDocuments;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
-use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
+use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Infrastructure\Persistence\DbalChangeReader;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
+use App\Infrastructure\Persistence\DbalFileReader;
 use App\Infrastructure\Persistence\DbalFileRepository;
+use App\Infrastructure\Persistence\DbalFormerOwnerReader;
+use App\Infrastructure\Persistence\DbalGrowingTables;
+use App\Infrastructure\Persistence\DbalMigrationRepository;
 use App\Infrastructure\Persistence\DbalObjectReader;
 use App\Infrastructure\Persistence\DbalObjectRepository;
+use App\Infrastructure\Persistence\DbalProfileRepository;
 use App\Infrastructure\Persistence\DbalReferenceTargets;
 use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalRevisionReader;
+use App\Infrastructure\Persistence\DbalTablesInspector;
+use App\Infrastructure\Persistence\DbalTypeIndexes;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
@@ -45,6 +60,7 @@ use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use App\Tests\Application\Access\Readers;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Schema\Name\OptionallyQualifiedName;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Clock\MockClock;
 
@@ -52,6 +68,53 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
 {
     /** @var list<TypeName> */
     private array $defined = [];
+
+    /** @var list<string> those that a test leaves on purpose */
+    protected array $differences = [];
+
+    /** Whatever a test did, the tables are those of the definitions. */
+    protected function assertPostConditions(): void
+    {
+        self::assertSame($this->differences, $this->differences());
+    }
+
+    /** @return list<string> between the tables and the definitions */
+    protected function differences(): array
+    {
+        $found = [];
+
+        foreach ($this->checkTypes()() as $type) {
+            self::assertNotNull($type->findings);
+
+            foreach ($type->findings as $finding) {
+                $found[] = $finding->problem->name . ' ' . $finding->place;
+            }
+        }
+
+        return $found;
+    }
+
+    /** @return list<string> the types with a migration that somebody has to look at, with its id */
+    protected function blocked(): array
+    {
+        $blocked = [];
+
+        foreach ($this->checkTypes()() as $type) {
+            if ($type->blocked !== null) {
+                $blocked[] = $type->name->value . ' ' . $type->blocked->id->value;
+            }
+        }
+
+        return $blocked;
+    }
+
+    private function checkTypes(): CheckTypes
+    {
+        $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
+        $migrations = new DbalMigrationRepository($this->connection, new MigrationDocuments(new TypeDefinitionParser()));
+
+        return new CheckTypes(new DbalTablesInspector($this->connection), new DbalDefinitionLock($this->connection), $types, $migrations);
+    }
 
     protected function tearDown(): void
     {
@@ -63,7 +126,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     protected function forget(): void
     {
         foreach ($this->defined as $name) {
-            new DbalTypeTables($this->connection)->drop($name, new MajorVersion(1));
+            $this->dropTables($name);
         }
 
         $this->defined = [];
@@ -76,17 +139,140 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
         $this->defined[] = $name;
     }
 
+    /** Those of every version, none before those that point at it. */
+    protected function dropTables(TypeName $type): void
+    {
+        $names = array_map(static fn(OptionallyQualifiedName $name): string => $name->getUnqualifiedName()->getValue(), $this->connection->createSchemaManager()->introspectTableNames());
+
+        foreach (['v\d+_.+', 'v\d+', 'files', 'changes', 'migrated', 'owners', 'revisions', 'rejected', 'objects'] as $kind) {
+            foreach (array_filter($names, static fn(string $name): bool => preg_match(\sprintf('/^data_%s_%s$/D', $type->value, $kind), $name) === 1) as $table) {
+                $this->connection->executeStatement('DROP TABLE ' . $table);
+            }
+        }
+    }
+
+    /** @return array<string, array{array<string, bool>, list<string>, list<string>}> of each table the columns and whether they have to have a value, the indexes and the foreign keys */
+    protected function tables(string $type): array
+    {
+        $tables = [];
+
+        foreach ($this->names($type) as $name => $columns) {
+            $table = $this->connection->createSchemaManager()->introspectTable(str_replace('data_', 'data_' . $type . '_', $name));
+            $indexes = $keys = [];
+
+            foreach ($table->getIndexes() as $index) {
+                $indexes[] = implode(',', $index->getUnquotedColumns());
+            }
+
+            foreach ($table->getForeignKeys() as $key) {
+                $keys[] = implode(',', $key->getUnquotedLocalColumns());
+            }
+
+            sort($indexes);
+            $tables[$name] = [$columns, $indexes, $keys];
+        }
+
+        return $tables;
+    }
+
+    /** @return array<string, array<string, bool>> */
+    protected function names(string $type): array
+    {
+        $schema = $this->connection->createSchemaManager();
+        $names = [];
+
+        foreach ($schema->introspectTableNames() as $table) {
+            $name = $table->getUnqualifiedName()->getValue();
+
+            if (!str_starts_with($name, 'data_' . $type . '_')) {
+                continue;
+            }
+
+            $columns = [];
+
+            foreach ($schema->introspectTable($name)->getColumns() as $column) {
+                $columns[$column->getObjectName()->getIdentifier()->getValue()] = $column->getNotnull();
+            }
+
+            ksort($columns);
+            $names[str_replace('data_' . $type . '_', 'data_', $name)] = $columns;
+        }
+
+        ksort($names);
+
+        return $names;
+    }
+
+    protected function forgetType(string $type): void
+    {
+        $this->dropTables(new TypeName($type));
+        $id = $this->type($type)->id->value;
+
+        foreach (['migration_jobs' => 'type_id', 'type_references' => 'type_id', 'type_versions' => 'type_id', 'types' => 'id'] as $table => $column) {
+            $this->connection->delete($table, [$column => $id]);
+        }
+    }
+
+    protected function type(string $name): Type
+    {
+        return new DbalTypeRepository($this->connection, new TypeDefinitionParser())->find(new TypeName($name)) ?? self::fail('The type is not there.');
+    }
+
+    protected function contentOf(string $type, int $number): ?string
+    {
+        return self::repository($this->connection)->find($this->type($type), new ObjectId(self::id($number)))?->content?->toJson();
+    }
+
     /**
      * @param list<array<string, mixed>> $fields
      * @param list<array{equal: list<string>, sort?: string}> $lookups
      */
     protected function define(string $name, array $fields, bool $versioned = false, bool $audited = false, bool $erasable = false, array $lookups = []): Type
     {
-        $fields = array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'A field.'], $fields);
-        $definition = new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => 'A type.', 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited, 'erasable' => $erasable, 'lookups' => $lookups], \JSON_THROW_ON_ERROR));
+        $definition = self::definitionOf($name, $fields, $versioned, $audited, $erasable, $lookups);
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
         $this->defined[] = $definition->name;
-        new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new ReferencedTypes($types), new MockClock())($definition);
+        new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new ReferencedTypes($types, new DbalReferrerReader($this->connection, $types)), new MockClock())($definition);
+
+        return $types->find($definition->name) ?? self::fail('The type is not there.');
+    }
+
+    /**
+     * @param list<array<string, mixed>> $fields
+     * @param list<array{equal: list<string>, sort?: string}> $lookups
+     */
+    protected static function definitionOf(string $name, array $fields, bool $versioned = false, bool $audited = false, bool $erasable = false, array $lookups = [], string $description = 'A type.'): TypeDefinition
+    {
+        $fields = array_map(static fn(array $field): array => self::described(\is_array($field['fields'] ?? null) ? ['fields' => array_map(static fn(mixed $inner): array => self::described((array) $inner), $field['fields'])] + $field : $field), $fields);
+
+        return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => $description, 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited, 'erasable' => $erasable, 'lookups' => $lookups], \JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @param array<mixed> $field
+     *
+     * @return array<mixed>
+     */
+    protected static function described(array $field): array
+    {
+        return $field + ['classification' => 'public', 'description' => 'A field.'];
+    }
+
+    protected function changeType(TypeDefinition $definition, ?Connection $connection = null, int $seconds = 5, ?GrowingTables $tables = null, ?TypeIndexes $indexes = null): Type
+    {
+        $connection ??= $this->connection;
+        $types = new DbalTypeRepository($connection, new TypeDefinitionParser());
+        new ChangeType(
+            new GetType($types),
+            new DbalDefinitionLock($connection, $seconds),
+            $types,
+            new ReferencedTypes($types, new DbalReferrerReader($connection, $types)),
+            new DbalChangeReader($connection),
+            $tables ?? new DbalGrowingTables($connection, $seconds),
+            $indexes ?? new DbalTypeIndexes($connection),
+            new FindAffectedProfiles(new DbalProfileRepository($connection, new AccessDocuments())),
+            new MockClock('2026-12-31 10:00:00'),
+        )($definition->name, $definition);
 
         return $types->find($definition->name) ?? self::fail('The type is not there.');
     }
@@ -113,6 +299,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new DbalWriteTransaction($connection, 1),
             $objects ?? self::repository($connection),
             new DbalReferrerReader($connection, $types),
+            new DbalFormerOwnerReader($connection),
             new DbalFileRepository($connection),
             self::clock('14:00:00', $meanwhile),
         )(new TypeName($type), new ObjectId(self::id($number)), $erase, new CallerIdentity('jan'))->value;
@@ -125,10 +312,16 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new GetVersionedType(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()))),
             new DbalWriteTransaction($this->connection, 1),
             self::repository($this->connection),
-            new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection)),
+            new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser())),
+            new DbalTypeRepository($this->connection, new TypeDefinitionParser()),
             self::saveObject($this->connection),
             new MockClock('2026-12-29 ' . $time . ' +01:00'),
         )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;
+    }
+
+    protected function fileReader(): DbalFileReader
+    {
+        return new DbalFileReader($this->connection, new ObjectQueryCompiler($this->connection), self::reader($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()));
     }
 
     /** @param (callable(): void)|null $meanwhile what happens when somebody asks for the time */

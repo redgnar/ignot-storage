@@ -63,6 +63,11 @@ final readonly class Lookups implements \Countable, \IteratorAggregate
         }
     }
 
+    public function equals(self $other): bool
+    {
+        return var_export($this, true) === var_export($other, true);
+    }
+
     public function count(): int
     {
         return \count($this->lookups);

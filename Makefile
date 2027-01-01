@@ -20,7 +20,7 @@ INFECTION_THREADS ?= 4
 .DEFAULT_GOAL := help
 .PHONY: help image install update require up down shell console migrate databases \
 	test test-unit test-integration test-storage test-conformance test-conformance-all test-scale test-filter test-file \
-	example example-clean example-check mutation docs openapi stan cs cs-fix deptrac validate audit check ci
+	example example-change example-clean example-check mutation docs openapi stan cs cs-fix deptrac validate audit check ci
 
 help: ## List the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-22s %s\n", $$1, $$2}'
@@ -67,13 +67,13 @@ test-unit: ## Domain and application: no kernel, no database
 test-integration: ## Adapters and endpoints
 	$(RUN) $(PHPUNIT) --testsuite integration
 
-test-conformance: ## One database: make test-conformance DB=postgresql|mariadb|sqlite
+test-conformance: ## One database: make test-conformance DB=postgresql|mariadb|sqlite [FILTER=ReadObjectsTest]
 	@[ -n "$(filter $(DB),$(DATABASES))" ] || { echo 'Set DB to one of: $(DATABASES)'; exit 1; }
 	@[ "$(DB)" = sqlite ] || docker compose up -d --wait $(DB)
 	@[ "$(DB)" != postgresql ] || docker compose exec -T postgresql sh -c \
 		"psql -U app -d storage -tAc \"SELECT 1 FROM pg_database WHERE datname = 'storage_test'\" | grep -q 1 || createdb -U app storage_test"
 	docker compose run --rm --no-deps -T -e DATABASE_URL='$(URL_$(DB))' -e CONFORMANCE_DATABASE=$(DB) php \
-		$(PHPUNIT) --testsuite $(SUITE) --cache-directory .cache/phpunit-$(DB)
+		$(PHPUNIT) --testsuite $(SUITE) --cache-directory .cache/phpunit-$(DB) $(if $(FILTER),--filter '$(FILTER)')
 
 test-storage: ## Files in a directory and on an S3 server
 	docker compose up -d --wait minio
@@ -101,7 +101,7 @@ example: databases ## A store of its own with a made-up register, and pages to l
 		"psql -U app -d storage -tAc \"SELECT 1 FROM pg_database WHERE datname = 'contract_register'\" | grep -q 1 || createdb -U app contract_register"
 	$(EXAMPLE_STORE) bin/console cache:clear
 	$(EXAMPLE_STORE) bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
-	docker compose up -d --wait --force-recreate --no-deps example-store
+	docker compose up -d --wait --force-recreate --no-deps example-store example-migrations
 	$(EXAMPLE) bin/console register:types
 	$(EXAMPLE) bin/console register:profiles
 	$(EXAMPLE) bin/console register:generate --counterparties=$(COUNTERPARTIES)
@@ -109,8 +109,11 @@ example: databases ## A store of its own with a made-up register, and pages to l
 	docker compose up -d --force-recreate --no-deps example
 	@echo 'The pages are on http://localhost:$(or $(EXAMPLE_PORT),8002)'
 
+example-change: ## Change the type of the contracts while the pages are used: make example-change [DRY_RUN=1]
+	$(EXAMPLE) bin/console register:change $(if $(DRY_RUN),--dry-run)
+
 example-clean: databases ## Stop the example and its store, and drop its database
-	docker compose rm --stop --force example example-store
+	docker compose rm --stop --force example example-migrations example-store
 	docker compose exec -T postgresql dropdb -U app --if-exists contract_register
 
 example-check: ## Every check of the example, against a store it starts itself

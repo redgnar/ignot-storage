@@ -15,4 +15,11 @@ interface ReferenceTargets
      * @return ObjectIds the ones that are there
      */
     public function hold(TypeName $type, ObjectIds $ids): ObjectIds;
+
+    /**
+     * Nobody waits for it, and it waits for nobody.
+     *
+     * @return ObjectIds the ones that are there now
+     */
+    public function there(TypeName $type, ObjectIds $ids): ObjectIds;
 }

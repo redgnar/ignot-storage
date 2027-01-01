@@ -48,7 +48,7 @@ final readonly class DownloadFile
             throw FileNotFound::of($typeName, $id);
         }
 
-        $file = $type->type->definition->fields->haveFiles() ? $this->files->find($type, $id) : null;
+        $file = $type->type->keepsFiles() ? $this->files->find($type, $id) : null;
 
         if ($file?->object === null) {
             throw FileNotFound::of($typeName, $id);

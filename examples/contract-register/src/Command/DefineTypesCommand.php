@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ContractRegister\Command;
 
+use ContractRegister\Register\TypeChange;
 use ContractRegister\Store\StoreClient;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -14,6 +15,7 @@ final readonly class DefineTypesCommand
     public function __construct(
         private StoreClient $store,
         private string $typesDirectory,
+        private string $changesDirectory,
     ) {}
 
     public function __invoke(SymfonyStyle $io): int
@@ -26,11 +28,24 @@ final readonly class DefineTypesCommand
         }
 
         foreach ($files as $file) {
-            $this->store->define((string) file_get_contents($file));
+            $definition = (string) file_get_contents($file);
+
+            if (!$this->store->isDefinedAs($definition) && !$this->isChanged($file)) {
+                $this->store->define($definition);
+            }
         }
 
         $io->success(\sprintf('%d types are defined.', \count($files)));
 
         return 0;
+    }
+
+    /** One that has had its changes stays as it is. */
+    private function isChanged(string $file): bool
+    {
+        return array_any(
+            TypeChange::all($this->changesDirectory),
+            fn(TypeChange $change): bool => str_ends_with($file, '-' . $change->type . '.json') && $this->store->isDefinedAs($change->definition),
+        );
     }
 }

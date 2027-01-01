@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Access\Document;
 
+use App\Domain\Access\CheckedVersions;
 use App\Domain\Access\ClassificationRule;
 use App\Domain\Access\ClassificationRules;
 use App\Domain\Access\FieldRule;
@@ -28,7 +29,7 @@ final readonly class TypeRuleDocument
         public array $fields = [],
     ) {}
 
-    public function of(string $type): TypeRule
+    public function of(string $type, CheckedVersions $checked): TypeRule
     {
         $classifications = $fields = [];
 
@@ -40,6 +41,8 @@ final readonly class TypeRuleDocument
             $fields[] = new FieldRule(new FieldPath((string) $path), $visibility);
         }
 
-        return new TypeRule(new TypeName($type), $this->filter, new ClassificationRules(...$classifications), new FieldRules(...$fields));
+        $name = new TypeName($type);
+
+        return new TypeRule($name, $this->filter, new ClassificationRules(...$classifications), new FieldRules(...$fields), $checked->of($name));
     }
 }

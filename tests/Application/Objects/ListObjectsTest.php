@@ -26,6 +26,7 @@ use App\Application\Types\GetType;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Exception\ValueNotValid;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
@@ -144,7 +145,7 @@ final class ListObjectsTest extends DefinitionTestCase
         // GIVEN
         $field = LocatedField::find(self::parse([self::field(['name' => 'to', 'kind' => 'reference', 'to' => 'secret'])])->fields, 'to');
         self::assertInstanceOf(LocatedField::class, $field);
-        $read = static fn(string $value): PagePosition => PageCursor::read(self::cursor(\sprintf('["to","%s","%s"]', $value, self::id(1))), new ObjectSort($field));
+        $read = static fn(string $value): PagePosition => PageCursor::read(self::cursor(\sprintf('["to","%s","%s",1]', $value, self::id(1))), new ObjectSort($field), new MajorVersion(1));
         self::assertSame(self::id(2), $read(self::id(2))->value?->toJson());
 
         // THEN

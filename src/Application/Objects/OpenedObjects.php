@@ -161,7 +161,7 @@ final readonly class OpenedObjects
                     }
                 }
 
-                $shown->addDependents($type, new ShownDependents($last !== null && \count($found) > self::DEPENDENTS ? PageCursor::write(new ObjectSort(), $last) : null, ...$objects));
+                $shown->addDependents($type, new ShownDependents($last !== null && \count($found) > self::DEPENDENTS ? PageCursor::write(new ObjectSort(), $last, $type->version->major) : null, ...$objects));
             }
         }
 

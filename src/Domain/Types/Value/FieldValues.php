@@ -15,7 +15,8 @@ final readonly class FieldValues
     /** @var array<string, FieldValue> in the order of the fields */
     private array $values;
 
-    public function __construct(Fields $fields, NamedValue ...$values)
+    /** @param Fields|null $fields null for none, which have no value either */
+    public function __construct(?Fields $fields, NamedValue ...$values)
     {
         $given = [];
 
@@ -25,7 +26,7 @@ final readonly class FieldValues
 
         $ordered = [];
 
-        foreach ($fields as $field) {
+        foreach ($fields ?? [] as $field) {
             $name = $field->name->value;
 
             if (isset($given[$name])) {

@@ -107,6 +107,11 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         return new ObjectIds(...array_filter(iterator_to_array($ids), fn(ObjectId $id): bool => ($this->objects[$type->value . ' ' . $id->value] ?? null)?->content !== null));
     }
 
+    public function there(TypeName $type, ObjectIds $ids): ObjectIds
+    {
+        return $this->hold($type, $ids);
+    }
+
     public function presence(VisibleType $type, ObjectId $id): ObjectPresence
     {
         $object = $this->objects[self::key($type->type, $id)] ?? null;
@@ -145,6 +150,11 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         }
 
         return new PointingFields(...array_values($fields));
+    }
+
+    public function heldFields(TypeName $target): PointingFields
+    {
+        return $this->fields($target);
     }
 
     public function pointing(PointingField $field, ObjectIds $targets, int $limit): ObjectIds

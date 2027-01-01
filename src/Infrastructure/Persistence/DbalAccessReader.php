@@ -21,7 +21,7 @@ use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\TypeName;
 use Doctrine\DBAL\Connection;
 
-/** @phpstan-type Row array{profile: string, given: string, actor: string, only_type: string|null, only_id: string|null, only_file: string|null, ends_at: string, document: string} */
+/** @phpstan-type Row array{profile: string, given: string, actor: string, only_type: string|null, only_id: string|null, only_file: string|null, ends_at: string, document: string, checked: string|null} */
 final readonly class DbalAccessReader implements AccessReader
 {
     public function __construct(private Connection $connection, private AccessDocuments $documents) {}
@@ -30,7 +30,7 @@ final readonly class DbalAccessReader implements AccessReader
     {
         /** @var Row|false $row */
         $row = $this->connection->fetchAssociative(
-            'SELECT t.profile, t.given, t.actor, t.only_type, t.only_id, t.only_file, t.ends_at, p.document FROM access_tokens t JOIN profiles p ON p.name = t.profile WHERE t.hash = ?',
+            'SELECT t.profile, t.given, t.actor, t.only_type, t.only_id, t.only_file, t.ends_at, p.document, p.checked FROM access_tokens t JOIN profiles p ON p.name = t.profile WHERE t.hash = ?',
             [$hash->value],
         );
 
@@ -43,7 +43,7 @@ final readonly class DbalAccessReader implements AccessReader
 
         return new OpenedAccess(
             new AccessToken($hash, $grant, new \DateTimeImmutable($row['ends_at'], new \DateTimeZone('UTC'))),
-            DbalProfileRepository::stored($this->documents, $profile, $row['document']),
+            DbalProfileRepository::stored($this->documents, $profile, $row['document'], $row['checked']),
         );
     }
 

@@ -20,16 +20,22 @@ final readonly class ContractsAction
     public function __invoke(Request $request): Response
     {
         $parameters = ListParameters::of($request);
+        $contract = $this->lists->contract();
+        $order = $parameters->get('sort', 'ends_on');
+        // An address from before a change of the type names the field as it was.
+        $sort = ($order[0] === '-' ? '-' : '') . $contract->field(ltrim($order, '-'));
         $filter = new Filter()
             ->equal('number', $parameters->get('number'))
             ->equal('unit', $parameters->get('unit'))
             ->equal('status', $parameters->get('status'))
-            ->atMost('ends_on', $parameters->get('ends_until'));
+            ->atMost($contract->field('ends_on'), $parameters->get('ends_until'));
 
         return new Response($this->twig->render('contracts.html.twig', [
             'parameters' => $parameters,
+            'sort' => $sort,
+            'until' => $contract->field('ends_on'),
             'units' => $this->units->choices(),
-            'page' => $this->lists->contracts($filter, $parameters->get('sort', 'ends_on'), $parameters->get('cursor')),
+            'page' => $this->lists->contracts($filter, $sort, $parameters->get('cursor')),
         ]));
     }
 }

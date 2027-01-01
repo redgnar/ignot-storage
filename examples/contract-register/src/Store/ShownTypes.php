@@ -19,6 +19,12 @@ final class ShownTypes implements ResetInterface
         return $this->types[$type->value] ??= $this->store->shown($type);
     }
 
+    /** Since they were asked for. */
+    public function haveChanged(): bool
+    {
+        return array_any($this->types, fn(ShownType $type, string $name): bool => $type->version !== $this->store->shown(ObjectType::from($name))->version);
+    }
+
     public function reset(): void
     {
         $this->types = [];

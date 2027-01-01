@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
+use App\Domain\Objects\ObjectContent;
 use App\Domain\Types\Exception\ValueNotValid;
 
 /** An object as it was sent. */
 final readonly class ObjectDocument
 {
-    /** One text of the highest length fits, and twice as much fits in one packet of MariaDB: quotes are escaped. */
-    public const int MAX_BYTES = 4 * 1024 * 1024;
+    public const int MAX_BYTES = ObjectContent::MAX_BYTES;
 
     public function __construct(public string $json)
     {

@@ -13,6 +13,7 @@ final readonly class StoreWriter
     public function __construct(
         #[Target('store.client')]
         private HttpClientInterface $http,
+        private Migrations $migrations,
     ) {}
 
     /**
@@ -21,25 +22,25 @@ final readonly class StoreWriter
      */
     public function save(ObjectType $type, ObjectId $id, array $content, int $expected, Caller $caller): void
     {
-        $this->send('PUT', \sprintf('/objects/%s/%s', $type->value, $id->value), $expected, $caller, json_encode((object) $content, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE));
+        $this->send($type, 'PUT', \sprintf('/objects/%s/%s', $type->value, $id->value), $expected, $caller, json_encode((object) $content, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE));
     }
 
     public function restore(ObjectType $type, ObjectId $id, int $revision, int $expected, Caller $caller): void
     {
-        $this->send('POST', \sprintf('/objects/%s/%s/revisions/%d/restore', $type->value, $id->value, $revision), $expected, $caller);
+        $this->send($type, 'POST', \sprintf('/objects/%s/%s/revisions/%d/restore', $type->value, $id->value, $revision), $expected, $caller);
     }
 
     public function delete(ObjectType $type, ObjectId $id, int $expected, Caller $caller): void
     {
-        $this->send('DELETE', \sprintf('/objects/%s/%s', $type->value, $id->value), $expected, $caller);
+        $this->send($type, 'DELETE', \sprintf('/objects/%s/%s', $type->value, $id->value), $expected, $caller);
     }
 
     public function erase(ObjectType $type, ObjectId $id, int $expected, Caller $caller): void
     {
-        $this->send('DELETE', \sprintf('/objects/%s/%s?erase=true', $type->value, $id->value), $expected, $caller);
+        $this->send($type, 'DELETE', \sprintf('/objects/%s/%s?erase=true', $type->value, $id->value), $expected, $caller);
     }
 
-    private function send(string $method, string $path, int $expected, Caller $caller, string $body = ''): void
+    private function send(ObjectType $type, string $method, string $path, int $expected, Caller $caller, string $body = ''): void
     {
         $response = $this->http->request($method, $path, [
             'headers' => ['Caller-Identity' => $caller->identity, 'Expected-Revision' => (string) $expected],
@@ -48,7 +49,9 @@ final readonly class StoreWriter
         ]);
 
         if (!\in_array($response->getStatusCode(), [201, 204], true)) {
-            throw new StoreRefused($method . ' ' . $path, $response->getStatusCode(), $response->getContent(false));
+            $refusal = new StoreRefused($method . ' ' . $path, $response->getStatusCode(), $response->getContent(false));
+
+            throw $refusal->status === 409 && $refusal->findings() === [] && $this->migrations->isOpen($type) ? new BeingChanged($type) : $refusal;
         }
     }
 }

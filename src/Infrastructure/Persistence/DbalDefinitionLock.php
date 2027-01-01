@@ -86,7 +86,7 @@ final readonly class DbalDefinitionLock implements DefinitionLock
         }
     }
 
-    private static function isTaken(DriverException $exception): bool
+    public static function isTaken(DriverException $exception): bool
     {
         return $exception instanceof DeadlockException || $exception instanceof LockWaitTimeoutException || $exception->getSQLState() === self::POSTGRESQL_LOCK_NOT_AVAILABLE;
     }

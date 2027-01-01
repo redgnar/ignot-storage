@@ -17,16 +17,19 @@ names the implementation of a port.
 
 ## How data is stored
 
-`types` and `type_versions` hold the definitions, and `type_references` says which field of which type points at which type. Everything that grows with objects is generated for each type:
+`types` and `type_versions` hold the definitions, each version with the changes that were made before it and what became of the fields of the one before, `type_references` says which field of which type points at which type, and `migration_jobs` how far each migration is. Everything that grows with objects is generated for each type:
 
 | Table of a type `book` | One row for |
 |---|---|
-| `data_book_objects` | each object, also a deleted one: its revision, who wrote it and when, and the `owner_id` of one that is deleted with another |
+| `data_book_objects` | each object, also a deleted one: its revision, who wrote it and when, and the `owner_id` of one that is deleted with another. It is `owner_v2_id` in version 2, and so on |
 | `data_book_v1` | the content of each object, a column for each field |
 | `data_book_v1_cover` | each object: its structure `cover`, a column for each field. All of them are empty when the object has none |
 | `data_book_v1_authors` | each entry of the list `authors`: a column for each field, or `value`. `_position` is its place, counted from 0 |
 | `data_book_changes` | each change, numbered in the order of the commits: the revision it made and, when the type is `audited`, who made it and which fields it touched |
 | `data_book_revisions` | the content after every change, as JSON; only when the type is `versioned` |
+| `data_book_migrated` | what a migration made of the content of a revision, written before the first change after it; only when the type is `versioned` and was migrated |
+| `data_book_owners` | what a deleted object that is not erased depended on, when the active version has no field for it: an erasure of that one still finds it. Only when the type was migrated |
+| `data_book_rejected` | each object that did not pass the last migration, and what is wrong with it; only when there was one |
 | `data_book_files` | each uploaded file: the field it is for, its name, media type, size and hash, the object that has it, and who uploaded it; only when the type has a `file` field |
 
 - **A write locks the registry rows of what it points at**, in the order of type and id, after its own object. Whoever deletes an object takes
@@ -35,13 +38,87 @@ names the implementation of a port.
 - **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name. That of a lookup begins with `lk` and a hash of its fields.
 - **An object and its lists are read in one transaction of the level `REPEATABLE READ`**, one query for each list and page.
 - Moments are kept in UTC, to the second.
-- `TypeDefinition` is read from the database on every request, so a type is known to every worker at once.
+- `TypeDefinition` is read from the database on every request, so a type and every change of it are known to every worker at once. A write reads it inside its transaction.
 - **An index of a lookup is built while objects are written** on PostgreSQL and MariaDB. With SQLite, every write waits for it, and is refused with `503` after 5 seconds.
   It is built first, then the definition is saved, and at last the indexes nobody needs go. So whatever breaks off, a definition never names a lookup without an index.
   Until the end one worker is busy with it, and no other type can be defined or changed.
 - On PostgreSQL that build waits for every transaction that is older, a dump of the database too, and gives up after a minute with `503`.
   The lock on definitions belongs to the connection, so a pooler between the service and the database has to keep a connection for the whole session.
 - **On MariaDB, change lookups while nothing long runs on that type.** An older transaction that has read the table holds the change up, and every query of the type waits with it, for up to 5 seconds.
+
+### Changing a type
+
+[A change in place](type-definition.md#changing-a-type) goes through steps, each of which can be repeated, and `ChangeType` holds their order:
+
+1. New columns and tables are added, limits widened, and a new structure gets its row for every object, 10 000 at a time. What an interrupted change left behind goes first.
+2. Indexes are built.
+3. **The definition is switched** in one transaction. Nobody writes objects of the type during it (`TypeGate`), and objects written since the first step get their rows in a new structure.
+4. Foreign keys of new tables are added, and indexes nobody needs go.
+
+- **Everything is asked for with a short wait, again and again for 10 seconds**, because whoever comes after a waiting `ALTER TABLE` waits behind it. Then the answer is `503`.
+- **A text that is not `filterable` any more and gets longer than 255 characters loses its index before the switch**, because longer ones do not fit into it. So does a lookup that goes and whose texts together outgrow it. When the change breaks off there, the index is missing until the change, or the former definition, is sent again.
+- **What is wider than the definition says stays.** A text that is not `filterable` any more keeps its `varchar` on MariaDB, and one that becomes `filterable` stays a `text` on PostgreSQL. A field that is required can stand in a column that allows `NULL` after an interrupted change. The values are checked before they are written.
+- **A read that began before the switch can meet what only the new definition allows**, and is answered with `503`.
+
+| | PostgreSQL | MariaDB | SQLite |
+|---|---|---|---|
+| a new column, a longer `varchar` | at once | at once | at once |
+| a column that has to allow `NULL` | at once | the table is written again while objects are written | the column is copied |
+| a text that becomes `filterable` | nothing but the index | the table is copied while objects are written, which takes MariaDB 11.2 | nothing but the index |
+| who writes objects meanwhile | goes on | goes on | waits for the whole change, and is refused with `503` after 5 seconds |
+
+### Checking the tables
+
+**Run `bin/console app:types:check` once a day.** It compares the tables, columns, indexes and foreign keys of every type with its definition, changes nothing, writes a line for each difference and for each blocked migration, whose type nobody can write to, and ends with `1` when there is one.
+
+- **It knows what may be there**: a column that takes more than it has to, the tables of a migration that runs, and those of the former version until they are dropped. Tables and indexes of others are passed over, when their names are not of this kind.
+- **What an interrupted change left is a difference**, and goes away when the change is sent again. So is a type whose creation was interrupted.
+- Any other one was made by somebody else. A column that is missing, or refuses values, breaks writes: bring it back from a copy, or by hand as a new type of the same definition would have it.
+- A type that is being changed at the moment is not checked, and that is no error. While one is checked, no type can be changed; with SQLite nobody writes either.
+
+### Migrating a type
+
+[A migration](type-definition.md#migrating-a-type) is an aggregate (`Migration`) with its row in `migration_jobs`, and `AdvanceMigration` does the next thing its state asks for:
+
+1. `POST …/migrations` takes the type over in one transaction: writes that have begun end first, and those that come later are refused.
+2. The tables of the next version are made, without indexes and foreign keys.
+3. **Objects are copied by their ids, in portions**: up to 500 in a transaction, or fewer when their new contents reach 4 MiB or 2 seconds are over. Each transaction also moves the place the job has got to. The place is looked at again inside it, so no portion is written twice.
+4. Indexes and foreign keys are built, one after another, and the objects of both versions are counted.
+5. **The type is switched** in one transaction, which waits for writes that have begun, at most half a second at a time.
+6. The former tables are dropped after 7 days. Until then they still have the content of objects that are deleted meanwhile, and nobody can read it through the store. An object that is erased goes from them at once.
+
+#### In this order
+
+Before the first `PUT /types/{name}` and the first migration, **every server and the command run a version that knows both**. A server of an earlier one goes on writing while objects are copied, and those writes are lost.
+
+1. **Room**: as much free space as the tables `data_book_v1…` of the version have, and what the database needs for its log. The objects are there twice for a week; the registry, the revisions and the changes are not. `app:types:check` finds no difference.
+2. **The program that migrates runs**: `app:migrations:run`, from cron every minute or with `--watch`, as the database user of the service. Without it a migration stays `waiting`, and its type cannot be written.
+3. **A dry run.** It looks at the first 10 000 objects at most, so later ones can still be in the way. Look at `emptied`, at the findings, and at `profiles`: what they close stays closed until each of them is saved again after the switch.
+4. **Whoever writes the type is told**: nothing of it can be written from the `202` until the end, and how long that is depends on the number of objects.
+5. `POST …/migrations`, and `GET …/migrations/{id}` until it is `switched`. When it is `blocked`, or `obstacle` says the same for long, read on below.
+6. **The profiles that were named are saved again**, and clients that name the changed fields go on with the new names.
+7. **The former tables are dropped after 7 days** by the same program. Only then is their space free. There is no way back to them through the store, so a backup from before the migration is the only one.
+
+#### What to know about it
+
+- **Start `bin/console app:migrations:run` from cron every minute, or keep it running with `--watch`**, as the database user of the service. Without it every migration stays `waiting`, and its type cannot be written.
+  Several can run at once: each type is worked on by one of them, held by a lock that is free again when the process dies.
+- **It can be stopped at any moment.** `SIGTERM` ends it after what it is doing, a portion of objects or one index, and with `0`. Killed, it loses the portion it was at. The next run goes on from there.
+- **One that breaks off is tried again by the next run**, after those that did not. The command writes why to its error output, without the messages of the database, which can have values in them, and ends with `1`, and `obstacle` of the migration says it too until the next step works. So it does when the process died without a word.
+- **The command gives itself 256 MB**, as a worker has, when PHP would give it less. With `--watch` it goes on after a lost connection.
+- **`--objects-per-second=2000` leaves the database time for others.** The type stays read-only for longer.
+- **It also drops the former tables**, and needs no other job for that. `app:tables:refresh` would be the nightly one, but it changes no data, and only whoever holds the lock of a type may touch its tables.
+- **An operator who finds a migration `blocked`** reads `obstacle` and `failed_objects`, and abandons it. Nothing is written until then.
+- A long transaction of somebody else holds up neither the copying nor the switch. It holds up dropping the former tables, which is tried again by every run.
+- **A read asks for the active version in the same query as the objects**, and begins again when it is not the one it was made for. So nobody gets the content of one version with the revision of another.
+- A reference has no foreign key to the version of its target: it points at the registry, which stays. So other types notice nothing.
+- With SQLite the lock is a file next to the database, `…-migration-` and the name of the type. It stays, empty.
+
+**A million objects took 4 to 5 minutes** on a developer's machine, with four fields, a structure and a list of two entries each, and the command used about 50 MB.
+Meanwhile no page of the type took longer than 50 ms, the moment of the switch included. A write of another type took up to 220 ms on PostgreSQL and up to 20 ms on MariaDB.
+**1.5 million contracts of the [example](../examples/contract-register/README.md#a-type-that-changes) took 14 minutes with PostgreSQL and 13 with MariaDB**, about 2000 in a second, with six readers and two writers of other types at work.
+On PostgreSQL 95 of 100 reads took at most 66 ms while objects were copied and 71 ms before, and the longest 186 ms. A write of another type waited up to 1.4 seconds, once, just after the switch. The database grew from 6.2 to 7.7 GB for the week, and its log took another GB while objects were copied.
+With SQLite, which has one writer at a time, every write of the store waits while an index is built, and is refused with `503` after 5 seconds.
 
 ## From a request to the database
 
@@ -68,8 +145,9 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
 - `make up` starts a new worker for each request, so that changed code is seen at once. That is slow, and for
   development only.
 - With `APP_ENV=prod`, clear and warm up `var/cache` with every release: nothing notices that the code has changed.
+- **After the first `PUT /types/{name}` or migration there is no going back to a version without them**: it does not know the tables and columns of a later version of a type. Only a backup from before helps.
 - `GET /health` says that a worker answers, and nothing about the database. **It waits for a free worker like any other
-  request**, so a probe needs a timeout well above the five seconds a list may take.
+  request**, so a probe needs a timeout well above the five seconds a list may take, and at the management door above the ten of a [dry run](type-definition.md#what-a-dry-run-says).
 - **There is no access log.** It would have whole addresses, with the values in filters and with [tokens for a file](access.md#for-one-file). Whoever sets `logs.channels.http.level` to `info`, or logs in
   a proxy, has to leave the query out.
 - What RoadRunner refuses itself, such as a body above `max_request_size`, is answered in plain text. So is an upload when the temporary directory is full, and that with `400`.
@@ -188,4 +266,4 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 `make test-storage` holds both kinds of storage to the same behaviour, on a directory and on an S3 server in Compose.
 
 `make test-scale DB=postgresql` fills a type with a million objects and another one with a million changes, prints the plan and
-the time of several pages, and fails when one of them does not use an index. It takes minutes, so it is run by hand.
+the time of several pages, and fails when one of them does not use an index. It also migrates a million objects, and prints how long others wait beside it. It takes minutes, so it is run by hand.

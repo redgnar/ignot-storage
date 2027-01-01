@@ -154,7 +154,7 @@ An arrow points from a table to the one it references. The example type is an or
 | `type_references` | the reference fields of every type: the type that points, the field and the type it points at | `(type_id, field)` |
 | `profiles` | an access profile: its description, and the document with its parameters and its rules for each type | `name` |
 | `access_tokens` | the SHA-256 of a token, the profile it stands for, the values given to it, who reads, the one file it may be for, when it ends | `hash` |
-| `migration_jobs` | migration job state, cursor | `id` |
+| `migration_jobs` | a migration of a type: what was asked for, its state, how many objects are copied, do not pass or lost a value, the last object it looked at, why it is blocked | `id` |
 
 ### Tables of a type
 
@@ -165,7 +165,7 @@ One set per type, kept when the version of the type changes:
 | `data_<type>_objects` | object id, current revision number, archived marker, deletion marker, who created it and who changed it last, and when | `id` (UUIDv7) |
 | `data_<type>_changes` | the change number, increasing within the type, with the operation, the object and the revision it got; for an `audited` type also who made it and which fields it changed | `seq` |
 | `data_<type>_revisions` | the full object document as JSON, type version, who and when | `(object_id, rev)` |
-| `data_<type>_rejected` | objects rejected by the transformation of a migration | `object_id` |
+| `data_<type>_rejected` | objects rejected by the transformation of the last migration, with what is wrong with them | `object_id` |
 
 ### Tables of a version
 
@@ -224,29 +224,31 @@ A type describes its fields: name, kind (text, number, date, boolean, choice, li
 | Change | Mechanism | Version | Time |
 | --- | --- | --- | --- |
 | lists that have to stay fast (lookups) | an index is built or dropped beside the writes | none: no object is read or written differently | seconds for a million objects |
-| new optional field, enabling pinning on a reference | `ALTER` in place | minor | immediate |
-| field type change, splitting or merging fields, removing a field, changing whether a field is required | new table and a migration job | major | depends on the number of objects |
+| new optional field, structure or list, wider limits, `filterable`, `required` taken away, description, classification, order | the table is altered in place beside the writes | minor | immediate; with the number of objects when an index is built or a structure is added |
+| field type change, splitting or merging fields, removing a field, a field that becomes required, narrower limits, another `on_delete`, the options of the type | new table and a migration job | major | depends on the number of objects |
 
 The store classifies a change itself, from the difference between the two definitions.
 
 ### Migration notation
 
-A migration is a declarative list of steps: `rename`, `add`, `remove`, `cast`, `move`. Computed values are written in Symfony ExpressionLanguage, with a fixed list of allowed functions and no side effects. The notation can be validated against both type versions before it runs.
+A migration is the new definition and a declarative list of steps: `rename`, `move`, `set`, `cast`, `remove`. Every difference between the two definitions that touches stored values needs its step, and a step without a difference is refused. Computed values are written in Symfony ExpressionLanguage, with a fixed list of allowed functions and no side effects. The notation is validated against both definitions before it runs.
 
-```yaml
-type: customer
-from: 2
-to: 3
-steps:
-  - rename: { from: phone, to: phone_number }
-  - add:    { field: full_name, value: "old.first_name ~ ' ' ~ old.last_name" }
-  - cast:   { field: age, to: int, on_error: null }
-  - remove: { field: legacy_code }
+```json
+{
+  "definition": {"name": "customer", "…": "the new one, as a whole"},
+  "steps": [
+    {"rename": {"from": "phone", "to": "phone_number"}},
+    {"set": {"field": "full_name", "value": "old.first_name ~ ' ' ~ old.last_name"}},
+    {"cast": {"field": "age", "on_error": "null"}},
+    {"remove": {"field": "legacy_code"}}
+  ],
+  "dry_run": true
+}
 ```
 
 ### Field type changes
 
-A field has exactly one kind, and a reference field has exactly one target type. The kind of a field changes only in a migration, through a `cast` step, and only when a cast between the two kinds is on the supported list. There are no custom conversions.
+A field has exactly one kind, and a reference field has exactly one target type. The target of a reference never changes: pointing at another type is another field. The kind of a field changes only in a migration, through a `cast` step, and only when a cast between the two kinds is on the supported list. There are no custom conversions.
 
 | From | To | Behaviour |
 | --- | --- | --- |
@@ -268,23 +270,22 @@ A field has exactly one kind, and a reference field has exactly one target type.
 1\. Dry run · transformation on a sample · report of rejected objects\
 2\. Create table · new major version table · type read-only until cutover\
 3\. Copy in batches · by id, resumable cursor · rate limited, idempotent\
-4\. Catch up · objects changed since start · found by change number\
-5\. Cut over · short lock, final catch-up · switch the active pointer\
-6\. Retain, then drop · old table kept for N days · then dropped for good\
+4\. Complete · indexes and foreign keys · both versions counted\
+5\. Cut over · short lock · switch the active pointer\
+6\. Retain, then drop · old table kept for 7 days · then dropped for good\
 a failing dry run starts nothing\
 rejected objects go to data\_order\_rejected\
 rollback now needs a reverse step\
-blocked while data\_order\_rejected is not empty\
-repeat until the delta is small
+blocked when data\_order\_rejected is not empty
 
 The steps run 1 to 3 along the top row and 4 to 6 back along the bottom row. Everything before step 5 can be abandoned with no effect on the active version.
 
 1. **Dry run.** The transformation runs on a sample and returns a report: how many objects pass validation against the new type, which do not, and why.
 2. **Create the table** for the new version, with its child tables.
 3. **Copy in batches** by id. UUIDv7 gives a stable cursor, so an interrupted job resumes from the last processed id.
-4. **Catch up** on changes written during the copy, using the change number of the type.
-5. **Cut over.** A short lock on the type, a final catch-up, and a change of the active-version pointer.
-6. **Retain the old table** for a set period, then drop it.
+4. **Complete** the new tables with their indexes and foreign keys, and compare the number of objects. There is nothing to catch up on, because nobody writes meanwhile.
+5. **Cut over.** A short lock on the type, and a change of the active-version pointer.
+6. **Retain the old table** for 7 days, then drop it.
 
 ### Job rules
 
@@ -292,8 +293,8 @@ The steps run 1 to 3 along the top row and 4 to 6 back along the bottom row. Eve
 - A job is resumable, idempotent and rate limited.
 - An object that fails the transformation goes to `data_<type>_rejected` and blocks the cutover. Nothing is skipped silently.
 - A rollback without data loss is possible until the cutover. After it, a rollback needs a reverse transformation.
-- Historical revisions are not rewritten. They stay in the type version they were created in.
-- In the first version a type is read-only for the duration of its migration. Writes during a migration are a later extension built on the catch-up step.
+- Historical revisions are not rewritten. They stay in the type version they were created in. What a migration made of the newest one is kept beside it before the object is changed again, so that it can be read and restored too.
+- In the first version a type is read-only for the duration of its migration. Writes during a migration are a later extension, with a step that catches up on them by the change number of the type.
 
 ## Objects, revisions and audit
 
@@ -525,6 +526,8 @@ Rules refer to field classifications rather than field names where possible. A r
 - Filters and masks are injected into the generated SQL, not applied to the result. Pagination and sorting stay correct. A revision is one JSON document, so its fields are hidden and masked where it is read, before anything else gets them.
 - A masked or hidden field cannot be used for filtering, sorting or aggregation by that profile. Otherwise values can be recovered by repeated queries.
 - When a reference is expanded, the target’s own profile rules apply. A target the profile cannot see is returned as a bare id and nothing else.
+- When a type changes, the store names the profiles that no longer fit it or begin to show more of it. One that no longer fits closes the type until it is corrected.
+- What was written by a former version of a type is shown by the stricter of the rules of then and now, and a field that is gone only by a profile that shows the whole type.
 - A profile with no rule for a type has no access to it: for whoever reads with it, the type does not exist.
 - An object outside the row filter does not exist either. Its history goes with it, and so does that of a deleted object when there is a row filter.
 - Every read needs a token. A write needs none, because only applications write.
@@ -557,7 +560,7 @@ ingot-storage is written in PHP 8.5 on Symfony 8.2 and served by RoadRunner, wit
 | Queries compiled from the query tree | DBAL query builder; no ORM for generated tables |
 | Server | RoadRunner, serving HTTP and gRPC from one process |
 | GraphQL | webonyx/graphql-php, with a schema built from the type registry |
-| Background jobs | Symfony Messenger with a database transport and console workers |
+| Background jobs | a table with their state, and console commands started by cron or kept running |
 | File storage | Flysystem with an S3 adapter, and a local adapter for tests |
 | Validation and mapping of types and documents | ingot |
 | Databases | PostgreSQL, MariaDB and SQLite |

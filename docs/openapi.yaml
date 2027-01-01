@@ -243,6 +243,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '410':
           $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
       security:
         -
           token: []
@@ -342,6 +344,210 @@ paths:
                 properties:
                   status: { type: string, enum: [ok] }
                 type: object
+  '/types/{name}/migrations/{id}':
+    get:
+      summary: 'How far a migration is, and which access profiles it affects.'
+      operationId: get_get_migration
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '200':
+          description: 'The migration.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationJob'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    delete:
+      summary: 'Abandons a migration that has not switched the type yet.'
+      description: 'The type stays as it is, and its objects can be written again at once. It can be sent again, and changes nothing then.'
+      operationId: delete_abandon_migration
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '204':
+          description: 'The migration is abandoned.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  '/types/{name}/migrations/{id}/failed_objects':
+    get:
+      summary: 'The objects that do not pass a migration, by their ids.'
+      description: 'They are kept until the next migration of the type begins. The "next" of a page is the "cursor" of the one after it. The token has to show everything of the type.'
+      operationId: get_list_failed_objects
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
+            minimum: 1
+        -
+          name: cursor
+          in: query
+          required: false
+          schema:
+            type:
+              - string
+              - 'null'
+            default: null
+      responses:
+        '200':
+          description: 'One page of them.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - failed_objects
+                  - next
+                properties:
+                  failed_objects: { type: array, items: { $ref: '#/components/schemas/FailedObject' } }
+                  next: { description: 'Null on the last page.', type: [string, 'null'] }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
+  '/types/{name}/migrations':
+    get:
+      summary: 'All migrations of a type, the newest first.'
+      operationId: get_list_migrations
+      parameters:
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '200':
+          description: 'The migrations, also those that were abandoned.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - migrations
+                properties:
+                  migrations: { type: array, items: { $ref: '#/components/schemas/MigrationJob' } }
+                type: object
+        '404':
+          $ref: '#/components/responses/Problem'
+    post:
+      summary: 'Changes a type that has objects, or tries it.'
+      description: 'The new definition, and a step for every difference that would touch the values that are there. The answer names the job that does it. From then on the objects of the type can only be read, until the job has switched the type to the new version or is abandoned. With "dry_run" nothing is changed: it makes the steps with the first objects by their ids, 10 000 at most and fewer when 10 seconds are over, and says how many pass.'
+      operationId: post_migrate_type
+      parameters:
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Migration'
+      responses:
+        '200':
+          description: 'What would become of the objects.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DryRunReport'
+        '202':
+          description: 'The migration waits for the command that runs it.'
+          headers:
+            Location:
+              description: 'Where to read how far it is.'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                required:
+                  - id
+                properties:
+                  id: { type: string, format: uuid }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   '/objects/{type}/{id}':
     get:
       summary: 'One object, with every field of its type or with what "select" names.'
@@ -468,6 +674,8 @@ paths:
         '400':
           $ref: '#/components/responses/Problem'
         '404':
+          $ref: '#/components/responses/Problem'
+        '409':
           $ref: '#/components/responses/Problem'
         '410':
           $ref: '#/components/responses/Problem'
@@ -628,6 +836,16 @@ paths:
           schema:
             type: string
             default: ''
+        -
+          name: content
+          in: query
+          required: false
+          schema:
+            type: string
+            default: written
+            enum:
+              - written
+              - migrated
       responses:
         '200':
           description: 'The revision.'
@@ -644,6 +862,8 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '503':
           $ref: '#/components/responses/Problem'
       security:
         -
@@ -712,6 +932,8 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '503':
           $ref: '#/components/responses/Problem'
       security:
         -
@@ -1022,6 +1244,90 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  '/types/{name}':
+    get:
+      summary: 'One type, as it was defined. Members that have their default value are left out, and so are the hidden fields, the lookups that a hidden or masked one is in, and the "to" of a reference to a type that does not exist for who reads.'
+      operationId: get_get_type
+      parameters:
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      responses:
+        '200':
+          description: 'The type.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - version
+                  - definition
+                properties:
+                  version: { type: string, example: '1.0' }
+                  definition: { $ref: '#/components/schemas/TypeDefinition' }
+                type: object
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
+    put:
+      summary: 'Gives a type another definition.'
+      description: 'The whole definition is sent. It answers when objects can be written by it, which can take longer the more objects there are. When a difference needs a migration, nothing is changed, and the answer is 409 with a finding for each of those. The same can be sent again, and finishes what was interrupted.'
+      operationId: put_change_type
+      parameters:
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '[a-z][a-z0-9_]*'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TypeDefinition'
+      responses:
+        '200':
+          description: 'The type has this definition, and access profiles are affected by it.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - profiles
+                properties:
+                  profiles: { $ref: '#/components/schemas/AffectedProfiles' }
+                type: object
+        '204':
+          description: 'The type has this definition, and no access profile is affected by it.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
         '413':
           $ref: '#/components/responses/Problem'
         '415':
@@ -1127,43 +1433,6 @@ paths:
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
-  '/types/{name}':
-    get:
-      summary: 'One type, as it was defined. Members that have their default value are left out, and so are the hidden fields, the lookups that a hidden or masked one is in, and the "to" of a reference to a type that does not exist for who reads.'
-      operationId: get_get_type
-      parameters:
-        -
-          name: name
-          in: path
-          required: true
-          schema:
-            type: string
-            pattern: '[a-z][a-z0-9_]*'
-      responses:
-        '200':
-          description: 'The type.'
-          content:
-            application/json:
-              schema:
-                required:
-                  - version
-                  - definition
-                properties:
-                  version: { type: string, example: '1.0' }
-                  definition: { $ref: '#/components/schemas/TypeDefinition' }
-                type: object
-        '401':
-          $ref: '#/components/responses/Problem'
-        '403':
-          $ref: '#/components/responses/Problem'
-        '404':
-          $ref: '#/components/responses/Problem'
-      security:
-        -
-          token: []
-        -
-          token: []
-          application: []
 components:
   schemas:
     TypeDefinition:
@@ -1996,6 +2265,79 @@ components:
       type: string
       pattern: '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$'
       maxLength: 49
+    StepDocument:
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        rename:
+          $ref: '#/components/schemas/RenameStep'
+        move:
+          $ref: '#/components/schemas/MoveStep'
+        set:
+          $ref: '#/components/schemas/SetStep'
+        cast:
+          $ref: '#/components/schemas/CastStep'
+        remove:
+          $ref: '#/components/schemas/RemoveStep'
+      type: object
+      additionalProperties: false
+    RenameStep:
+      required:
+        - from
+        - to
+      properties:
+        from:
+          $ref: '#/components/schemas/FieldPath'
+        to:
+          $ref: '#/components/schemas/FieldPath'
+      type: object
+      additionalProperties: false
+    MoveStep:
+      required:
+        - from
+        - to
+      properties:
+        from:
+          $ref: '#/components/schemas/FieldPath'
+        to:
+          $ref: '#/components/schemas/FieldPath'
+      type: object
+      additionalProperties: false
+    SetStep:
+      required:
+        - field
+        - value
+      properties:
+        field:
+          $ref: '#/components/schemas/FieldPath'
+        value:
+          $ref: '#/components/schemas/FormulaText'
+      type: object
+      additionalProperties: false
+    FormulaText:
+      type: string
+      maxLength: 1000
+      minLength: 1
+    CastStep:
+      required:
+        - field
+      properties:
+        field:
+          $ref: '#/components/schemas/FieldPath'
+        on_error:
+          enum:
+            - reject
+            - 'null'
+      type: object
+      additionalProperties: false
+    RemoveStep:
+      required:
+        - field
+      properties:
+        field:
+          $ref: '#/components/schemas/FieldPath'
+      type: object
+      additionalProperties: false
     Object:
       required:
         - id
@@ -2047,6 +2389,7 @@ components:
         - revision
         - changed
         - restored_from
+        - has_migrated
         - content
       properties:
         id:
@@ -2070,6 +2413,9 @@ components:
           type:
             - integer
             - 'null'
+        has_migrated:
+          description: 'Whether "content=migrated" gives what a migration of the type made of this content.'
+          type: boolean
         content:
           description: 'As in an object. Null when the change deleted the object, or when it was erased.'
           type:
@@ -2198,6 +2544,237 @@ components:
                 type: string
             type: object
       type: object
+    Migration:
+      required:
+        - definition
+        - steps
+      properties:
+        definition:
+          $ref: '#/components/schemas/TypeDefinition'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/StepDocument'
+          maxItems: 1000
+        dry_run:
+          type: boolean
+      type: object
+      additionalProperties: false
+    DryRunReport:
+      required:
+        - looked_at
+        - more
+        - passed
+        - failed
+        - emptied
+        - findings
+        - failed_objects
+        - profiles
+      properties:
+        looked_at:
+          type: integer
+        more:
+          description: 'Whether there are objects it did not look at.'
+          type: boolean
+        passed:
+          type: integer
+        failed:
+          type: integer
+        emptied:
+          description: 'Fields left without a value although there was one: it does not fit and a step says "null", or nothing comes of what they are computed from. Only objects that pass count.'
+          type: array
+          items:
+            required:
+              - field
+              - objects
+            properties:
+              field:
+                type: string
+              objects:
+                description: 'How many objects, however often it is in one.'
+                type: integer
+            type: object
+        findings:
+          description: 'What is wrong, the most frequent first.'
+          type: array
+          items:
+            required:
+              - field
+              - code
+              - objects
+            properties:
+              field:
+                description: 'Its path in the new definition, null for the object as a whole.'
+                type:
+                  - string
+                  - 'null'
+              code:
+                type: string
+              objects:
+                description: 'How many objects, however often it is in one.'
+                type: integer
+            type: object
+        failed_objects:
+          description: 'The first 20 that do not pass.'
+          type: array
+          items:
+            $ref: '#/components/schemas/FailedObject'
+        profiles:
+          $ref: '#/components/schemas/AffectedProfiles'
+      type: object
+    MigrationJob:
+      required:
+        - id
+        - state
+        - from
+        - to
+        - created_at
+        - ended_at
+        - objects
+        - copied
+        - failed
+        - emptied
+        - obstacle
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          description: 'It is "completing" while the indexes are built, and "blocked" when it can only be abandoned.'
+          type: string
+          enum:
+            - waiting
+            - copying
+            - completing
+            - blocked
+            - switched
+            - abandoned
+        from:
+          description: 'The version the type has before it.'
+          type: string
+        to:
+          description: 'The version the type has after it.'
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        ended_at:
+          description: 'When it switched the type, or was abandoned.'
+          type:
+            - string
+            - 'null'
+          format: date-time
+        objects:
+          description: 'How many there are, null before it has begun.'
+          type:
+            - integer
+            - 'null'
+        copied:
+          description: 'How many objects have their new content.'
+          type: integer
+        failed:
+          description: 'How many objects do not pass.'
+          type: integer
+        emptied:
+          description: 'Fields left without a value although there was one: it does not fit and a step says "null", or nothing comes of what they are computed from. Only objects that pass count.'
+          type: array
+          items:
+            required:
+              - field
+              - objects
+            properties:
+              field:
+                type: string
+              objects:
+                description: 'How many objects, however often it is in one.'
+                type: integer
+            type: object
+        obstacle:
+          description: 'Why it is blocked. Of one that is not, why the last run got no further: the next one tries it again.'
+          type:
+            - string
+            - 'null'
+        profiles:
+          $ref: '#/components/schemas/AffectedProfiles'
+      type: object
+    FailedObject:
+      required:
+        - id
+        - errors
+      properties:
+        id:
+          type: string
+          format: uuid
+        errors:
+          description: 'The first 10 of its findings.'
+          type: array
+          items:
+            required:
+              - pointer
+              - code
+              - message
+            properties:
+              pointer:
+                description: 'A JSON Pointer into the new document of the object.'
+                type: string
+              code:
+                type: string
+              message:
+                type: string
+            type: object
+      type: object
+    AffectedProfiles:
+      description: 'The access profiles that open nothing of the type any more with the new definition, or begin to show something.'
+      type: array
+      items:
+        required:
+          - name
+          - findings
+          - shows_more
+        properties:
+          name:
+            type: string
+          findings:
+            description: 'Why it opens nothing of the type until it is corrected. Empty when it does.'
+            type: array
+            items:
+              required:
+                - pointer
+                - code
+                - message
+              properties:
+                pointer:
+                  description: 'A JSON Pointer into the profile.'
+                  type: string
+                code:
+                  type: string
+                message:
+                  type: string
+              type: object
+          shows_more:
+            description: 'What it begins to show. A field that is new was hidden before.'
+            type: array
+            items:
+              required:
+                - field
+                - from
+                - to
+                - message
+              properties:
+                field:
+                  description: 'Its path in the new definition.'
+                  type: string
+                from:
+                  type: string
+                  enum: [show, mask, hide]
+                to:
+                  type: string
+                  enum: [show, mask, hide]
+                message:
+                  description: 'What is seen of it before and after. From "mask" to "mask", it says what each of them leaves.'
+                  type: string
+              type: object
+        type: object
     ListProfilesQuery:
       properties:
         limit:
@@ -2219,6 +2796,19 @@ components:
         field:
           type: string
       type: object
+    ListFailedObjectsQuery:
+      properties:
+        limit:
+          type: integer
+          default: 50
+          maximum: 100
+          minimum: 1
+        cursor:
+          type:
+            - string
+            - 'null'
+          default: null
+      type: object
     DeleteObjectQuery:
       properties:
         erase:
@@ -2235,6 +2825,18 @@ components:
           default: ''
       type: object
     EmptyQuery:
+      type: object
+    RevisionQuery:
+      properties:
+        select:
+          type: string
+          default: ''
+        content:
+          type: string
+          default: written
+          enum:
+            - written
+            - migrated
       type: object
     ListAuditQuery:
       properties:

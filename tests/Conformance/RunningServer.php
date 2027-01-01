@@ -46,22 +46,25 @@ final readonly class RunningServer
         return $this->process->getOutput() . $this->process->getErrorOutput();
     }
 
-    /** @return array{int, string} the status and the body */
+    /**
+     * @param non-empty-string $method
+     *
+     * @return array{int, string} the status and the body
+     */
     public function answer(string $method, string $uri, ?string $body = null, string $caller = 'somebody', ?string $token = null): array
     {
-        $answer = file_get_contents(\sprintf('http://127.0.0.1:%d%s', self::PORT, $uri), context: stream_context_create(['http' => [
-            'method' => $method,
-            'header' => ['Content-Type: application/json', 'Caller-Identity: ' . $caller, ...($token === null ? [] : ['Authorization: Bearer ' . $token])],
-            'content' => $body ?? '',
-            'ignore_errors' => true,
-        ]]));
-        $status = http_get_last_response_headers()[0] ?? '';
+        // Unlike a stream, it does not copy a large body.
+        $request = curl_init(\sprintf('http://127.0.0.1:%d%s', self::PORT, $uri));
+        curl_setopt_array($request, [
+            \CURLOPT_CUSTOMREQUEST => $method,
+            \CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Caller-Identity: ' . $caller, ...($token === null ? [] : ['Authorization: Bearer ' . $token])],
+            \CURLOPT_RETURNTRANSFER => true,
+        ] + ($body === null ? [] : [\CURLOPT_POSTFIELDS => $body]));
+        $answer = curl_exec($request);
 
-        if ($answer === false || preg_match('~^HTTP/\S+ (\d{3})~', $status, $matches) !== 1) {
-            throw new \LogicException(\sprintf('No answer to %s %s.', $method, $uri));
-        }
-
-        return [(int) $matches[1], $answer];
+        return \is_string($answer)
+            ? [curl_getinfo($request, \CURLINFO_RESPONSE_CODE), $answer]
+            : throw new \LogicException(\sprintf('No answer to %s %s.', $method, $uri));
     }
 
     /** @return int the status */

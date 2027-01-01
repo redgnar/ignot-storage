@@ -7,6 +7,7 @@ namespace App\Tests\Application\Types;
 use App\Application\Types\ChangeLookups;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
+use App\Application\Types\Port\DefinitionLock;
 use App\Application\Types\SentLookups;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\ValueNotValid;
@@ -16,6 +17,7 @@ use App\Domain\Types\TypeName;
 use App\Tests\Application\Types\Fake\FreeLock;
 use App\Tests\Application\Types\Fake\InMemoryIndexes;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
+use App\Tests\Application\Types\Fake\StepByStep;
 use App\Tests\Domain\Types\DefinitionTestCase;
 
 final class ChangeLookupsTest extends DefinitionTestCase
@@ -32,7 +34,7 @@ final class ChangeLookupsTest extends DefinitionTestCase
     {
         $this->types = new InMemoryTypes();
         $this->indexes = new InMemoryIndexes();
-        $this->changeLookups = new ChangeLookups(new GetType($this->types), new TypeDefinitionParser(), new FreeLock(), $this->types, $this->indexes);
+        $this->changeLookups = new ChangeLookups(new GetType($this->types), new TypeDefinitionParser(), new FreeLock(), $this->types, new StepByStep(), $this->indexes);
         $type = Type::define($this->types->nextId(), self::parse(array_map(static fn(string $name): \stdClass => self::field(['name' => $name, 'kind' => 'integer', 'filterable' => true]), ['a', 'b'])), new \DateTimeImmutable('2026-12-31'));
         $type->activate();
         $this->types->save($type);
@@ -83,6 +85,34 @@ final class ChangeLookupsTest extends DefinitionTestCase
             self::assertSame(['/lookups/0/equal/1'], array_map(static fn($finding): string => (string) $finding->pointer, $refusal->findings->errors));
             self::assertSame([], $this->indexes->calls);
         }
+    }
+
+    public function testAFieldThatChangedWhileItWaitedIsRefused(): void
+    {
+        // GIVEN
+        $changed = $this->type();
+        $changed->change(self::parse([self::field(['name' => 'a', 'kind' => 'integer', 'filterable' => true]), self::field(['name' => 'b', 'kind' => 'integer'])]), new \DateTimeImmutable('2026-12-31'));
+        $waiting = new class (fn() => $this->types->save($changed)) implements DefinitionLock {
+            /** @param \Closure(): void $meanwhile */
+            public function __construct(private readonly \Closure $meanwhile) {}
+
+            public function hold(callable $work): void
+            {
+                ($this->meanwhile)();
+                $work();
+            }
+
+            public function holdForLong(callable $work): void
+            {
+                $this->hold($work);
+            }
+        };
+
+        // THEN
+        $this->expectException(DefinitionNotValid::class);
+
+        // WHEN
+        new ChangeLookups(new GetType($this->types), new TypeDefinitionParser(), $waiting, $this->types, new StepByStep(), $this->indexes)(new TypeName('customer'), new SentLookups(self::LOOKUPS));
     }
 
     public function testATypeThatIsNotThereIsRefused(): void

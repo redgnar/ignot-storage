@@ -236,6 +236,7 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
         // GIVEN
         $this->define('order', self::oneNumber());
         $this->connection->executeStatement('DROP TABLE data_order_changes');
+        $this->differences = ['Missing table data_order_changes'];
 
         // WHEN
         try {

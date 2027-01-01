@@ -12,4 +12,9 @@ interface TypeRepository
     public function find(TypeName $name): ?Type;
 
     public function save(Type $type): void;
+
+    /** Every version a type ever had keeps its definition. */
+    public function definitionIn(Type $type, TypeVersion $version): TypeDefinition;
+
+    public function history(Type $type): TypeHistory;
 }

@@ -9,6 +9,7 @@
     {% if revision.content is null %}
         <p class="notice">It has no content: it is a deletion, or it was erased.</p>
     {% else %}
+        {% if other_fields %}<p class="notice">It was written when every {{ subject.section.type.value }} had other fields, and is shown with those.{% if revision.revision != subject.revision and not revision.hasMigrated %} It cannot be restored as it is: change the {{ subject.section.type.value }} by hand to what you see here.{% endif %}</p>{% endif %}
         <div class="table"><table>
             <thead><tr><th>Field</th><th>In this revision</th><th>Now</th></tr></thead>
             <tbody>
@@ -22,7 +23,7 @@
             </tbody>
         </table></div>
         {% if rows|filter(row => row.masked) is not empty %}<p class="notice">Masked values are not compared: they can differ and look the same here.</p>{% endif %}
-        {% if revision.revision != subject.revision and reader.chosen.profile.showsEverything %}
+        {% if revision.revision != subject.revision and reader.chosen.profile.showsEverything and (not other_fields or revision.hasMigrated) %}
             <form method="post">
                 <input type="hidden" name="revision" value="{{ subject.revision }}">
                 <button>Restore this revision</button>

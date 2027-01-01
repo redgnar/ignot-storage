@@ -51,7 +51,7 @@ above.
 | `cursor` | the `next` of the page before |
 
 - **`next` is `null` on the last page.** Take it as it is: what is inside may change.
-- **A cursor belongs to its order.** Repeat `sort` with it; `select` and `limit` may change, and `filter` should not.
+- **A cursor belongs to its order.** Repeat `sort` with it; `select` and `limit` may change, and `filter` should not. One in the order of a field ends with a [migration of the type](type-definition.md#the-job), and is refused with `400` then.
 - Objects with the same value follow by their id, in the same direction.
 - **Objects without a value come last**, in both directions.
 - Texts are compared by their characters' codes, so `Z` comes before `a`, and `ą` after `z`.
@@ -141,18 +141,20 @@ For a `versioned` type, the content after each change is a [revision](writing-ob
 `{"revisions": [{"revision": 3, "changed": {…}, "restored_from": null, "has_content": true}, …], "next": 3}`. It takes `limit` and `cursor` like a list of objects.
 
 `GET /objects/{type}/{id}/revisions/{revision}` answers with one of them: `id`, `revision`, `changed`,
-`restored_from` and `content`. How to restore one: [`writing-objects.md`](writing-objects.md#restoring).
+`restored_from`, `has_migrated` and `content`. How to restore one: [`writing-objects.md`](writing-objects.md#restoring).
 
-- The numbers have no gaps, and the newest revision is the current state.
+- The numbers have no gaps, and the newest revision is the current state, as it was written: a migration changes the object and none of its revisions.
+- **It has the fields the type had when it was written**, by their names of then, also after a [migration](type-definition.md#migrating-a-type), and `select` takes those names. A field that was added in place later is `null`.
 - `restored_from` is the revision whose content was restored, and `null` for any other change.
 - **A revision can be without content**, `"content": null`: it is a deletion, or the object was erased. In the list `has_content` says so.
+- **`has_migrated` says that the revision has a second content**: what a [migration](type-definition.md#migrating-a-type) of the type made of the first, kept since somebody changed the object afterwards. `?content=migrated` gives it, and `404` when there is none.
 - The revisions of a deleted object can still be read, unless the profile has a filter on the type.
 
 ## Files
 
 `GET /files/{type}/{id}` gives back the bytes of a file, as a whole, with its media type and its name. [`select`](#what-to-show) says what is known about it without them.
 
-- **It serves every file an object has**: in a `versioned` type also one that only an earlier revision names, and those of an object that was deleted. A file no object has named yet is `404`.
+- **It serves every file an object has**: in a `versioned` type also one that only an earlier revision names, and those of an object that was deleted. There a field that has another name, or is gone, changes nothing about that. A file no object has named yet is `404`.
 - **A file that was [removed](writing-objects.md#files) is `410`, and later `404`.**
 - `ETag` is the SHA-256 of the bytes in quotes. Sent back in `If-None-Match`, it gets `304` and no bytes.
 - **Nothing says what is in a file, so a browser is told to save it and never to show it.** The media type is what the uploader said, without a character set.
@@ -166,6 +168,7 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 - `operation` is `create`, `update`, `restore`, `delete` or `erase`.
 - **`fields` are those that got another value, or lost it**, without the [hidden](access.md#hidden-fields) ones. The values are not here, but in the
   [revisions](#revisions), if the type is `versioned`.
+- A field has the name it had at the time of the change, also when it is gone.
 - `change` is the number of the change among those of the whole type.
 - Every change has an entry. A write that changed nothing, a refused one and a read have none.
 - It takes `limit` and `cursor` like a list of objects.

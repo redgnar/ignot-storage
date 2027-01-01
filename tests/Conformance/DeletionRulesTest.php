@@ -12,7 +12,6 @@ use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
-use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
@@ -50,7 +49,7 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame(['address' => [12], 'customer' => [2], 'note' => [22], 'order' => [31, 32]], $this->there());
-        self::assertSame(self::json('{"seller":"2","others":["2"]}'), $this->content('order', 31));
+        self::assertSame(self::json('{"seller":"2","others":["2"]}'), $this->contentOf('order', 31));
         self::assertSame(['1 2 delete'], $this->changes('customer', 2));
         self::assertSame(['11 2 delete'], $this->changes('address', 2));
         self::assertSame(['21 2 delete'], $this->changes('note', 2));
@@ -103,7 +102,7 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame(['address' => [11], 'customer' => [1, 2], 'note' => [], 'order' => [31, 32]], $this->there());
-        self::assertSame(self::json('{"payer":"1"}'), $this->content('order', 31));
+        self::assertSame(self::json('{"payer":"1"}'), $this->contentOf('order', 31));
     }
 
     public function testWhatGotAnotherOwnerMeanwhileStays(): void
@@ -126,6 +125,7 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
         $definition = new TypeDefinitionParser()->parse(json_encode(['name' => 'visit', 'description' => 'A type.', 'fields' => [self::reference('customer', 'customer', 'refuse')]], \JSON_THROW_ON_ERROR));
         // It has no tables yet.
         $types->save(Type::define($types->nextId(), $definition, new \DateTimeImmutable()));
+        $this->differences = ['NotDefined type visit'];
 
         // THEN
         self::assertSame(2, $this->delete($this->connection, 'customer', 1));
@@ -146,7 +146,7 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame(4, $this->restore('address', 11, 2, 'anna', '15:00:00'));
-        self::assertSame(self::json('{"owner":"2"}'), $this->content('address', 11));
+        self::assertSame(self::json('{"owner":"2"}'), $this->contentOf('address', 11));
     }
 
     public function testWhatPointsSomewhereElseMeanwhileIsNotChanged(): void
@@ -159,7 +159,7 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
         $this->delete($this->connection, 'customer', 1, objects: $objects);
 
         // THEN
-        self::assertSame(self::json('{"payer":"2"}'), $this->content('order', 31));
+        self::assertSame(self::json('{"payer":"2"}'), $this->contentOf('order', 31));
         self::assertSame(['31 1 create', '31 2 update'], $this->changes('order', 0));
     }
 
@@ -173,7 +173,7 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
         $this->delete($this->connection, 'customer', 1, objects: $objects);
 
         // THEN
-        self::assertSame(self::json('{"seller":"2"}'), $this->content('order', 31));
+        self::assertSame(self::json('{"seller":"2"}'), $this->contentOf('order', 31));
     }
 
     public function testNothingStartsToPointAtADependentOnceItIsLocked(): void
@@ -282,13 +282,6 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
     private static function json(string $json): string
     {
         return (string) preg_replace_callback('~"(\d+)"~', static fn(array $match): string => '"' . self::id((int) $match[1]) . '"', $json);
-    }
-
-    private function content(string $type, int $number): ?string
-    {
-        $defined = new DbalTypeRepository($this->connection, new TypeDefinitionParser())->find(new TypeName($type)) ?? self::fail('The type is not there.');
-
-        return self::repository($this->connection)->find($defined, new ObjectId(self::id($number)))?->content?->toJson();
     }
 
     /** @return array<string, list<int>> the numbers of the objects with content */

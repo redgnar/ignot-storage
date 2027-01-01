@@ -15,14 +15,15 @@ final class MaskedField extends Field
     /** Of a shorter text the shown characters would be more than a half. */
     public const int LEAST_CHARACTERS = 8;
 
-    public function __construct(public readonly Field $field)
+    /** @param MaskedPart|null $part null for what a mask leaves of a field of this kind */
+    public function __construct(public readonly Field $field, private readonly ?MaskedPart $part = null)
     {
         parent::__construct($field->name, $field->classification, $field->description, $field->required);
     }
 
     public function shows(): MaskedPart
     {
-        return match (true) {
+        return $this->part ?? match (true) {
             $this->field instanceof TextField => MaskedPart::LastCharacters,
             $this->field instanceof DateField => MaskedPart::Year,
             default => MaskedPart::Nothing,

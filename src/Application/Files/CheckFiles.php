@@ -67,7 +67,7 @@ final readonly class CheckFiles
     private function problemOf(Type $type, StoredFile $file, bool $hasBytes, \DateTimeImmutable $overdue, \DateTimeImmutable $abandoned): ?FileProblem
     {
         return match (true) {
-            $file->removed !== null => $file->removed < $overdue ? FileProblem::RemovalOverdue : null,
+            $file->removed !== null && $file->isRemoved() => $file->removed < $overdue ? FileProblem::RemovalOverdue : null,
             $file->object === null => $file->uploaded->at < $abandoned ? FileProblem::RemovalOverdue : FileProblem::Unclaimed,
             // What was uploaded or removed since the storage was listed is no loss.
             !$hasBytes && !$this->storage->has($type->definition->name, $file->id) && $this->files->find(VisibleType::everything($type), $file->id)?->isStored() === true => FileProblem::BytesMissing,

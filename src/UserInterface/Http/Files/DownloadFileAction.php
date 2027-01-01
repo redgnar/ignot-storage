@@ -48,6 +48,7 @@ final readonly class DownloadFileAction
     #[OA\Response(response: 403, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 410, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
     public function __invoke(Reader $reader, TypeName $type, FileId $id, Request $request): Response
     {
         $download = ($this->downloadFile)($reader, $type, $id);

@@ -6,8 +6,10 @@ namespace App\Infrastructure\Persistence;
 
 use App\Application\Access\VisibleType;
 use App\Application\Objects\Port\RevisionReader;
+use App\Application\Objects\RevisionContent;
 use App\Application\Objects\RevisionSummaries;
 use App\Application\Objects\RevisionSummary;
+use App\Application\Objects\SeenRevision;
 use App\Application\PageSize;
 use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\ObjectContent;
@@ -15,30 +17,59 @@ use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRevision;
 use App\Domain\Objects\RevisionNumber;
-use App\Domain\Types\Type;
+use App\Domain\Types\Field\Fields;
+use App\Domain\Types\MajorVersion;
+use App\Domain\Types\MinorVersion;
+use App\Domain\Types\TypeRepository;
+use App\Domain\Types\TypeVersion;
 use Doctrine\DBAL\Connection;
 
 final readonly class DbalRevisionReader implements RevisionReader
 {
-    public function __construct(private Connection $connection, private ObjectQueryCompiler $compiler) {}
+    public function __construct(private Connection $connection, private ObjectQueryCompiler $compiler, private TypeRepository $types) {}
 
-    public function find(VisibleType $type, ObjectId $id, RevisionNumber $number): ?ObjectRevision
+    public function find(VisibleType $type, ObjectId $id, RevisionNumber $number, RevisionContent $content = RevisionContent::AsWritten): ?SeenRevision
     {
+        $name = $type->type->definition->name;
+        $isMigrated = $content === RevisionContent::Migrated;
+        $canBe = TypeTableNames::hasMigrated($type->type->definition, $type->type->version->major);
+
+        if ($isMigrated && !$canBe) {
+            return null;
+        }
+
+        $from = $isMigrated ? 'm' : 'r';
         $select = $this->connection->createQueryBuilder()
-            ->select('r.content', 'r.created_at', 'r.created_by', 'r.restored_rev')
-            ->from(TypeTableNames::revisions($type->type->definition->name), 'r')
+            ->select($from . '.type_major', $from . '.type_minor', $from . '.content', 'r.created_at', 'r.created_by', 'r.restored_rev', ($canBe ? 'm.rev' : 'NULL') . ' AS migrated_rev')
+            ->from(TypeTableNames::revisions($name), 'r')
             ->where('r.object_id = :id AND r.rev = :number')
             ->setParameter('id', $id->value)
             ->setParameter('number', $number->value);
-        /** @var array{content: string|null, created_at: string, created_by: string, restored_rev: int|numeric-string|null}|false $row */
+
+        if ($canBe) {
+            $select->leftJoin('r', TypeTableNames::migrated($name), 'm', 'm.object_id = r.object_id AND m.rev = r.rev');
+        }
+
+        if ($isMigrated) {
+            $select->andWhere('m.rev IS NOT NULL');
+        }
+
+        /** @var array{type_major: int|numeric-string, type_minor: int|numeric-string, content: string|null, created_at: string, created_by: string, restored_rev: int|numeric-string|null, migrated_rev: int|numeric-string|null}|false $row */
         $row = $this->compiler->within($select, $type, 'r.object_id')->fetchAssociative();
 
-        return $row === false ? null : new ObjectRevision(
+        if ($row === false) {
+            return null;
+        }
+
+        $major = new MajorVersion((int) $row['type_major']);
+        $seen = new SeenVersions($this->types, $type)->of(new TypeVersion($major, new MinorVersion((int) $row['type_minor'])));
+
+        return new SeenRevision(new ObjectRevision(
             $number,
-            $row['content'] === null ? null : self::content($type->type, $row['content']),
+            $row['content'] === null ? null : self::content($type, $seen, $row['content']),
             RegistryRow::authorship($row['created_by'], $row['created_at']),
             self::number($row['restored_rev']),
-        );
+        ), $major, $seen, $row['migrated_rev'] !== null);
     }
 
     public function list(VisibleType $type, ObjectId $id, PageSize $size, ?RevisionNumber $before): RevisionSummaries
@@ -75,12 +106,12 @@ final readonly class DbalRevisionReader implements RevisionReader
         return $stored === null ? null : new RevisionNumber((int) $stored);
     }
 
-    private static function content(Type $type, string $json): ObjectContent
+    private static function content(VisibleType $type, ?Fields $seen, string $json): ObjectContent
     {
         try {
-            return ObjectContentParser::shown($type->definition->fields, $json);
+            return $seen === null ? new ObjectContent(null) : ObjectContentParser::shown($seen, $json);
         } catch (ObjectNotValid $exception) {
-            throw new \LogicException(\sprintf('A stored revision of the type "%s" is not valid.', $type->definition->name->value), previous: $exception);
+            throw new \LogicException(\sprintf('A stored revision of the type "%s" is not valid.', $type->type->definition->name->value), previous: $exception);
         }
     }
 }

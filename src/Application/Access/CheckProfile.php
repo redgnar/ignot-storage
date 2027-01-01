@@ -8,12 +8,14 @@ use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Filter\FilterParser;
 use App\Application\Objects\Filter\ParameterUse;
 use App\Application\Objects\LocatedField;
+use App\Domain\Access\CheckedVersions;
 use App\Domain\Access\Document\ProfileDocument;
 use App\Domain\Access\Document\TypeRuleDocument;
 use App\Domain\Access\ParameterName;
 use App\Domain\Access\Visibility;
 use App\Domain\Types\Exception\NameNotValid;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeRepository;
 use Ingot\Error\ErrorReport;
@@ -33,7 +35,7 @@ final readonly class CheckProfile
 
         foreach ($profile->types as $name => $rule) {
             $at = JsonPointer::fromSegments(['types', $name]);
-            $fields = $this->fieldsOf((string) $name);
+            $fields = $this->type((string) $name)?->definition->fields;
 
             if ($fields === null) {
                 $findings[] = new MappingError($at, 'profile.unknown_type', \sprintf('There is no type "%s". It has to be defined first.', $name), $name);
@@ -73,8 +75,29 @@ final readonly class CheckProfile
         return ErrorReport::of(...$findings);
     }
 
-    /** @return Fields|null null when there is no such type */
-    private function fieldsOf(string $type): ?Fields
+    /** Of the types it names, as they are now. To be asked before it is checked: what changes in between is another version. */
+    public function versions(ProfileDocument $profile): CheckedVersions
+    {
+        $versions = [];
+
+        foreach (array_keys($profile->types) as $name) {
+            $type = $this->type((string) $name);
+
+            if ($type !== null) {
+                $versions[$type->definition->name->value] = $type->version->major;
+            }
+        }
+
+        return new CheckedVersions($versions);
+    }
+
+    public static function unknownField(JsonPointer $at, int|string $path): MappingError
+    {
+        return new MappingError($at, 'profile.unknown_field', \sprintf('The type has no field "%s".', $path), $path);
+    }
+
+    /** @return Type|null null when there is no such type */
+    private function type(string $type): ?Type
     {
         try {
             $found = $this->types->find(new TypeName($type));
@@ -82,7 +105,7 @@ final readonly class CheckProfile
             return null;
         }
 
-        return $found?->isActive() === true ? $found->definition->fields : null;
+        return $found?->isActive() === true ? $found : null;
     }
 
     /** @return \Generator<int, MappingError> */
@@ -92,7 +115,7 @@ final readonly class CheckProfile
             $field = LocatedField::find($fields, (string) $path);
 
             if ($field === null) {
-                yield new MappingError($at->append($path), 'profile.unknown_field', \sprintf('The type has no field "%s".', $path), $path);
+                yield self::unknownField($at->append($path), $path);
             } elseif ($field instanceof LocatedField && $field->part !== null && $field->path() !== $field->part->name->value) {
                 $whole = $field->part;
 

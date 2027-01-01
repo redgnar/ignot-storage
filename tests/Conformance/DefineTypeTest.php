@@ -15,6 +15,7 @@ use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
+use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalTypeCatalogue;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
@@ -132,7 +133,7 @@ final class DefineTypeTest extends ConformanceTestCase
     private function define(TypeDefinition $definition, ?TypeTables $tables = null): void
     {
         $this->defined[] = $definition->name;
-        new DefineType(new DbalDefinitionLock($this->connection), $this->types, $tables ?? $this->tables, new ReferencedTypes($this->types), new MockClock('2026-12-29 10:00:00 +01:00'))($definition);
+        new DefineType(new DbalDefinitionLock($this->connection), $this->types, $tables ?? $this->tables, new ReferencedTypes($this->types, new DbalReferrerReader($this->connection, $this->types)), new MockClock('2026-12-29 10:00:00 +01:00'))($definition);
     }
 
     private static function definition(string $name, string $description): TypeDefinition

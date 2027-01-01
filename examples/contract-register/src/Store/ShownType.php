@@ -8,7 +8,7 @@ namespace ContractRegister\Store;
 final readonly class ShownType
 {
     /** @param array<string, bool> $fields whether each can be used in a filter and an order */
-    private function __construct(private array $fields) {}
+    private function __construct(private array $fields, public string $version = '') {}
 
     /** For a type the profile has no rule for. */
     public static function none(): self
@@ -24,7 +24,7 @@ final readonly class ShownType
             $fields[$field->text('name')] = $field->isTrue('filterable');
         }
 
-        return new self($fields);
+        return new self($fields, Answer::read($answer)->text('version'));
     }
 
     public function isThere(): bool

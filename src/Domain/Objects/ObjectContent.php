@@ -16,9 +16,13 @@ final readonly class ObjectContent
     /** Structures, lists and their entries count too. */
     public const int MAX_VALUES = 50_000;
 
+    /** As JSON. One text of the highest length fits, and twice as much fits in one packet of MariaDB: quotes are escaped. */
+    public const int MAX_BYTES = 4 * 1024 * 1024;
+
     public FieldValues $values;
 
-    public function __construct(Fields $fields, NamedValue ...$values)
+    /** @param Fields|null $fields null when nothing is seen of them */
+    public function __construct(?Fields $fields, NamedValue ...$values)
     {
         $this->values = new FieldValues($fields, ...$values);
     }

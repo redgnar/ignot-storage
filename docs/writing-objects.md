@@ -59,6 +59,8 @@ How they are read: [`reading-objects.md`](reading-objects.md#revisions).
 - **It is a change like any other**, with a new revision number. No later revision is removed.
 - **It can always be undone**: the state it replaces is a revision too.
 - Restoring what the object already holds changes nothing.
+- **A revision from before a [migration](type-definition.md#migrating-a-type)** is restored as the migration made it, when it was the newest one then and no other migration has followed. Any other is restored as it was written, if that fits the type as it is now. When it does not, and a former migration made something of it that fits, that is taken.
+- **No value comes back under the name of another field.** When migrations have swapped two names, or removed a field and used its name again, each such value is a finding `object.other_field`, and nothing is restored. A field that was renamed and renamed back is the same one.
 
 ## Deleting
 
@@ -70,14 +72,14 @@ How they are read: [`reading-objects.md`](reading-objects.md#revisions).
   that points only at itself can be deleted.
 - **Everything happens, or nothing.** Each object that is deleted or loses a reference has a change of its own, made by whoever deletes. A deletion is refused with `409` when
   it would change more than 1000 objects, or when those it changes besides the deleted one have more than 100 000 values together. An erasure counts what was deleted with the object before, so an owner of more than 1000 has to wait until
-  enough of them are erased one by one. The [changes](reading-objects.md#what-changed-since) of their type name them.
+  enough of them are erased one by one. It finds them also when a [migration](type-definition.md#migrating-a-type) has since changed what their type depends on. The [changes](reading-objects.md#what-changed-since) of their type name them.
 - **A structure or an entry of a list that is left without any value goes with the reference**, so the entries after it move up.
 - `GET /objects/{type}/{id}/referrers` names what points at an object, field by field, with the `on_delete` of each and the first 10 `ids`.
 - **A deletion is a change like any other**, with a revision number, and in a versioned type a revision, one without content.
 - **The id is never used again.** From then on a read and a write of the object answer `410`.
 - **Restoring a revision brings the object back**, but not what was deleted with it or the references that were cleared. Only a versioned type has any, so in another type a deletion is final.
 
-**`DELETE …?erase=true` erases**: the content of every revision goes too, also of what is deleted with the object, and nothing brings them back. It also works on an object that was deleted
+**`DELETE …?erase=true` erases**: the content of every revision goes too, and what a [migration](type-definition.md#migrating-a-type) keeps of it for a while, also of what is deleted with the object. Nothing brings them back. It also works on an object that was deleted
 before. The type has to be `erasable`, otherwise the answer is `409`. What stays is when the object changed and who changed it, and in
 an audited type the names of the fields.
 
@@ -143,7 +145,7 @@ What the table says, within the limits the definition sets for the field.
 |---|---|
 | `400` | the body is not JSON; the id or a header is missing or malformed |
 | `404` | there is no such type; for a restore or a deletion, no such object or revision |
-| `409` | the id of a file belongs to another one; a revision is to be restored, and the type is not versioned, or it points at an object that is not there, or has no content; an object to be deleted is pointed at, would take too many others with it, or is to be erased and its type is not `erasable` |
+| `409` | the type is being [migrated](type-definition.md#the-job), or one whose objects the deletion would change; the id of a file belongs to another one; a revision is to be restored, and the type is not versioned, or its content points at an object that is not there, does not fit the type any more, or is gone; an object to be deleted is pointed at, would take too many others with it, or is to be erased and its type is not `erasable` |
 | `410` | the object was deleted, or the file removed |
 | `412` | the object is not at the expected revision |
 | `413` | the document or the file is too large |

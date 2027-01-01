@@ -7,7 +7,8 @@ namespace App\Application\Types;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\Port\DefinitionLock;
-use App\Application\Types\Port\LookupIndexes;
+use App\Application\Types\Port\GrowingTables;
+use App\Application\Types\Port\TypeIndexes;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
@@ -20,7 +21,8 @@ final readonly class ChangeLookups
         private TypeDefinitionParser $parser,
         private DefinitionLock $lock,
         private TypeRepository $types,
-        private LookupIndexes $indexes,
+        private GrowingTables $tables,
+        private TypeIndexes $indexes,
     ) {}
 
     /**
@@ -32,11 +34,14 @@ final readonly class ChangeLookups
      */
     public function __invoke(TypeName $name, SentLookups $sent): void
     {
-        $lookups = $this->parser->parseLookups(($this->getType)($name)->definition, $sent->json);
+        // What is refused anyway does not wait for others.
+        $this->parser->parseLookups(($this->getType)($name)->definition, $sent->json);
 
-        $this->lock->holdForLong(function () use ($name, $lookups): void {
+        $this->lock->holdForLong(function () use ($name, $sent): void {
             $type = ($this->getType)($name);
-            $type->useLookups($lookups);
+            $type->useLookups($this->parser->parseLookups($type->definition, $sent->json));
+            // An interrupted change of the type may have left a column that no index can have.
+            $this->tables->prepare(new TypeGrowth($type->definition, $type->definition, $type->version->major, null, $type->keepsFiles()));
             // In this order the definition never names a lookup that has no index.
             $this->indexes->build($type->definition, $type->version->major);
             $this->types->save($type);

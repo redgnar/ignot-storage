@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Domain\Types\Exception\NameNotValid;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Lookup;
 use App\Domain\Types\MajorVersion;
+use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeName;
 
 final class TypeTableNames
 {
     /** The column with the place of an entry in its list, counted from 0. No field can have such a name. */
     public const string POSITION = '_position';
+
+    /** What the tables of all versions of a type end with. */
+    public const array SHARED = ['objects', 'changes', 'revisions', 'migrated', 'owners', 'files', 'rejected'];
 
     /** One row for each object, whatever version its type is in. */
     public static function objects(TypeName $type): string
@@ -30,10 +35,44 @@ final class TypeTableNames
         return \sprintf('data_%s_revisions', $type->value);
     }
 
+    /** What a migration made of the content of a revision, when the object was changed after it. Only a type with revisions that was migrated has it. */
+    public static function migrated(TypeName $type): string
+    {
+        return \sprintf('data_%s_migrated', $type->value);
+    }
+
+    /** What the deleted objects depended on, when the active version has no field for it. Every type that was migrated has it: without revisions an object still has others that depend on it. */
+    public static function owners(TypeName $type): string
+    {
+        return \sprintf('data_%s_owners', $type->value);
+    }
+
+    public static function hasOwners(MajorVersion $major): bool
+    {
+        return $major->value > 1;
+    }
+
+    public static function hasMigrated(TypeDefinition $definition, MajorVersion $major): bool
+    {
+        return $definition->versioned && $major->value > 1;
+    }
+
     /** Kept when the version of the type changes. */
     public static function files(TypeName $type): string
     {
         return \sprintf('data_%s_files', $type->value);
+    }
+
+    /** The objects that do not pass the migration of a type. */
+    public static function rejected(TypeName $type): string
+    {
+        return \sprintf('data_%s_rejected', $type->value);
+    }
+
+    /** The column of the registry with the object that each one depends on. Those of two versions are there side by side while a type is migrated. */
+    public static function owner(MajorVersion $major): string
+    {
+        return $major->value === 1 ? 'owner_id' : \sprintf('owner_v%d_id', $major->value);
     }
 
     public static function data(TypeName $type, MajorVersion $major): string
@@ -66,8 +105,28 @@ final class TypeTableNames
         return str_starts_with($index, 'lk');
     }
 
+    /** Of a field, a lookup or the store itself, and not the primary key. */
+    public static function isAnIndex(string $name): bool
+    {
+        return preg_match('/^(ix\d+|lk[0-9a-f]+)_/', $name) === 1;
+    }
+
     public static function foreignKey(string $table): string
     {
         return 'fk_' . $table;
+    }
+
+    /** @return array{string, string}|null the type a table is of, and which it is: the number of a version, or what all versions share */
+    public static function parse(string $table): ?array
+    {
+        if (preg_match('/^data_(.+?)_v(\d+)(_.+)?$/D', $table, $found) !== 1 && preg_match('/^data_(.+)_(' . implode('|', self::SHARED) . ')$/D', $table, $found) !== 1) {
+            return null;
+        }
+
+        try {
+            return [new TypeName($found[1])->value, $found[2]];
+        } catch (NameNotValid) {
+            return null;
+        }
     }
 }

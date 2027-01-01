@@ -7,13 +7,18 @@
     {{ form.pick('unit', 'Unit', units, values.unit ?? '', messages, names) }}
     {{ form.pick('category', 'Category', categories, values.category ?? '', messages, names) }}
     {{ form.text('subject', 'Subject', values.subject ?? '', messages) }}
+    {% if shown.has('signed_on') %}{{ form.text('signed_on', 'Signed on', values.signed_on ?? '', messages, 'date') }}{% endif %}
+
     {{ form.text('starts_on', 'From', values.starts_on ?? '', messages, 'date') }}
-    {{ form.text('ends_on', 'Until', values.ends_on ?? '', messages, 'date') }}
+    {% set present = shown.has('runs_until') %}
+    {% if present %}{{ form.text('runs_until', 'Until', values.runs_until ?? '', messages, 'date') }}{% else %}{{ form.text('ends_on', 'Until', values.ends_on ?? '', messages, 'date') }}{% endif %}
+
     {{ form.text('yearly_value', 'Yearly value, €', values.yearly_value ?? '', messages) }}
 
     <fieldset id="payment"><legend>Payment</legend>{{ form.why('payment', messages) }}
         <div class="row">
-            {{ form.pick('payment/frequency', 'How often', {yearly: 'yearly', half_yearly: 'half yearly', quarterly: 'quarterly', monthly: 'monthly'}, values.payment.frequency ?? '', messages) }}
+            {% if present %}{{ form.text('payment/times_a_year', 'Times a year', values.payment.times_a_year ?? '', messages) }}{% else %}{{ form.pick('payment/frequency', 'How often', {yearly: 'yearly', half_yearly: 'half yearly', quarterly: 'quarterly', monthly: 'monthly'}, values.payment.frequency ?? '', messages) }}{% endif %}
+
             {{ form.pick('payment/method', 'In what way', {direct_debit: 'direct debit', transfer: 'transfer'}, values.payment.method ?? '', messages) }}
         </div>
     </fieldset>

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Objects\Filter;
 
+use App\Application\Expressions\Exception\ExpressionNotReadable;
+use App\Application\Expressions\ExpressionTree;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\QueryFinding;
@@ -14,6 +16,7 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Exception\NameNotValid;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\BooleanField;
+use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\ReferenceField;
@@ -21,7 +24,6 @@ use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Value\BooleanValue;
 use App\Domain\Types\Value\ReferenceValue;
 use App\Domain\Types\Value\SimpleValue;
-use Symfony\Component\ExpressionLanguage\Lexer;
 use Symfony\Component\ExpressionLanguage\Node\ArrayNode;
 use Symfony\Component\ExpressionLanguage\Node\BinaryNode;
 use Symfony\Component\ExpressionLanguage\Node\ConstantNode;
@@ -29,8 +31,6 @@ use Symfony\Component\ExpressionLanguage\Node\GetAttrNode;
 use Symfony\Component\ExpressionLanguage\Node\NameNode;
 use Symfony\Component\ExpressionLanguage\Node\Node;
 use Symfony\Component\ExpressionLanguage\Node\UnaryNode;
-use Symfony\Component\ExpressionLanguage\Parser;
-use Symfony\Component\ExpressionLanguage\SyntaxError;
 
 /** Turns an expression into a filter without "not": the opposite of a condition is one of its own. */
 final class FilterParser
@@ -46,6 +46,9 @@ final class FilterParser
 
     /** @var list<ParameterUse> */
     private array $parameters = [];
+
+    /** @var list<FieldPath> */
+    private array $named = [];
 
     /**
      * @param TypeNames|null $known the types whose names can be used and said, null for all of them
@@ -90,6 +93,21 @@ final class FilterParser
         return $parser->findings === [] ? new ParameterUses(...$parser->parameters) : throw new QueryNotValid(...$parser->findings);
     }
 
+    /**
+     * Whether the filter of a profile names a field that meets a condition.
+     *
+     * @param \Closure(FieldPath): bool $isMeant
+     *
+     * @throws QueryNotValid with everything that is wrong
+     */
+    public static function names(string $expression, Fields $fields, \Closure $isMeant): bool
+    {
+        $parser = new self($fields, inProfile: true);
+        $parser->expression($expression);
+
+        return $parser->findings === [] ? array_any($parser->named, $isMeant) : throw new QueryNotValid(...$parser->findings);
+    }
+
     /** @throws QueryNotValid */
     private function filter(string $expression): ObjectFilter
     {
@@ -104,17 +122,10 @@ final class FilterParser
             return $this->refuse('query.not_valid', \sprintf('A filter has at most %d characters.', self::MAX_LENGTH));
         }
 
-        // The lexer would take "\u017c" for "u017c", and a backslash means nothing outside a text.
-        preg_match_all('/\\\\(.?)/s', $expression, $escapes);
-
-        if (array_diff($escapes[1], ['\\', '\'', '"', '/', 'b', 'f', 'n', 'r', 't']) !== []) {
-            return $this->refuse('query.not_valid', 'In a text, "\\" comes before a quote, another "\\", or one of the letters b, f, n, r, t. Any other character is written as it is.');
-        }
-
         try {
-            $tree = new Parser([])->parse(new Lexer()->tokenize($expression), [], Parser::IGNORE_UNKNOWN_VARIABLES | Parser::IGNORE_UNKNOWN_FUNCTIONS);
-        } catch (SyntaxError $error) {
-            return $this->refuse('query.not_valid', $error->getMessage());
+            $tree = ExpressionTree::of($expression);
+        } catch (ExpressionNotReadable $refusal) {
+            return $this->refuse('query.not_valid', $refusal->getMessage());
         }
 
         $filter = $this->condition($tree, false);
@@ -279,6 +290,10 @@ final class FilterParser
         }
 
         $field = LocatedField::find($this->fields, $path);
+
+        if ($field !== null) {
+            $this->named[] = new FieldPath($path);
+        }
 
         return match (true) {
             $field === null => $this->refuse('query.unknown_field', \sprintf('The type has no field "%s".', $path)),

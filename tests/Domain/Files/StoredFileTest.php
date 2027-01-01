@@ -11,6 +11,7 @@ use App\Domain\Files\FileHash;
 use App\Domain\Files\FileId;
 use App\Domain\Files\FileName;
 use App\Domain\Files\FileSize;
+use App\Domain\Files\FileState;
 use App\Domain\Files\StoredFile;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Objects\Authorship;
@@ -179,6 +180,21 @@ final class StoredFileTest extends TestCase
         // GIVEN
         $file = self::file();
         $file->abandon(new \DateTimeImmutable('2027-01-01'), new \DateTimeImmutable('2027-01-01'));
+
+        // THEN
+        $this->expectExceptionMessage($message);
+
+        // WHEN
+        $use($file);
+    }
+
+    /** @param \Closure(StoredFile): mixed $use */
+    #[DataProvider('uses')]
+    public function testNobodyCanUseAFileWhoseFieldWent(\Closure $use, string $message): void
+    {
+        // GIVEN
+        $new = self::file();
+        $file = new StoredFile($new->id, $new->field, $new->facts, $new->uploaded, FileState::Left, null, new \DateTimeImmutable('2026-12-31'));
 
         // THEN
         $this->expectExceptionMessage($message);

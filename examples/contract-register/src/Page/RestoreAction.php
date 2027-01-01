@@ -6,8 +6,11 @@ namespace ContractRegister\Page;
 
 use ContractRegister\Form\FormValues;
 use ContractRegister\Form\Rules;
+use ContractRegister\Register\ContractShape;
 use ContractRegister\Store\Finding;
 use ContractRegister\Store\ObjectId;
+use ContractRegister\Store\ObjectType;
+use ContractRegister\Store\ShownTypes;
 use ContractRegister\Store\StoreReader;
 use ContractRegister\Store\StoreRefused;
 use ContractRegister\Store\StoreWriter;
@@ -22,14 +25,14 @@ use Symfony\Component\Routing\Requirement\Requirement;
 #[AsController]
 final readonly class RestoreAction
 {
-    public function __construct(private StoreReader $reader, private StoreWriter $store, private Rules $rules, private RevisionPage $page, private UrlGeneratorInterface $urls) {}
+    public function __construct(private StoreReader $reader, private StoreWriter $store, private Rules $rules, private ShownTypes $shown, private RevisionPage $page, private UrlGeneratorInterface $urls) {}
 
     #[Route('/{section}/{id}/history/{number}', name: 'restore', requirements: ['section' => Section::PATTERN, 'id' => Requirement::UUID_V7, 'number' => RevisionAction::NUMBER], methods: ['POST'])]
     public function __invoke(Section $section, string $id, int $number, Request $request): Response
     {
         $caller = Writer::needed($request);
         $content = $this->reader->revision($section->type(), $id, $number)->content;
-        $findings = $content === null ? [] : $this->rules->findings($section->type(), $id, FormValues::stored($content));
+        $findings = $content === null ? [] : $this->rules->findings($section->type(), $id, FormValues::stored($content)->fitting(ContractShape::of($this->shown->of(ObjectType::Contract))));
 
         if ($findings !== []) {
             return $this->page->show($section, $id, $number, self::said($findings), Response::HTTP_CONFLICT);

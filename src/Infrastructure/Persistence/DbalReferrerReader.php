@@ -22,15 +22,40 @@ final readonly class DbalReferrerReader implements ReferrerReader
 
     public function fields(TypeName $target): PointingFields
     {
+        return $this->fieldsOf($target, $this->pointingTypes($target));
+    }
+
+    public function heldFields(TypeName $target): PointingFields
+    {
+        $types = $this->pointingTypes($target);
+        $gate = new TypeGate($this->connection);
+
+        foreach ($types as $type) {
+            $gate->enter($type);
+        }
+
+        return $this->fieldsOf($target, $types);
+    }
+
+    /** @return list<TypeName> in one order, whoever asks */
+    private function pointingTypes(TypeName $target): array
+    {
         /** @var list<string> $names */
         $names = $this->connection->fetchFirstColumn(
             'SELECT DISTINCT s.name FROM type_references r JOIN types s ON s.id = r.type_id JOIN types t ON t.id = r.target_id WHERE t.name = ? ORDER BY s.name',
             [$target->value],
         );
+
+        return array_map(static fn(string $name): TypeName => new TypeName($name), $names);
+    }
+
+    /** @param list<TypeName> $pointing */
+    private function fieldsOf(TypeName $target, array $pointing): PointingFields
+    {
         $fields = [];
 
-        foreach ($names as $name) {
-            $type = $this->types->find(new TypeName($name));
+        foreach ($pointing as $name) {
+            $type = $this->types->find($name);
 
             if ($type?->isActive() !== true) {
                 continue;
@@ -64,7 +89,7 @@ final readonly class DbalReferrerReader implements ReferrerReader
     public function dependents(PointingField $field, ObjectIds $owners, bool $deletedToo, int $limit): ObjectIds
     {
         return $this->ids(
-            \sprintf('SELECT id FROM %s WHERE owner_id IN (?) AND NOT %s ORDER BY id LIMIT %d', TypeTableNames::objects($field->type->definition->name), $deletedToo ? 'erased' : 'deleted', $limit),
+            \sprintf('SELECT id FROM %s WHERE %s IN (?) AND NOT %s ORDER BY id LIMIT %d', TypeTableNames::objects($field->type->definition->name), TypeTableNames::owner($field->type->version->major), $deletedToo ? 'erased' : 'deleted', $limit),
             $owners,
         );
     }

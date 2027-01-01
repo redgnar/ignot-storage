@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ContractRegister\Form;
 
+use ContractRegister\Register\ContractShape;
 use ContractRegister\Store\Mask;
 use Symfony\Component\HttpFoundation\Exception\BadRequestException;
 use Symfony\Component\HttpFoundation\Request;
@@ -53,6 +54,12 @@ final readonly class FormValues
         return \is_string($value) ? $value : '';
     }
 
+    /** In the fields a contract has now, when they were typed or written before a change of the type. */
+    public function fitting(ContractShape $shape): self
+    {
+        return self::of($shape->fit($this->fields));
+    }
+
     /** @return array<mixed> the members of a structure, or the entries of a list */
     public function part(string $field): array
     {
@@ -64,9 +71,20 @@ final readonly class FormValues
     /** @return array<string, mixed> what is sent to the store */
     public function document(): array
     {
+        $document = $this->fields;
         $value = $this->text('yearly_value');
+        $payment = $this->part('payment');
 
-        return preg_match('/^\d{1,15}(\.\d{1,15})?$/D', $value) === 1 ? ['yearly_value' => (float) $value] + $this->fields : $this->fields;
+        if (preg_match('/^\d{1,15}(\.\d{1,15})?$/D', $value) === 1) {
+            $document['yearly_value'] = (float) $value;
+        }
+
+        if (\is_string($payment['times_a_year'] ?? null) && preg_match('/^\d{1,9}$/D', $payment['times_a_year']) === 1) {
+            $payment['times_a_year'] = (int) $payment['times_a_year'];
+            $document['payment'] = $payment;
+        }
+
+        return $document;
     }
 
     /** @param array<mixed> $values */

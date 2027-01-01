@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Application\Objects;
 
 use App\Application\Objects\ObjectDocument;
+use App\Application\Objects\Port\WriteTransaction;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
@@ -54,6 +55,29 @@ final class WriteObjectTest extends DefinitionTestCase
         $object = $this->stored();
         self::assertSame(['anna', '10:00'], [$object->created->by->value, $object->created->at->format('H:i')]);
         self::assertSame(['jan', '11:00'], [$object->changed->by->value, $object->changed->at->format('H:i')]);
+    }
+
+    public function testAWriteThatWaitedForAChangeOfItsTypeKnowsTheNewDefinition(): void
+    {
+        // GIVEN
+        $changed = $this->types->find(new TypeName('customer')) ?? self::fail('The type is not there.');
+        $changed->change(self::parse([self::field([]), self::field(['name' => 'note'])]), $this->clock->now());
+        $waiting = new class ($this->types, $changed) implements WriteTransaction {
+            public function __construct(private readonly InMemoryTypes $types, private readonly Type $changed) {}
+
+            public function run(callable $work, ?TypeName $type = null): mixed
+            {
+                $this->types->save($this->changed);
+
+                return $work();
+            }
+        };
+
+        // WHEN
+        $created = $this->write('{"note": "x"}', 'jan', transaction: $waiting);
+
+        // THEN
+        self::assertTrue($created);
     }
 
     public function testRepeatingAWriteChangesNothing(): void
@@ -156,9 +180,9 @@ final class WriteObjectTest extends DefinitionTestCase
         return Type::define($this->types->nextId(), self::parse([self::field([])]), $this->clock->now());
     }
 
-    private function write(string $json, string $caller, string $type = 'customer'): bool
+    private function write(string $json, string $caller, string $type = 'customer', ?WriteTransaction $transaction = null): bool
     {
-        return new WriteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects->saving(), $this->clock)(
+        return new WriteObject(new GetType($this->types), $transaction ?? new ImmediateTransaction(), $this->objects, $this->objects->saving(), $this->clock)(
             new TypeName($type),
             new ObjectId(self::ID),
             new ObjectDocument($json),

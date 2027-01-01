@@ -9,7 +9,9 @@ use App\Application\Objects\RevisionSummary;
 use App\Application\PageSize;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
+use App\Domain\Types\TypeDefinitionParser;
 use App\Infrastructure\Persistence\DbalRevisionReader;
+use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
 
 final class ReadRevisionsTest extends ObjectsConformanceTestCase
@@ -34,9 +36,9 @@ final class ReadRevisionsTest extends ObjectsConformanceTestCase
         $id = new ObjectId(self::id(1));
 
         // WHEN
-        $first = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection))->find(VisibleType::everything($type), $id, new RevisionNumber(1));
-        $second = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection))->find(VisibleType::everything($type), $id, new RevisionNumber(2));
-        $listed = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection))->list(VisibleType::everything($type), $id, new PageSize(2), null);
+        $first = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->find(VisibleType::everything($type), $id, new RevisionNumber(1))?->revision;
+        $second = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->find(VisibleType::everything($type), $id, new RevisionNumber(2))?->revision;
+        $listed = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()))->list(VisibleType::everything($type), $id, new PageSize(2), null);
 
         // THEN
         self::assertSame($written, $first?->content?->toJson());
@@ -55,7 +57,7 @@ final class ReadRevisionsTest extends ObjectsConformanceTestCase
             $this->write($this->connection, 'order', 1, \sprintf('{"number": %d}', $number));
         }
 
-        $revisions = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection));
+        $revisions = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser()));
         $numbers = static fn(int $size, ?int $before): array => array_map(
             static fn(RevisionSummary $summary): int => $summary->number->value,
             iterator_to_array($revisions->list(VisibleType::everything($type), new ObjectId(self::id(1)), new PageSize($size), $before === null ? null : new RevisionNumber($before))),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence;
 
 use App\Application\Objects\Exception\ReadInterrupted;
+use App\Application\Objects\Exception\TypeChangedMeanwhile;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectViews;
 use App\Application\Objects\Port\ObjectReader;
@@ -19,6 +20,8 @@ use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 final readonly class DbalObjectReader implements ObjectReader
 {
     private const array TIMED_OUT = ['57014', '70100'];
+
+    private const int TABLE_CHANGED = 1412;
 
     /** @param int $seconds the longest a page may take, where the database can be told */
     public function __construct(private Connection $connection, private ObjectQueryCompiler $compiler, private int $seconds = 5) {}
@@ -49,10 +52,11 @@ final readonly class DbalObjectReader implements ObjectReader
      * @template T
      *
      * @param \Closure(): T $read whose queries all see the same state
+     * @param bool $again whether it is tried once more when a table was changed meanwhile
      *
      * @return T
      */
-    private function atOnce(\Closure $read): mixed
+    private function atOnce(\Closure $read, bool $again = true): mixed
     {
         $platform = $this->connection->getDatabasePlatform();
         $isolation = 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ';
@@ -62,12 +66,21 @@ final readonly class DbalObjectReader implements ObjectReader
             $this->connection->executeStatement($isolation);
         }
 
-        return $this->connection->transactional(function () use ($read, $platform, $isolation): mixed {
-            if ($platform instanceof PostgreSQLPlatform) {
-                $this->connection->executeStatement($isolation);
+        try {
+            return $this->connection->transactional(function () use ($read, $platform, $isolation): mixed {
+                if ($platform instanceof PostgreSQLPlatform) {
+                    $this->connection->executeStatement($isolation);
+                }
+
+                return $read();
+            });
+        } catch (DriverException $exception) {
+            // MariaDB cannot show a table as it was before it was changed, so the state of now is read.
+            if ($exception->getCode() !== self::TABLE_CHANGED) {
+                throw $exception;
             }
 
-            return $read();
-        });
+            return $again ? $this->atOnce($read, false) : throw new TypeChangedMeanwhile($exception);
+        }
     }
 }

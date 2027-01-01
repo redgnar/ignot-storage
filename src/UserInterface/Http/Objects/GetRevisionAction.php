@@ -33,14 +33,15 @@ final readonly class GetRevisionAction
     #[OA\Response(response: 403, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 409, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
     public function __invoke(
         Reader $reader,
         TypeName $type,
         ObjectId $id,
         RevisionNumber $revision,
         #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
-        SelectQuery $query = new SelectQuery(),
+        RevisionQuery $query = new RevisionQuery(),
     ): JsonResponse {
-        return ObjectJson::response(ObjectJson::ofRevision(($this->getRevision)($reader, $type, $id, $revision, $query->select)));
+        return ObjectJson::response(ObjectJson::ofRevision(($this->getRevision)($reader, $type, $id, $revision, $query->select, $query->content)));
     }
 }

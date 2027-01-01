@@ -105,7 +105,7 @@ final class VisibleTypesTest extends AccessTestCase
     #[DataProvider('unfit')]
     public function testWhatCannotBeDecidedIsClosedOnEveryWay(Reader $reader, string $refusal): void
     {
-        foreach ([...$this->ways(), fn(Reader $reader, TypeName $name): mixed => $this->visible()->through($reader, $this->pointing()) ?? throw TypeNotReadable::named($name, $reader->profile)] as $way) {
+        foreach ($this->ways() as $way) {
             try {
                 // WHEN
                 $way($reader, new TypeName('contract'));
@@ -116,6 +116,18 @@ final class VisibleTypesTest extends AccessTestCase
                 self::assertSame(['reader', $refusal === TypeNotReadable::class ? RefusalReason::TypeNotReadable : RefusalReason::ValueUnfit], [$exception->profile?->value, $exception->reason]);
             }
         }
+    }
+
+    /**
+     * A refusal would name the type, and so tell that it points here.
+     *
+     * @param array<string, mixed> $rule
+     */
+    #[TestWith([['fields' => ['colour' => 'hide']]])]
+    #[TestWith([['filter' => 'colour == 1']])]
+    public function testAReferenceThroughATypeThatIsClosedIsNotThere(array $rule): void
+    {
+        self::assertNull($this->visible()->through(Readers::with(['contract' => $rule]), $this->pointing()));
     }
 
     /** @return iterable<string, array{Reader, class-string<\Throwable>}> */

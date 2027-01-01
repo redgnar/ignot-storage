@@ -146,6 +146,7 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
             ] : []),
         ], versioned: true, audited: true, lookups: [['equal' => ['unit'], 'sort' => 'number'], ...($hidden ? [['equal' => ['secret_text'], 'sort' => 'number']] : [])]);
         $this->upload(EveryRoute::SCAN, 'scan');
+        $this->plantMigration();
         $secret = $hidden ? ['secret_text' => 'Zanzibar-4711'] : [];
         $this->store('unit', 1, ['name' => 'a'] + $secret);
         $note = ['unit' => self::id(1), 'scan' => EveryRoute::SCAN, 'born_on' => $hidden ? '1971-08-23' : '1971-01-02'] + $secret;
@@ -167,6 +168,19 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
             $this->define('ghost', [self::field('number', ['kind' => 'integer'], 'public'), self::field('unit', $toUnit + ['on_delete' => 'refuse'], 'public'), self::field('note', ['kind' => 'reference', 'to' => 'note'], 'public')], versioned: true, audited: true);
             $this->store('ghost', 1, ['number' => 1, 'unit' => self::id(1), 'note' => self::id(1)]);
         }
+    }
+
+    /** One that an object does not pass. */
+    private function plantMigration(): void
+    {
+        $number = self::field('number', ['kind' => 'integer'], 'public');
+        $this->define('leaflet', [$number]);
+        $this->store('leaflet', 1, ['number' => 5]);
+        $migrator = new Migrator($this->connection);
+        $id = $migrator->start(['name' => 'leaflet', 'description' => 'A type.', 'fields' => [self::described(['max' => 3] + $number)]], [['cast' => ['field' => 'number', 'on_error' => 'reject']]]);
+        $this->connection->update('migration_jobs', ['id' => EveryRoute::JOB_ID], ['id' => $id->value]);
+        $this->connection->update('types', ['migration_id' => EveryRoute::JOB_ID], ['migration_id' => $id->value]);
+        $migrator->run();
     }
 
     /**
@@ -207,7 +221,7 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
     {
         $rule = ['classifications' => ['public' => 'show', 'pii' => 'mask']];
 
-        return StoredAccess::in(self::getContainer())->token('reader', ['unit' => $rule, 'note' => $rule + ['filter' => 'number > 0']]);
+        return StoredAccess::in(self::getContainer())->token('reader', ['unit' => $rule, 'note' => $rule + ['filter' => 'number > 0'], 'leaflet' => $rule]);
     }
 
     private static function at(Door $door): void

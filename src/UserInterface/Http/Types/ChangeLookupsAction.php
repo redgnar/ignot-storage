@@ -32,6 +32,7 @@ final readonly class ChangeLookupsAction
     #[OA\Response(response: 204, description: 'The type has these lookups, and no others.')]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 409, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 413, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 415, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 422, ref: '#/components/responses/Problem')]

@@ -7,7 +7,7 @@ COPY --from=ghcr.io/roadrunner-server/roadrunner:3.5.1 /usr/bin/rr /usr/local/bi
 # pcov 1.0.12 does not compile on PHP 8.6.
 RUN apk add --no-cache libpq oniguruma \
     && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS linux-headers oniguruma-dev postgresql-dev \
-    && docker-php-ext-install pdo_mysql pdo_pgsql sockets \
+    && docker-php-ext-install pcntl pdo_mysql pdo_pgsql sockets \
     && { php -m | grep -qx mbstring || docker-php-ext-install mbstring; } \
     && { [ "$(php -r 'echo PHP_VERSION_ID < 80600;')" != 1 ] || pie install pecl/pcov; } \
     && apk del .build-deps

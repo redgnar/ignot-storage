@@ -63,7 +63,8 @@ final readonly class CheckAccessTokenRequest
         }
 
         foreach ($profile->types as $rule) {
-            $fields = ($this->getType)($rule->type)->definition->fields;
+            $type = ($this->getType)($rule->type);
+            $fields = $type->definition->fields;
 
             try {
                 $uses = $rule->filter === null ? [] : iterator_to_array(FilterParser::parameters($rule->filter->expression, $fields), false);
@@ -71,7 +72,7 @@ final readonly class CheckAccessTokenRequest
                 $uses = null;
             }
 
-            if ($uses === null || !VisibleType::fits($rule, $fields)) {
+            if ($uses === null || !RuleFit::findings($rule, $fields, $type->beginnings)->isEmpty()) {
                 yield new MappingError(JsonPointer::fromSegments(['profile']), 'token.profile_does_not_fit', \sprintf('The profile does not fit the type "%s" any more. Send the profile again to learn what is wrong.', $rule->type->value), $profile->name->value);
             }
 

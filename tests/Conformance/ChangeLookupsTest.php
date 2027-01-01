@@ -8,7 +8,7 @@ use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Types\ChangeLookups;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\GetType;
-use App\Application\Types\Port\LookupIndexes;
+use App\Application\Types\Port\TypeIndexes;
 use App\Application\Types\SentLookups;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Lookup;
@@ -17,7 +17,8 @@ use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
-use App\Infrastructure\Persistence\DbalLookupIndexes;
+use App\Infrastructure\Persistence\DbalGrowingTables;
+use App\Infrastructure\Persistence\DbalTypeIndexes;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\TypeTableNames;
 use Doctrine\DBAL\Connection;
@@ -67,8 +68,8 @@ final class ChangeLookupsTest extends ObjectsConformanceTestCase
     public function testWhatWasInterruptedIsFinishedByRepeatingIt(): void
     {
         // GIVEN
-        $breaking = new class (new DbalLookupIndexes($this->connection)) implements LookupIndexes {
-            public function __construct(private readonly LookupIndexes $indexes) {}
+        $breaking = new class (new DbalTypeIndexes($this->connection)) implements TypeIndexes {
+            public function __construct(private readonly TypeIndexes $indexes) {}
 
             public function build(TypeDefinition $definition, MajorVersion $major): void
             {
@@ -214,11 +215,11 @@ final class ChangeLookupsTest extends ObjectsConformanceTestCase
     }
 
     /** @param list<array{equal: list<string>, sort?: string}> $lookups */
-    private function change(array $lookups, ?Connection $connection = null, int $seconds = 5, ?LookupIndexes $indexes = null): void
+    private function change(array $lookups, ?Connection $connection = null, int $seconds = 5, ?TypeIndexes $indexes = null): void
     {
         $connection ??= $this->connection;
         $types = new DbalTypeRepository($connection, new TypeDefinitionParser());
-        new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($connection, $seconds), $types, $indexes ?? new DbalLookupIndexes($connection))(new TypeName('sale'), new SentLookups(self::json($lookups)));
+        new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($connection, $seconds), $types, new DbalGrowingTables($connection, $seconds), $indexes ?? new DbalTypeIndexes($connection))(new TypeName('sale'), new SentLookups(self::json($lookups)));
     }
 
     /** @return list<string> the columns of each index of a lookup */

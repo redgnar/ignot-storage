@@ -36,6 +36,7 @@ final readonly class EveryRoute
         'GET list_audit' => [self::NOTE . '/audit', self::NOTE . '/audit?limit=1', self::HIDDEN . '/audit', self::DELETED . '/audit', self::GHOST . '/audit'],
         'GET list_changes' => ['/changes/unit', '/changes/unit?after=latest', '/changes/note', '/changes/ghost'],
         'GET download_file' => ['/files/note/' . self::SCAN, '/files/note/' . self::SECRET_FILE, '/files/note/' . self::FILE_OF_HIDDEN, '/files/ghost/' . self::SCAN],
+        'GET list_failed_objects' => [self::JOB . '/failed_objects', self::JOB . '/failed_objects?limit=1', '/types/unit/migrations/' . self::JOB_ID . '/failed_objects', '/types/note/migrations/' . self::JOB_ID . '/failed_objects', '/types/ghost/migrations/' . self::JOB_ID . '/failed_objects'],
     ];
 
     /**
@@ -65,6 +66,14 @@ final readonly class EveryRoute
             // Everything that is in the way, because only an application that is trusted gets here.
             ['address' => self::UNIT, 'status' => 409, 'answer' => '%s"errors":[{"type":"ghost","field":"unit","ids":["' . self::ONE . '"],%s'],
         ],
+        'PUT change_type' => [['address' => '/types/fresh', 'body' => self::TYPE, 'status' => 204, 'answer' => '']],
+        // How many objects do not pass, and which are the first, but none of their values.
+        'POST migrate_type' => [
+            ['address' => '/types/fresh/migrations', 'body' => self::MIGRATION, 'status' => 200, 'answer' => '{"looked_at":0,"more":false,"passed":0,"failed":0,"emptied":[],"findings":[],"failed_objects":[],"profiles":[]}'],
+        ],
+        'GET list_migrations' => [['address' => '/types/leaflet/migrations', 'status' => 200, 'answer' => '{"migrations":[{"id":"' . self::JOB_ID . '","state":"blocked",%s}]}']],
+        'GET get_migration' => [['address' => self::JOB, 'status' => 200, 'answer' => '{"id":"' . self::JOB_ID . '","state":"blocked","from":"1.0","to":"2.0",%s"objects":1,"copied":0,"failed":1,"emptied":[],"obstacle":"There are objects that do not pass.","profiles":[]}']],
+        'DELETE abandon_migration' => [['address' => self::JOB, 'status' => 204, 'answer' => '']],
     ];
 
     public const string SCAN = '0195c1a2-7b3e-7f10-9c44-000000000071';
@@ -72,6 +81,10 @@ final readonly class EveryRoute
     public const string SECRET_FILE = '0195c1a2-7b3e-7f10-9c44-000000000072';
 
     public const string FILE_OF_HIDDEN = '0195c1a2-7b3e-7f10-9c44-000000000073';
+
+    public const string JOB_ID = '0195c1a2-7b3e-7f10-9c44-0000000000aa';
+
+    private const string JOB = '/types/leaflet/migrations/' . self::JOB_ID;
 
     private const string ONE = '0195c1a2-7b3e-7f10-9c44-000000000001';
 
@@ -88,6 +101,8 @@ final readonly class EveryRoute
     private const string GHOST = '/objects/ghost/' . self::ONE;
 
     private const string PROFILE = '{"description":"Reads.","types":{"unit":{"classifications":{"public":"show"}}}}';
+
+    private const string MIGRATION = '{"definition":{"name":"fresh","description":"A type.","fields":[{"name":"title","kind":"text","classification":"public","description":"A field."}]},"steps":[{"rename":{"from":"name","to":"title"}}],"dry_run":true}';
 
     private const string TYPE = '{"name":"fresh","description":"A type.","fields":[{"name":"name","kind":"text","classification":"public","description":"A field."}]}';
 }

@@ -40,9 +40,8 @@ final readonly class VisibleTypes
     /**
      * The type of a field that points at others.
      *
-     * @return VisibleType|null null when the type, or the field in it, does not exist for who reads
+     * @return VisibleType|null null when the type, or the field in it, does not exist for who reads, or the rule does not fit the type
      *
-     * @throws TypeNotReadable
      * @throws TokenForOneFile
      * @throws AccessTokenRefused
      */
@@ -52,9 +51,16 @@ final readonly class VisibleTypes
         $shown = $rule?->shown($field->type->definition->fields);
 
         // Before the type is judged: a refusal would say that something points there.
-        return $rule === null || $shown === null || !LocatedField::find($shown, $field->field->path()) instanceof LocatedField
-            ? null
-            : $this->visible($reader, $rule, $field->type, $reader->types());
+        if ($rule === null || $shown === null || !LocatedField::find($shown, $field->field->path()) instanceof LocatedField) {
+            return null;
+        }
+
+        try {
+            return $this->visible($reader, $rule, $field->type, $reader->types());
+        } catch (TypeNotReadable) {
+            // The rule may hide this field under the name it had.
+            return null;
+        }
     }
 
     /**
@@ -105,6 +111,10 @@ final readonly class VisibleTypes
      */
     private function visible(Reader $reader, TypeRule $rule, Type $type, TypeNames $known): VisibleType
     {
+        if (!RuleFit::findings($rule, $type->definition->fields, $type->beginnings)->isEmpty()) {
+            throw TypeNotReadable::named($rule->type, $reader->profile);
+        }
+
         try {
             // The filter of a profile can use what is hidden or masked for its readers.
             $rows = $rule->filter === null ? null : FilterParser::filled($rule->filter->expression, $type->definition->fields, $reader->values);

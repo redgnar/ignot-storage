@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace ContractRegister\Page;
 
+use ContractRegister\Register\ContractShape;
 use ContractRegister\Store\Filter;
 use ContractRegister\Store\ObjectPage;
 use ContractRegister\Store\ObjectType;
 use ContractRegister\Store\ShownTypes;
 use ContractRegister\Store\StoreReader;
+use ContractRegister\Store\StoreRefused;
 
 /** The lists that are on more than one page, with what whoever reads can ask for. */
 final readonly class Lists
@@ -17,7 +19,14 @@ final readonly class Lists
 
     public function contracts(Filter $filter, string $sort, string $cursor, int $limit = 50): ObjectPage
     {
-        return $this->store->page(ObjectType::Contract, 'number,status,starts_on,ends_on,yearly_value,unit{name},category{name},' . $this->counterparty(), $filter, $sort, $cursor, $limit);
+        $select = \sprintf('number,status,starts_on,%s,yearly_value,unit{name},category{name},%s', $this->contract()->field('ends_on'), $this->counterparty());
+
+        try {
+            return $this->store->page(ObjectType::Contract, $select, $filter, $sort, $cursor, $limit);
+        } catch (StoreRefused $refusal) {
+            // The order of a field does not go on across a change of the type.
+            return $refusal->isAbout('cursor') ? $this->store->page(ObjectType::Contract, $select, $filter, $sort, limit: $limit)->fromTheBeginning() : throw $refusal;
+        }
     }
 
     /** @return ObjectPage|null null when issues are not shown */
@@ -36,5 +45,10 @@ final readonly class Lists
     public function employee(): string
     {
         return $this->shown->of(ObjectType::Employee)->select('first_name', 'last_name', 'email', 'role');
+    }
+
+    public function contract(): ContractShape
+    {
+        return ContractShape::of($this->shown->of(ObjectType::Contract));
     }
 }

@@ -342,8 +342,9 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
     {
         $platform = $this->connection->getDatabasePlatform();
 
+        // PostgreSQL reads the few rows of types as a whole.
         $whole = match (true) {
-            $platform instanceof PostgreSQLPlatform => '/Seq Scan/',
+            $platform instanceof PostgreSQLPlatform => '/Seq Scan on (?!types t$)/m',
             $platform instanceof SQLitePlatform => '/SCAN (?!few\b)\w+(?! USING)/',
             default => '/^\d+ [A-Z ]+ \w+ ALL /m',
         };

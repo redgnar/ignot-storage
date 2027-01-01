@@ -11,6 +11,11 @@ enum Visibility: string
     case Mask = 'mask';
     case Hide = 'hide';
 
+    public function orStricter(self $other): self
+    {
+        return $this->showsMoreThan($other) ? $other : $this;
+    }
+
     public function showsMoreThan(self $other): bool
     {
         $order = self::cases();

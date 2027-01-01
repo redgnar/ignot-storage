@@ -27,6 +27,11 @@ final readonly class Answer
         return \is_string($value) ? $value : throw self::unexpected($name);
     }
 
+    public function textOrNull(string $name): ?string
+    {
+        return ($this->members[$name] ?? null) === null ? null : $this->text($name);
+    }
+
     public function number(string $name): int
     {
         return $this->numberOrNull($name) ?? throw self::unexpected($name);

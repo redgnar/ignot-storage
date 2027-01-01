@@ -73,7 +73,7 @@ final readonly class StoreReader
     {
         $answer = Answer::read($this->get(\sprintf('/objects/%s/%s/revisions/%d', $type->value, $id, $revision)));
 
-        return new StoredRevision($answer->number('revision'), $answer->change('changed'), $answer->numberOrNull('restored_from'), $answer->content());
+        return new StoredRevision($answer->number('revision'), $answer->change('changed'), $answer->numberOrNull('restored_from'), $answer->content(), $answer->isTrue('has_migrated'));
     }
 
     /** The revisions and the audit are two lists of the store, each with a cursor of its own. 0 is the beginning. */

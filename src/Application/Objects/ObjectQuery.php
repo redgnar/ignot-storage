@@ -19,6 +19,7 @@ final readonly class ObjectQuery
      * @param ObjectFilter|null $rows what else they have to meet, whoever asks
      * @param ObjectIds|null $ids null for objects of any id
      * @param PageSize|null $size null for all of those with the ids
+     * @param int|null $characters how much text those with the ids may have together, null for as much as can be read at all
      */
     private function __construct(
         public Type $type,
@@ -29,6 +30,7 @@ final readonly class ObjectQuery
         public ObjectSort $sort,
         public ?PageSize $size,
         public ?PagePosition $after,
+        public ?int $characters = null,
     ) {}
 
     /** @param Fields|null $fields null for all of them */
@@ -37,9 +39,9 @@ final readonly class ObjectQuery
         return new self($type->type, $type->rows, $fields ?? $type->type->definition->fields, new ObjectIds($id), null, new ObjectSort(), new PageSize(1), null);
     }
 
-    public static function named(VisibleType $type, Fields $fields, ObjectIds $ids): self
+    public static function named(VisibleType $type, Fields $fields, ObjectIds $ids, ?int $characters = null): self
     {
-        return new self($type->type, $type->rows, $fields, $ids, null, new ObjectSort(), null, null);
+        return new self($type->type, $type->rows, $fields, $ids, null, new ObjectSort(), null, null, $characters);
     }
 
     public static function page(VisibleType $type, Fields $fields, ?ObjectFilter $filter, ObjectSort $sort, PageSize $size, ?PagePosition $after): self

@@ -11,6 +11,15 @@ services:
 
     App\Domain\Types\TypeDefinitionParser: ~
     App\Domain\Access\Document\AccessDocuments: ~
+    App\Domain\Migrations\Document\MigrationDocuments: ~
+    App\Domain\Migrations\FormulaReader: '@App\Application\Migrations\Formula\FormulaParser'
+
+    App\Domain\Migrations\MigrationRepository: '@App\Infrastructure\Persistence\DbalMigrationRepository'
+    App\Application\Migrations\Port\DefinitionSwitch: '@App\Infrastructure\Persistence\DbalDefinitionSwitch'
+    App\Application\Migrations\Port\FailedObjectStore: '@App\Infrastructure\Persistence\DbalFailedObjectStore'
+    App\Application\Migrations\Port\FailureText: '@App\Infrastructure\Persistence\DbalFailureText'
+    App\Application\Migrations\Port\MigrationLock: '@App\Infrastructure\Persistence\DbalMigrationLock'
+    App\Application\Migrations\Port\MigrationTables: '@App\Infrastructure\Persistence\DbalMigrationTables'
 
     App\Application\:
         resource: ../src/Application/
@@ -24,7 +33,9 @@ services:
 
     App\Domain\Types\TypeRepository: '@App\Infrastructure\Persistence\DbalTypeRepository'
     App\Application\Types\Port\DefinitionLock: '@App\Infrastructure\Persistence\DbalDefinitionLock'
-    App\Application\Types\Port\LookupIndexes: '@App\Infrastructure\Persistence\DbalLookupIndexes'
+    App\Application\Types\Port\GrowingTables: '@App\Infrastructure\Persistence\DbalGrowingTables'
+    App\Application\Types\Port\TypeIndexes: '@App\Infrastructure\Persistence\DbalTypeIndexes'
+    App\Application\Types\Port\TablesInspector: '@App\Infrastructure\Persistence\DbalTablesInspector'
     App\Application\Types\Port\TypeCatalogue: '@App\Infrastructure\Persistence\DbalTypeCatalogue'
     App\Application\Types\Port\TypeStatistics: '@App\Infrastructure\Persistence\DbalTypeTables'
     App\Application\Types\Port\TypeTables: '@App\Infrastructure\Persistence\DbalTypeTables'
@@ -32,6 +43,7 @@ services:
     App\Domain\Objects\ObjectRepository: '@App\Infrastructure\Persistence\DbalObjectRepository'
     App\Application\Objects\Port\AuditReader: '@App\Infrastructure\Persistence\DbalAuditReader'
     App\Application\Objects\Port\ChangeReader: '@App\Infrastructure\Persistence\DbalChangeReader'
+    App\Application\Objects\Port\FormerOwnerReader: '@App\Infrastructure\Persistence\DbalFormerOwnerReader'
     App\Application\Objects\Port\ObjectReader: '@App\Infrastructure\Persistence\DbalObjectReader'
     App\Application\Objects\Port\ObjectRegistry: '@App\Infrastructure\Persistence\DbalObjectRegistry'
     App\Application\Objects\Port\PointingFieldReader: '@App\Infrastructure\Persistence\DbalReferrerReader'

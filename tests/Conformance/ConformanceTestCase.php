@@ -39,7 +39,7 @@ abstract class ConformanceTestCase extends KernelTestCase
 
     protected function emptyTheSystemTables(): void
     {
-        foreach (['access_tokens', 'profiles', 'type_references', 'type_versions', 'types'] as $table) {
+        foreach (['access_tokens', 'profiles', 'migration_jobs', 'type_references', 'type_versions', 'types'] as $table) {
             $this->connection->executeStatement('DELETE FROM ' . $table);
         }
     }

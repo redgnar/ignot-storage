@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Types;
 
+use App\Application\Objects\Port\PointingFieldReader;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
@@ -19,7 +20,7 @@ use Ingot\JsonPointer;
 
 final readonly class ReferencedTypes
 {
-    public function __construct(private TypeRepository $types) {}
+    public function __construct(private TypeRepository $types, private PointingFieldReader $pointingFields) {}
 
     /** @throws DefinitionNotValid when a field points at a type that is not there */
     public function check(TypeDefinition $definition): void
@@ -49,6 +50,35 @@ final readonly class ReferencedTypes
 
             if ($definition->name->value === 'id' || array_any(iterator_to_array($owner->fields), static fn(Field $one): bool => $one->name->value === $definition->name->value)) {
                 $findings[] = new MappingError(JsonPointer::fromString('/name'), 'definition.name_taken', \sprintf('An object of the type "%s" shows what depends on it by the name of the type, and it already has a "%s".', $field->to->value, $definition->name->value), $definition->name->value);
+            }
+        }
+
+        if ($findings !== []) {
+            throw new DefinitionNotValid(ErrorReport::of(...$findings));
+        }
+    }
+
+    /** @throws DefinitionNotValid when the types whose objects depend on those of this one do not go with it */
+    public function checkDependents(TypeDefinition $definition): void
+    {
+        $dependents = $findings = [];
+
+        foreach ($this->pointingFields->fields($definition->name) as $field) {
+            if ($field->onDelete !== OnDelete::Cascade) {
+                continue;
+            }
+
+            $dependent = $field->type->definition;
+            $dependents[$dependent->name->value] = true;
+
+            if ($definition->erasable && !$dependent->erasable && $dependent->name->value !== $definition->name->value) {
+                $findings[] = new MappingError(JsonPointer::fromString('/erasable'), 'definition.not_erasable', \sprintf('Objects of the type "%s" depend on those of this one, and would have to be erased with them. That type has to be "erasable" first.', $dependent->name->value), true);
+            }
+        }
+
+        foreach ($definition->fields as $index => $field) {
+            if (isset($dependents[$field->name->value])) {
+                $findings[] = new MappingError(JsonPointer::fromSegments(['fields', $index, 'name']), 'definition.name_taken', \sprintf('Objects of the type "%s" depend on those of this type, which show them by that name.', $field->name->value), $field->name->value);
             }
         }
 
