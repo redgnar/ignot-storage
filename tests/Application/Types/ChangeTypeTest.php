@@ -189,7 +189,7 @@ final class ChangeTypeTest extends DefinitionTestCase
         }
 
         // THEN
-        self::assertSame(['prepare 1 to 2 since 7', 'build 2', 'drop 1'], $this->steps->steps);
+        self::assertSame(['prepare 1 to 2 since 7', 'build 2', 'drop 1', 'prepare 1 to 1 since 7', 'build 1'], $this->steps->steps);
         self::assertTrue($this->type()->definition->equals($before));
     }
 
