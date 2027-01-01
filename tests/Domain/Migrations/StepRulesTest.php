@@ -57,6 +57,7 @@ final class StepRulesTest extends MigrationTestCase
         yield 'required' => [['a' => $a], ['a' => $a + self::REQUIRED], [['cast' => ['field' => 'a']]]];
         yield 'required, with a value for those without' => [['a' => $a], ['a' => $a + self::REQUIRED], [['set' => ['field' => 'a', 'value' => 'old.a ?? "-"']]]];
         yield 'a structure that is required' => [['p' => self::place(['x' => $a])], ['p' => self::place(['x' => $a], self::REQUIRED)], [['cast' => ['field' => 'p']]]];
+        yield 'a structure that is required, with a value for those without' => [['p' => self::place(['x' => $a, 'y' => $a])], ['p' => self::place(['x' => $a, 'y' => $a], self::REQUIRED)], [['set' => ['field' => 'p.x', 'value' => 'old.p.x ?? "-"']]]];
         yield 'a shorter text' => [['a' => $a], ['a' => $a + ['max_length' => 5]], [['cast' => ['field' => 'a', 'on_error' => 'null']]]];
         yield 'a shorter text that is cut' => [['a' => $a], ['a' => $a + ['max_length' => 5]], [['set' => ['field' => 'a', 'value' => 'substring(old.a, 0, 5)']]]];
         yield 'an option that goes' => [['a' => ['kind' => 'choice', 'options' => ['x', 'y']]], ['a' => ['kind' => 'choice', 'options' => ['x']]], [['cast' => ['field' => 'a', 'on_error' => 'null']]]];
@@ -169,6 +170,12 @@ final class StepRulesTest extends MigrationTestCase
             '/steps/4/cast/field migration.no_difference' => 'The values of "a" fit as they are, or there are none.',
             '/steps/1/set/field migration.no_difference' => 'The field "b" is as it was. A field that stays is copied.',
             '/steps/5/set/field migration.no_difference' => 'The field "p.x" is as it was. A field that stays is copied.',
+        ]];
+        yield 'a field that goes with its structure' => [['a' => $a, 'p' => self::place(['x' => $a, 'y' => $a])], ['a' => $a], [['remove' => ['field' => 'p']], ['remove' => ['field' => 'p.x']]], [
+            '/steps/1/remove/field migration.no_difference' => 'The field "p.x" goes with "p".',
+        ]];
+        yield 'a value in a list that is required' => [['r' => self::rows(['x' => $a])], ['r' => self::rows(['x' => $a]) + self::REQUIRED], [['cast' => ['field' => 'r']], ['set' => ['field' => 'r.x', 'value' => '"x"']]], [
+            '/steps/1/set/field migration.no_difference' => 'The field "r.x" is as it was. A field that stays is copied.',
         ]];
         yield 'steps for what is possible in place' => [['a' => $a + ['max_length' => 5], 'b' => $a + self::REQUIRED, 'c' => $a], ['a' => $a + ['max_length' => 6], 'b' => $a], [['cast' => ['field' => 'a']], ['set' => ['field' => 'b', 'value' => '"x"']], ['remove' => ['field' => 'c']]], [
             '/steps/0/cast/field migration.no_difference' => 'The values of "a" fit as they are, or there are none.',

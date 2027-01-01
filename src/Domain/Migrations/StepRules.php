@@ -313,9 +313,16 @@ final class StepRules
 
     private function values(Difference $difference, string $path): void
     {
-        if (!isset($this->casts[$path]) && !isset($this->sets[$path])) {
+        if (!isset($this->casts[$path]) && !isset($this->sets[$path]) && !$this->isComputedInside($path)) {
             $this->missing($difference, \sprintf('What is there in "%s" may not fit any more. Say with "cast" what happens then, or compute it with "set".', $path));
         }
+    }
+
+    /** An object without the structure gets one with the computed values. */
+    private function isComputedInside(string $path): bool
+    {
+        return $this->inNew($path)->field instanceof StructureField
+            && array_any(array_keys($this->sets), fn(string $set): bool => $this->inNew($set)->part?->path->value === $path);
     }
 
     private function option(Difference $difference): void
@@ -339,7 +346,10 @@ final class StepRules
     private function needless(array $changed, array $kinds, array $removed): void
     {
         foreach (array_diff_key($this->removals, $removed) as $path => $at) {
-            $this->refuse($at, 'migration.no_difference', \sprintf('The new definition has the field "%s" too.', $path));
+            $part = $this->formerFields->at(new FieldPath($path))?->part?->path->value;
+            $this->refuse($at, 'migration.no_difference', $part !== null && isset($removed[$part])
+                ? \sprintf('The field "%s" goes with "%s".', $path, $part)
+                : \sprintf('The new definition has the field "%s" too.', $path));
         }
 
         foreach ($this->casts as $path => $at) {
@@ -351,8 +361,9 @@ final class StepRules
         foreach ($this->sets as $path => $at) {
             $part = $this->inNew($path)->part;
             $isInNew = $part !== null && $this->origins->of($part->path) === null;
+            $isInRequired = $part !== null && $part->field instanceof StructureField && isset($changed[$part->path->value]);
 
-            if (!$isInNew && !isset($changed[$path])) {
+            if (!$isInNew && !$isInRequired && !isset($changed[$path])) {
                 $this->refuse($at, 'migration.no_difference', \sprintf('The field "%s" is as it was. A field that stays is copied.', $path));
             } elseif (isset($kinds[$path])) {
                 $this->refuse($at, 'migration.not_possible', \sprintf('The kind of "%s" changes with "cast" only. A computed value needs a field with another name.', $path));
