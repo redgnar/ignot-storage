@@ -109,3 +109,38 @@ Left for the blocks after it:
 
 - `RequestMeasures` has the route, the type, the time and the share of the database of every request, which is what the log of slow requests needs. The shape of a list has to be added to it.
 - When each of the store's own commands ran last is not measured yet. The plan has it in block 3.
+
+### Block 2
+
+- **A shape is stored as a small tree and not as the line the plan shows**, so that block 3 reads it back and need not take a text apart. The line is made from it, for the log.
+- **Lists that a `select` opens have no shape.** They are read by ids or by the owner, which has its index already, so no lookup could help them. For the same reason the time of a list is that of its page without what it opens. The pages of `/changes`, revisions and the audit are not counted either: they cannot be filtered by a field.
+- **`in` with two values or fifty is one shape, and not the same as `==`**: a lookup gives the order of its last field for one value only. Alternatives that differ only in their values are one alternative, marked as several.
+- **The 200 shapes are defended by a weight.** With "the most calls stay", a shape that begins to be used would be thrown out every time against those that are there for weeks. With "the newest stay", odd ones would push it out. So a new shape takes the place and the weight of the lightest one.
+  A frequent one stays this way however many odd ones there are, and `calls` still says only what was counted. A worker does the same with the 300 shapes it can hold at once.
+- **A shape belongs to the major version of its type.** A migration can take a field away or give its name to another, and then an old shape would be advice about the wrong field. In a minor version no field goes, but one can stop being `filterable`, which block 3 has to check. Counting starts anew after a migration, as do the lookups.
+- **The typical time is the geometric mean.** It needs one more number that workers can add to, and no list of times or table of steps.
+- **A worker writes its first list at once**, or `make up`, where every request has a new worker, would never count anything. After that it is every 30 seconds.
+- **Counts that could not be written stay in the worker**, and are not lost as the plan allows. They are bounded anyway. Lost is what a worker holds when it stops or starts over after a failure.
+- **On SQLite there is one lock for all writers**, so the counts of a worker are one statement, and wait for a fifth of a second only.
+- **The line in the log says that a profile has a condition, and not which**: it can name a field that is hidden from its readers, and more people read a log than the database. The table has it.
+- **Warnings of the framework's logger go nowhere in production**, found by running it. The line goes to the log of the store, as refused tokens do.
+
+What the whole stage costs until here, measured as in block 1:
+
+| | time before | time after | again | CPU of the worker before | after | again |
+|---|---|---|---|---|---|---|
+| `/health` | 1 668 | 1 415 (−15.2 %) | 1 387 (−16.9 %) | 1 286 | 1 254 (−2.5 %) | 1 154 (−10.3 %) |
+| an object | 7 008 | 7 085 (+1.1 %) | 7 026 (+0.3 %) | 5 096 | 5 184 (+1.7 %) | 5 035 (−1.2 %) |
+| a page of 20, filtered and sorted | 8 915 | 9 022 (+1.2 %) | 8 939 (+0.3 %) | 6 542 | 6 738 (+3.0 %) | 6 507 (−0.5 %) |
+| a page of 100 | 11 719 | 11 821 (+0.9 %) | 11 762 (+0.4 %) | 9 431 | 9 600 (+1.8 %) | 9 396 (−0.4 %) |
+| a write | 8 166 | 8 273 (+1.3 %) | 8 181 (+0.2 %) | 4 765 | 4 982 (+4.5 %) | 4 791 (+0.5 %) |
+
+- **Nobody who asks waits more than 2 % longer**: 0.9 to 1.3 %, of which chance makes up to 0.4 %. `/health` is too short to tell.
+- **Making a shape and counting it takes 8 to 15 microseconds**, after the answer. Writing 20 shapes down takes about 2.5 milliseconds on every database, and 300, the most there can be, 10 to 20. SQLite is locked for no longer than that. It happens once in 30 seconds, measured on its own and not part of the table.
+
+What block 3 has to know:
+
+- `since` in `list_counts` is when counting began for a major version, and `left_out_at` when a shape was last left out. "Nobody has used it for 30 days" holds only when the first is that old and the second is not within that time. A type without a row had no list that was counted.
+- A `reference` that is `filterable` can also be used by `/referrers` and by deletions, which are not counted.
+- A condition of a profile is joined to the filter with `and`, so a lookup should have the fields of both. For who is not told of a hidden field, `app:diagnose` has to say that the advice names one.
+- Rows older than 30 days stay until some worker writes again, so it has to look at `last_at`.
