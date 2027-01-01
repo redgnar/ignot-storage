@@ -13,6 +13,8 @@ use App\Domain\Types\ComparedFields;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\FieldNames;
 use App\Domain\Types\Lookup;
+use App\Domain\Types\UniqueFields;
+use App\Domain\Types\UniqueRules;
 
 /**
  * What an index needs to read a list from its first object to its last, with nothing to sort and nothing to pass over:
@@ -27,6 +29,12 @@ final readonly class LookupNeed
     public static function of(ListShape $shape): self|ListAdvice
     {
         $sort = $shape->sort?->value;
+        $conditions = [...self::conditions($shape->filter), ...self::conditions($shape->profile)];
+        $search = array_find($conditions, static fn(ConditionShape $one): bool => array_any(FieldUses::in($one), static fn(FieldShape $field): bool => $field->kind->isSearch()));
+
+        if ($search !== null) {
+            return ListAdvice::none(Obstacle::PartOfAText, $search->toString());
+        }
 
         if ($sort !== null && str_contains($sort, '.')) {
             return ListAdvice::none(Obstacle::InsideAPart, $sort);
@@ -34,7 +42,7 @@ final readonly class LookupNeed
 
         $equal = $ranges = [];
 
-        foreach ([...self::conditions($shape->filter), ...self::conditions($shape->profile)] as $condition) {
+        foreach ($conditions as $condition) {
             if (!$condition instanceof FieldShape) {
                 return ListAdvice::none(Obstacle::NotOneValue, $condition->toString());
             }
@@ -79,6 +87,12 @@ final readonly class LookupNeed
         sort($first);
 
         return $first === $wanted && \array_slice($has, \count($wanted)) === ($this->sort === null ? [] : [$this->sort->value]);
+    }
+
+    /** Whether it can find one object at most, by the index that keeps it the only one. */
+    public function isOfOneObject(UniqueRules $unique): bool
+    {
+        return array_any(iterator_to_array($unique, false), fn(UniqueFields $rule): bool => array_all(iterator_to_array($rule, false), fn(FieldName $name): bool => \in_array($name->value, $this->names(), true)));
     }
 
     /** @param array<string, float> $weights how much the lists that compare a field with one value cost: it comes first, because it may serve others too */

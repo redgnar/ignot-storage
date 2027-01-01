@@ -16,6 +16,9 @@ final readonly class TextMaxLength
     /** An index entry has a size limit on every database, and a character takes up to four bytes. */
     public const int MAX_FILTERABLE = 255;
 
+    /** As long as one that can be filtered by: a longer one is not a name but a document. */
+    public const int MAX_SEARCHABLE = 255;
+
     public function __construct(
         #[Constraints(minimum: 1, maximum: self::MAX)]
         public int $value = self::MAX,

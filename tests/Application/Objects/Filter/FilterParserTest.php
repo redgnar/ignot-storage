@@ -13,6 +13,7 @@ use App\Application\Objects\Filter\FieldPresence;
 use App\Application\Objects\Filter\FilterParser;
 use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Objects\Filter\ParameterUse;
+use App\Application\Objects\Filter\TextSearch;
 use App\Application\Objects\QueryFinding;
 use App\Application\Types\TypeNames;
 use App\Domain\Access\Document\AccessDocuments;
@@ -102,6 +103,15 @@ final class FilterParserTest extends DefinitionTestCase
         yield ['not (must == 1 and must == 2)', '(must != 1 or must != 2)'];
         yield ['not (must == 1 or not (must == 2))', '(must != 1 and must == 2)'];
         yield ['not not paid', 'paid == true'];
+        yield ["title contains 'Żółw_%'", 'title has zolw_%'];
+        yield ["not (title contains 'a')", 'title has not a'];
+        yield ["not (not (title contains 'a'))", 'title has a'];
+        yield ["title contains 'a' and not (address.street contains 'b' or paid)", '(title has a and (address.street has not b and (paid != true or paid is empty)))'];
+        yield ["names contains 'a'", 'some names(names has a)'];
+        yield ["not (names contains 'a')", 'no names(names has a)'];
+        yield ["items.street contains 'a'", 'some items(items.street has a)'];
+        // It may be longer than the field allows, and is longer folded.
+        yield [\sprintf("title contains '%s'", str_repeat('ß', 255)), 'title has ' . str_repeat('ss', 255)];
     }
 
     /** @param list<string> $codes */
@@ -153,7 +163,7 @@ final class FilterParserTest extends DefinitionTestCase
 
     public function testNoFieldThatCannotBeUsedIsSuggested(): void
     {
-        foreach (['{"address.city": "mask"}' => '"address" is a structure. Name one of its fields, such as "address.floor".', '{"address": "show", "address.city": "mask", "address.floor": "mask", "address.lift": "mask", "address.note": "mask"}' => 'none of its fields can be named here'] as $rules => $message) {
+        foreach (['{"address.city": "mask"}' => '"address" is a structure. Name one of its fields, such as "address.floor".', '{"address": "show", "address.city": "mask", "address.floor": "mask", "address.lift": "mask", "address.note": "mask", "address.street": "mask"}' => 'none of its fields can be named here'] as $rules => $message) {
             // GIVEN
             $shown = new AccessDocuments()->profile(\sprintf('{"description": "A.", "types": {"order": {"classifications": {"public": "show"}, "fields": %s}}}', $rules))->named(new ProfileName('reader'))->types->of(new TypeName('order'))?->shown(self::fields());
             self::assertNotNull($shown);
@@ -210,6 +220,22 @@ final class FilterParserTest extends DefinitionTestCase
         }
 
 
+        yield 'a part of a field that is not searchable' => ["status contains 'a'", ['query.not_searchable'], '"status" is not searchable'];
+        yield 'a part of a number' => ["total contains 'a'", ['query.not_searchable'], '"total" is not searchable'];
+        yield 'a part of a structure' => ["address contains 'a'", ['query.not_searchable'], '"address" is a structure'];
+        yield 'a part of an unknown field' => ["other contains 'a'", ['query.unknown_field'], '"other"'];
+        yield 'a searchable field that is compared' => ["title == 'a'", ['query.not_filterable'], '"title" is not filterable'];
+        yield 'a part that is nothing' => ["title contains ''", ['query.not_valid'], 'at least one character'];
+        yield 'a part that is an accent alone' => ["title contains '\u{301}'", ['query.not_valid'], 'at least one character'];
+        yield 'a part that is too long' => [\sprintf("title contains '%s'", str_repeat('a', 256)), ['query.not_valid'], '"title" cannot contain this. The text has more than 255 characters.'];
+        yield 'a part that cannot be stored' => ["title contains \"\0\"", ['query.not_valid'], 'NUL'];
+        yield 'a part that is not UTF-8' => ["title contains '\xff'", ['query.not_valid'], 'not UTF-8'];
+
+        foreach (['1', 'null', 'true', 'title', '["a"]', '-"a"', 'given.a'] as $part) {
+            yield 'a part that is no text: ' . $part => ['title contains ' . $part, ['query.not_allowed'], 'a text in quotes'];
+        }
+
+        yield 'a search after a "not" without parentheses' => ["not title contains 'a'", ['query.not_allowed'], 'needs parentheses'];
         yield 'a value alone' => ['true', ['query.not_allowed'], 'made of comparisons'];
         yield 'a field that is no answer' => ['not total', ['query.not_allowed'], 'not a boolean'];
         yield 'a "not" without parentheses' => ['not total == 1', ['query.not_allowed'], 'needs parentheses'];
@@ -226,7 +252,7 @@ final class FilterParserTest extends DefinitionTestCase
         yield 'a list with numbers of its own' => ['total in {"1": 2, "5": 5}', ['query.not_allowed'], 'at least one value'];
         yield 'a range' => ['total in 1..5', ['query.not_allowed'], 'at least one value'];
 
-        foreach (['total === 1', 'status matches "/a/"', 'status contains "a"', 'paid xor paid', 'constant("PHP_VERSION")', 'total["a"]', 'paid ? paid : paid', 'paid ?? paid', '-total', '[1]', '{a: 1}'] as $expression) {
+        foreach (['total === 1', 'status matches "/a/"', 'status starts with "a"', 'paid xor paid', 'constant("PHP_VERSION")', 'total["a"]', 'paid ? paid : paid', 'paid ?? paid', '-total', '[1]', '{a: 1}'] as $expression) {
             yield $expression => [$expression, ['query.not_allowed'], 'made of comparisons'];
         }
     }
@@ -257,6 +283,7 @@ final class FilterParserTest extends DefinitionTestCase
     /** @return iterable<string, array{string, list<string>}> */
     public static function refusedInProfiles(): iterable
     {
+        yield 'as a part of a text' => ['title contains given.a', ['query.not_allowed']];
         yield 'as a condition' => ['given.a', ['query.unknown_field']];
         yield 'on the left' => ['given.a == 1', ['query.unknown_field']];
         yield 'on both sides' => ['given.a == given.a', ['query.unknown_field']];
@@ -341,6 +368,7 @@ final class FilterParserTest extends DefinitionTestCase
             $filter instanceof EntryFilter => \sprintf('%s %s(%s)', $filter->some ? 'some' : 'no', $filter->list->name->value, self::written($filter->condition)),
             $filter instanceof FieldPresence => $filter->field->path() . ($filter->present ? ' is given' : ' is empty'),
             $filter instanceof FieldComparison => $filter->field->path() . ' ' . $filter->operator->value . ' ' . (\is_bool($filter->value->value) ? json_encode($filter->value->value) : $filter->value->value),
+            $filter instanceof TextSearch => $filter->field->path() . ($filter->contains ? ' has ' : ' has not ') . $filter->part->value,
             default => self::fail('A filter of another kind.'),
         };
     }
@@ -352,6 +380,7 @@ final class FilterParserTest extends DefinitionTestCase
             self::field(['name' => 'floor', 'kind' => 'integer', 'filterable' => true]),
             self::field(['name' => 'lift', 'kind' => 'boolean', 'filterable' => true]),
             self::field(['name' => 'note']),
+            self::field(['name' => 'street', 'max_length' => 9, 'searchable' => true]),
         ];
 
         return self::parse([
@@ -367,6 +396,8 @@ final class FilterParserTest extends DefinitionTestCase
             self::field(['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 5, 'filterable' => true]]),
             self::field(['name' => 'words', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 5]]),
             self::field(['name' => 'office', 'kind' => 'structure', 'required' => true, 'fields' => $inner]),
+            self::field(['name' => 'title', 'max_length' => 9, 'searchable' => true]),
+            self::field(['name' => 'names', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 9, 'searchable' => true]]),
         ])->fields;
     }
 }

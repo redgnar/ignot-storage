@@ -131,6 +131,27 @@ final class CountedListsTest extends ApiTestCase
         self::assertStringNotContainsString('secret', $list . $object . $nothing);
     }
 
+    public function testASearchIsCountedAndSaidLikeAnyOtherList(): void
+    {
+        // GIVEN
+        $lines = $this->log();
+        $_ENV['SLOW_REQUEST_SECONDS'] = '0';
+        $this->defineUnit();
+        unset($_ENV['SLOW_REQUEST_SECONDS']);
+        $lines->exchangeArray([]);
+
+        // WHEN
+        $this->send('GET', '/objects/unit?filter=' . rawurlencode("name contains 'secretname' and size == 3"));
+
+        // THEN
+        self::assertCount(1, $lines);
+        self::assertStringContainsString('The list: name contains ? and size == ?, sort id, ', $lines[0] ?? '');
+        $json = $this->connection()->fetchOne('SELECT shape FROM list_shapes');
+        self::assertIsString($json);
+        $shape = ShapeDocument::read($json);
+        self::assertSame('name contains ? and size == ?', $shape->filter?->toString());
+    }
+
     public function testAnEmptyLimitIsNoneSet(): void
     {
         // GIVEN
@@ -180,7 +201,7 @@ final class CountedListsTest extends ApiTestCase
     {
         $field = ['classification' => 'public', 'description' => 'A field.', 'filterable' => true];
         $status = $this->send('POST', '/types', json_encode(['name' => 'unit', 'description' => 'A unit.', 'fields' => [
-            ['name' => 'name', 'kind' => 'text', 'max_length' => 50, 'required' => true] + $field,
+            ['name' => 'name', 'kind' => 'text', 'max_length' => 50, 'searchable' => true, 'required' => true] + $field,
             ['name' => 'size', 'kind' => 'integer', 'required' => true] + $field,
             ['name' => 'region', 'kind' => 'text', 'max_length' => 50, 'classification' => 'pii', 'required' => true] + $field,
         ]], \JSON_THROW_ON_ERROR))->getStatusCode();

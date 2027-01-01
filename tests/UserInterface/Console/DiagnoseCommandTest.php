@@ -116,6 +116,12 @@ final class DiagnoseCommandTest extends ApiTestCase
         self::assertStringContainsString('By the definition of the type it has the index it needs. app:types:check tells whether that is missing in the database.', $this->diagnose()[1]);
 
         // WHEN
+        $this->connection()->executeStatement('UPDATE list_shapes SET shape = ? WHERE calls = 30', ['{"filter":{"field":"name","is":"contains"},"profile":null,"sort":"ends_on","descending":false}']);
+
+        // THEN
+        self::assertStringContainsString('No index finds a part of a text, so "name contains ?" reads the texts one after another. Another condition on a filterable field that few objects meet makes it faster, and so does the order of the ids, on MariaDB above all.', $this->diagnose()[1]);
+
+        // WHEN
         $this->connection()->executeStatement('UPDATE list_shapes SET calls = 0');
 
         // THEN
@@ -174,8 +180,8 @@ final class DiagnoseCommandTest extends ApiTestCase
     {
         $fields = [];
 
-        foreach (['unit' => 'integer', 'status' => 'integer', 'ends_on' => 'date', 'year' => 'integer', 'name' => 'integer'] as $name => $kind) {
-            $fields[] = ['name' => $name, 'kind' => $kind, 'filterable' => true, 'classification' => 'public', 'description' => 'One.'];
+        foreach (['unit' => 'integer', 'status' => 'integer', 'ends_on' => 'date', 'year' => 'integer', 'name' => 'text'] as $name => $kind) {
+            $fields[] = ($kind === 'text' ? ['max_length' => 50, 'searchable' => true] : []) + ['name' => $name, 'kind' => $kind, 'filterable' => true, 'classification' => 'public', 'description' => 'One.'];
         }
 
         $answer = $this->send('POST', '/types', json_encode(['name' => 'contract', 'description' => 'A contract.', 'fields' => $fields, 'lookups' => [['equal' => ['year'], 'sort' => 'ends_on']]], \JSON_THROW_ON_ERROR));

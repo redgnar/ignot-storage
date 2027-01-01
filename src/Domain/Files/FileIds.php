@@ -26,6 +26,11 @@ final readonly class FileIds implements \Countable, \IteratorAggregate
         $this->ids = $unique;
     }
 
+    public function with(self ...$others): self
+    {
+        return new self(...array_merge($this->ids, ...array_map(static fn(self $one): array => $one->ids, $others)));
+    }
+
     public function without(self $others): self
     {
         return new self(...array_diff_key($this->ids, $others->ids));

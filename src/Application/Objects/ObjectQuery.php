@@ -48,4 +48,10 @@ final readonly class ObjectQuery
     {
         return new self($type->type, $type->rows, $fields, null, $filter, $sort, $size, $after);
     }
+
+    /** What is to be read of the objects that were found by it. */
+    public function found(ObjectIds $ids): self
+    {
+        return new self($this->type, null, $this->fields, $ids, null, new ObjectSort(), null, null);
+    }
 }

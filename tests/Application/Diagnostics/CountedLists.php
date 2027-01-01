@@ -29,6 +29,7 @@ final readonly class CountedLists
         $this->type = Type::define(new TypeId($id), new TypeDefinitionParser()->parse(json_encode(['name' => 'contract', 'description' => 'A contract.', 'fields' => [
             ['name' => 'unit', 'kind' => 'text', 'max_length' => 50, 'required' => true, 'filterable' => true] + $field,
             ['name' => 'status', 'kind' => 'text', 'max_length' => 50, 'required' => true, 'filterable' => true] + $field,
+            ['name' => 'note', 'kind' => 'text', 'max_length' => 50, 'searchable' => true] + $field,
             ['name' => 'ends_on', 'kind' => 'date', 'filterable' => true] + $field,
             ['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 5, 'filterable' => true]] + $field,
             ...$numbers,

@@ -158,6 +158,37 @@ final class TypesTest extends ApiTestCase
         self::assertSame(json_decode($lookups, true), array_intersect_key((array) $read['definition'], ['lookups' => true]));
     }
 
+    public function testObjectsThatShareAValueAreInTheWayOfUniqueFields(): void
+    {
+        // GIVEN
+        $type = '{"name": "sale", "description": "A sale.", "fields": [{"name": "number", "kind": "text", "max_length": 20, "classification": "public", "description": "A number.", "filterable": true}]%s}';
+        $this->send('POST', '/types', \sprintf($type, ''));
+        $ids = ['0195c1a2-7b3e-7f10-9c44-000000000001', '0195c1a2-7b3e-7f10-9c44-000000000002'];
+
+        foreach ($ids as $id) {
+            $this->send('PUT', '/objects/sale/' . $id, '{"number": "secret"}', caller: 'anna');
+        }
+
+        // WHEN
+        $refused = $this->send('PUT', '/types/sale', \sprintf($type, ', "unique": [["number"]]'));
+        $errors = (array) self::json($refused)['errors'];
+
+        // THEN
+        self::assertSame(409, $refused->getStatusCode());
+        self::assertSame([['pointer' => '/unique/0', 'ids' => $ids, 'code' => 'definition.values_shared', 'message' => '2 objects have the same value in "number".']], $errors);
+
+        // WHEN
+        $this->send('DELETE', '/objects/sale/' . $ids[1], caller: 'anna');
+        $changed = $this->send('PUT', '/types/sale', \sprintf($type, ', "unique": [["number"]]'));
+        $taken = $this->send('PUT', '/objects/sale/0195c1a2-7b3e-7f10-9c44-000000000003', '{"number": "secret"}', caller: 'anna');
+
+        // THEN
+        self::assertSame([204, [['number']]], [$changed->getStatusCode(), ((array) self::json($this->send('GET', '/types/sale'))['definition'])['unique']]);
+        self::assertSame(409, $taken->getStatusCode());
+        self::assertSame([['pointer' => '/number', 'ids' => [$ids[0]], 'code' => 'object.value_taken', 'message' => \sprintf('The object "%s" has the same value in "number".', $ids[0])]], self::json($taken)['errors']);
+        self::assertStringNotContainsString('secret', $refused->getContent() . $taken->getContent());
+    }
+
     /** @param list<array{pointer: string, code: string}> $findings */
     #[DataProvider('refusedLookups')]
     public function testLookupsATypeCannotHaveAreRefused(string $path, string $body, string $type, int $status, array $findings): void

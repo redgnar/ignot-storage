@@ -10,6 +10,7 @@ use App\Application\Objects\Port\ChangeReader;
 use App\Application\PageSize;
 use App\Application\Types\ChangeType;
 use App\Application\Types\Exception\TypeNotFound;
+use App\Application\Types\Exception\ValuesShared;
 use App\Application\Types\GetType;
 use App\Application\Types\ReferencedTypes;
 use App\Domain\Objects\ChangeNumber;
@@ -154,6 +155,42 @@ final class ChangeTypeTest extends DefinitionTestCase
         self::assertSame(['/fields/2/name'], self::pointers($refusal->findings->errors));
         self::assertSame('definition.name_taken', $refusal->findings->errors[0]->code);
         self::assertSame('1.1', $this->type()->version->toString());
+    }
+
+    public function testNothingIsTouchedWhenObjectsShareAValue(): void
+    {
+        // GIVEN
+        $before = $this->type()->definition;
+        $this->steps->shared = 'before';
+
+        // WHEN
+        try {
+            $this->change(self::parse([self::field(['name' => 'a']), self::field(['name' => 'b'])]));
+            self::fail('It was accepted.');
+        } catch (ValuesShared) {
+        }
+
+        // THEN
+        self::assertSame([], $this->steps->steps);
+        self::assertTrue($this->type()->definition->equals($before));
+    }
+
+    public function testIndexesThatWereBuiltGoWhenAValueCameToBeShared(): void
+    {
+        // GIVEN
+        $before = $this->type()->definition;
+        $this->steps->shared = 'meanwhile';
+
+        // WHEN
+        try {
+            $this->change(self::parse([self::field(['name' => 'a']), self::field(['name' => 'b'])]));
+            self::fail('It was accepted.');
+        } catch (ValuesShared) {
+        }
+
+        // THEN
+        self::assertSame(['prepare 1 to 2 since 7', 'build 2', 'drop 1', 'prepare 1 to 1 since 7', 'build 1'], $this->steps->steps);
+        self::assertTrue($this->type()->definition->equals($before));
     }
 
     public function testATypeThatIsNotThereIsRefused(): void

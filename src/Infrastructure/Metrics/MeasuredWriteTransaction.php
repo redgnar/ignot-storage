@@ -13,9 +13,9 @@ final readonly class MeasuredWriteTransaction implements WriteTransaction
 {
     public function __construct(private WriteTransaction $transaction, private RequestMeasures $measures) {}
 
-    public function run(callable $work, ?TypeName $type = null): mixed
+    public function run(callable $work, TypeName ...$types): mixed
     {
-        if ($type === null) {
+        if ($types === []) {
             return $this->transaction->run($work);
         }
 
@@ -28,7 +28,7 @@ final readonly class MeasuredWriteTransaction implements WriteTransaction
                 $this->measures->forgetObjects();
 
                 return $work();
-            }, $type);
+            }, ...$types);
             $isKept = true;
 
             return $result;

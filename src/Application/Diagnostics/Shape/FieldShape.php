@@ -12,10 +12,11 @@ final readonly class FieldShape implements ConditionShape
 
     public function toString(): string
     {
-        return $this->field->value . ' ' . match ($this->kind) {
-            ComparisonKind::Present => '!= null',
-            ComparisonKind::Absent => '== null',
-            default => $this->kind->value . ' ?',
+        return match ($this->kind) {
+            ComparisonKind::Present => $this->field->value . ' != null',
+            ComparisonKind::Absent => $this->field->value . ' == null',
+            ComparisonKind::ContainsNot => \sprintf('not (%s contains ?)', $this->field->value),
+            default => $this->field->value . ' ' . $this->kind->value . ' ?',
         };
     }
 }

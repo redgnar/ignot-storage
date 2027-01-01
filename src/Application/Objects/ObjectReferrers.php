@@ -9,7 +9,7 @@ namespace App\Application\Objects;
  *
  * @implements \IteratorAggregate<array-key, FieldReferrers>
  */
-final readonly class ObjectReferrers implements \IteratorAggregate
+final readonly class ObjectReferrers implements \Countable, \IteratorAggregate
 {
     /** How many objects are named for each field. */
     public const int NAMED = 10;
@@ -20,6 +20,12 @@ final readonly class ObjectReferrers implements \IteratorAggregate
     public function __construct(FieldReferrers ...$fields)
     {
         $this->fields = $fields;
+    }
+
+    /** How many fields. */
+    public function count(): int
+    {
+        return \count($this->fields);
     }
 
     public function getIterator(): \Traversable

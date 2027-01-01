@@ -10,6 +10,7 @@ enum Obstacle: string
     case ServedAlready = 'served_already';
     case FewObjects = 'few_objects';
     case InsideAPart = 'inside_a_part';
+    case PartOfAText = 'part_of_a_text';
     case NotOneValue = 'not_one_value';
     case RangeInOtherOrder = 'range_in_other_order';
     case TooManyFields = 'too_many_fields';

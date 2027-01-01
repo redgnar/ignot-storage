@@ -123,7 +123,7 @@ final readonly class AdviseOnType
             return $need;
         }
 
-        if ($need->isOfOneField() || array_any($present, $need->isServedBy(...))) {
+        if ($need->isOfOneField() || $need->isOfOneObject($definition->unique) || array_any($present, $need->isServedBy(...))) {
             return ListAdvice::none(Obstacle::ServedAlready);
         }
 
@@ -219,6 +219,10 @@ final readonly class AdviseOnType
 
         foreach ($definition->lookups as $lookup) {
             array_push($needed, ...$lookup->fields());
+        }
+
+        foreach ($definition->unique as $unique) {
+            array_push($needed, ...$unique);
         }
 
         return array_map(static fn(FieldName $name): string => $name->value, $needed);

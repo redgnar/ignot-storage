@@ -68,8 +68,8 @@ final class RowsTest extends ObjectsConformanceTestCase
             $unit,
             ['name' => 'number', 'kind' => 'integer', 'filterable' => true],
             ['name' => 'status', 'kind' => 'text', 'max_length' => 9, 'filterable' => true],
-            ['name' => 'seat', 'kind' => 'structure', 'fields' => [['name' => 'city', 'kind' => 'text', 'max_length' => 9, 'filterable' => true] + $inner]],
-            ['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 9, 'filterable' => true]],
+            ['name' => 'seat', 'kind' => 'structure', 'fields' => [['name' => 'city', 'kind' => 'text', 'max_length' => 9, 'filterable' => true, 'searchable' => true] + $inner]],
+            ['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 9, 'filterable' => true, 'searchable' => true]],
             ['name' => 'parts', 'kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => [['name' => 'level', 'kind' => 'integer', 'filterable' => true] + $inner]]],
             ['name' => 'scan', 'kind' => 'file'],
         ], versioned: true, audited: true);

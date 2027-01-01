@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Port\WriteTransaction;
+use App\Application\Objects\TakenValues;
+use App\Domain\Objects\ObjectKey;
 use App\Domain\Types\TypeName;
+use App\Domain\Types\TypeNames;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\Exception\DriverException;
@@ -24,14 +28,18 @@ final readonly class DbalWriteTransaction implements WriteTransaction
 
     public function __construct(private Connection $connection, private int $seconds = 5) {}
 
-    public function run(callable $work, ?TypeName $type = null): mixed
+    public function run(callable $work, TypeName ...$types): mixed
     {
+        $types = new TypeNames(...$types);
+
         for ($attempt = 1; ; ++$attempt) {
             try {
-                return $this->attempt($work, $type);
-            } catch (DeadlockException|UniqueConstraintViolationException $exception) {
+                return $this->attempt($work, $types);
+            } catch (DeadlockException|UniqueConstraintViolationException|ValuesMet $exception) {
                 // Two writes that create the same object both find that there is none.
                 if ($attempt === self::ATTEMPTS) {
+                    $this->refuseTaken($exception);
+
                     throw new WriteInterrupted($exception);
                 }
 
@@ -45,6 +53,21 @@ final readonly class DbalWriteTransaction implements WriteTransaction
         }
     }
 
+    /** The next attempt finds who has the values, but by the definition only. */
+    private function refuseTaken(\Exception $exception): void
+    {
+        if (!$exception instanceof ValuesMet) {
+            return;
+        }
+
+        $holders = new DbalValueHolders($this->connection);
+        $taken = TakenValues::find($holders, $exception->type, $exception->id, $exception->content, $holders->checks($exception->type));
+
+        if (\count($taken) > 0) {
+            throw ValueTaken::by($taken, new ObjectKey($exception->type->definition->name, $exception->id));
+        }
+    }
+
     /**
      * @template T
      *
@@ -52,7 +75,7 @@ final readonly class DbalWriteTransaction implements WriteTransaction
      *
      * @return T
      */
-    private function attempt(callable $work, ?TypeName $type): mixed
+    private function attempt(callable $work, TypeNames $types): mixed
     {
         $platform = $this->connection->getDatabasePlatform();
 
@@ -60,10 +83,12 @@ final readonly class DbalWriteTransaction implements WriteTransaction
         // anything, and looking for a missing row blocks the creation of others.
         if ($platform instanceof AbstractMySQLPlatform) {
             $this->connection->executeStatement(\sprintf('SET innodb_lock_wait_timeout = %d', $this->seconds));
+            // Otherwise it can make a table of 1000 ids to join with, and lock every object of the type on the way.
+            $this->connection->executeStatement('SET in_predicate_conversion_threshold = 0');
             $this->connection->executeStatement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         }
 
-        return $this->connection->transactional(function () use ($work, $type, $platform): mixed {
+        return $this->connection->transactional(function () use ($work, $types, $platform): mixed {
             if ($platform instanceof PostgreSQLPlatform) {
                 $this->connection->executeStatement(\sprintf("SET LOCAL lock_timeout = '%ds'", $this->seconds));
             }
@@ -74,7 +99,7 @@ final readonly class DbalWriteTransaction implements WriteTransaction
                 $this->connection->executeStatement('UPDATE types SET id = id WHERE 1 = 0');
             }
 
-            if ($type !== null) {
+            foreach ($types as $type) {
                 new TypeGate($this->connection)->enter($type);
             }
 

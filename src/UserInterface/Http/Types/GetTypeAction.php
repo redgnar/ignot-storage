@@ -20,7 +20,7 @@ final readonly class GetTypeAction
     public function __construct(private ShowType $showType, private VisibleDefinition $definitions) {}
 
     #[Route('/types/{name}', name: 'get_type', requirements: ['name' => TypeName::PATTERN], defaults: Door::BOTH, methods: ['GET'])]
-    #[OA\Get(summary: 'One type, as it was defined. Members that have their default value are left out, and so are the hidden fields, the lookups that a hidden or masked one is in, and the "to" of a reference to a type that does not exist for who reads.', security: ReaderResolver::SECURITY)]
+    #[OA\Get(summary: 'One type, as it was defined. Members that have their default value are left out, and so are the hidden fields, the lookups and the entries of "unique" that a hidden or masked one is in, and the "to" of a reference to a type that does not exist for who reads.', security: ReaderResolver::SECURITY)]
     #[OA\Response(
         response: 200,
         description: 'The type.',

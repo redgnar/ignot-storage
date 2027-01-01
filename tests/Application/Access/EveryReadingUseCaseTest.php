@@ -14,6 +14,8 @@ use App\Application\Migrations\Port\FailedObjectStore;
 use App\Application\Migrations\SwitchVersion;
 use App\Application\Migrations\TryMigration;
 use App\Application\Objects\DeleteObject;
+use App\Application\Objects\FitRevision;
+use App\Application\Objects\LookBackAtDeletion;
 use App\Application\Objects\Port\AuditReader;
 use App\Application\Objects\Port\ChangeReader;
 use App\Application\Objects\Port\ObjectReader;
@@ -21,7 +23,6 @@ use App\Application\Objects\Port\ObjectRegistry;
 use App\Application\Objects\Port\PointingFieldReader;
 use App\Application\Objects\Port\RevisionReader;
 use App\Application\Objects\ReadSelection;
-use App\Application\Objects\RestoreRevision;
 use App\Application\Types\ActiveTypes;
 use App\Application\Types\ChangeType;
 use App\Application\Types\Port\TypeCatalogue;
@@ -32,7 +33,7 @@ final class EveryReadingUseCaseTest extends TestCase
     private const array READING = [AuditReader::class, ChangeReader::class, FailedObjectStore::class, FileReader::class, ObjectReader::class, ObjectRegistry::class, PointingFieldReader::class, RevisionReader::class, TypeCatalogue::class];
 
     /** Writes and migrations, the upkeep, and the second half of reading, which gets its types from the first. */
-    private const array EXEMPT = [ActiveTypes::class, AdvanceMigration::class, ChangeType::class, CheckFiles::class, CopyObjects::class, DeleteObject::class, LostTargets::class, ReadSelection::class, RestoreRevision::class, SwitchVersion::class, TryMigration::class];
+    private const array EXEMPT = [ActiveTypes::class, AdvanceMigration::class, ChangeType::class, CheckFiles::class, CopyObjects::class, DeleteObject::class, FitRevision::class, LookBackAtDeletion::class, LostTargets::class, ReadSelection::class, SwitchVersion::class, TryMigration::class];
 
     public function testAUseCaseThatReadsIsToldWhoReads(): void
     {
@@ -75,7 +76,7 @@ final class EveryReadingUseCaseTest extends TestCase
 
         // THEN
         sort($everything);
-        self::assertSame(['Application/Access/VisibleTypes.php', 'Application/Files/CheckFiles.php', 'Application/Migrations/CopyObjects.php', 'Application/Migrations/TryMigration.php', 'Application/Objects/RestoreRevision.php', 'Infrastructure/Persistence/DbalObjectRepository.php'], $everything);
+        self::assertSame(['Application/Access/VisibleTypes.php', 'Application/Files/CheckFiles.php', 'Application/Migrations/CopyObjects.php', 'Application/Migrations/TryMigration.php', 'Application/Objects/FitRevision.php', 'Application/Objects/LookBackAtDeletion.php', 'Infrastructure/Persistence/DbalObjectRepository.php'], $everything);
     }
 
     /** @return iterable<string> */

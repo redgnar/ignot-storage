@@ -61,7 +61,7 @@ final class MeasuredWriteTransactionTest extends TestCase
         $transaction = new MeasuredWriteTransaction(new class ($attempts, $isAbandoned) implements WriteTransaction {
             public function __construct(private int $attempts, private bool $isAbandoned) {}
 
-            public function run(callable $work, ?TypeName $type = null): mixed
+            public function run(callable $work, TypeName ...$types): mixed
             {
                 for ($attempt = 1; $attempt < $this->attempts; ++$attempt) {
                     $work();
@@ -76,7 +76,7 @@ final class MeasuredWriteTransactionTest extends TestCase
         }, $measures);
 
         try {
-            $transaction->run(static fn() => $measures->objects(2), $type);
+            $transaction->run(static fn() => $measures->objects(2), ...($type === null ? [] : [$type]));
         } catch (WriteInterrupted) {
             self::assertTrue($isAbandoned);
         }

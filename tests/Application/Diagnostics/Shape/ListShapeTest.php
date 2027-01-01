@@ -51,6 +51,8 @@ final class ListShapeTest extends TestCase
         yield ['some(tags in ?)', ['tags in ["a", "b", "c"]']];
         yield ['none(tags in ?)', ['tags not in ["a", "b"]']];
         yield ['none(tags != null)', ['tags == null']];
+        yield ['note contains ? and unit == ?', ['unit == "a" and note contains "secret"']];
+        yield ['not (note contains ?)', ['not (note contains "secret")']];
     }
 
     public function testTheOrderAndTheConditionOfAProfileArePartOfIt(): void

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence;
 
 use App\Application\Migrations\CopiedObjects;
+use App\Application\Migrations\FailedObjects;
 use App\Application\Migrations\Port\MigrationTables;
 use App\Application\Types\TypeGrowth;
+use App\Domain\Migrations\Migration;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Types\MajorVersion;
@@ -24,6 +26,7 @@ final readonly class DbalMigrationTables implements MigrationTables
     private ShortWaits $waits;
     private DbalGrowingTables $growing;
     private DbalTypeIndexes $indexes;
+    private SharedObjects $shared;
 
     /** @param int $seconds how long it goes on asking for a lock */
     public function __construct(private Connection $connection, int $seconds = 10)
@@ -32,6 +35,7 @@ final readonly class DbalMigrationTables implements MigrationTables
         $this->waits = new ShortWaits($connection, $seconds);
         $this->growing = new DbalGrowingTables($connection, $seconds);
         $this->indexes = new DbalTypeIndexes($connection);
+        $this->shared = new SharedObjects($connection);
     }
 
     public function prepare(Type $type, TypeDefinition $new, MajorVersion $to): void
@@ -161,6 +165,11 @@ final readonly class DbalMigrationTables implements MigrationTables
                 [ArrayParameterType::STRING],
             );
         }
+    }
+
+    public function shared(Migration $migration, TypeDefinition $new, int $limit): FailedObjects
+    {
+        return $this->shared->next($migration, $new, $limit);
     }
 
     public function complete(TypeDefinition $new, MajorVersion $to): bool

@@ -48,7 +48,7 @@ final readonly class StoreWriter
             'max_retries' => 1,
         ]);
 
-        if (!\in_array($response->getStatusCode(), [201, 204], true)) {
+        if (!\in_array($response->getStatusCode(), [200, 201, 204], true)) {
             $refusal = new StoreRefused($method . ' ' . $path, $response->getStatusCode(), $response->getContent(false));
 
             throw $refusal->status === 409 && $refusal->findings() === [] && $this->migrations->isOpen($type) ? new BeingChanged($type) : $refusal;

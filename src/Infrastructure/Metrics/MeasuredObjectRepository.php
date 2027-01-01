@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Metrics;
 
 use App\Application\Metrics\RequestMeasures;
+use App\Domain\Objects\ChangedObjects;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
@@ -29,5 +30,16 @@ final readonly class MeasuredObjectRepository implements ObjectRepository
     {
         $this->objects->save($type, $object);
         $this->measures->objects(1);
+    }
+
+    public function saveAll(ChangedObjects $objects): int
+    {
+        $changed = $this->objects->saveAll($objects);
+
+        if ($changed > 0) {
+            $this->measures->objects($changed);
+        }
+
+        return $changed;
     }
 }

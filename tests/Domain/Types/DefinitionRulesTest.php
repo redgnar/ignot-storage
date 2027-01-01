@@ -93,6 +93,43 @@ final class DefinitionRulesTest extends DefinitionTestCase
         self::assertTrue($refusal->findings->errors[0]->input);
     }
 
+    public function testItLimitsHowManyFieldsAreSearchable(): void
+    {
+        // GIVEN
+        $fields = array_map(static fn(int $number): \stdClass => self::field(['name' => 'f' . $number, 'max_length' => 255, 'searchable' => $number !== 1]), range(1, 35));
+
+        // WHEN
+        $accepted = self::parse(\array_slice($fields, 0, 33));
+        $refusal = self::assertRefused(['/fields/33/searchable definition.too_many_searchable'], self::document(['fields' => $fields]));
+
+        // THEN
+        self::assertCount(33, $accepted->fields);
+        self::assertSame('At most 32 fields can be searchable.', $refusal->findings->errors[0]->message);
+        self::assertTrue($refusal->findings->errors[0]->input);
+    }
+
+    public function testATextThatIsTooLongToSearchIsNamedWhereverItIs(): void
+    {
+        // GIVEN
+        $long = ['max_length' => 256, 'searchable' => true];
+        $inner = (array) self::field(['name' => 'a'] + $long);
+        $fields = [
+            self::field(['name' => 'place', 'kind' => 'structure', 'fields' => [$inner]]),
+            self::field(['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text'] + $long]),
+            self::field(['name' => 'parts', 'kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => [$inner]]]),
+        ];
+
+        // WHEN
+        $refusal = self::assertRefused([
+            '/fields/0/fields/0/max_length definition.too_long_to_search',
+            '/fields/1/of/max_length definition.too_long_to_search',
+            '/fields/2/of/fields/0/max_length definition.too_long_to_search',
+        ], self::document(['fields' => $fields]));
+
+        // THEN
+        self::assertSame(['A searchable text needs a max_length of at most 255.', 256], [$refusal->findings->errors[0]->message, $refusal->findings->errors[0]->input]);
+    }
+
     public function testItLimitsHowMuchTextIsFilterable(): void
     {
         // GIVEN

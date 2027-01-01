@@ -17,6 +17,7 @@ use App\Domain\Types\Field\IntegerField;
 use App\Domain\Types\Field\MaskedField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Field\TextField;
+use App\Domain\Types\Field\TextMaxLength;
 use App\Domain\Types\TypeDefinition;
 use App\Tests\Domain\Types\DefinitionTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -61,6 +62,7 @@ final class CollectionsTest extends DefinitionTestCase
         yield 'too many' => [self::integers(101, 0), 'A type has 1 to 100 fields.'];
         yield 'two of one name' => [[...self::integers(2, 0), ...self::integers(1, 0)], 'Two fields have the same name.'];
         yield 'too many filterable' => [self::integers(33, 33), 'At most 32 fields can be filterable.'];
+        yield 'too many searchable' => [self::searchable(33), 'At most 32 fields can be searchable.'];
         yield 'too much filterable text' => [[...self::texts(5), self::choice(), self::text('last', 162), ...self::integers(1, 1)], 'Filterable fields can have 1500 characters together.'];
     }
 
@@ -75,6 +77,30 @@ final class CollectionsTest extends DefinitionTestCase
         // THEN
         self::assertSame($options, iterator_to_array($collection));
         self::assertCount(200, $collection);
+    }
+
+    public function testAsManyAsAllowedAreSearchable(): void
+    {
+        self::assertCount(33, new Fields(new TextField(new FieldName('plain'), new Classification('public'), new Description('A field.')), ...self::searchable(32)));
+    }
+
+    public function testASearchableTextIsNotLong(): void
+    {
+        $this->expectExceptionObject(new ValueNotValid('A searchable text has at most 255 characters.'));
+
+        new TextField(new FieldName('a'), new Classification('public'), new Description('A field.'), maxLength: new TextMaxLength(256), searchable: true);
+    }
+
+    /** @return list<Field> */
+    private static function searchable(int $count): array
+    {
+        return array_map(static fn(int $number): Field => new TextField(
+            new FieldName('s' . $number),
+            new Classification('public'),
+            new Description('A field.'),
+            maxLength: new TextMaxLength(255),
+            searchable: true,
+        ), range(1, $count));
     }
 
     /** @param list<ChoiceOption> $options */

@@ -21,4 +21,12 @@ interface ObjectRepository
 
     /** Writes what happened to the object since it was found or created. */
     public function save(Type $type, DataObject $object): void;
+
+    /**
+     * As save(), one after another. Each new object can be pointed at from the beginning, and the changes are numbered
+     * at the end, because the other writers of a type wait from there on.
+     *
+     * @return int how many of them were changed
+     */
+    public function saveAll(ChangedObjects $objects): int;
 }

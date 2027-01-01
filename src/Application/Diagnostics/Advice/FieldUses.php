@@ -11,7 +11,7 @@ use App\Application\Diagnostics\Shape\EveryShape;
 use App\Application\Diagnostics\Shape\FieldShape;
 use App\Application\Diagnostics\Shape\ListShape;
 
-/** The fields a list names anywhere. */
+/** The fields a list names anywhere, and compares or sorts by. */
 final class FieldUses
 {
     /** @return list<FieldShape> with the condition of the profile, and without the order */
@@ -23,13 +23,15 @@ final class FieldUses
     /** @return list<string> their paths */
     public static function of(ListShape $shape): array
     {
-        $paths = array_map(static fn(FieldShape $one): string => $one->field->value, self::compared($shape));
+        // A search needs the field to be searchable, and no index of it.
+        $compared = array_filter(self::compared($shape), static fn(FieldShape $one): bool => !$one->kind->isSearch());
+        $paths = array_map(static fn(FieldShape $one): string => $one->field->value, array_values($compared));
 
         return array_values(array_unique($shape->sort === null ? $paths : [...$paths, $shape->sort->value]));
     }
 
     /** @return list<FieldShape> */
-    private static function in(?ConditionShape $shape): array
+    public static function in(?ConditionShape $shape): array
     {
         return match (true) {
             $shape instanceof FieldShape => [$shape],

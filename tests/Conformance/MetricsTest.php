@@ -140,6 +140,48 @@ final class MetricsTest extends ObjectsConformanceTestCase
     }
 
     /** What every write of a type waits for, however its SQL is written. */
+    public function testAWriteOfSeveralTypesIsOfNoneAndCountsWhatChanged(): void
+    {
+        // GIVEN
+        $this->define('ticket', [['name' => 'title', 'kind' => 'text', 'max_length' => 50]], versioned: true);
+        $this->define('note', [['name' => 'ticket', 'kind' => 'reference', 'to' => 'ticket', 'required' => true, 'on_delete' => 'cascade']], versioned: true);
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $writes = \sprintf('{"writes": [{"put": {"type": "ticket", "id": "%s", "content": {"title": "a"}}}, {"put": {"type": "note", "id": "%s", "content": {"ticket": "%1$s"}}}, {"put": {"type": "note", "id": "%s", "content": {"ticket": "%1$s"}}}]}', self::id(1), self::id(2), self::id(3));
+
+        // WHEN
+        $statuses = [
+            $this->server->answer('POST', '/writes', $writes)[0],
+            $this->server->answer('POST', '/writes', $writes)[0],
+            $this->server->answer('DELETE', '/objects/ticket/' . self::id(1))[0],
+            $this->server->answer('POST', '/objects/ticket/' . self::id(1) . '/revisions/1/restore?with=deleted')[0],
+        ];
+        $this->connection->beginTransaction();
+        $this->connection->executeStatement('UPDATE types SET last_change = last_change');
+        $statuses[] = $this->server->answer('POST', '/writes', str_replace('"a"', '"b"', $writes))[0];
+        $this->connection->rollBack();
+        $metrics = $this->shown('storage_request_duration_seconds_count{route="write_objects",status="503",type=""} 1');
+
+        // THEN
+        self::assertSame([200, 200, 204, 200, 503], $statuses);
+
+        foreach ([
+            'storage_request_duration_seconds_count{route="write_objects",status="200",type=""} 2',
+            // The second one changed nothing, and the last one was given up.
+            'storage_request_objects_sum{route="write_objects",type=""} 3',
+            'storage_request_objects_count{route="write_objects",type=""} 1',
+            'storage_request_objects_sum{route="delete_object",type="ticket"} 3',
+            'storage_request_objects_sum{route="restore_revision",type="ticket"} 3',
+            'storage_write_lock_seconds_count{type=""} 3',
+            'storage_write_lock_seconds_count{type="ticket"} 2',
+            'storage_writes_abandoned_total{type=""} 1',
+        ] as $line) {
+            self::assertStringContainsString($line . "\n", $metrics . "\n");
+        }
+
+        self::assertSame(1, preg_match('/^storage_write_lock_seconds_sum\{type=""\} (\S+)$/m', $metrics, $waited));
+        self::assertGreaterThan(4, (float) $waited[1]);
+    }
+
     public function testWaitingForTheWritesOfOtherObjectsIsMeasured(): void
     {
         // GIVEN

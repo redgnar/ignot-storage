@@ -12,6 +12,7 @@ use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
 use App\Application\Objects\Filter\ObjectFilter;
+use App\Application\Objects\Filter\TextSearch;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectQuery;
 use App\Domain\Objects\ObjectId;
@@ -40,7 +41,11 @@ final readonly class ObjectQueryCompiler
 
     public function __construct(private Connection $connection) {}
 
-    /** @return \Generator<int, QueryBuilder> with the registry columns, and those of the fields as f0, f1 and so on, or f1_0, f1_1 in a structure */
+    /**
+     * Of a page only the ids, because whole objects take much longer to sort.
+     *
+     * @return \Generator<int, QueryBuilder> for named objects with the registry columns, and those of the fields as f0, f1 and so on, or f1_0, f1_1 in a structure
+     */
     public function compile(ObjectQuery $query): \Generator
     {
         $sorted = $query->sort->field;
@@ -146,7 +151,7 @@ final readonly class ObjectQueryCompiler
             $structures[$query->sort->field->part->name->value] = $query->sort->field->part;
         }
 
-        $select = $this->from($type, $query->fields, $structures);
+        $select = $this->from($type, $query->ids === null ? null : $query->fields, $structures);
         $direction = $query->sort->descending ? 'DESC' : 'ASC';
 
         if ($query->sort->field !== null) {
@@ -172,12 +177,15 @@ final readonly class ObjectQueryCompiler
         return $select->addOrderBy($sorted instanceof StructureField ? self::alias($sorted) . '.parent_id' : 'd.id', $direction);
     }
 
-    /** @param array<string, StructureField> $structures those that are needed besides the fields */
-    private function from(Type $type, Fields $fields, array $structures): QueryBuilder
+    /**
+     * @param Fields|null $fields null for the ids alone
+     * @param array<string, StructureField> $structures those that are needed besides the fields
+     */
+    private function from(Type $type, ?Fields $fields, array $structures): QueryBuilder
     {
         $columns = [self::ACTIVE, 'o.id', ...array_map(static fn(string $column): string => 'o.' . $column, RegistryRow::COLUMNS)];
 
-        foreach ($fields as $index => $field) {
+        foreach ($fields ?? [] as $index => $field) {
             if ($field instanceof SimpleField) {
                 $columns[] = \sprintf('%s AS f%d', $this->column(new LocatedField($field)), $index);
             } elseif ($field instanceof MaskedField) {
@@ -193,17 +201,17 @@ final readonly class ObjectQueryCompiler
         }
 
         $select = $this->connection->createQueryBuilder()
-            ->select(...$columns)
+            ->select(...($fields === null ? ['d.id'] : $columns))
             ->from(self::data($type), 'd')
-            ->setParameter('type', $type->id->value)
-            ->join('d', TypeTableNames::objects($type->definition->name), 'o', 'o.id = d.id');
+            ->setParameter('type', $type->id->value);
 
         foreach ($structures as $structure) {
             $alias = self::alias($structure);
             $select->join('d', TypeTableNames::part($type->definition->name, $type->version->major, $structure->name), $alias, $alias . '.parent_id = d.id');
         }
 
-        return $select;
+        // MariaDB reads them in this order, and conditions are on the others.
+        return $select->join('d', TypeTableNames::objects($type->definition->name), 'o', 'o.id = d.id');
     }
 
     /**
@@ -254,6 +262,8 @@ final readonly class ObjectQueryCompiler
             $filter instanceof EveryFilter => $this->joined($part, $type, ' AND ', $filter->filters, $ofFew),
             $filter instanceof AnyFilter => $this->joined($part, $type, ' OR ', $filter->filters, $ofFew),
             $filter instanceof EntryFilter => $this->entry($part, $type, $filter, $ofFew),
+            // Whoever has no text does not have the part either.
+            $filter instanceof TextSearch => \sprintf($filter->contains ? "%s LIKE %s ESCAPE '!'" : "(%s LIKE %s ESCAPE '!') IS NOT TRUE", $this->column($filter->field, true), $part->createNamedParameter(SearchText::within($filter->part->value))),
             $filter instanceof FieldPresence => $this->column($filter->field) . ($filter->present ? ' IS NOT NULL' : ' IS NULL'),
             $filter instanceof FieldComparison => \sprintf('%s %s %s', $this->column($filter->field), match ($filter->operator) {
                 ComparisonOperator::Equal => '=',
@@ -296,7 +306,7 @@ final readonly class ObjectQueryCompiler
         return $part->andWhere(\sprintf('d.id %s %s', $beyond, $id), \sprintf('o.id %s %s', $beyond, $id));
     }
 
-    private function column(LocatedField $field): string
+    private function column(LocatedField $field, bool $folded = false): string
     {
         $table = match (true) {
             $field->part === null => 'd',
@@ -304,7 +314,7 @@ final readonly class ObjectQueryCompiler
             $field->part instanceof ListField => 'e',
         };
 
-        return $table . '.' . $this->connection->quoteSingleIdentifier($field->field->name->value);
+        return $table . '.' . $this->connection->quoteSingleIdentifier($folded ? TypeTableNames::folded($field->field->name) : $field->field->name->value);
     }
 
     private static function alias(StructureField $structure): string
@@ -319,7 +329,7 @@ final readonly class ObjectQueryCompiler
             return array_merge(...array_map(self::usedIn(...), $filter->filters));
         }
 
-        $structure = $filter instanceof FieldComparison || $filter instanceof FieldPresence ? $filter->field->part : null;
+        $structure = $filter instanceof FieldComparison || $filter instanceof FieldPresence || $filter instanceof TextSearch ? $filter->field->part : null;
 
         return $structure instanceof StructureField ? [$structure->name->value => $structure] : [];
     }

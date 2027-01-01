@@ -6,6 +6,7 @@ namespace App\Tests\Conformance;
 
 use App\Application\Objects\Exception\ObjectReferenced;
 use App\Application\Objects\Exception\WriteInterrupted;
+use App\Domain\Objects\ChangedObjects;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
@@ -259,6 +260,11 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
             public function save(Type $type, DataObject $object): void
             {
                 $this->objects->save($type, $object);
+            }
+
+            public function saveAll(ChangedObjects $objects): int
+            {
+                return $this->objects->saveAll($objects);
             }
 
             private function interrupt(Type $type): void

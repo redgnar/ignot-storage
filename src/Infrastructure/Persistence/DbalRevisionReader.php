@@ -20,6 +20,7 @@ use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\MinorVersion;
+use App\Domain\Types\Type;
 use App\Domain\Types\TypeRepository;
 use App\Domain\Types\TypeVersion;
 use Doctrine\DBAL\Connection;
@@ -55,7 +56,7 @@ final readonly class DbalRevisionReader implements RevisionReader
         }
 
         /** @var array{type_major: int|numeric-string, type_minor: int|numeric-string, content: string|null, created_at: string, created_by: string, restored_rev: int|numeric-string|null, migrated_rev: int|numeric-string|null}|false $row */
-        $row = $this->compiler->within($select, $type, 'r.object_id')->fetchAssociative();
+        $row = FormerColumn::mayBeGone(fn(): mixed => $this->compiler->within($select, $type, 'r.object_id')->fetchAssociative());
 
         if ($row === false) {
             return null;
@@ -70,6 +71,14 @@ final readonly class DbalRevisionReader implements RevisionReader
             RegistryRow::authorship($row['created_by'], $row['created_at']),
             self::number($row['restored_rev']),
         ), $major, $seen, $row['migrated_rev'] !== null);
+    }
+
+    public function lastDeletion(Type $type, ObjectId $id): ?RevisionNumber
+    {
+        /** @var int|numeric-string|null $number */
+        $number = $this->connection->fetchOne(\sprintf('SELECT MAX(rev) FROM %s WHERE object_id = ? AND content IS NULL', TypeTableNames::revisions($type->definition->name)), [$id->value]);
+
+        return self::number($number);
     }
 
     public function list(VisibleType $type, ObjectId $id, PageSize $size, ?RevisionNumber $before): RevisionSummaries
@@ -87,7 +96,7 @@ final readonly class DbalRevisionReader implements RevisionReader
         }
 
         /** @var list<array{rev: int|numeric-string, created_at: string, created_by: string, restored_rev: int|numeric-string|null, has_content: int|numeric-string}> $rows */
-        $rows = $this->compiler->within($query, $type, 'r.object_id')->fetchAllAssociative();
+        $rows = FormerColumn::mayBeGone(fn(): mixed => $this->compiler->within($query, $type, 'r.object_id')->fetchAllAssociative());
 
         return new RevisionSummaries(...array_map(
             static fn(array $row): RevisionSummary => new RevisionSummary(

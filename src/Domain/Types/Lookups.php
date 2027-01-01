@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Types;
 
 use App\Domain\Types\Exception\ValueNotValid;
-use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
-use App\Domain\Types\Field\SimpleField;
 use Ingot\Attribute\Constraints;
 use Ingot\Attribute\Transparent;
 
@@ -48,12 +46,7 @@ final readonly class Lookups implements \Countable, \IteratorAggregate
             $characters = 0;
 
             foreach ($lookup->fields() as $name) {
-                $field = array_find(iterator_to_array($fields), static fn(Field $field): bool => $field->name->value === $name->value);
-
-                if (!$field instanceof SimpleField || !$field->filterable) {
-                    throw new ValueNotValid(\sprintf('A lookup needs filterable fields of the type itself, and "%s" is none.', $name->value));
-                }
-
+                $field = $fields->filterable($name) ?? throw new ValueNotValid(\sprintf('A lookup needs filterable fields of the type itself, and "%s" is none.', $name->value));
                 $characters += $field->characters();
             }
 

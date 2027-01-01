@@ -299,7 +299,7 @@ Outlines, not commitments. Each gets a plan of its own when it starts.
 | 3. References ([plan](02-references.md)) | references, sub-objects, dependent objects, deletion, who points at an object, `select`, files | files get a plan of their own |
 | 4. Profiles ([plan](06-access-profiles.md)), **built** | row filters, hidden and masked fields, rules by classification, access tokens and two doors | — |
 | 5. Type evolution ([plan](08-type-changes.md)), **built** | changes in place, migrations, dry run, cutover, drift check | — |
-| 6. Extensions | chosen by real use; [wished for already](#wished-for-by-the-owner) | — |
+| 6. Extensions ([plan](09-extensions.md)) | unique values, many writes at once, fuller restoring, search by a part of a text; [others wished for](#wished-for-by-the-owner) | — |
 | 7. Diagnostics ([plan](10-diagnostics.md)) | metrics, the shapes of slow lists, a command that says what to improve | — |
 
 **Reading needs an access token since stage 4.** Whoever reaches the management door writes everything, so it is not exposed beyond trusted callers.

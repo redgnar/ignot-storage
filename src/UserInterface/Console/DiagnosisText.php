@@ -121,6 +121,7 @@ final class DiagnosisText
             Obstacle::ServedAlready => 'By the definition of the type it has the index it needs. app:types:check tells whether that is missing in the database. If not, the statistics are old, or the database has too much to do or too little memory.',
             Obstacle::FewObjects => \sprintf('There are fewer than %s objects, so no lookup is missing. The database is slow for another reason.', Words::number(AdviseOnType::FEW_OBJECTS)),
             Obstacle::InsideAPart => \sprintf('No lookup serves it as a whole: "%s" is inside a structure or a list, and a lookup has only fields of the type itself.', $advice->condition),
+            Obstacle::PartOfAText => \sprintf('No index finds a part of a text, so "%s" reads the texts one after another. Another condition on a filterable field that few objects meet makes it faster, and so does the order of the ids, on MariaDB above all.', $advice->condition),
             Obstacle::NotOneValue => \sprintf('No lookup serves it as a whole: it finds objects by one value of each field, and "%s" is another condition.', $advice->condition),
             Obstacle::RangeInOtherOrder => \sprintf('No lookup serves it as a whole: "%s" is a range, and the list is in another order. In the order of that field it could be fast.', $advice->condition),
             Obstacle::TooManyFields => \sprintf('No lookup serves it as a whole: it compares more than %d fields with one value.', ComparedFields::MAX),

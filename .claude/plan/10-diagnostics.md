@@ -158,7 +158,6 @@ What block 3 has to know:
 - **The time of a run is kept by a listener for all commands**, and by the two that go on by themselves. A command of the store that is missing in the list fails a test. A command nobody needs is not missed: one for files without a type that has files, one for tokens before one has ended, one for migrations before one waits.
 - After an update the commands that run once a day are missed until they have run. That is true: the store does not know better.
 - **A migration that is blocked, or breaks off whenever it is tried, is in the list too**, though its command runs.
-- **The order of `unique` and `contains` of stage 6**: both have one place here, `AdviseOnType::neededFilterable()` and `ComparisonKind`.
 
 The proof, on PostgreSQL with the register of the example and its lookup for contracts taken away. The generated contracts were copied with other ids and ends until there were enough. The list is that of the contracts of a unit with one status by their end, asked 50 times: for 25 units, active ones and drafts.
 
@@ -177,6 +176,13 @@ Found by the second review, in block 2:
 - **A type whose last shape had to leave the memory of a worker was not marked**, so this block could have called a used lookup unused. What had to go is now handed over by type and version.
 - **The counts were also tried after `/health`**, which took 5 s with the database away. They wait for a request that asked the database. That a worker asks its connection before every request is from before, and stays: with a frozen database `/health` waits for that.
 - An empty `SLOW_REQUEST_SECONDS` refused every request. It counts as not set.
+
+What stage 6 changed here, when it was merged into this branch:
+
+- **`contains` has a reason of its own, `part_of_a_text`.** "It is not one value" would be true, and would not say that the texts are read one after another and what makes that faster. It does not count as a use of `filterable`, because it needs none.
+- **The fields of `unique` have to stay `filterable`**, and a list that compares all of them with one value needs no lookup: its index leaves one object at most.
+- **`saveAll()` says how many objects it changed.** One request writes several, and some of them are as they were. Nobody else knows that without reading them again, and their contents would not fit in the memory together.
+- **`/writes` has no `type` in the metrics**, like every address that names none. To name each of its types would count one request several times.
 
 Found by the review of this block:
 

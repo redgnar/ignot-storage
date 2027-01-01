@@ -13,6 +13,7 @@ use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
@@ -24,7 +25,7 @@ final readonly class WriteObjectAction
     #[Route('/objects/{type}/{id}', name: 'write_object', requirements: ['type' => TypeName::PATTERN], defaults: Door::MANAGEMENT_ONLY, methods: ['PUT'])]
     #[OA\Put(
         summary: 'Creates an object, or replaces its content.',
-        description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards.',
+        description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards. It is 409 when another object has a value that only one can have. With "restore=true" it also brings back a deleted object of a versioned type, unless it was erased.',
     )]
     #[OA\Parameter(name: 'id', in: 'path', required: true, description: 'A UUID of version 7, chosen by the caller.', schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Parameter(
@@ -60,9 +61,13 @@ final readonly class WriteObjectAction
     #[OA\Response(response: 415, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 422, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
-    public function __invoke(TypeName $type, WriteObjectRequest $request): Response
-    {
-        $written = ($this->writeObject)($type, $request->id, $request->document, $request->caller, $request->expected);
+    public function __invoke(
+        TypeName $type,
+        WriteObjectRequest $request,
+        #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
+        WriteObjectQuery $query = new WriteObjectQuery(),
+    ): Response {
+        $written = ($this->writeObject)($type, $request->id, $request->document, $request->caller, $request->expected, $query->restores());
         $revision = ['Object-Revision' => (string) $written->revision->value];
 
         if (!$written->created) {

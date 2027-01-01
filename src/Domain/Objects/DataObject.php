@@ -42,21 +42,26 @@ final class DataObject
     /**
      * The same content changes nothing, whatever revision was expected: a write may be sent again.
      *
+     * @param bool $restore whether it may bring a deleted object back. An erased one it never does
+     *
      * @throws ObjectIsDeleted
      * @throws UnexpectedRevision
      */
-    public function change(ObjectContent $content, Authorship $authorship, ?ExpectedRevision $expected = null): void
+    public function change(ObjectContent $content, Authorship $authorship, ?ExpectedRevision $expected = null, bool $restore = false): void
     {
-        if ($this->content === null) {
+        $wasDeleted = $this->content === null;
+
+        if ($wasDeleted && (!$restore || $this->erased)) {
             throw ObjectIsDeleted::of($this->id);
         }
 
-        if ($this->content->equals($content)) {
+        if ($this->content?->equals($content) === true) {
             return;
         }
 
         $expected?->check($this->revision);
-        $this->events[] = new ObjectChanged($authorship, $this->replaceContent($content, $authorship));
+        $fields = $this->replaceContent($content, $authorship);
+        $this->events[] = $wasDeleted ? new ObjectRestored($authorship, $fields, null, true) : new ObjectChanged($authorship, $fields);
     }
 
     /**
@@ -107,6 +112,12 @@ final class DataObject
         $expected?->check($this->revision);
         $this->erased = true;
         $this->events[] = new ObjectErased($authorship, $this->removeContent($authorship));
+    }
+
+    /** Whether it was created and not saved yet. */
+    public function isNew(): bool
+    {
+        return ($this->events[0] ?? null) instanceof ObjectCreated;
     }
 
     /** Each event is given out once. */

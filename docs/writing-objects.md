@@ -54,13 +54,57 @@ How they are read: [`reading-objects.md`](reading-objects.md#revisions).
 ### Restoring
 
 `POST /objects/{type}/{id}/revisions/{revision}/restore` gives an object the content of one of its revisions. It needs a
-`Caller-Identity`, takes an `Expected-Revision`, and has no body.
+`Caller-Identity`, takes an `Expected-Revision`, and has no body. It answers `200` and names [what its deletion did to others](#restoring-what-was-deleted-together).
 
 - **It is a change like any other**, with a new revision number. No later revision is removed.
 - **It can always be undone**: the state it replaces is a revision too.
 - Restoring what the object already holds changes nothing.
 - **A revision from before a [migration](type-definition.md#migrating-a-type)** is restored as the migration made it, when it was the newest one then and no other migration has followed. Any other is restored as it was written, if that fits the type as it is now. When it does not, and a former migration made something of it that fits, that is taken.
 - **No value comes back under the name of another field.** When migrations have swapped two names, or removed a field and used its name again, each such value is a finding `object.other_field`, and nothing is restored. A field that was renamed and renamed back is the same one.
+
+### Restoring what was deleted together
+
+A [deletion](#deleting) can take other objects along and clear references. A restore brings back the one object, and names every other one that is not as it was before the last deletion:
+
+```json
+{
+  "not_restored": [
+    {
+      "type": "contract",
+      "ids": ["0195c1a2-7b3e-7f10-9c44-000000000001"],
+      "code": "restore.not_asked",
+      "message": "They were deleted with it, and \"with=deleted\" brings them back."
+    }
+  ]
+}
+```
+
+**`POST …/restore?with=deleted` undoes the last deletion of the object**: what was deleted because of it comes back, and the references it cleared are set again. It works also when the object itself is back already, and repeating it changes nothing.
+
+| Code | The objects |
+|---|---|
+| `restore.not_asked` | were deleted with it; `with=deleted` brings them back |
+| `restore.reference_not_asked` | lost a reference; `with=deleted` sets it again |
+| `restore.erased` | were erased |
+| `restore.changed_since` | were changed, migrated or deleted again after the deletion, and are left as they are |
+| `restore.nothing_kept` | are of a type that is not `versioned` |
+| `restore.without_owner` | depend on one that did not come back |
+| `restore.not_known` | there is neither a `type` nor `ids`: the object was deleted by a version of the store that did not keep this |
+
+- **All of it comes back, or nothing.** What is in the table above is left out and named. Anything else in the way is `409`, and each of its `errors` names the `type` and the `id` of the object and points into its former content: it does not fit the type any more, points at an object that is not there, or has a unique value that the object in `ids` has now.
+- **Only what depends on the object comes back**, not what it depends on itself: restore that first.
+- **Each object that a request names for deletion is a deletion of its own**, with what it takes along, also in [`POST /writes`](#several-objects-at-once).
+- **An object that lost references in two deletions** gets back what it lost in the last one. For the other one it has been changed since.
+- **Each object has a change of its own**, `restore` for one that comes back and `update` for one that gets a reference again.
+- It is refused with `409` when it would change more than 1000 objects, when the others have more than 100 000 values together or 16 MiB of content, or when it is not known what the deletion did. Then restore them one by one.
+
+### Writing a deleted object again
+
+`PUT /objects/{type}/{id}?restore=true` brings a deleted object back with the content that is sent, for instance when its last revision does not fit the type any more. An `Expected-Revision` is compared with the revision of the deletion, and the operation in the audit is `restore`.
+
+- An object that is not deleted is written as without the parameter, and one that is not there is created. So the request can be sent again.
+- **An erased object and one of a type that is not `versioned` stay `410`.**
+- What was deleted with it can follow: `restore?with=deleted` of the revision the object is at.
 
 ## Deleting
 
@@ -77,7 +121,7 @@ How they are read: [`reading-objects.md`](reading-objects.md#revisions).
 - `GET /objects/{type}/{id}/referrers` names what points at an object, field by field, with the `on_delete` of each and the first 10 `ids`.
 - **A deletion is a change like any other**, with a revision number, and in a versioned type a revision, one without content.
 - **The id is never used again.** From then on a read and a write of the object answer `410`.
-- **Restoring a revision brings the object back**, but not what was deleted with it or the references that were cleared. Only a versioned type has any, so in another type a deletion is final.
+- **Restoring a revision brings the object back**, and [what was deleted with it](#restoring-what-was-deleted-together) when that is asked for. Only a versioned type has any, so in another type a deletion is final.
 
 **`DELETE …?erase=true` erases**: the content of every revision goes too, and what a [migration](type-definition.md#migrating-a-type) keeps of it for a while, also of what is deleted with the object. Nothing brings them back. It also works on an object that was deleted
 before. The type has to be `erasable`, otherwise the answer is `409`. What stays is when the object changed and who changed it, and in
@@ -91,6 +135,79 @@ an audited type the names of the fields.
 - **A change of the target is not a change of what points at it**: neither gets a new revision for the other.
 - Restoring a revision checks its references again. When a target is no longer there, the answer is `409`, and each finding points into the content of
   the revision.
+
+## Unique values
+
+A type can say that [no two of its objects share a value](type-definition.md#unique-values). A write that would take the value of another object is `409`:
+
+```json
+{
+  "status": 409,
+  "title": "Conflict",
+  "detail": "The object \"0195c1a2-7b3e-7f10-9c44-000000000002\" cannot have this content: other objects have values of it that are unique.",
+  "errors": [
+    {
+      "pointer": "/number",
+      "ids": ["0195c1a2-7b3e-7f10-9c44-000000000001"],
+      "code": "object.value_taken",
+      "message": "The object \"0195c1a2-7b3e-7f10-9c44-000000000001\" has the same value in \"number\"."
+    }
+  ]
+}
+```
+
+- **Every value that is taken is named**, once everything else in the document is right. `ids` has the object that has it. Of fields that are unique together, the pointer names the first.
+- **Of two writes at the same moment one wins**, and the other gets this answer.
+- **A deleted object gives its values back.** Restoring it, or an older revision, is `409` in the same way when another object has taken them.
+- To hand a value over, write the object that gives it up first, alone or [in the same request](#several-objects-at-once).
+
+## Several objects at once
+
+`POST /writes` puts and deletes objects of any types together, and **all of it is kept, or nothing**. It needs a `Caller-Identity`.
+
+```json
+{
+  "writes": [
+    {"put": {
+      "type": "customer",
+      "id": "0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11",
+      "content": {"email": "anna@example.com", "status": "active"},
+      "expected_revision": 4
+    }},
+    {"delete": {"type": "customer", "id": "0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b12"}}
+  ]
+}
+```
+
+- **Every write obeys the rules it has alone**: the whole content, `expected_revision`, `on_delete`. Each object is named once.
+- **References are checked against the state after all the writes.** An object can point at one that is made beside it, and one can be deleted when everything that pointed at it is led elsewhere in the same request.
+- **An object that is put has the content that was sent**, whatever is deleted beside it: the deletion neither takes it along nor clears its references. When that content points at something the request deletes, that is a finding `object.no_such_target`.
+- **The answer is `200`** with the `type`, the `id` and the `revision` of each object in `writes`, in the order sent. What a deletion took along or cleared is in the [changes](reading-objects.md#what-changed-since).
+- **Sending it again changes nothing**, like every write.
+- **They are saved in the order sent.** What the deletions take along or clear comes right after the first of them.
+- **A [unique value](#unique-values) is free for the writes after the one that gives it up**, and not for those before it. So two objects cannot swap theirs in one request. That is one finding, at the first of them: for the second the value is free. What a deletion takes along gives its values back with the first deletion.
+- **At most 1000 objects are named or changed**, those a deletion takes along or clears included. The request has at most 4 MiB and 100 000 values, and so many can the contents have that it replaces, deletes or clears.
+- **A file still belongs to the first object that names it.** It cannot be handed to another one here either.
+- Erasing, restoring and uploading are not among the writes.
+
+A refusal names everything that is wrong, each finding with its place in the request, such as `/writes/3/put/content/number`. It is `409` when only what is stored is in the way, and `422` as soon as one finding is about the request:
+
+| Status | Finding | At, inside the `put` or `delete` |
+|---|---|---|
+| `409` | `object.deleted`: it was deleted before | `/id` |
+| `409` | `object.unexpected_revision` | `/expected_revision` |
+| `409` | `object.referenced`, with the `type`, the `field` and up to 10 `ids` of what points at it, or at what would be deleted with it | `/id` |
+| `409` | `object.type_is_migrating` | `/type` |
+| `409` | `object.value_taken`, with the object that has the value in `ids` | its place in `/content` |
+| `422` | `object.no_such_type` | `/type` |
+| `422` | `object.not_found`: there is nothing to delete | `/id` |
+| `422` | `writes.repeated_object`, `writes.not_one_write`, `writes.no_content` | `/id`, the write itself, `/content` |
+| `422` | `object.value_taken`: two of the writes want the same value, and `ids` has the other object | its place in `/content` |
+| `422` | everything a content is refused for alone | its place in `/content` |
+
+References and files are looked up once everything else is right, and unique values after them. A `409` without findings says that too many objects or values would change, or that a deletion would reach a type that is being migrated.
+
+**Others wait for a large request** when they write the same objects, and for its end also when they write others of the same types. [How long](architecture.md#many-writes-at-once).
 
 ## Files
 
@@ -145,7 +262,7 @@ What the table says, within the limits the definition sets for the field.
 |---|---|
 | `400` | the body is not JSON; the id or a header is missing or malformed |
 | `404` | there is no such type; for a restore or a deletion, no such object or revision |
-| `409` | the type is being [migrated](type-definition.md#the-job), or one whose objects the deletion would change; the id of a file belongs to another one; a revision is to be restored, and the type is not versioned, or its content points at an object that is not there, does not fit the type any more, or is gone; an object to be deleted is pointed at, would take too many others with it, or is to be erased and its type is not `erasable` |
+| `409` | the type is being [migrated](type-definition.md#the-job), or one whose objects the deletion would change; the id of a file belongs to another one; a revision is to be restored, and the type is not versioned, or its content points at an object that is not there, does not fit the type any more, or is gone; what was deleted with an object is to be restored, and something is in the way, it is too much or not known; an object to be deleted is pointed at, would take too many others with it, or is to be erased and its type is not `erasable` |
 | `410` | the object was deleted, or the file removed |
 | `412` | the object is not at the expected revision |
 | `413` | the document or the file is too large |

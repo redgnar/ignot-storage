@@ -80,6 +80,9 @@ final class AdviseOnTypeTest extends TestCase
     #[TestWith(['unit == 1', 'payment.times', 'inside_a_part', 'payment.times'])]
     #[TestWith(["status == 'a' and unit == 1 and year == 2 and name == 'x'", '', 'too_many_fields', null])]
     #[TestWith(["name == 'a' and title == 'b' and status == 'a'", 'code', 'too_long', null])]
+    #[TestWith(["title contains 'a'", '', 'part_of_a_text', 'title contains ?'])]
+    #[TestWith(["status == 'a' and unit != 1 and title contains 'a'", 'ends_on', 'part_of_a_text', 'title contains ?'])]
+    #[TestWith(["status == 'a' or not (title contains 'a')", 'payment.times', 'part_of_a_text', '(not (title contains ?) or status == ?)'])]
     public function testWhereNoLookupServesAllOfItNoneIsProposed(string $filter, string $sort, string $why, ?string $condition): void
     {
         // WHEN
@@ -88,6 +91,43 @@ final class AdviseOnTypeTest extends TestCase
         // THEN
         self::assertSame([[$why, $condition]], self::obstacles($advice));
         self::assertNull($advice->toSend);
+    }
+
+    public function testAListOfOneUniqueObjectNeedsNoLookup(): void
+    {
+        // GIVEN
+        $list = $this->shape("status == 'a' and unit == 1 and year == 2", 'ends_on');
+
+        // THEN
+        self::assertSame([['served_already', null]], self::obstacles($this->advise(self::type(unique: '[["unit", "year"]]'), $list)));
+        self::assertSame([], self::obstacles($this->advise(self::type(unique: '[["unit", "code"]]'), $list)));
+    }
+
+    public function testWhatIsUniqueHasToBeFilterable(): void
+    {
+        // GIVEN
+        $this->since = '2026-12-01';
+
+        // WHEN
+        $advice = $this->advise(self::type(unique: '[["unit", "year"], ["code"]]'), $this->shape("status == 'a'", 'ends_on', typical: 0.01));
+
+        // THEN
+        self::assertSame(['name', 'title', 'tags', 'payment.times'], array_map(static fn(FieldPath $one): string => $one->value, $advice->unusedFields));
+    }
+
+    public function testASearchUsesNoIndex(): void
+    {
+        // GIVEN
+        $this->since = '2026-12-01';
+
+        // WHEN
+        $advice = $this->advise(self::type('[{"equal": ["title"], "sort": "unit"}]'), $this->shape("title contains 'a' and unit == 1", '', typical: 0.01));
+
+        // THEN
+        self::assertCount(1, $advice->unusedLookups);
+        self::assertCount(1, $advice->lists);
+        self::assertSame([], $this->advise(self::type(without: 'title'), $this->shape("title contains 'a'", ''))->lists);
+        self::assertSame([], $this->advise(self::type(notSearchable: 'title'), $this->shape("title contains 'a'", ''))->lists);
     }
 
     public function testTheConditionOfAProfileIsAPartOfTheList(): void
@@ -359,7 +399,7 @@ final class AdviseOnTypeTest extends TestCase
         return implode(',', (array) ($lookup['equal'] ?? [])) . '|' . implode((array) ($lookup['sort'] ?? []));
     }
 
-    private static function type(string $lookups = '[]', string $without = '', string $notFilterable = '', string $created = '2026-01-01'): Type
+    private static function type(string $lookups = '[]', string $without = '', string $notFilterable = '', string $created = '2026-01-01', string $unique = '[]', string $notSearchable = ''): Type
     {
         $fields = [];
 
@@ -370,7 +410,7 @@ final class AdviseOnTypeTest extends TestCase
             'year' => ['kind' => 'integer'],
             'code' => ['kind' => 'text', 'max_length' => 200],
             'name' => ['kind' => 'text', 'max_length' => 255],
-            'title' => ['kind' => 'text', 'max_length' => 255],
+            'title' => ['kind' => 'text', 'max_length' => 255, 'searchable' => $notSearchable !== 'title'],
         ] as $name => $more) {
             if ($name !== $without) {
                 $fields[] = ['name' => $name, 'filterable' => $name !== $notFilterable] + $more;
@@ -385,6 +425,7 @@ final class AdviseOnTypeTest extends TestCase
             'description' => 'A contract.',
             'fields' => array_map(static fn(array $field): array => $field + ['classification' => 'public', 'description' => 'One.'], $fields),
             'lookups' => json_decode($lookups, flags: \JSON_THROW_ON_ERROR),
+            'unique' => json_decode($unique, flags: \JSON_THROW_ON_ERROR),
         ], \JSON_THROW_ON_ERROR)), new \DateTimeImmutable($created));
         $type->activate();
 
