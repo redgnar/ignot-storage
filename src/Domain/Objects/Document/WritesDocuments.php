@@ -36,9 +36,7 @@ final readonly class WritesDocuments
     /** @throws WritesNotValid */
     public function parse(string $json): ObjectWrites
     {
-        $values = ObjectContentParser::countValues($json);
-
-        if ($values > self::MAX_VALUES) {
+        if (ObjectContentParser::countValues($json) > self::MAX_VALUES) {
             throw new WritesNotValid(ErrorReport::of(new MappingError(JsonPointer::root(), 'object.too_many_values', \sprintf('The writes have at most %d values together.', self::MAX_VALUES))));
         }
 
@@ -55,7 +53,7 @@ final readonly class WritesDocuments
 
         foreach ($document->writes as $index => $one) {
             $at = JsonPointer::fromSegments(['writes', $index]);
-            $object = $one->put ?? $one->delete;
+            $object = $one->put === null ? $one->delete : $one->put;
 
             if ($object === null || ($one->put !== null && $one->delete !== null)) {
                 $findings[] = new MappingError($at, 'writes.not_one_write', 'A write is an object with one member: "put" or "delete".');
@@ -69,14 +67,13 @@ final readonly class WritesDocuments
                 $findings[] = new MappingError($at->append('id'), 'writes.repeated_object', 'Each object is written once.', $object->id->value);
             }
 
-            $named[$object->type->value][$object->id->value] = true;
+            $named[$object->type->value][$object->id->value] = $object->id;
             $expected = $object->expectedRevision === null ? null : new ExpectedRevision($object->expectedRevision);
 
             if ($one->put === null) {
                 $writes[] = ObjectWrite::delete($object->type, $object->id, $expected);
             } elseif (isset($contents[$index])) {
-                // Only together can they have that many.
-                if ($values > ObjectContent::MAX_VALUES && ObjectContentParser::countValues((string) json_encode($contents[$index]->raw())) > ObjectContent::MAX_VALUES) {
+                if (ObjectContentParser::countValues((string) json_encode($contents[$index]->raw())) > ObjectContent::MAX_VALUES) {
                     $findings[] = new MappingError($at->append('content'), 'object.too_many_values', \sprintf('A document has at most %d values.', ObjectContent::MAX_VALUES));
                 }
 
@@ -89,12 +86,12 @@ final readonly class WritesDocuments
         return $findings === [] ? new ObjectWrites(...$writes) : throw self::refused(...$findings);
     }
 
-    /** @return array<int, JsonNode> by the place of the write; they are not in the document afterwards */
+    /** @return array<JsonNode> by the place of the write; they are not in the document afterwards */
     private function takeContents(mixed $sent): array
     {
         $contents = [];
 
-        foreach ($sent instanceof \stdClass && \is_array($sent->writes ?? null) ? array_values($sent->writes) : [] as $index => $write) {
+        foreach ($sent instanceof \stdClass && \is_array($sent->writes ?? null) ? $sent->writes : [] as $index => $write) {
             $put = $write instanceof \stdClass ? $write->put ?? null : null;
 
             if (!$put instanceof \stdClass) {

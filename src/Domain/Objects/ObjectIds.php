@@ -35,7 +35,7 @@ final readonly class ObjectIds implements \Countable, \IteratorAggregate
 
     public function with(self $others): self
     {
-        return new self(...array_values($this->ids), ...array_values($others->ids));
+        return new self(...array_merge($this->ids, $others->ids));
     }
 
     /** @param TypeName $type of these objects */

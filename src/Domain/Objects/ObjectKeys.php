@@ -36,17 +36,17 @@ final readonly class ObjectKeys implements \Countable
 
     public function types(): TypeNames
     {
-        return new TypeNames(...array_map(static fn(array $keys): TypeName => array_first($keys)->type, array_values($this->keys)));
+        return new TypeNames(...array_map(static fn(array $keys): TypeName => array_first($keys)->type, $this->keys));
     }
 
     public function idsOf(TypeName $type): ObjectIds
     {
-        return new ObjectIds(...array_map(static fn(ObjectKey $key): ObjectId => $key->id, array_values($this->keys[$type->value] ?? [])));
+        return new ObjectIds(...array_map(static fn(ObjectKey $key): ObjectId => $key->id, $this->keys[$type->value] ?? []));
     }
 
     public function with(self ...$others): self
     {
-        return new self(...$this->all(), ...array_merge(...array_map(static fn(self $keys): array => $keys->all(), array_values($others))));
+        return new self(...$this->all(), ...array_merge(...array_map(static fn(self $keys): array => $keys->all(), $others)));
     }
 
     public function without(self $others): self

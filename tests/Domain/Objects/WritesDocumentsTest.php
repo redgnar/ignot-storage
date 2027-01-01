@@ -192,6 +192,7 @@ final class WritesDocumentsTest extends TestCase
         // THEN
         self::assertSame(3, $refused);
         self::assertCount(1000, iterator_to_array(new ObjectWrites(...array_map($delete, range(1, 1000)))));
+        self::assertSame([0, 1], array_keys(iterator_to_array(new ObjectWrites(...['b' => $delete(1), 'a' => $delete(2)]))));
         self::assertCount(1, iterator_to_array(new ObjectWrites($delete(1))));
     }
 
