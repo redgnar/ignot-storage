@@ -1,0 +1,43 @@
+{% extends '_form.html.twig' %}
+{% import 'form.html.twig' as form %}
+{% block fields %}
+    {{ form.pick('kind', 'Kind', {person: 'person', company: 'company'}, values.kind ?? '', messages) }}
+    {{ form.text('name', 'Last name, or name of the company', values.name ?? '', messages) }}
+    {{ form.text('first_name', 'First name', values.first_name ?? '', messages) }}
+    {{ form.text('born_on', 'Born on', values.born_on ?? '', messages, 'date') }}
+    {{ form.text('tax_number', 'Tax number', values.tax_number ?? '', messages) }}
+    {{ form.text('email', 'E-mail', values.email ?? '', messages) }}
+    {{ form.pick('unit', 'Unit', units, values.unit ?? '', messages, names) }}
+    {{ form.pick('contact', 'Contact', employees, values.contact ?? '', messages, names) }}
+    {{ form.text('known_since', 'Known since', values.known_since ?? '', messages, 'date') }}
+
+    <fieldset id="phones"><legend>Phones</legend>{{ form.why('phones', messages) }}
+        {% for row in 0..(values.phones ?? [])|length + 1 %}
+            <div class="row">
+                {{ form.text('phones/' ~ row ~ '/number', 'Number', values.phones[row].number ?? '', messages) }}
+                {{ form.text('phones/' ~ row ~ '/note', 'Note', values.phones[row].note ?? '', messages) }}
+            </div>
+        {% endfor %}
+    </fieldset>
+
+    <fieldset id="tags"><legend>Tags</legend>{{ form.why('tags', messages) }}
+        <div class="row">
+        {% for row in 0..(values.tags ?? [])|length + 2 %}
+            {{ form.text('tags/' ~ row, 'Tag', values.tags[row] ?? '', messages) }}
+        {% endfor %}
+        </div>
+    </fieldset>
+
+    <fieldset id="relations"><legend>Other counterparties this one has to do with</legend>{{ form.why('relations', messages) }}
+        {% for row in 0..(values.relations ?? [])|length %}
+            {% set relation = values.relations[row] ?? {} %}
+            <div class="row">
+                {{ form.pick('relations/' ~ row ~ '/kind', 'They are the', {owner: 'owner', subsidiary: 'subsidiary', guarantor: 'guarantor', subcontractor: 'subcontractor'}, relation.kind ?? '', messages) }}
+                {{ form.pick('relations/' ~ row ~ '/other', 'Who', found[row] ?? {}, relation.other ?? '', messages, names) }}
+                {{ form.text('relations/' ~ row ~ '/find', 'Look for a name that begins with', relation.find ?? '', messages) }}
+                {{ form.text('relations/' ~ row ~ '/since', 'Since', relation.since ?? '', messages, 'date') }}
+            </div>
+        {% endfor %}
+    </fieldset>
+    <p class="empty">A row that is emptied goes. After saving there are empty ones for more.</p>
+{% endblock %}

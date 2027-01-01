@@ -4,6 +4,7 @@
 {% block main %}
     {% set sort = parameters.get('sort', 'name') %}
     <h1>Counterparties</h1>
+    <p><a href="{{ path('new', {section: 'counterparties'}) }}">New counterparty</a></p>
     <form>
         {% if parameters.get('sort') %}<input type="hidden" name="sort" value="{{ parameters.get('sort') }}">{% endif %}
         <label>Name begins with <input name="name" value="{{ parameters.get('name') }}"></label>

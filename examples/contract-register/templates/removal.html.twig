@@ -1,0 +1,38 @@
+{% extends 'base.html.twig' %}
+{% import 'macros.html.twig' as show %}
+{% set erase = removal.value == 'erase' %}
+{% set heading = (erase ? 'Erase ' : 'Delete ') ~ subject.name ~ '?' %}
+{% block title %}{{ heading }}{% endblock %}
+{% macro objects(groups) %}
+    <ul>{% for group in groups %}{% for id, name in group.names %}<li>{% if group.type in ['counterparty', 'contract'] %}<a href="{{ path(group.type, {id: id}) }}">{{ name }}</a>{% else %}{{ name }}{% endif %}</li>{% endfor %}{% if group.names|length == 10 %}<li>There may be more.</li>{% endif %}{% endfor %}</ul>
+{% endmacro %}
+{% block main %}
+    <h1>{{ heading }}</h1>
+    {% if reasons %}<div class="notice" role="alert"><p>Nothing is {{ erase ? 'erased' : 'deleted' }}:</p><ul>{% for reason in reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div>{% endif %}
+    {% if kept_by %}
+        <p>It cannot be {{ erase ? 'erased' : 'deleted' }} as long as these point at it:</p>
+        {{ _self.objects(kept_by) }}
+    {% endif %}
+    {% if go_along %}
+        <p>These go along with it, and do not come back with it:</p>
+        {{ _self.objects(go_along) }}
+    {% endif %}
+    {% if lose_it %}
+        <p>These stay, and do not name it any more:</p>
+        {{ _self.objects(lose_it) }}
+    {% endif %}
+    {% if subject.erased or (not erase and not subject.current) %}
+        <p class="notice">It is {{ subject.erased ? 'erased' : 'deleted' }} already.</p>
+    {% elseif not kept_by %}
+        {% if erase %}
+            <p class="notice"><strong>This cannot be undone.</strong> Every revision loses its content, also in what goes along or was deleted along with it before. Nothing is left but who changed it and when.</p>
+        {% else %}
+            <p>It can be brought back from its history.</p>
+        {% endif %}
+        <form method="post">
+            <input type="hidden" name="revision" value="{{ subject.revision }}">
+            <button>{{ erase ? 'Erase it for good' : 'Delete it' }}</button>
+        </form>
+    {% endif %}
+    <p><a href="{{ path('history', {section: subject.section.value, id: subject.id}) }}">Its history</a>{% if subject.current %} · <a href="{{ path(subject.section.type.value, {id: subject.id}) }}">Leave it as it is</a>{% endif %}</p>
+{% endblock %}

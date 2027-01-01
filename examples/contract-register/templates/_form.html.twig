@@ -1,0 +1,42 @@
+{% extends 'base.html.twig' %}
+{% import 'macros.html.twig' as show %}
+{% block title %}{{ block('heading') }}{% endblock %}
+{% block main %}
+    <h1>{% block heading %}{{ revision == 0 ? 'New' : 'Change the' }} {{ section.type.value }}{% endblock %}</h1>
+    {% if notice == 'nobody' %}
+        <p class="notice" role="alert">Nothing is saved yet, because it is not known who you are. <a href="{{ path('employee') }}" target="_blank">Choose it in another tab</a>, and then save here.</p>
+    {% elseif notice == 'deleted' %}
+        <p class="notice" role="alert">Nothing is saved: somebody has deleted it. <a href="{{ path('history', {section: section.value, id: id}) }}" target="_blank">Restore it from its history</a>, and then save here.</p>
+    {% endif %}
+    {% if conflict %}
+        {% set changed = conflict.current.changed %}
+        <div class="notice" role="alert">
+            <p><strong>Nothing is saved yet.</strong> {{ writers[changed.by] }} changed the {{ section.type.value }} on {{ show.moment(changed.at) }}, while this form was open.
+                What they changed is in the form now, except where you changed the same. Look at it, and save again.</p>
+            {% if conflict.differences %}<div class="table"><table>
+                <thead><tr><th>Field</th><th>It was</th><th>It is now</th><th>In the form</th></tr></thead>
+                <tbody>
+                {% for one in conflict.differences %}
+                    <tr>
+                        <td>{{ show.words(one.field)|capitalize }}</td>
+                        <td>{{ show.value(one.before, names) }}</td>
+                        <td>{{ show.value(one.theirs, names) }}</td>
+                        <td>{% if one.typedToo %}<strong>yours: {{ show.value(one.typed, names) }}</strong>{% else %}theirs{% endif %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>{% endif %}
+        </div>
+    {% endif %}
+    {% if findings %}
+        <div class="notice" role="alert">
+            <p>Nothing is saved yet:</p>
+            <ul>{% for finding in findings %}<li><a href="#{{ finding.pointer|slice(1) }}">{{ finding.place|capitalize }}</a>: {{ finding.message }}</li>{% endfor %}</ul>
+        </div>
+    {% endif %}
+    <form class="edit" method="post" action="{{ path('save', {section: section.value, id: id}) }}">
+        <input type="hidden" name="revision" value="{{ revision }}">
+        {% block fields %}{% endblock %}
+        <p><button>Save</button> <a href="{{ revision == 0 ? path(section.value) : path(section.type.value, {id: id}) }}">Leave without saving</a></p>
+    </form>
+{% endblock %}

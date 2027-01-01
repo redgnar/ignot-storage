@@ -1,0 +1,28 @@
+{% extends 'base.html.twig' %}
+{% import 'macros.html.twig' as show %}
+{% block title %}History of {{ subject.name }}{% endblock %}
+{% block main %}
+    <h1>History of {{ subject.name }}</h1>
+    {% if subject.current %}
+        <p><a href="{{ path(subject.section.type.value, {id: subject.id}) }}">What it is now</a></p>
+    {% elseif subject.erased %}
+        <p class="notice">It is erased. Nothing is left but who changed it and when.</p>
+    {% else %}
+        <p class="notice">It is deleted. An earlier revision can be restored. <a href="{{ path('removal', {section: subject.section.value, id: subject.id, removal: 'erase'}) }}">Erase it for good</a></p>
+    {% endif %}
+    <div class="table"><table>
+        <thead><tr><th>Revision</th><th>When, UTC</th><th>Who</th><th>What</th><th>Fields</th></tr></thead>
+        <tbody>
+        {% for entry in history.entries %}
+            <tr>
+                <td>{% if entry.hasContent %}<a href="{{ path('revision', {section: subject.section.value, id: subject.id, number: entry.revision}) }}">{{ entry.revision }}</a>{% else %}{{ entry.revision }}{% endif %}</td>
+                <td>{{ show.moment(entry.changed.at) }}</td>
+                <td>{{ writers[entry.changed.by] }}</td>
+                <td>{{ entry.operation }}{{ entry.restoredFrom ? ' of revision ' ~ entry.restoredFrom }}</td>
+                <td>{{ show.words(entry.fields|join(', ')) }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    {% if history.nextRevision %}<p><a rel="next" href="{{ path('history', {section: subject.section.value, id: subject.id, revision: history.nextRevision, change: history.nextChange}) }}">Older ones</a></p>{% endif %}
+{% endblock %}

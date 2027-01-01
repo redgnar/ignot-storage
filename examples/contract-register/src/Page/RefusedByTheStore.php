@@ -25,7 +25,7 @@ final readonly class RefusedByTheStore
             $event->setResponse(new Response($this->twig->render('refused.html.twig', ['status' => 503, 'reasons' => ['The store does not answer. Is it running?']]), 503));
         }
 
-        if ($refusal instanceof StoreRefused && \in_array($refusal->status, [400, 404, 410, 503], true)) {
+        if ($refusal instanceof StoreRefused && ($refusal->status < 500 || $refusal->status === 503)) {
             $event->setResponse(new Response($this->twig->render('refused.html.twig', ['status' => $refusal->status, 'reasons' => $refusal->reasons()]), $refusal->status));
         }
     }

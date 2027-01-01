@@ -19,8 +19,54 @@ final class StoreRefused extends \RuntimeException
     {
         $problem = json_decode($this->answer, true);
         $problem = \is_array($problem) ? $problem : [];
-        $errors = \is_array($problem['errors'] ?? null) ? $problem['errors'] : [];
+        $messages = array_column($this->errors(), 'message');
 
-        return array_values(array_filter([...array_map(static fn(mixed $error): mixed => \is_array($error) ? $error['message'] ?? null : null, $errors), ...$errors === [] ? [$problem['detail'] ?? null] : []], is_string(...)));
+        return array_values(array_filter($messages === [] ? [$problem['detail'] ?? null] : $messages, is_string(...)));
+    }
+
+    /** @return list<Finding> what is wrong with the content that was sent */
+    public function findings(): array
+    {
+        $findings = [];
+
+        foreach ($this->errors() as $error) {
+            if (\is_string($error['pointer'] ?? null) && \is_string($error['message'] ?? null)) {
+                $findings[] = new Finding($error['pointer'], $error['message']);
+            }
+        }
+
+        return $findings;
+    }
+
+    /** @return list<Referrers> what keeps an object from being deleted */
+    public function referrers(): array
+    {
+        $referrers = [];
+
+        foreach ($this->errors() as $error) {
+            if (($error['code'] ?? null) === 'object.referenced') {
+                $answer = Answer::read($error);
+                $referrers[] = new Referrers(ObjectType::from($answer->text('type')), $answer->text('field'), 'refuse', $answer->texts('ids'));
+            }
+        }
+
+        return $referrers;
+    }
+
+    /** Whether nothing but the filter was wrong, such as a value its field cannot have. */
+    public function isAboutTheFilter(): bool
+    {
+        $errors = $this->errors();
+
+        return $this->status === 400 && $errors !== [] && array_all($errors, static fn(array $error): bool => ($error['parameter'] ?? null) === 'filter');
+    }
+
+    /** @return list<array<mixed>> */
+    private function errors(): array
+    {
+        $problem = json_decode($this->answer, true);
+        $errors = \is_array($problem) ? $problem['errors'] ?? null : null;
+
+        return \is_array($errors) ? array_values(array_filter($errors, is_array(...))) : [];
     }
 }
