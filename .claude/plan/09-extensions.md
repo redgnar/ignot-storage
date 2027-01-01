@@ -113,7 +113,7 @@ One pull request for the whole stage.
   After an interrupted change it stays like that until the change, or the former definition, is sent again. `app:types:check` shows the index as `Left`.
 - **Duplicates are looked for twice**: before anything is touched, and when the index cannot be built because a value came to be shared meanwhile. Indexes built by then go at once, or the former definition would refuse what it allows. A value that was shared for a moment only does not end the change: three attempts.
 - **PostgreSQL leaves an index half built** when it finds a duplicate, and by its documentation such an index can go on refusing values. It is dropped before the answer.
-- **On PostgreSQL a unique index can go before the switch**, as a lookup does: when it is taken away and its three texts get longer than an index can hold. Broken off there, the former definition misses its index until something is sent again. MariaDB has room for three texts of 255, because the index is without the id.
+- **On PostgreSQL a unique index can go before the switch**, as a lookup does: when it is taken away and its three texts get longer than an index can hold. Broken off there, right before the switch, the former definition misses its index until something is sent again. MariaDB has room for three texts of 255, because the index is without the id.
 - **Each value is named, not each object**: the answer of `PUT /types/{name}` has up to 10 values, each with how many objects share it and the first 10 ids.
 - **Another `unique` is a minor version**, unlike other lookups: it says which objects there can be.
 - **A migration compares the objects when all are copied**, in the new tables, so values that only the steps make equal are found. All of the objects that share one fail, each with another one named, in portions of 5000. One that fails for another reason has no new content, so it is not compared yet.
@@ -121,7 +121,11 @@ One pull request for the whole stage.
 - **The pointer of several fields names the first of them**, and the message all.
 - **The two orders `["a", "b"]` and `["b", "a"]` are the same rule**, and both in one definition are refused.
 - **Measured with a million objects** (`MillionUniqueTest`, on a shared development machine): one field becomes unique in 1.3 to 1.8 s on all three databases, two fields together in 2 to 3 s, and in 17 s on MariaDB. A change refused for its duplicates takes up to 2 s.
-  A portion of a migration's duplicates takes up to 2 s, and 12 to 28 s on MariaDB. Each portion groups the whole table again, so a migration with hundreds of thousands of them is slow there; one without any pays once.
+  In a migration, 100 000 objects that share a value fail in 4 s on PostgreSQL, 27 s on MariaDB and 2 s on SQLite, a million of them in 33, 72 and 13 s.
+- **A migration looks for shared values once**, after the review. Each portion used to group the whole table again, which would have been more than an hour for a million duplicates on MariaDB. What is found stands in a temporary table of the connection, and the portions are read from it.
+  A portion takes up to 0.5 s and is a transaction of its own. After a kill the search is made again, without those that are recorded already.
+- **A refused change gives the former definition back what it took**, after the review. Unique indexes of it are not dropped before nothing can refuse the change any more: in the moments without them, two writers could have stored the same value. Other indexes and the columns are made again.
+- **Names in a query that no field can have** begin with `_`. Fields called `one`, `other` and `objects` broke the search for shared values, found by the review.
 
 ### Block 4
 
