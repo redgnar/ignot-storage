@@ -75,8 +75,10 @@ final readonly class ChangeType
             try {
                 $this->indexes->build($definition, $major);
             } catch (ValuesShared $refusal) {
-                // What was built already would refuse objects that the definition allows.
+                // What was built already would refuse objects that the definition allows, and what made room for it is missed.
                 $this->indexes->dropOthers($former, $major);
+                $this->tables->prepare(new TypeGrowth($former, $former, $major, $growth->since, $keepsFiles));
+                $this->indexes->build($former, $major);
 
                 throw $refusal;
             }

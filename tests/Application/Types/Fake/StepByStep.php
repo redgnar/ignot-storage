@@ -52,6 +52,8 @@ final class StepByStep implements GrowingTables, TypeIndexes
         $this->step('build', (string) \count($definition->fields));
 
         if ($this->shared === 'meanwhile') {
+            $this->shared = null;
+
             throw ValuesShared::in($definition->name, new SharedValues());
         }
     }

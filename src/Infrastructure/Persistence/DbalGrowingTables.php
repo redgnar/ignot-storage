@@ -61,7 +61,7 @@ final readonly class DbalGrowingTables implements GrowingTables
 
             if ($former->hasTable($name)) {
                 $present = $this->table($name);
-                $this->adapt($name, $table, $longest[$name] ?? []);
+                $this->adapt($name, $table, $longest[$name] ?? [], false);
                 $fields = array_filter($searchable[$name] ?? [], static fn(FieldName $field): bool => $present->hasColumn($field->value) && !$present->hasColumn(TypeTableNames::folded($field)));
 
                 if ($fields !== []) {
@@ -79,6 +79,7 @@ final readonly class DbalGrowingTables implements GrowingTables
 
     public function switch(TypeGrowth $growth, callable $save): void
     {
+        $this->outgrow($growth);
         $since = $this->foldBesideOthers($growth);
         $this->waits->transaction(function () use ($growth, $save, $since): void {
             new TypeGate($this->connection)->close($growth->new->name);
@@ -90,6 +91,19 @@ final readonly class DbalGrowingTables implements GrowingTables
 
             $save();
         });
+    }
+
+    /** Does what takes an index that the former definition has its unique values by, now that nothing refuses the change any more. */
+    private function outgrow(TypeGrowth $growth): void
+    {
+        $former = $this->schema->of($growth->former, $growth->major, $growth->keepsFiles);
+        $longest = TypeSchema::longestTexts($growth->new, $growth->major);
+
+        foreach ($this->schema->of($growth->new, $growth->major, $growth->keepsFiles)->getTables() as $table) {
+            if ($former->hasTable(self::nameOf($table))) {
+                $this->adapt(self::nameOf($table), $table, $longest[self::nameOf($table)] ?? [], true);
+            }
+        }
     }
 
     public function finish(TypeDefinition $definition, MajorVersion $major): void
@@ -170,10 +184,13 @@ final readonly class DbalGrowingTables implements GrowingTables
         }
     }
 
-    /** @param array<string, int> $longest how many characters a text can have, by its column */
-    private function adapt(string $name, Table $wanted, array $longest): void
+    /**
+     * @param array<string, int> $longest how many characters a text can have, by its column
+     * @param bool $withUnique whether what is unique by the former definition may lose its index
+     */
+    private function adapt(string $name, Table $wanted, array $longest, bool $withUnique): void
     {
-        $this->dropOutgrown($this->table($name), $wanted, $longest);
+        $this->dropOutgrown($this->table($name), $wanted, $longest, $withUnique);
         $present = $this->table($name);
         $platform = $this->connection->getDatabasePlatform();
         $together = [];
@@ -190,6 +207,10 @@ final readonly class DbalGrowingTables implements GrowingTables
             $before = $present->getColumn($columnName);
             $type = $this->widerType($before, $column, $longest[$columnName] ?? 0);
             $loosened = $before->getNotnull() && !$column->getNotnull();
+
+            if (!$withUnique && ($longest[$columnName] ?? 0) > TextMaxLength::MAX_FILTERABLE && $this->isUnique($present, $columnName)) {
+                continue;
+            }
 
             if (($longest[$columnName] ?? 0) > TextMaxLength::MAX_FILTERABLE && $platform instanceof PostgreSQLPlatform) {
                 $this->dropIndexesWith($present, $columnName);
@@ -220,7 +241,7 @@ final readonly class DbalGrowingTables implements GrowingTables
      *
      * @param array<string, int> $longest how many characters a text can have, by its column
      */
-    private function dropOutgrown(Table $present, Table $wanted, array $longest): void
+    private function dropOutgrown(Table $present, Table $wanted, array $longest, bool $withUnique): void
     {
         $platform = $this->connection->getDatabasePlatform();
 
@@ -230,7 +251,7 @@ final readonly class DbalGrowingTables implements GrowingTables
 
         foreach ($present->getIndexes() as $index) {
             // MariaDB has room for the longest texts that are unique, because their index is without the id.
-            $canOutgrow = TypeTableNames::isOfALookup($index->getName()) || ($platform instanceof PostgreSQLPlatform && TypeTableNames::isUnique($index->getName()));
+            $canOutgrow = TypeTableNames::isOfALookup($index->getName()) || ($withUnique && $platform instanceof PostgreSQLPlatform && TypeTableNames::isUnique($index->getName()));
             $characters = array_sum(array_map(static fn(string $column): int => $longest[$column] ?? 0, $index->getUnquotedColumns()));
 
             if ($canOutgrow && !$wanted->hasIndex($index->getName()) && $characters > Lookups::MAX_CHARACTERS) {
@@ -405,6 +426,11 @@ final readonly class DbalGrowingTables implements GrowingTables
         return $this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform
             ? array_map(fn(string $index): string => 'DROP INDEX ' . $this->quoted($index), $this->indexesWith($table, $column))
             : [];
+    }
+
+    private function isUnique(Table $table, string $column): bool
+    {
+        return array_any($this->indexesWith($table, $column), TypeTableNames::isUnique(...));
     }
 
     /** @return list<string> */

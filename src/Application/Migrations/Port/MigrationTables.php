@@ -6,6 +6,7 @@ namespace App\Application\Migrations\Port;
 
 use App\Application\Migrations\CopiedObjects;
 use App\Application\Migrations\FailedObjects;
+use App\Domain\Migrations\Migration;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Types\MajorVersion;
@@ -31,9 +32,9 @@ interface MigrationTables
 
     /**
      * The next of the copied objects that share values which are unique in the new version, and are not among the failed ones yet.
-     * It is for the time when all objects are copied.
+     * It is for the time when all objects are copied, and is asked again and again until there is none.
      */
-    public function shared(TypeDefinition $new, MajorVersion $to, int $limit): FailedObjects;
+    public function shared(Migration $migration, TypeDefinition $new, int $limit): FailedObjects;
 
     /**
      * Builds one thing the new tables still miss.

@@ -69,7 +69,8 @@ final readonly class DbalTypeIndexes implements TypeIndexes
             $missing = array_diff_key($wanted, array_flip(array_column($present, 0)));
 
             if (\count($present) + \count($missing) > self::MOST) {
-                $present = $this->dropUnwanted($table, $present, $wanted);
+                // The unique ones are few enough to stay, and without them objects would come to share values.
+                $present = $this->dropUnwanted($table, $present, $wanted, false);
             }
 
             foreach ($missing as $columns => $name) {
@@ -114,12 +115,13 @@ final readonly class DbalTypeIndexes implements TypeIndexes
     /**
      * @param array<string, array{string, bool}> $present
      * @param array<string, string> $wanted
+     * @param bool $withUnique whether those that refuse values go too
      *
      * @return array<string, array{string, bool}> those that stay
      */
-    private function dropUnwanted(string $table, array $present, array $wanted): array
+    private function dropUnwanted(string $table, array $present, array $wanted, bool $withUnique = true): array
     {
-        $staying = array_filter($present, static fn(array $index): bool => isset($wanted[$index[0]]));
+        $staying = array_filter($present, static fn(array $index, string $name): bool => isset($wanted[$index[0]]) || (!$withUnique && TypeTableNames::isUnique($name)), \ARRAY_FILTER_USE_BOTH);
 
         foreach (array_keys(array_diff_key($present, $staying)) as $name) {
             $this->drop($table, $name);

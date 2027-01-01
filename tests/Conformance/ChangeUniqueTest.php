@@ -14,6 +14,7 @@ use App\Domain\Types\UniqueFields;
 use App\Infrastructure\Persistence\DbalTypeIndexes;
 use App\Infrastructure\Persistence\PresentIndexes;
 use App\Infrastructure\Persistence\TypeTableNames;
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
@@ -74,6 +75,85 @@ final class ChangeUniqueTest extends ObjectsConformanceTestCase
         self::assertSame([[2, 2, [20, 21]], [2, 2, [22, 23]], [2, 2, [24, 25]], [2, 2, [26, 27]], [2, 2, [28, 29]], [2, 2, [30, 31]], [2, 2, [32, 33]], [2, 2, [34, 35]], [2, 2, [36, 37]], [2, 2, [38, 39]]], $shared);
         self::assertSame([[0, 12, range(1, 10)], [0, 2, [20, 21]]], \array_slice($this->shared([['number']]), 0, 2));
         self::assertSame([$before, '1.0'], [$this->tables('contract'), $this->type('contract')->version->toString()]);
+    }
+
+    /** They are words that the search for shared values needs itself. */
+    public function testFieldsOfAnyNameCanBeUnique(): void
+    {
+        // GIVEN
+        $names = ['one', 'other', 'objects', 'g', 'd', 'g0', 'o0', 's'];
+        $fields = array_map(static fn(string $name): array => ['name' => $name, 'kind' => 'integer', 'filterable' => true], $names);
+        $this->define('contract', $fields);
+        $this->store(1, '{"one":1,"other":2,"objects":3,"g":4,"d":5,"g0":6,"o0":7,"s":8}');
+        $this->store(2, '{"one":1,"other":2,"objects":3,"g":4,"d":5,"g0":6,"o0":7,"s":8}');
+        $unique = array_map(static fn(string $name): array => [$name], $names);
+
+        // WHEN
+        $shared = $this->shared($unique, $fields);
+        $this->delete($this->connection, 'contract', 2);
+        $version = $this->change($unique, $fields);
+
+        // THEN
+        self::assertSame([array_map(static fn(int $rule): array => [$rule, 2, [1, 2]], range(0, 7)), '1.1'], [$shared, $version]);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $longer
+     * @param list<list<string>> $was
+     */
+    #[TestWith([[['name' => 'a', 'kind' => 'text', 'max_length' => 255, 'filterable' => true], ['name' => 'b', 'kind' => 'text', 'max_length' => 255, 'filterable' => true], ['name' => 'c', 'kind' => 'text', 'max_length' => 255, 'filterable' => true]], [['a', 'b', 'c']]])]
+    #[TestWith([[['name' => 'a', 'kind' => 'text', 'max_length' => 1000], ['name' => 'b', 'kind' => 'text', 'max_length' => 200, 'filterable' => true], ['name' => 'c', 'kind' => 'text', 'max_length' => 255, 'filterable' => true]], [['a']]])]
+    public function testARefusedChangeLeavesTheFormerIndexesAsTheyWere(array $longer, array $was): void
+    {
+        // GIVEN
+        $text = ['kind' => 'text', 'max_length' => 200, 'filterable' => true];
+        $number = ['name' => 'd', 'kind' => 'integer', 'filterable' => true];
+        $this->define('contract', [['name' => 'a'] + $text, ['name' => 'b'] + $text, ['name' => 'c'] + $text, $number], unique: $was, lookups: [['equal' => ['a', 'b', 'c']]]);
+        $this->store(1, '{"a":"a","b":"b","c":"c","d":1}');
+        $before = $this->tables('contract');
+        $unique = null;
+
+        // WHEN
+        $shared = $this->shared([['d']], [...$longer, $number], $this->indexes(before: function () use (&$unique): void {
+            // Whoever writes at the same moment is refused by the index alone.
+            $unique = $this->unique();
+            $this->store(2, '{"a":"other","b":"b","c":"c","d":1}');
+        }));
+
+        // THEN
+        self::assertSame([array_map(static fn(array $fields): string => implode(',', $fields), $was), [[0, 2, [1, 2]]]], [$unique, $shared]);
+        self::assertTrue($this->isTaken('{"a":"a","b":"b","c":"c","d":2}'));
+        self::assertSame($before, $this->tables('contract'));
+    }
+
+    /** More than MariaDB has on a table, as long as both definitions have theirs. */
+    public function testWhatIsUniqueStaysSoWhileManyIndexesAreReplaced(): void
+    {
+        // GIVEN
+        $names = array_map(static fn(int $number): string => 'f' . $number, range(1, 32));
+        $fields = array_map(static fn(string $name): array => ['name' => $name, 'kind' => 'integer', 'filterable' => true], $names);
+        $unique = static fn(int $from): array => array_map(static fn(string $name): array => [$name, 'f32'], \array_slice($names, $from, 8));
+        $lookups = static fn(int $from): array => array_map(static fn(string $name): array => ['equal' => [$name, 'f31', 'f32']], \array_slice($names, $from, 8));
+        $this->define('contract', $fields, unique: $unique(0), lookups: $lookups(0));
+        $this->store(1, '{"f1":1,"f16":1,"f32":1}');
+        $before = $this->tables('contract');
+        $breaking = DriverManager::getConnection(['wrapperClass' => BreakingConnection::class] + $this->connection->getParams());
+        $missing = [];
+        $breaking->beforeEach = function () use (&$missing, $unique): void {
+            $missing = [...$missing, ...array_diff(array_map(static fn(array $fields): string => implode(',', $fields), $unique(0)), $this->unique())];
+        };
+
+        // WHEN
+        try {
+            $this->changeType(self::definitionOf('contract', $fields, unique: $unique(8), lookups: $lookups(8)), $breaking, indexes: $this->indexes(before: fn() => $this->write($breaking, 'contract', 2, '{"f16":1,"f32":1}'), connection: $breaking));
+            self::fail('It was accepted.');
+        } catch (ValuesShared) {
+        }
+
+        // THEN
+        $breaking->close();
+        self::assertSame($before, $this->tables('contract'));
+        self::assertSame([], $missing);
     }
 
     public function testAValueThatComesToBeSharedMeanwhileIsFoundToo(): void
@@ -327,9 +407,9 @@ final class ChangeUniqueTest extends ObjectsConformanceTestCase
      * @param (\Closure(): mixed)|null $after what happens when the indexes are there, and the definition is still the former one
      * @param (\Closure(): mixed)|null $switched what happens before the former indexes go
      */
-    private function indexes(?\Closure $before = null, ?\Closure $after = null, ?\Closure $switched = null): TypeIndexes
+    private function indexes(?\Closure $before = null, ?\Closure $after = null, ?\Closure $switched = null, ?Connection $connection = null): TypeIndexes
     {
-        return new readonly class (new DbalTypeIndexes($this->connection), $before, $after, $switched) implements TypeIndexes {
+        return new readonly class (new DbalTypeIndexes($connection ?? $this->connection), $before, $after, $switched) implements TypeIndexes {
             public function __construct(private TypeIndexes $indexes, private ?\Closure $before, private ?\Closure $after, private ?\Closure $switched) {}
 
             public function refuseSharedValues(TypeDefinition $definition, MajorVersion $major): void
