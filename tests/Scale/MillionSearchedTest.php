@@ -43,9 +43,12 @@ final class MillionSearchedTest extends ObjectsConformanceTestCase
         $this->fill();
 
         // WHEN
+        // That of the kernel keeps every statement for its profiler.
+        $connection = $this->otherConnection();
         $start = microtime(true);
-        $this->changeType(self::definitionOf('contract', self::fields(true)));
+        $this->changeType(self::definitionOf('contract', self::fields(true)), $connection);
         self::measured('three fields become searchable', '', $start);
+        $connection->close();
 
         // THEN
         $list = $this->listObjects(self::reader($this->connection, 60));
