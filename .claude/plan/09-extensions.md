@@ -1,0 +1,104 @@
+# 09 — extensions: unique values, search, many writes at once, fuller restoring
+
+**Status: proposed.** Requirements: [`docs/prd.md`](../../docs/prd.md), stage 6: "chosen by what real use has asked for". How a block is executed is in `CLAUDE.md`, "Executing a plan".
+
+**The scope is a proposal of the agent.** The owner was asked what to build, left the question open and said to go on. These four are what the example application could not do properly. Anything can be taken out: only block 3 uses something from another one, block 2.
+
+Done when the example gives no contract a number another one has, hands a counterparty over in one step, finds a name by a part of it, and brings a deleted counterparty back with everything that was deleted with it.
+
+## 1. Unique values
+
+Two people who save at the same moment can give one number to two contracts. Whoever looks first and writes then cannot prevent it, only the store can.
+
+```json
+"unique": [["number"], ["unit", "file_number"]]
+```
+
+- **Each entry names 1 to 3 `filterable` fields of the type itself** that no two objects may have the same values in. At most 8 entries.
+- **Who has no value in one of the fields is not compared**, so any number of contracts can be without a number.
+- **The comparison is exact**, as in a filter: `A-1` and `a-1` are two numbers.
+- **A write that takes a value somebody has is `409`**, with the finding `object.value_taken` at the field and the id of the object that has it. That is safe to say, because only trusted applications write.
+- **A deleted object gives its values back.** Restoring it is `409` when another one has taken them.
+- **It can be added to a type that has objects** with `PUT /types/{name}`. When some of them share a value, nothing changes and the answer names up to 10 such groups. Taking one away is in place too.
+- **A migration can add one or change its fields.** Objects that share a value are then among the failed ones, and the migration is `blocked`.
+
+A unique index of the database does the work, so it holds for every writer, whatever server it uses.
+
+## 2. Many writes at once
+
+Handing a counterparty over means writing it and its contracts. A failure in the middle leaves half of them behind.
+
+```http
+POST /writes
+
+{"writes": [
+  {"put":    {"type": "counterparty", "id": "0195…c1", "content": {"…": "…"}, "expected_revision": 4}},
+  {"put":    {"type": "contract", "id": "0195…a1", "content": {"…": "…"}}},
+  {"delete": {"type": "counterparty", "id": "0195…c2"}}
+]}
+```
+
+- **All of it is kept, or nothing.** The objects can be of several types. Each of them is named once.
+- **Every write obeys the rules it has alone**: the whole content, `expected_revision`, `on_delete`. A refusal has every finding, such as `/writes/3/put/content/number`.
+- **References are checked against the state after all the writes.** An object can point at one that is made beside it, and one can be deleted when everything that pointed at it is led elsewhere in the same request.
+- **The answer is `200` with the revision of each object.** Each has its own revision and its own entry in the audit and in the changes.
+- **Sending it again changes nothing**, like every write.
+- **At most 1000 objects change**, those a deletion takes along included, and the request has at most 4 MiB.
+- **They are saved in the order sent.** So whoever gives a unique value up stands before whoever takes it. Two objects cannot swap theirs in one request.
+
+## 3. Fuller restoring
+
+Restoring a counterparty brings back the counterparty alone. What was deleted with it stays deleted, references that were cleared stay empty, and nothing says so. An object deleted before a migration often cannot come back at all.
+
+- **`POST …/revisions/{revision}/restore?with=deleted`** also brings back what the same deletion took along and sets the references it cleared. Everything or nothing, within the limits of block 2.
+- **What somebody has dealt with since is left alone**: an object that was erased, and one that was changed after its reference was cleared. The answer names them, and it names them without `with=deleted` too, so nobody takes a part for the whole.
+- **The store has to remember which changes belong to one deletion.** It does not today. So this works for deletions made after the upgrade; for earlier ones the answer says that it is not known. Only objects of `versioned` types can come back, as now.
+- **`PUT /objects/{type}/{id}?restore=true` brings a deleted object back with content that is sent.** It is the way out when its last revision does not fit the type any more: read the revision, correct what is named, send it. Without the parameter a deleted object stays `410`, so no program brings one back by accident. An erased one never comes back.
+
+## 4. Search by a part of a text
+
+A filter compares whole values, so `Kowalski Transport` is not found by `kowal`.
+
+```
+name contains 'kowal' and status == 'active'
+```
+
+- **A text field says `"searchable": true`**, up to 255 characters, also in a structure or a list. It can be switched on and off in place.
+- **Neither case nor accents matter**: `lodz` finds `Łódź`, and `żółw` finds `Zolw`. For each such field the store keeps a second column with the folded text, by rules of its own and not of the database, so all three find the same.
+- **It is a condition like the others**, joined with `and`, `or` and `not`, and it works in the filter of an access profile. A hidden or masked field cannot be searched, as it cannot be filtered by.
+- **There is no index for it.** Measured with 1.5 million texts of about 30 characters, a fragment that few have, from memory:
+
+  | PostgreSQL | MariaDB | SQLite |
+  |---|---|---|
+  | 0.2 s | 0.9 s | 0.5 s |
+
+  A trigram index brought PostgreSQL to 3 ms, for 151 MB and 17 seconds of building. MariaDB has none, and a table of our own would hold some 30 rows for each text. That is not worth it at this size. Far above it, or when the table does not fit into memory, the limit of five seconds answers `503`.
+
+## Decided here, unless the owner objects
+
+- **A taken value is `409` and not `422`**: the document is right, and only the state of the store is in its way.
+- **Upgrading needs nothing from the operator but the usual migration of the database.** Types without the new options are read and written as before.
+- **All servers are updated before the first type uses `unique` or `searchable`**, as for stage 5: an older one would not fill the folded column.
+
+## Blocks
+
+1. **Unique values**: definition, index, refusal, change in place, migration, `app:types:check`.
+2. **Many writes at once**: `POST /writes`, locks in one order for everybody, measured with writers beside it.
+3. **Fuller restoring**: what belongs to one deletion, `with=deleted`, `PUT …?restore=true`.
+4. **Search**: the folded column, `contains`, profiles, filling the column for objects that are there.
+5. **Proof**: the example uses all four; 1.5 million contracts on PostgreSQL and MariaDB; a review by three reviewers.
+
+One pull request for the whole stage.
+
+## What it gives up
+
+- **A large request holds up other writers of the same types** until it is committed. How long is measured in block 2; when 1000 objects take too long, the limit gets lower.
+- **More than 1000 objects are not handed over in one step.** In the example one counterparty has about 2500 contracts, so that takes several requests, each of them whole.
+- **Each searchable field takes its space twice.**
+
+## Deliberately left out
+
+- Results ordered by how well they match, typing errors, and words in another form. That is the work of a search engine.
+- Unique values in a structure or a list, or across types.
+- Restoring and uploading files in `POST /writes`, and writes chosen by a filter instead of by their ids.
+- **The other candidates**: filters through a reference, counts and sums, [HTTP caching](07-http-caching.md), archiving, tools for AI agents, a second protocol, pinned references, an expected version for types and profiles. None of them is in the way of these four.
