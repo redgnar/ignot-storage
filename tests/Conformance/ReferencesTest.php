@@ -146,9 +146,25 @@ final class ReferencesTest extends ObjectsConformanceTestCase
         } catch (RevisionNotRestorable $refusal) {
             // THEN
             self::assertSame(['/customer'], self::pointers($refusal->findings));
+            self::assertStringContainsString('write it as the content of the object', $refusal->getMessage());
         }
 
         self::assertSame(4, $this->restore('order', 11, 2, 'anna', '13:00:00'));
+    }
+
+    /** It is answered 410 to every write, so there is no advice to write something else. */
+    public function testOfADeletedObjectNobodyIsToldToWriteIt(): void
+    {
+        // GIVEN
+        $this->write($this->connection, 'order', 11, self::json(customer: 1));
+        $this->delete($this->connection, 'order', 11);
+        $this->markDeleted('customer', 1);
+
+        // THEN
+        $this->expectExceptionObject(new \RuntimeException('Revision 1 cannot be restored: its content cannot be written as it is, because of what is named here. The object is deleted, so it takes no other content either.'));
+
+        // WHEN
+        $this->restore('order', 11, 1, 'anna', '13:00:00');
     }
 
     public function testATargetCannotBeDeletedWhileItIsPointedAt(): void

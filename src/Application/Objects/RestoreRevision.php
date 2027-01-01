@@ -68,13 +68,14 @@ final readonly class RestoreRevision
             $written = $this->revisions->find($everything, $id, $number) ?? throw RevisionNotFound::of($id, $number);
             $migrated = $written->hasMigrated ? $this->revisions->find($everything, $id, $number, RevisionContent::Migrated) : null;
             $before = $object->revision;
+            $isDeleted = $object->content === null;
 
             // It holds that already, though a migration may have made something else of it than what was written.
             if ($object->content !== null && $before->value === $number->value) {
                 return $before;
             }
 
-            $object->restore($this->fitting($type, $written, $migrated), new Authorship($caller, $this->clock->now()), $expected);
+            $object->restore($this->fitting($type, $written, $migrated, $isDeleted), new Authorship($caller, $this->clock->now()), $expected);
 
             if ($object->revision === $before) {
                 return $before;
@@ -83,7 +84,7 @@ final readonly class RestoreRevision
             $findings = ($this->saveObject)($type, $object);
 
             if (!$findings->isEmpty()) {
-                throw RevisionNotRestorable::for($number, $findings);
+                throw RevisionNotRestorable::for($number, $findings, $isDeleted);
             }
 
             return $object->revision;
@@ -95,21 +96,21 @@ final readonly class RestoreRevision
      *
      * @throws RevisionNotRestorable
      */
-    private function fitting(Type $type, SeenRevision $written, ?SeenRevision $migrated): ObjectRevision
+    private function fitting(Type $type, SeenRevision $written, ?SeenRevision $migrated, bool $isDeleted): ObjectRevision
     {
         if ($migrated === null) {
-            return $this->now($type, $written);
+            return $this->now($type, $written, $isDeleted);
         }
 
         if ($migrated->major->value === $type->version->major->value) {
-            return $this->now($type, $migrated);
+            return $this->now($type, $migrated, $isDeleted);
         }
 
         try {
-            return $this->now($type, $written);
+            return $this->now($type, $written, $isDeleted);
         } catch (RevisionNotRestorable $refusal) {
             try {
-                return $this->now($type, $migrated);
+                return $this->now($type, $migrated, $isDeleted);
             } catch (RevisionNotRestorable) {
                 throw $refusal;
             }
@@ -121,7 +122,7 @@ final readonly class RestoreRevision
      *
      * @throws RevisionNotRestorable
      */
-    private function now(Type $type, SeenRevision $seen): ObjectRevision
+    private function now(Type $type, SeenRevision $seen, bool $isDeleted): ObjectRevision
     {
         $revision = $seen->revision;
 
@@ -136,11 +137,11 @@ final readonly class RestoreRevision
         try {
             $content = ObjectContentParser::parse($type->definition->fields, $revision->content->toJson());
         } catch (ObjectNotValid $refusal) {
-            throw RevisionNotRestorable::for($revision->number, ErrorReport::of(...$others->errors, ...$refusal->findings->errors));
+            throw RevisionNotRestorable::for($revision->number, ErrorReport::of(...$others->errors, ...$refusal->findings->errors), $isDeleted);
         }
 
         return $others->isEmpty()
             ? new ObjectRevision($revision->number, $content, $revision->authorship, $revision->restoredFrom)
-            : throw RevisionNotRestorable::for($revision->number, $others);
+            : throw RevisionNotRestorable::for($revision->number, $others, $isDeleted);
     }
 }
