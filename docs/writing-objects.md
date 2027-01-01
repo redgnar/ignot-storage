@@ -141,7 +141,7 @@ A type can say that [no two of its objects share a value](type-definition.md#uni
 - **The answer is `200`** with the `type`, the `id` and the `revision` of each object in `writes`, in the order sent. What a deletion took along or cleared is in the [changes](reading-objects.md#what-changed-since).
 - **Sending it again changes nothing**, like every write.
 - **They are saved in the order sent.** What the deletions take along or clear comes right after the first of them.
-- **A [unique value](#unique-values) is free for the writes after the one that gives it up**, and not for those before it. So two objects cannot swap theirs in one request. What a deletion takes along gives its values back with the first deletion.
+- **A [unique value](#unique-values) is free for the writes after the one that gives it up**, and not for those before it. So two objects cannot swap theirs in one request. That is one finding, at the first of them: for the second the value is free. What a deletion takes along gives its values back with the first deletion.
 - **At most 1000 objects are named or changed**, those a deletion takes along or clears included. The request has at most 4 MiB and 100 000 values, and so many can the contents have that it replaces, deletes or clears.
 - **A file still belongs to the first object that names it.** It cannot be handed to another one here either.
 - Erasing, restoring and uploading are not among the writes.
