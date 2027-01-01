@@ -9,8 +9,70 @@ http:
   address: 0.0.0.0:8000
   # In MB, above the largest file the service accepts itself.
   max_request_size: 65
+  middleware: [http_metrics]
   pool:
     num_workers: 4
+
+# How the workers hand over what they measured. Whoever reaches it controls RoadRunner.
+rpc:
+  listen: ${RPC_ADDRESS:-tcp://127.0.0.1:6001}
+
+service:
+  upkeep_metrics:
+    command: "php bin/console app:metrics:upkeep --every=30"
+    env:
+      RR_RPC: ${RPC_ADDRESS:-tcp://127.0.0.1:6001}
+
+metrics:
+  # Neither door, and it asks nobody who they are. It shows the names of the types.
+  address: ${METRICS_ADDRESS:-127.0.0.1:9180}
+  collect:
+    storage_request_duration_seconds:
+      type: histogram
+      help: "How long a worker was busy with a request."
+      labels: [route, type, status]
+      buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
+    storage_database_seconds_total:
+      type: counter
+      help: "How much of that was the database."
+      labels: [route, type]
+    storage_database_queries_total:
+      type: counter
+      help: "How many queries that took."
+      labels: [route, type]
+    storage_request_objects:
+      type: histogram
+      help: "How many objects a page had, or a request changed."
+      labels: [route, type]
+      buckets: [0, 1, 10, 50, 100, 500, 1000]
+    storage_write_lock_seconds:
+      type: histogram
+      help: "How long a write of objects took to get its locks, which is the waiting for others."
+      labels: [type]
+      buckets: [0.01, 0.05, 0.1, 0.5, 1, 5]
+    storage_write_repeats_total:
+      type: counter
+      help: "How many times a write of objects was run again, because another got in its way."
+      labels: [type]
+    storage_writes_abandoned_total:
+      type: counter
+      help: "How many writes of objects were given up with 503."
+      labels: [type]
+    storage_migration_objects:
+      type: gauge
+      help: "How many objects a migration that is not over has left, copied, or found that do not pass."
+      labels: [type, progress]
+    storage_migration_state:
+      type: gauge
+      help: "1 for the state a migration that is not over is in."
+      labels: [type, state]
+    storage_files_to_remove:
+      type: gauge
+      help: "How many files wait for the purge."
+      labels: [type]
+    storage_upkeep_measured_timestamp_seconds:
+      type: gauge
+      help: "When the migrations and files were measured."
 
 logs:
   mode: production

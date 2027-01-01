@@ -3,6 +3,8 @@ parameters:
     env(DOOR): ''
     env(TRUSTED_CALLERS): ''
     env(APPLICATION_KEYS): ''
+    # RoadRunner sets it for its workers. Without it nothing is measured.
+    env(RR_RPC): ''
 
 services:
     _defaults:
@@ -31,7 +33,7 @@ services:
     App\Infrastructure\:
         resource: ../src/Infrastructure/
 
-    App\Domain\Types\TypeRepository: '@App\Infrastructure\Persistence\DbalTypeRepository'
+    App\Domain\Types\TypeRepository: '@App\Infrastructure\Metrics\MeasuredTypeRepository'
     App\Application\Types\Port\DefinitionLock: '@App\Infrastructure\Persistence\DbalDefinitionLock'
     App\Application\Types\Port\GrowingTables: '@App\Infrastructure\Persistence\DbalGrowingTables'
     App\Application\Types\Port\TypeIndexes: '@App\Infrastructure\Persistence\DbalTypeIndexes'
@@ -40,7 +42,7 @@ services:
     App\Application\Types\Port\TypeStatistics: '@App\Infrastructure\Persistence\DbalTypeTables'
     App\Application\Types\Port\TypeTables: '@App\Infrastructure\Persistence\DbalTypeTables'
 
-    App\Domain\Objects\ObjectRepository: '@App\Infrastructure\Persistence\DbalObjectRepository'
+    App\Domain\Objects\ObjectRepository: '@App\Infrastructure\Metrics\MeasuredObjectRepository'
     App\Application\Objects\Port\AuditReader: '@App\Infrastructure\Persistence\DbalAuditReader'
     App\Application\Objects\Port\ChangeReader: '@App\Infrastructure\Persistence\DbalChangeReader'
     App\Application\Objects\Port\FormerOwnerReader: '@App\Infrastructure\Persistence\DbalFormerOwnerReader'
@@ -50,7 +52,7 @@ services:
     App\Application\Objects\Port\ReferenceTargets: '@App\Infrastructure\Persistence\DbalReferenceTargets'
     App\Application\Objects\Port\ReferrerReader: '@App\Infrastructure\Persistence\DbalReferrerReader'
     App\Application\Objects\Port\RevisionReader: '@App\Infrastructure\Persistence\DbalRevisionReader'
-    App\Application\Objects\Port\WriteTransaction: '@App\Infrastructure\Persistence\DbalWriteTransaction'
+    App\Application\Objects\Port\WriteTransaction: '@App\Infrastructure\Metrics\MeasuredWriteTransaction'
 
     App\Application\Files\Port\FileReader: '@App\Infrastructure\Persistence\DbalFileReader'
     App\Domain\Files\FileRepository: '@App\Infrastructure\Persistence\DbalFileRepository'
@@ -69,6 +71,19 @@ services:
     App\Application\Access\Port\TrustedCallers:
         factory: ['App\Infrastructure\Access\TrustedCallersFactory', create]
         arguments: ['%env(TRUSTED_CALLERS)%', '%env(APPLICATION_KEYS)%']
+
+    App\Application\Metrics\RequestMeasures:
+        tags: [{name: kernel.reset, method: forget}]
+    App\Application\Metrics\Port\Metrics: '@App\Infrastructure\Metrics\RoadRunnerMetrics'
+    App\Application\Metrics\Port\UpkeepReader: '@App\Infrastructure\Metrics\DbalUpkeepReader'
+    App\Infrastructure\Metrics\MeasuredTypeRepository:
+        arguments: ['@App\Infrastructure\Persistence\DbalTypeRepository']
+    App\Infrastructure\Metrics\MeasuredObjectRepository:
+        arguments: ['@App\Infrastructure\Persistence\DbalObjectRepository']
+    App\Infrastructure\Metrics\MeasuredWriteTransaction:
+        arguments: ['@App\Infrastructure\Persistence\DbalWriteTransaction']
+    App\Infrastructure\Metrics\OneWayConnection:
+        arguments: ['%env(RR_RPC)%']
 
     App\UserInterface\:
         resource: ../src/UserInterface/

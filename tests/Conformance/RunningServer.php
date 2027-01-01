@@ -11,6 +11,8 @@ final readonly class RunningServer
 {
     private const int PORT = 8099;
 
+    private const int METRICS = 9180;
+
     private Process $process;
 
     public function __construct(string ...$settings)
@@ -132,7 +134,15 @@ final readonly class RunningServer
         return array_map(static fn(\CurlHandle $request): int => curl_getinfo($request, \CURLINFO_RESPONSE_CODE), $requests);
     }
 
-    /** @return list<int> the process ids */
+    /** What the port for metrics shows, without the explanations. */
+    public function metrics(): string
+    {
+        $text = file_get_contents(\sprintf('http://127.0.0.1:%d/metrics', self::METRICS));
+
+        return \is_string($text) ? (string) preg_replace('/^#.*\n/m', '', $text) : throw new \LogicException('There are no metrics.');
+    }
+
+    /** @return list<int> the process ids of those that answer requests */
     public function workers(): array
     {
         $workers = [];
@@ -143,6 +153,7 @@ final readonly class RunningServer
             array_push($workers, ...array_map(intval(...), $ids[0]));
         }
 
+        $workers = array_values(array_filter($workers, static fn(int $id): bool => str_contains((string) file_get_contents(\sprintf('/proc/%d/cmdline', $id)), 'public/index.php')));
         sort($workers);
 
         return $workers;

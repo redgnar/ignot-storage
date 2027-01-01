@@ -16,6 +16,9 @@ use Symfony\Component\HttpKernel\ControllerMetadata\ArgumentMetadata;
 #[AutoconfigureTag('controller.argument_value_resolver', ['priority' => 110])]
 final readonly class TypeNameResolver implements ValueResolverInterface
 {
+    /** Where the type the address names is found afterwards, whether it is there or not. */
+    public const string NAMED = '_type_name';
+
     /** @return iterable<TypeName> */
     public function resolve(Request $request, ArgumentMetadata $argument): iterable
     {
@@ -26,9 +29,13 @@ final readonly class TypeNameResolver implements ValueResolverInterface
         $name = $request->attributes->getString($argument->getName());
 
         try {
-            return [new TypeName($name)];
+            $type = new TypeName($name);
         } catch (NameNotValid) {
             throw TypeNotFound::named($name);
         }
+
+        $request->attributes->set(self::NAMED, $type);
+
+        return [$type];
     }
 }

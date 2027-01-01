@@ -11,6 +11,7 @@ services:
       TRUSTED_CALLERS: ${TRUSTED_CALLERS:-network}
       APPLICATION_KEYS: ${APPLICATION_KEYS:-}
       FILE_STORAGE_URL: ${FILE_STORAGE_URL:-file:///app/var/files}
+      METRICS_ADDRESS: 0.0.0.0:9180
     # A new worker for each request, so that changed code is seen at once.
     command: rr serve -o http.pool.debug=true
     # PHP as the first process of a container ignores Ctrl-C.
@@ -21,6 +22,7 @@ services:
       start_interval: 1s
     ports:
       - "127.0.0.1:${HTTP_PORT:-8000}:8000"
+      - "127.0.0.1:${METRICS_PORT:-9180}:9180"
     volumes:
       - .:/app
     cpus: ${DOCKER_CPUS:-4}
