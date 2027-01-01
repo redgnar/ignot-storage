@@ -45,6 +45,7 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
     #[TestWith([1])]
     #[TestWith([2])]
     #[TestWith([3])]
+    #[TestWith([4])]
     public function testNothingPointsAtAnObjectThatWasDeletedMeanwhile(int $moment): void
     {
         // GIVEN
@@ -106,7 +107,26 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
             $this->delete($this->connection, 'unit', 1);
         }
 
-        self::assertTrue($isGone || $moment > 1 || $this->isSqlite());
+        self::assertTrue($isGone || $this->isSqlite());
+    }
+
+    /** When it was started, the definition fitted those of the other types. */
+    public function testAnotherTypeThatWasChangedMeanwhileStopsTheSwitch(): void
+    {
+        // GIVEN
+        $this->define('unit', [self::TITLE]);
+        $unit = ['name' => 'unit', 'kind' => 'reference', 'to' => 'unit', 'required' => true];
+        $this->define('contract', [$unit]);
+        $id = $this->start(['on_delete' => 'cascade'] + $unit, [['cast' => ['field' => 'unit']]]);
+
+        // WHEN
+        $this->changeType(self::definitionOf('unit', [self::TITLE, ['name' => 'contract', 'kind' => 'text']]));
+        new Migrator($this->connection)->run();
+
+        // THEN
+        $job = new Migrator($this->connection)->find('contract', $id);
+        self::assertSame([MigrationState::Blocked, 0, 'An object of the type "unit" shows what depends on it by the name of the type, and it already has a "contract".'], [$job->state, $job->failed, $job->obstacle]);
+        self::assertSame('1.0', $this->type('contract')->version->toString());
     }
 
     public function testAFileIsFoundAlsoWhenANewerRevisionHasItsIdInAnotherField(): void

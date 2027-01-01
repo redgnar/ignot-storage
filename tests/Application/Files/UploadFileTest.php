@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Application\Files;
 
 use App\Application\Files\FileUpload;
+use App\Application\Files\InspectedContent;
 use App\Application\Files\LocalFile;
+use App\Application\Files\Port\ContentInspector;
 use App\Application\Files\UploadFile;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\QueryFinding;
@@ -17,7 +19,9 @@ use App\Domain\Files\Exception\FileTooLarge;
 use App\Domain\Files\FileId;
 use App\Domain\Files\FileName;
 use App\Domain\Files\StoredFile;
+use App\Domain\Migrations\MigrationId;
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
@@ -212,6 +216,31 @@ final class UploadFileTest extends DefinitionTestCase
 
         // WHEN
         $this->upload('content', type: 'nothing');
+    }
+
+    public function testAFileForATypeThatWasClosedMeanwhileLeavesNothing(): void
+    {
+        // GIVEN
+        $types = new InMemoryTypes();
+        $types->save($this->type);
+        $inspector = self::createStub(ContentInspector::class);
+        $inspector->method('inspect')->willReturnCallback(function (LocalFile $file) use ($types): InspectedContent {
+            $this->type->beginMigration(new MigrationId('0195c1a2-7b3e-7f10-9c44-000000000001'));
+            $types->save($this->type);
+
+            return new PathInspector()->inspect($file);
+        });
+        $this->uploadFile = new UploadFile(new GetType($types), new ImmediateTransaction(), $this->files, $this->storage, $inspector, new MockClock());
+
+        try {
+            // WHEN
+            $this->upload('content');
+            self::fail('It was taken.');
+        } catch (TypeIsMigrating) {
+            // THEN
+            self::assertSame([], $this->storage->puts);
+            self::assertNull($this->files->find($this->type, new FileId(self::ID)));
+        }
     }
 
     private function upload(string $content, string $path = 'scan', string $type = 'customer'): bool

@@ -7,8 +7,10 @@ namespace App\Tests\Conformance;
 use App\Application\Files\FileUpload;
 use App\Application\Files\LocalFile;
 use App\Application\Files\UploadFile;
+use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\ListParameters;
 use App\Application\Objects\ObjectPage;
+use App\Application\Objects\QueryFinding;
 use App\Application\PageSize;
 use App\Application\Types\ChangeLookups;
 use App\Application\Types\Exception\DefinitionLockTaken;
@@ -44,7 +46,7 @@ final class MigratingTypeTest extends ObjectsConformanceTestCase
 {
     private const array REST = [
         ['name' => 'unit', 'kind' => 'reference', 'to' => 'unit', 'on_delete' => 'clear'],
-        ['name' => 'partner', 'kind' => 'reference', 'to' => 'partner', 'on_delete' => 'cascade', 'required' => true],
+        ['name' => 'partner', 'kind' => 'reference', 'to' => 'partner', 'on_delete' => 'cascade', 'required' => true, 'filterable' => true],
         ['name' => 'scan', 'kind' => 'file'],
     ];
 
@@ -276,8 +278,10 @@ final class MigratingTypeTest extends ObjectsConformanceTestCase
     public function testAListGoesOnAcrossASwitch(): void
     {
         // GIVEN
-        $page = fn(string $cursor): ObjectPage => $this->listObjects()(Readers::ofAll('contract', 'unit'), new TypeName('contract'), new ListParameters('', '', '', $cursor, new PageSize(1)));
+        $page = fn(string $cursor, string $sort = ''): ObjectPage => $this->listObjects()(Readers::ofAll('contract', 'unit'), new TypeName('contract'), new ListParameters('', '', $sort, $cursor, new PageSize(1)));
         $first = $page('');
+        $sorted = $page('', 'partner');
+        self::assertSame(self::id(2), $page((string) $sorted->next, 'partner')->objects->last()?->view->id->value);
         $this->start();
         $this->migrator->run();
 
@@ -287,6 +291,13 @@ final class MigratingTypeTest extends ObjectsConformanceTestCase
         // THEN
         self::assertSame(self::id(2), $second->objects->last()?->view->id->value);
         self::assertNull($second->next);
+
+        try {
+            $page((string) $sorted->next, 'partner');
+            self::fail('The list went on.');
+        } catch (QueryNotValid $refusal) {
+            self::assertSame(['cursor query.not_valid'], array_map(static fn(QueryFinding $one): string => $one->parameter . ' ' . $one->code, $refusal->findings));
+        }
     }
 
     private function start(): MigrationId
