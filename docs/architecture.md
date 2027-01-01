@@ -69,7 +69,7 @@ names the implementation of a port.
 
 ### Checking the tables
 
-**Run `bin/console app:types:check` once a day.** It compares the tables, columns, indexes and foreign keys of every type with its definition, changes nothing, writes a line for each difference, and ends with `1` when there is one.
+**Run `bin/console app:types:check` once a day.** It compares the tables, columns, indexes and foreign keys of every type with its definition, changes nothing, writes a line for each difference and for each blocked migration, whose type nobody can write to, and ends with `1` when there is one.
 
 - **It knows what may be there**: a column that takes more than it has to, the tables of a migration that runs, and those of the former version until they are dropped. Tables and indexes of others are passed over, when their names are not of this kind.
 - **What an interrupted change left is a difference**, and goes away when the change is sent again. So is a type whose creation was interrupted.

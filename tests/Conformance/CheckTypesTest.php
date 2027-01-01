@@ -144,6 +144,7 @@ final class CheckTypesTest extends ObjectsConformanceTestCase
             ['remove' => ['field' => 'title']], ['remove' => ['field' => 'price']], ['remove' => ['field' => 'place']], ...$passes ? [] : [['cast' => ['field' => 'note']]],
         ]);
         self::assertSame([], $this->differences());
+        self::assertSame([], $this->blocked());
 
         // WHEN
         foreach ($migrator->steps() as $progress) {
@@ -153,6 +154,7 @@ final class CheckTypesTest extends ObjectsConformanceTestCase
         }
 
         self::assertSame($passes ? MigrationState::Switched : MigrationState::Blocked, $migrator->find('contract', $id)->state);
+        self::assertSame($passes ? [] : ['contract ' . $id->value], $this->blocked());
 
         // WHEN
         $passes ? new Migrator($this->connection, new MockClock('2027-02-01'))->run() : $migrator->abandon('contract', $id);
@@ -160,6 +162,7 @@ final class CheckTypesTest extends ObjectsConformanceTestCase
         // THEN
         self::assertFalse($migrator->find('contract', $id)->hasTables);
         self::assertSame([], $this->differences());
+        self::assertSame([], $this->blocked());
 
         // WHEN
         $this->connection->executeStatement('CREATE TABLE data_contract_v' . ($passes ? 1 : 2) . ' (id INTEGER)');

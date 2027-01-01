@@ -81,11 +81,9 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     /** @return list<string> between the tables and the definitions */
     protected function differences(): array
     {
-        $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
-        $migrations = new DbalMigrationRepository($this->connection, new MigrationDocuments(new TypeDefinitionParser()));
         $found = [];
 
-        foreach (new CheckTypes(new DbalTablesInspector($this->connection), new DbalDefinitionLock($this->connection), $types, $migrations)() as $type) {
+        foreach ($this->checkTypes()() as $type) {
             self::assertNotNull($type->findings);
 
             foreach ($type->findings as $finding) {
@@ -94,6 +92,28 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
         }
 
         return $found;
+    }
+
+    /** @return list<string> the types with a migration that somebody has to look at, with its id */
+    protected function blocked(): array
+    {
+        $blocked = [];
+
+        foreach ($this->checkTypes()() as $type) {
+            if ($type->blocked !== null) {
+                $blocked[] = $type->name->value . ' ' . $type->blocked->id->value;
+            }
+        }
+
+        return $blocked;
+    }
+
+    private function checkTypes(): CheckTypes
+    {
+        $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
+        $migrations = new DbalMigrationRepository($this->connection, new MigrationDocuments(new TypeDefinitionParser()));
+
+        return new CheckTypes(new DbalTablesInspector($this->connection), new DbalDefinitionLock($this->connection), $types, $migrations);
     }
 
     protected function tearDown(): void

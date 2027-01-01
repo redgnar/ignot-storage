@@ -7,12 +7,14 @@ namespace App\Application\Types;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Port\DefinitionLock;
 use App\Application\Types\Port\TablesInspector;
+use App\Domain\Migrations\Migration;
 use App\Domain\Migrations\MigrationRepository;
 use App\Domain\Migrations\Migrations;
+use App\Domain\Migrations\MigrationState;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeRepository;
 
-/** Compares the tables of every type with its definition, and changes nothing. */
+/** Compares the tables of every type with its definition, looks for migrations that wait for somebody, and changes nothing. */
 final readonly class CheckTypes
 {
     public function __construct(private TablesInspector $inspector, private DefinitionLock $lock, private TypeRepository $types, private MigrationRepository $migrations) {}
@@ -21,8 +23,21 @@ final readonly class CheckTypes
     public function __invoke(): \Generator
     {
         foreach ($this->inspector->names() as $name) {
-            yield new CheckedType($name, $this->check($name));
+            yield new CheckedType($name, $this->check($name), $this->blocked($name));
         }
+    }
+
+    private function blocked(TypeName $name): ?Migration
+    {
+        $type = $this->types->find($name);
+
+        foreach ($type === null ? [] : $this->migrations->ofType($type) as $migration) {
+            if ($migration->state === MigrationState::Blocked) {
+                return $migration;
+            }
+        }
+
+        return null;
     }
 
     private function check(TypeName $name): ?TablesFindings
