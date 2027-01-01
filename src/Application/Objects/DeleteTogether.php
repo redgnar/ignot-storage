@@ -41,13 +41,16 @@ final readonly class DeleteTogether
      * @param ObjectKeys $targets what the written objects will point at
      *
      * @return DeletionReach what is locked now
-     *
-     * @throws DeletionTooLarge
-     * @throws TypeIsMigrating
      */
     public function lock(Deletion $deletion, ObjectKeys $toDelete, bool $erase, ObjectKeys $targets = new ObjectKeys()): DeletionReach
     {
-        $reach = $this->reach($deletion, $toDelete, $erase, new HeldFields($this->referrers));
+        try {
+            $reach = $this->reach($deletion, $toDelete, $erase, new HeldFields($this->referrers));
+        } catch (DeletionTooLarge|TypeIsMigrating) {
+            // Whoever expects another revision, or deleted it before, has to hear that first.
+            $reach = new DeletionReach($toDelete);
+        }
+
         ($this->lockObjects)($reach->gone, $reach->cleared->with($deletion->written), $targets);
 
         return $reach;

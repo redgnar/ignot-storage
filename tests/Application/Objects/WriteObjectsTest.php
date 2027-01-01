@@ -252,6 +252,8 @@ final class WriteObjectsTest extends DefinitionTestCase
             self::assertStringContainsString('more than 1000 objects', $refusal->getMessage());
         }
 
+        self::assertSame([['/writes/0/delete/expected_revision', 'object.unexpected_revision']], self::findings($this->refusal(['delete', 'unit', 1, null, 7], ['put', 'unit', 2, []], ['put', 'unit', 3, []])));
+
         // THEN
         self::assertSame(['unit 1 2', 'unit 2 1'], $this->write(['delete', 'unit', 1, null], ['put', 'unit', 2, []]));
     }
