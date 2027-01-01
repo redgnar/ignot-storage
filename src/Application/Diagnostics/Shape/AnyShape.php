@@ -17,6 +17,8 @@ final readonly class AnyShape implements ConditionShape
 
     public function toString(): string
     {
-        return 'any(' . implode(', ', array_map(static fn(ConditionShape $one): string => $one->toString(), $this->conditions)) . ')';
+        $conditions = array_map(static fn(ConditionShape $one): string => $one->toString(), $this->conditions);
+
+        return '(' . implode(' or ', \count($conditions) === 1 ? [...$conditions, ...$conditions] : $conditions) . ')';
     }
 }

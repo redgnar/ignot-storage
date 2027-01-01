@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Console;
 
+use App\Application\Diagnostics\NoteRun;
+use App\Application\Diagnostics\StoreCommand;
 use App\Application\Metrics\MeasureUpkeep;
 use App\Application\Migrations\Port\FailureText;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -17,7 +19,7 @@ final class MeasureUpkeepCommand implements SignalableCommandInterface
 {
     private bool $isStopped = false;
 
-    public function __construct(private readonly MeasureUpkeep $measureUpkeep, private readonly FailureText $failureText) {}
+    public function __construct(private readonly MeasureUpkeep $measureUpkeep, private readonly FailureText $failureText, private readonly NoteRun $noteRun) {}
 
     /** @return list<int> */
     public function getSubscribedSignals(): array
@@ -45,6 +47,7 @@ final class MeasureUpkeepCommand implements SignalableCommandInterface
 
         do {
             $hasFailed = $this->measure($io);
+            $this->noteRun->whileRunning(StoreCommand::MeasureUpkeep, $hasFailed);
 
             if ($every > 0 && !$this->isStopped) {
                 // A signal ends it early.

@@ -7,6 +7,7 @@ namespace App\Infrastructure\Diagnostics;
 use App\Application\Diagnostics\CountLists;
 use App\Application\Diagnostics\ListTallies;
 use App\Application\Diagnostics\Port\ListStatistics;
+use App\Domain\Types\Type;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DeadlockException;
@@ -26,13 +27,17 @@ final readonly class DbalListStatistics implements ListStatistics
 
     private const string POSTGRESQL_LOCK_NOT_AVAILABLE = '55P03';
 
-    private const array COUNTED = ['type_id', 'major', 'hash', 'shape', 'calls', 'total', 'longest', 'logarithms', 'first_at', 'last_at', 'weight'];
+    private const array COUNTED = ['type_id', 'major', 'hash', 'shape', 'calls', 'total', 'longest', 'logarithms', 'first_at', 'last_at', 'faded_at', 'weight'];
+
+    /** How many shapes fade at once, so that nobody waits for it. */
+    private const int FADING = 100;
 
     public function __construct(private Connection $connection) {}
 
     public function add(ListTallies $tallies, ListTallies $leftOut): bool
     {
         $floors = $this->floors();
+        $timedSince = $this->timedSince();
         $shapes = $counts = [];
 
         foreach ($tallies as $tally) {
@@ -42,9 +47,11 @@ final readonly class DbalListStatistics implements ListStatistics
             $of = $type . ' ' . $tally->major->value;
             $since = min($counts[$of][2] ?? self::moment($tally->first), self::moment($tally->first));
             $counts[$of] = [$type, $tally->major->value, $since, null];
+            // With other lookups they took another time. That they were asked for still counts.
+            $times = self::moment($tally->first) <= ($timedSince[$of] ?? '') ? [0, 0, 0, 0] : [$tally->calls, $tally->total, $tally->longest, $tally->logarithms];
             $shapes[$of . $hash] = [
-                $type, $tally->major->value, $hash, $document, $tally->calls, $tally->total, $tally->longest, $tally->logarithms,
-                self::moment($tally->first), self::moment($tally->last), $tally->calls + ($floors[$type] ?? 0),
+                $type, $tally->major->value, $hash, $document, ...$times,
+                self::moment($tally->first), self::moment($tally->last), self::moment($tally->first), $tally->calls + ($floors[$type] ?? 0),
             ];
         }
 
@@ -71,6 +78,12 @@ final readonly class DbalListStatistics implements ListStatistics
         });
     }
 
+    public function forgetTimes(Type $type, \DateTimeImmutable $now): void
+    {
+        $this->upsert('list_counts', ['type_id', 'major', 'since', 'timed_since'], ['type_id', 'major'], [[$type->id->value, $type->version->major->value, self::moment($now), self::moment($now)]], ['timed_since' => '%2$s']);
+        $this->connection->executeStatement('UPDATE list_shapes SET calls = 0, total = 0, longest = 0, logarithms = 0 WHERE type_id = ?', [$type->id->value]);
+    }
+
     public function tidy(\DateTimeImmutable $now, int $days, int $most): void
     {
         /** @var list<array{type_id: string, major: int|numeric-string, hash: string}> $gone */
@@ -87,6 +100,8 @@ final readonly class DbalListStatistics implements ListStatistics
             array_push($gone, ...\array_slice($sorted, $most));
         }
 
+        $this->fade($now);
+
         if ($gone === []) {
             return;
         }
@@ -100,6 +115,40 @@ final readonly class DbalListStatistics implements ListStatistics
                 $this->connection->delete('list_shapes', $one);
             }
         });
+    }
+
+    /** After ten days a third of what was counted is taken away, so that the numbers stay those of about the last 30 days. */
+    private function fade(\DateTimeImmutable $now): void
+    {
+        /** @var list<array{type_id: string, major: int|numeric-string, hash: string, calls: int|numeric-string, total: int|numeric-string, logarithms: float|numeric-string, faded_at: string}> $rows */
+        $rows = $this->connection->fetchAllAssociative(\sprintf('SELECT type_id, major, hash, calls, total, logarithms, faded_at FROM list_shapes WHERE faded_at <= ? ORDER BY type_id, major, hash LIMIT %d', self::FADING), [self::moment($now->modify('-10 days'))]);
+
+        if ($rows === []) {
+            return;
+        }
+
+        $this->briefly(function () use ($rows, $now): void {
+            foreach ($rows as $row) {
+                $calls = (int) $row['calls'];
+                $less = intdiv($calls, 3);
+                $part = $calls === 0 ? 0 : $less / $calls;
+                $total = (int) ($row['total'] * $part);
+                // Taken off and not set, because others add to it. The last condition is for a second worker that does the same.
+                $this->connection->executeStatement(
+                    'UPDATE list_shapes SET calls = calls - ?, total = total - ?, logarithms = logarithms - ?, longest = ?, faded_at = ? WHERE type_id = ? AND major = ? AND hash = ? AND faded_at = ?',
+                    [$less, $total, $row['logarithms'] * $part, $calls === 0 ? 0 : intdiv((int) $row['total'], $calls), self::moment($now), $row['type_id'], $row['major'], $row['hash'], $row['faded_at']],
+                );
+            }
+        });
+    }
+
+    /** @return array<string, string> when the lookups changed, by the id of the type and its major version */
+    private function timedSince(): array
+    {
+        /** @var list<array{type_id: string, major: int|numeric-string, timed_since: string}> $rows */
+        $rows = $this->connection->fetchAllAssociative('SELECT type_id, major, timed_since FROM list_counts WHERE timed_since IS NOT NULL');
+
+        return array_column(array_map(static fn(array $row): array => [$row['type_id'] . ' ' . $row['major'], $row['timed_since']], $rows), 1, 0);
     }
 
     /** @return array<string, int> by the ids of the types that have all the shapes they may have: the weight of their lightest */
@@ -124,7 +173,7 @@ final readonly class DbalListStatistics implements ListStatistics
         $sets = [];
 
         foreach ($sums as $column => $sum) {
-            $sets[] = $column . ' = ' . \sprintf($sum, $table . '.' . $column, $new($column), $new('calls'));
+            $sets[] = $column . ' = ' . \sprintf($sum, $table . '.' . $column, $new($column), $new(\in_array('calls', $columns, true) ? 'calls' : $column));
         }
 
         $row = '(' . implode(', ', array_fill(0, \count($columns), '?')) . ')';

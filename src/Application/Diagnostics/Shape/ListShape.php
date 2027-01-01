@@ -38,7 +38,8 @@ final readonly class ListShape
         return \sprintf('%s, sort %s%s', $this->filter?->toString() ?? 'no filter', $this->order(), $this->profile === null ? '' : ', with the condition of a profile');
     }
 
-    private function order(): string
+    /** The field, with a minus when the greatest comes first. */
+    public function order(): string
     {
         return ($this->descending ? '-' : '') . ($this->sort->value ?? 'id');
     }

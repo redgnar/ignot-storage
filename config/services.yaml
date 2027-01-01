@@ -73,6 +73,9 @@ services:
         factory: ['App\Infrastructure\Access\TrustedCallersFactory', create]
         arguments: ['%env(TRUSTED_CALLERS)%', '%env(APPLICATION_KEYS)%']
 
+    App\Application\Diagnostics\Port\CommandRuns: '@App\Infrastructure\Diagnostics\DbalCommandRuns'
+    App\Application\Diagnostics\Port\ListCounts: '@App\Infrastructure\Diagnostics\DbalListCounts'
+    App\Application\Diagnostics\Port\StoredAmounts: '@App\Infrastructure\Diagnostics\DbalStoredAmounts'
     App\Application\Diagnostics\Port\ListStatistics: '@App\Infrastructure\Diagnostics\DbalListStatistics'
 
     App\Application\Metrics\RequestMeasures:
@@ -80,7 +83,7 @@ services:
     App\Application\Metrics\Port\Metrics: '@App\Infrastructure\Metrics\RoadRunnerMetrics'
     App\Application\Metrics\Port\UpkeepReader: '@App\Infrastructure\Metrics\DbalUpkeepReader'
     App\Infrastructure\Metrics\MeasuredTypeRepository:
-        arguments: ['@App\Infrastructure\Persistence\DbalTypeRepository']
+        arguments: {$types: '@App\Infrastructure\Persistence\DbalTypeRepository'}
     App\Infrastructure\Metrics\MeasuredObjectRepository:
         arguments: ['@App\Infrastructure\Persistence\DbalObjectRepository']
     App\Infrastructure\Metrics\MeasuredObjectReader:

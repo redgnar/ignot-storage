@@ -12,7 +12,7 @@ final class Version20270101120000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'What lists compare, and how long they take';
+        return 'What lists compare and how long they take, and when the commands ran';
     }
 
     public function isTransactional(): bool
@@ -33,6 +33,7 @@ final class Version20270101120000 extends AbstractMigration
         $shapes->addColumn('longest', 'bigint');
         $shapes->addColumn('logarithms', 'float');
         $shapes->addColumn('first_at', 'datetime_immutable');
+        $shapes->addColumn('faded_at', 'datetime_immutable');
         $shapes->addColumn('last_at', 'datetime_immutable');
         $shapes->addColumn('weight', 'bigint');
         $shapes->setPrimaryKey(['type_id', 'major', 'hash']);
@@ -42,6 +43,13 @@ final class Version20270101120000 extends AbstractMigration
         $counts->addColumn('major', 'integer');
         $counts->addColumn('since', 'datetime_immutable');
         $counts->addColumn('left_out_at', 'datetime_immutable', ['notnull' => false]);
+        $counts->addColumn('timed_since', 'datetime_immutable', ['notnull' => false]);
         $counts->setPrimaryKey(['type_id', 'major']);
+
+        $runs = $schema->createTable('command_runs');
+        $runs->addColumn('command', 'string', ['length' => 64]);
+        $runs->addColumn('ran_at', 'datetime_immutable');
+        $runs->addColumn('has_failed', 'boolean');
+        $runs->setPrimaryKey(['command']);
     }
 }

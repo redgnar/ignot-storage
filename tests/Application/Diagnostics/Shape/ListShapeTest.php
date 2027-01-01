@@ -42,11 +42,11 @@ final class ListShapeTest extends TestCase
         yield ['n1 < ? and n1 >= ?', ['n1 >= 5 and n1 < 9', 'n1 < 7 and n1 >= 6 and n1 >= 1']];
         yield ['n1 == null', ['n1 == null', 'not (n1 != null)']];
         yield ['ends_on != null', ['ends_on != null']];
-        yield ['any(n1 != ?, n1 == null)', ['n1 != 7']];
+        yield ['(n1 != ? or n1 == null)', ['n1 != 7']];
         // One after the other, and not one value of each.
-        yield ['any(status == ? and unit == ?)', ['(unit == "a" and status == "b") or (status == "c" and unit == "d")']];
-        yield ['any(n1 < ?, unit in ?)', ['unit == "a" or n1 < 5 or unit == "b"', 'unit in ["a", "b"] or n1 < 1']];
-        yield ['any(status == ?, unit == ?)', ['unit == "a" or status == "b"']];
+        yield ['(status == ? and unit == ? or status == ? and unit == ?)', ['(unit == "a" and status == "b") or (status == "c" and unit == "d")']];
+        yield ['(n1 < ? or unit in ?)', ['unit == "a" or n1 < 5 or unit == "b"', 'unit in ["a", "b"] or n1 < 1']];
+        yield ['(status == ? or unit == ?)', ['unit == "a" or status == "b"']];
         yield ['some(tags == ?)', ['tags == "a"']];
         yield ['some(tags in ?)', ['tags in ["a", "b", "c"]']];
         yield ['none(tags in ?)', ['tags not in ["a", "b"]']];

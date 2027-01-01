@@ -7,6 +7,7 @@ namespace App\Tests\Application\Diagnostics\Fake;
 use App\Application\Diagnostics\ListTallies;
 use App\Application\Diagnostics\ListTally;
 use App\Application\Diagnostics\Port\ListStatistics;
+use App\Domain\Types\Type;
 
 final class KeptListStatistics implements ListStatistics
 {
@@ -18,6 +19,9 @@ final class KeptListStatistics implements ListStatistics
 
     /** @var list<array{string, int, int}> */
     public array $tidied = [];
+
+    /** @var list<string> the types whose times were forgotten */
+    public array $forgotten = [];
 
     public bool|\Exception $answer = true;
 
@@ -48,6 +52,11 @@ final class KeptListStatistics implements ListStatistics
         }
 
         return $this->answer;
+    }
+
+    public function forgetTimes(Type $type, \DateTimeImmutable $now): void
+    {
+        $this->forgotten[] = $type->definition->name->value;
     }
 
     public function tidy(\DateTimeImmutable $now, int $days, int $most): void
