@@ -33,6 +33,7 @@ final readonly class GetRevisionAction
     #[OA\Response(response: 403, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 409, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
     public function __invoke(
         Reader $reader,
         TypeName $type,
