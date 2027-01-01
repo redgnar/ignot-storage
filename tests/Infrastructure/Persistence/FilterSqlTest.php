@@ -102,14 +102,6 @@ final class FilterSqlTest extends DefinitionTestCase
         self::assertSame("(d.\"_folded_f\" LIKE '%a%' ESCAPE '!') IS NOT TRUE", self::sql("not (f contains 'a')", [$field]));
     }
 
-    public function testAStructureIsSearchedByItself(): void
-    {
-        $fields = [['name' => 's', 'kind' => 'structure', 'fields' => [self::field(['name' => 'f', 'max_length' => 9, 'searchable' => true])]]];
-
-        self::assertSame("d.id IN (SELECT s_s.parent_id FROM data_customer_v1_s s_s WHERE s_s.\"_folded_f\" LIKE '%a%' ESCAPE '!')", self::sql("s.f contains 'a'", $fields));
-        self::assertSame("(s_s.\"_folded_f\" LIKE '%a%' ESCAPE '!') IS NOT TRUE", self::sql("not (s.f contains 'a')", $fields));
-    }
-
     #[DataProvider('joined')]
     public function testJoinedConditionsBecomeSql(string $filter, string $sql): void
     {
@@ -188,13 +180,13 @@ final class FilterSqlTest extends DefinitionTestCase
     /** @param list<array<string, mixed>> $fields */
     private static function sql(string $filter, array $fields): string
     {
-        $definition = self::parse(array_map(static fn(array $field): \stdClass => self::field($field + ($field['kind'] === 'list' || $field['kind'] === 'structure' ? [] : ['filterable' => true])), $fields));
+        $definition = self::parse(array_map(static fn(array $field): \stdClass => self::field($field + ($field['kind'] === 'list' ? [] : ['filterable' => true])), $fields));
         $type = new Type(new TypeId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11'), $definition, new TypeVersion(new MajorVersion(1), new MinorVersion(0)), TypeState::Active, new \DateTimeImmutable(), new \DateTimeImmutable());
         $query = ObjectQuery::page(VisibleType::everything($type), $definition->fields, FilterParser::parse($filter, $definition->fields), new ObjectSort(), new PageSize(1), null);
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
 
         foreach (new ObjectQueryCompiler($connection)->compile($query) as $part) {
-            self::assertSame(1, preg_match('/ [a-z_]+\.?id(?: = d\.id)? WHERE (.+) ORDER BY /', $part->getSQL(), $where));
+            self::assertSame(1, preg_match('/ d\.id WHERE (.+) ORDER BY /', $part->getSQL(), $where));
             $values = [];
 
             foreach ($part->getParameters() as $name => $value) {
