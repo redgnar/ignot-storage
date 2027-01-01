@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\UserInterface\Http\Metrics;
 
+use App\Application\Diagnostics\CountLists;
 use App\Application\Diagnostics\Port\ListStatistics;
 use App\Application\Metrics\MeasuredRequest;
 use App\Application\Metrics\RouteName;
@@ -14,6 +15,7 @@ use App\UserInterface\Http\Metrics\SlowRequestLog;
 use Doctrine\DBAL\Connection;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Clock\MockClock;
 
 final class CountedListsTest extends ApiTestCase
 {
@@ -82,6 +84,26 @@ final class CountedListsTest extends ApiTestCase
         self::assertSame([200, 200], [$this->send('GET', '/objects/unit')->getStatusCode(), $this->send('GET', '/objects/unit')->getStatusCode()]);
         self::assertCount(1, $lines);
         self::assertStringStartsWith('A request was not measured: ', $lines[0] ?? '');
+    }
+
+    public function testARequestThatAsksNoDatabaseWritesNoCounts(): void
+    {
+        // GIVEN
+        $statistics = new KeptListStatistics();
+        $clock = new MockClock('2027-01-01 10:00:00');
+        self::getContainer()->set(CountLists::class, new CountLists($statistics, $clock));
+        $this->defineUnit();
+        $this->send('GET', '/objects/unit');
+        $this->send('GET', '/objects/unit');
+        $clock->sleep(CountLists::PAUSE);
+
+        // WHEN
+        $this->send('GET', '/health');
+        $afterHealth = $statistics->times();
+        $this->send('GET', '/types/unit');
+
+        // THEN
+        self::assertSame([1, 2], [$afterHealth, $statistics->times()]);
     }
 
     public function testASlowRequestIsSaidInOneLineWithoutValues(): void

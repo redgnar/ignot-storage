@@ -61,7 +61,11 @@ final readonly class RequestMeter
             );
             $this->metrics->request($measured);
             $this->slowRequests->tell($measured);
-            ($this->countLists)($measured->list);
+
+            // /health has to answer in time also when the database is away.
+            if ($measured->queries > 0) {
+                ($this->countLists)($measured->list);
+            }
         } catch (\Throwable $failure) {
             // The worker goes on, whatever became of its numbers.
             $this->logger->warning(\sprintf('A request was not measured: %s', $failure instanceof \Exception ? $this->failureText->of($failure) : $failure::class));
