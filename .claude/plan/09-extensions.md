@@ -125,6 +125,7 @@ One pull request for the whole stage.
 - **A migration looks for shared values once**, after the review. Each portion used to group the whole table again, which would have been more than an hour for a million duplicates on MariaDB. What is found stands in a temporary table of the connection, and the portions are read from it.
   A portion takes up to 0.5 s and is a transaction of its own. After a kill the search is made again, without those that are recorded already.
 - **A refused change gives the former definition back what it took**, after the review. Unique indexes of it are not dropped before nothing can refuse the change any more: in the moments without them, two writers could have stored the same value. Other indexes and the columns are made again.
+- **The temporary table can be gone while the process is there**, found by the second review: a run that watches gets a new connection when it loses one, and looked for the table on that. So the connection is asked each time whether it has it.
 - **Names in a query that no field can have** begin with `_`. Fields called `one`, `other` and `objects` broke the search for shared values, found by the review.
 
 ### Block 2
@@ -168,6 +169,7 @@ One pull request for the whole stage.
   Only the counters hold up the whole type, and they are taken at the end.
 - **Whoever writes one of the objects of the request waits to its end**, and gets a `503` after 5 seconds. So does a definition that is to change. That happens with objects of about 100 values, not with small ones.
 - **A worker with 256 MB took 4 MiB with 1000 objects of 92 entries each**, twice in a row, and deleted them all.
+- **A request can point at more objects than a statement takes parameters**, found by the review: 70 000 targets of the type that is written were one list, and a `500` on PostgreSQL. They are locked in portions, in the same order.
 
 ### Block 3
 

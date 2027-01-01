@@ -22,7 +22,7 @@ final readonly class LockObjects
 
         foreach ($this->order->of($all->types()) as $name) {
             if (\count($own->idsOf($name)) > 0) {
-                // In one statement, in the order of the ids: a second one could want an object below those that are locked.
+                // Together, in the order of the ids: the targets after the others could want an object below those that are locked.
                 $this->objects->lock(($this->getType)($name), $all->idsOf($name), \count($toDelete->idsOf($name)) > 0);
             } else {
                 $this->targets->hold($name, $targets->idsOf($name));

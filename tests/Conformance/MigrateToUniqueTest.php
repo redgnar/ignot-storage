@@ -7,6 +7,9 @@ namespace App\Tests\Conformance;
 use App\Application\Objects\Exception\ValueTaken;
 use App\Domain\Migrations\MigrationState;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 
 final class MigrateToUniqueTest extends ObjectsConformanceTestCase
 {
@@ -210,6 +213,55 @@ final class MigrateToUniqueTest extends ObjectsConformanceTestCase
         self::assertSame([MigrationState::Blocked, 0, 9], [$blocked->state, $blocked->copied, $blocked->failed]);
         self::assertSame(range(1, 9), array_keys($this->migrator->failures('contract', $id)));
         self::assertGreaterThan(5, $runs);
+    }
+
+    public function testSharedValuesAreLookedForAgainWhenTheConnectionWasLost(): void
+    {
+        // GIVEN
+        $this->define('contract', self::FIELDS);
+
+        foreach (range(1, 9) as $number) {
+            $this->store($number, ['number' => 'same', 'part' => '']);
+        }
+
+        $own = $this->otherConnection();
+        $migrator = new Migrator($own);
+        $id = $migrator->start(self::definition([['whole']]), self::STEPS);
+        $platform = $this->connection->getDatabasePlatform();
+
+        foreach ($migrator->steps() as $progress) {
+            if ($progress->migration->failed > 0) {
+                break;
+            }
+        }
+
+        unset($progress);
+        $recorded = $this->migrator->find('contract', $id)->failed;
+
+        if ($platform instanceof SQLitePlatform) {
+            $own->close();
+        } else {
+            $isPostgres = $platform instanceof PostgreSQLPlatform;
+            /** @var int|numeric-string $process */
+            $process = $own->fetchOne($isPostgres ? 'SELECT pg_backend_pid()' : 'SELECT CONNECTION_ID()');
+            $this->connection->executeStatement(\sprintf($isPostgres ? 'SELECT pg_terminate_backend(%d)' : 'KILL %d', $process));
+
+            try {
+                $migrator->run();
+                self::fail('The connection is there.');
+            } catch (DriverException) {
+            }
+        }
+
+        // WHEN
+        $migrator->run();
+
+        // THEN
+        $blocked = $this->migrator->find('contract', $id);
+        self::assertGreaterThan(0, $recorded);
+        self::assertLessThan(9, $recorded);
+        self::assertSame([MigrationState::Blocked, 0, 9], [$blocked->state, $blocked->copied, $blocked->failed]);
+        self::assertSame(range(1, 9), array_keys($this->migrator->failures('contract', $id)));
     }
 
     /** @param array<string, string|int> $content */

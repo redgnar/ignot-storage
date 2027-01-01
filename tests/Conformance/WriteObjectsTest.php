@@ -215,6 +215,28 @@ final class WriteObjectsTest extends ObjectsConformanceTestCase
         self::assertSame($before, $this->deadlocks());
     }
 
+    /** More than PostgreSQL and MariaDB take in one statement. */
+    public function testARequestPointsAtAsManyObjectsAsItHasRoomFor(): void
+    {
+        // GIVEN
+        $this->define('tree', [['name' => 'near', 'kind' => 'list', 'of' => ['kind' => 'reference', 'to' => 'tree']]]);
+        $put = static fn(int $number): string => \sprintf('{"put": {"type": "tree", "id": "%s", "content": {"near": [%s]}}}', self::id($number), implode(',', array_map(static fn(int $near): string => '"' . self::id($number * 1000 + $near) . '"', range(0, 999))));
+        $refusal = null;
+
+        // WHEN
+        try {
+            $this->writeTogether($this->connection, self::writes(...array_map($put, range(1, 70))));
+        } catch (WritesRefused $refusal) {
+        }
+
+        // THEN
+        self::assertNotNull($refusal);
+
+        foreach ($refusal->findings as $finding) {
+            self::assertSame('object.no_such_target', $finding->code);
+        }
+    }
+
     public function testTheSameNewObjectsAreMadeOnceWhateverTheirOrder(): void
     {
         // GIVEN

@@ -40,6 +40,8 @@ use Doctrine\DBAL\Platforms\SQLitePlatform;
 
 final readonly class DbalObjectRepository implements ObjectRepository
 {
+    private const int AT_ONCE = 10_000;
+
     private ObjectRows $rows;
 
     public function __construct(private Connection $connection, private ObjectReader $objects)
@@ -67,11 +69,12 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
     public function lock(Type $type, ObjectIds $ids, bool $toDelete): void
     {
-        $this->connection->fetchFirstColumn(
-            \sprintf('SELECT id FROM %s WHERE id IN (?) ORDER BY id%s', TypeTableNames::lockable($type->definition->name, $this->connection->getDatabasePlatform()), $this->lockClause($toDelete)),
-            [array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($ids, false))],
-            [ArrayParameterType::STRING],
-        );
+        $sql = \sprintf('SELECT id FROM %s WHERE id IN (?) ORDER BY id%s', TypeTableNames::lockable($type->definition->name, $this->connection->getDatabasePlatform()), $this->lockClause($toDelete));
+
+        // They come in the order in which they are locked, and a database takes only so many parameters.
+        foreach (array_chunk(array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($ids, false)), self::AT_ONCE) as $some) {
+            $this->connection->fetchFirstColumn($sql, [$some], [ArrayParameterType::STRING]);
+        }
     }
 
     public function save(Type $type, DataObject $object): void
