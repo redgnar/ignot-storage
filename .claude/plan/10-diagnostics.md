@@ -136,7 +136,7 @@ What the whole stage costs until here, measured as in block 1:
 | a write | 8 166 | 8 273 (+1.3 %) | 8 181 (+0.2 %) | 4 765 | 4 982 (+4.5 %) | 4 791 (+0.5 %) |
 
 - **Nobody who asks waits more than 2 % longer**: 0.9 to 1.3 %, of which chance makes up to 0.4 %. `/health` is too short to tell.
-- **Making a shape and counting it takes 8 to 15 microseconds**, after the answer. Writing 20 shapes down takes about 2.5 milliseconds on every database, and 300, the most there can be, 10 to 20. SQLite is locked for no longer than that. It happens once in 30 seconds, measured on its own and not part of the table.
+- **Making a shape and counting it takes 8 to 15 microseconds**, after the answer, for an ordinary list. For the largest filters the store accepts it takes 1.6 to 5.3 milliseconds. Writing 20 shapes down takes about 2.5 milliseconds on every database, and 300, the most there can be, 10 to 20. SQLite is locked for no longer than that. It happens once in 30 seconds, measured on its own and not part of the table.
 
 What block 3 has to know:
 
