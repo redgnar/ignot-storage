@@ -35,6 +35,16 @@ final readonly class StoreClient
         $this->post($definition, [201]);
     }
 
+    /** Replaces the one that is there. */
+    public function saveProfile(string $name, string $profile): void
+    {
+        $response = $this->http->request('PUT', '/profiles/' . $name, ['body' => $profile]);
+
+        if (!\in_array($response->getStatusCode(), [201, 204], true)) {
+            throw new StoreRefused('PUT /profiles/' . $name, $response->getStatusCode(), $response->getContent(false));
+        }
+    }
+
     /** @param list<int> $expected */
     private function post(string $definition, array $expected): int
     {

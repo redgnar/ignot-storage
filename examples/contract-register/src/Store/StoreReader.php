@@ -13,11 +13,21 @@ final readonly class StoreReader
     public function __construct(
         #[Target('store.client')]
         private HttpClientInterface $http,
+        private StoreAccess $access,
     ) {}
 
     public function one(ObjectType $type, string $id, string $select): StoredObject
     {
         return StoredObject::read($this->get(\sprintf('/objects/%s/%s', $type->value, $id), ['select' => $select]));
+    }
+
+    /** Which fields can be asked for. */
+    public function shown(ObjectType $type): ShownType
+    {
+        $path = '/types/' . $type->value;
+        $response = $this->ask([$path], [])[0];
+
+        return $response->getStatusCode() === 404 ? ShownType::none() : ShownType::read(self::json($response, $path));
     }
 
     public function page(ObjectType $type, string $select, Filter $filter = new Filter(), string $sort = 'id', string $cursor = '', int $limit = 50): ObjectPage
@@ -41,16 +51,16 @@ final readonly class StoreReader
      */
     public function some(ObjectType $type, array $ids, string $select): array
     {
-        $responses = $objects = [];
+        $paths = $objects = [];
 
         foreach (array_unique($ids) as $id) {
             if (ObjectId::isValid($id)) {
-                $responses[$id] = $this->http->request('GET', \sprintf('/objects/%s/%s', $type->value, $id), ['query' => ['select' => $select], 'max_retries' => 0]);
+                $paths[$id] = \sprintf('/objects/%s/%s', $type->value, $id);
             }
         }
 
         // Every status is read before any is judged: a refusal nobody has read throws an exception of its own.
-        $there = array_filter($responses, static fn(ResponseInterface $response): bool => !\in_array($response->getStatusCode(), [404, 410], true));
+        $there = array_filter($this->ask($paths, ['select' => $select]), static fn(ResponseInterface $response): bool => !\in_array($response->getStatusCode(), [404, 410], true));
 
         foreach ($there as $id => $response) {
             $objects[$id] = StoredObject::read(self::json($response, $type->value));
@@ -107,7 +117,7 @@ final readonly class StoreReader
     /** @param array<string, string> $query */
     private function get(string $path, array $query = []): mixed
     {
-        return self::json($this->http->request('GET', $path, ['query' => $query, 'max_retries' => 0]), $path);
+        return self::json($this->ask([$path], $query)[0], $path);
     }
 
     private static function json(ResponseInterface $response, string $path): mixed
@@ -117,5 +127,36 @@ final readonly class StoreReader
         }
 
         return json_decode($response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Side by side, and those the store refuses for their token once more with another one.
+     *
+     * @template K of array-key
+     *
+     * @param array<K, string> $paths
+     * @param array<string, string> $query
+     *
+     * @return array<K, ResponseInterface>
+     */
+    private function ask(array $paths, array $query): array
+    {
+        $responses = $this->send($paths, $query, $this->access->token());
+        $refused = array_filter($responses, static fn(ResponseInterface $response): bool => $response->getStatusCode() === 401);
+
+        return $refused === [] ? $responses : array_replace($responses, $this->send(array_intersect_key($paths, $refused), $query, $this->access->newToken()));
+    }
+
+    /**
+     * @template K of array-key
+     *
+     * @param array<K, string> $paths
+     * @param array<string, string> $query
+     *
+     * @return array<K, ResponseInterface>
+     */
+    private function send(array $paths, array $query, string $token): array
+    {
+        return array_map(fn(string $path): ResponseInterface => $this->http->request('GET', $path, ['query' => $query, 'auth_bearer' => $token, 'max_retries' => 0]), $paths);
     }
 }

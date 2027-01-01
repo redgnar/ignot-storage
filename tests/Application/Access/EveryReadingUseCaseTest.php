@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Application\Access;
+
+use App\Application\Access\Reader;
+use App\Application\Files\CheckFiles;
+use App\Application\Files\Port\FileReader;
+use App\Application\Objects\DeleteObject;
+use App\Application\Objects\Port\AuditReader;
+use App\Application\Objects\Port\ChangeReader;
+use App\Application\Objects\Port\ObjectReader;
+use App\Application\Objects\Port\ObjectRegistry;
+use App\Application\Objects\Port\PointingFieldReader;
+use App\Application\Objects\Port\RevisionReader;
+use App\Application\Objects\ReadSelection;
+use App\Application\Objects\RestoreRevision;
+use App\Application\Types\ActiveTypes;
+use App\Application\Types\Port\TypeCatalogue;
+use PHPUnit\Framework\TestCase;
+
+final class EveryReadingUseCaseTest extends TestCase
+{
+    private const array READING = [AuditReader::class, ChangeReader::class, FileReader::class, ObjectReader::class, ObjectRegistry::class, PointingFieldReader::class, RevisionReader::class, TypeCatalogue::class];
+
+    /** Writes, the upkeep, and the second half of reading, which gets its types from the first. */
+    private const array EXEMPT = [ActiveTypes::class, CheckFiles::class, DeleteObject::class, ReadSelection::class, RestoreRevision::class];
+
+    public function testAUseCaseThatReadsIsToldWhoReads(): void
+    {
+        // GIVEN
+        $found = [];
+
+        foreach (self::sources('Application') as $file) {
+            $class = 'App\\' . strtr(substr($file, \strlen(self::root()), -4), '/', '\\');
+
+            if (!class_exists($class) || !method_exists($class, '__invoke')) {
+                continue;
+            }
+
+            $reads = array_filter(
+                new \ReflectionClass($class)->getConstructor()?->getParameters() ?? [],
+                static fn(\ReflectionParameter $used): bool => array_any(self::READING, static fn(string $port): bool => is_a((string) $used->getType(), $port, true)),
+            );
+
+            // THEN
+            if ($reads !== [] && !\in_array($class, self::EXEMPT, true)) {
+                self::assertSame(Reader::class, (string) (new \ReflectionMethod($class, '__invoke')->getParameters()[0] ?? null)?->getType(), $class);
+                $found[] = $class;
+            }
+        }
+
+        self::assertGreaterThan(8, \count($found));
+    }
+
+    public function testOnlyWhatIsNoAnswerReachesEverything(): void
+    {
+        // GIVEN
+        $everything = [];
+
+        // WHEN
+        foreach ([...self::sources('Application'), ...self::sources('Infrastructure'), ...self::sources('UserInterface')] as $file) {
+            if (preg_match('/VisibleType::(everything|by)\(/', (string) file_get_contents($file)) === 1) {
+                $everything[] = substr($file, \strlen(self::root()));
+            }
+        }
+
+        // THEN
+        sort($everything);
+        self::assertSame(['Application/Access/VisibleTypes.php', 'Application/Files/CheckFiles.php', 'Application/Objects/RestoreRevision.php', 'Infrastructure/Persistence/DbalObjectRepository.php'], $everything);
+    }
+
+    /** @return iterable<string> */
+    private static function sources(string $layer): iterable
+    {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(self::root() . $layer, \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file instanceof \SplFileInfo && $file->getExtension() === 'php') {
+                yield $file->getPathname();
+            }
+        }
+    }
+
+    private static function root(): string
+    {
+        return \dirname(__DIR__, 3) . '/src/';
+    }
+}

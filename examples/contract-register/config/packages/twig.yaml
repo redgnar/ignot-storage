@@ -1,6 +1,8 @@
 twig:
     default_path: '%kernel.project_dir%/templates'
     strict_variables: true
+    globals:
+        reader: '@ContractRegister\Page\ChosenReader'
     date:
         format: Y-m-d
         timezone: UTC

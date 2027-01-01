@@ -2,7 +2,7 @@
 {% for contract in contracts %}
     <tr>
         <td><a href="{{ path('contract', {id: contract.id}) }}">{{ contract.content.number ?? 'no number' }}</a></td>
-        {% if with_counterparty %}<td><a href="{{ path('counterparty', {id: contract.content.counterparty.id}) }}">{{ show.name(contract.content.counterparty) }}</a></td>{% endif %}
+        {% if with_counterparty %}<td>{{ show.counterparty(contract.content.counterparty) }}</td>{% endif %}
         <td>{{ contract.content.unit.name }}</td>
         <td>{{ contract.content.category.name }}</td>
         <td>{{ contract.content.status }}</td>

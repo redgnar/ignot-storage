@@ -14,7 +14,6 @@ use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 
 /** The only place that decides which requests this door lets in. */
@@ -51,7 +50,7 @@ final readonly class DoorKeeper
         $key = $request->headers->get(self::KEY);
 
         if (!($this->callers)()->trust($key === null ? null : new ApplicationKey($key))) {
-            throw new UnauthorizedHttpException(self::KEY, 'This door is for applications that are known here.');
+            throw new UnknownApplication();
         }
     }
 

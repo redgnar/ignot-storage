@@ -48,7 +48,7 @@ final class TypeCatalogueTest extends ConformanceTestCase
     public function testItFindsTypesByTheirWords(string $words, array $expected): void
     {
         // WHEN
-        $found = new DbalTypeCatalogue($this->connection)->search(SearchWords::in($words), new PageSize(100), null);
+        $found = new DbalTypeCatalogue($this->connection)->search(SearchWords::in($words), new PageSize(100), null, null);
 
         // THEN
         self::assertSame($expected, self::names($found));
@@ -71,7 +71,7 @@ final class TypeCatalogueTest extends ConformanceTestCase
     public function testAPageStartsAfterItsCursor(): void
     {
         // WHEN
-        $found = new DbalTypeCatalogue($this->connection)->search(SearchWords::in(''), new PageSize(1), new TypeName('a_b'));
+        $found = new DbalTypeCatalogue($this->connection)->search(SearchWords::in(''), new PageSize(1), new TypeName('a_b'), null);
 
         // THEN
         $first = $found->first(new PageSize(1))->last();

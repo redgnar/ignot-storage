@@ -8,11 +8,14 @@ use ContractRegister\Kernel;
 use ContractRegister\Store\Filter;
 use ContractRegister\Store\ObjectId;
 use ContractRegister\Store\ObjectType;
+use ContractRegister\Store\ReadingProfile;
+use ContractRegister\Store\StoreAccess;
 use ContractRegister\Store\StoredObject;
 use ContractRegister\Store\StoreReader;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpClient\RetryableHttpClient;
@@ -24,10 +27,12 @@ final class WorkingTest extends TestCase
     private const array PERSON = ['object[kind]' => 'person', 'object[name]' => "O'Neil <b>", 'object[first_name]' => 'Anna'];
 
     private static RunningStore $store;
+    private static StoreAccess $access;
 
     public static function setUpBeforeClass(): void
     {
         self::$store = RunningStore::filled();
+        self::$access = new StoreAccess(HttpClient::createForBaseUri(RunningStore::URL, ['headers' => ['Content-Type' => 'application/json']]), new ArrayAdapter(), new ReadsAs());
     }
 
     public static function tearDownAfterClass(): void
@@ -99,7 +104,7 @@ final class WorkingTest extends TestCase
         $browser->followRedirects(false);
 
         // WHEN
-        $browser->request('POST', '/employee', ['employee' => $employee, 'back' => $back]);
+        $browser->request('POST', '/employee', ['employee' => $employee, 'profile' => ReadingProfile::Auditor->value, 'back' => $back]);
 
         // THEN
         self::assertSame('/', $browser->getResponse()->headers->get('Location'));
@@ -385,6 +390,42 @@ final class WorkingTest extends TestCase
         self::assertSame('typed@example.com', self::content($id)['email']);
     }
 
+    public function testAFormIsSavedOnceWhenTheTokenEndsWhileItIsOpen(): void
+    {
+        // GIVEN
+        [$id] = self::contract('TOKEN/1');
+        $browser = self::somebody();
+        $browser->request('GET', \sprintf('/contracts/%s/edit', $id));
+        self::withdrawTokens();
+        $browser->followRedirects(false);
+
+        // WHEN
+        $browser->submitForm('Save', ['object[number]' => 'TOKEN/2']);
+
+        // THEN
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        $saved = self::reader()->one(ObjectType::Contract, $id, 'number');
+        self::assertSame([2, 'TOKEN/2'], [$saved->revision, $saved->text('number')]);
+    }
+
+    public function testAFormThatIsRefusedComesBackWhenTheTokenEndsWhileItIsOpen(): void
+    {
+        // GIVEN
+        $id = self::counterparty();
+        $browser = self::somebody();
+        $browser->request('GET', \sprintf('/counterparties/%s/edit', $id));
+        self::store('PUT', '/objects/counterparty/' . $id, ['email' => 'second@example.com'] + self::content($id));
+        self::withdrawTokens();
+
+        // WHEN
+        $page = $browser->submitForm('Save', ['object[name]' => 'Typed']);
+
+        // THEN
+        self::assertSame(409, $browser->getResponse()->getStatusCode());
+        self::assertSame('Typed', $page->filter('input[name="object[name]"]')->attr('value'));
+        self::assertSame(2, self::reader()->one(ObjectType::Counterparty, $id, 'name')->revision);
+    }
+
     public function testAnEarlierRevisionIsLookedAtAndRestored(): void
     {
         // GIVEN
@@ -469,7 +510,7 @@ final class WorkingTest extends TestCase
     public function testADashInANameIsShownAsItIs(): void
     {
         // GIVEN
-        $browser = self::browser();
+        $browser = self::somebody();
         $id = self::counterparty();
         $before = self::content($id);
         self::store('PUT', '/objects/counterparty/' . $id, ['name' => 'Office – 2nd floor'] + $before);
@@ -491,7 +532,7 @@ final class WorkingTest extends TestCase
             self::store('PUT', '/objects/counterparty/' . $id, ['email' => $number . '@example.com'] + self::content($id));
         }
 
-        $browser = self::browser();
+        $browser = self::somebody();
         $first = $browser->request('GET', \sprintf('/counterparties/%s/history', $id));
 
         // WHEN
@@ -647,6 +688,19 @@ final class WorkingTest extends TestCase
         self::assertStringContainsString('no content', $browser->request('GET', \sprintf('/counterparties/%s/history/1', $id))->filter('.notice')->text());
     }
 
+    /** Every token that was issued ends with its profile. */
+    private static function withdrawTokens(): void
+    {
+        $old = self::$access->token();
+        self::assertSame(204, self::store('DELETE', '/profiles/' . ReadingProfile::Everything->value)->getStatusCode());
+        $profile = json_decode((string) file_get_contents(\dirname(__DIR__) . '/profiles/' . ReadingProfile::Everything->value . '.json'), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($profile);
+        /** @var array<string, mixed> $profile */
+        self::assertSame(201, self::store('PUT', '/profiles/' . ReadingProfile::Everything->value, $profile)->getStatusCode());
+        self::assertSame(401, self::store('GET', '/types')->getStatusCode());
+        self::assertNotSame($old, self::$access->newToken());
+    }
+
     private static function browser(): HttpKernelBrowser
     {
         $browser = new HttpKernelBrowser(new Kernel('test', true), ['HTTP_ORIGIN' => 'http://localhost']);
@@ -721,7 +775,7 @@ final class WorkingTest extends TestCase
 
     private static function reader(): StoreReader
     {
-        return new StoreReader(new RetryableHttpClient(HttpClient::createForBaseUri(RunningStore::URL)));
+        return new StoreReader(new RetryableHttpClient(HttpClient::createForBaseUri(RunningStore::URL)), self::$access);
     }
 
     /** @return array<string, mixed> */
@@ -734,7 +788,7 @@ final class WorkingTest extends TestCase
     private static function store(string $method, string $path, ?array $content = null): ResponseInterface
     {
         $response = HttpClient::create()->request($method, RunningStore::URL . $path, [
-            'headers' => ['Content-Type' => 'application/json', 'Caller-Identity' => 'test'],
+            'headers' => ['Content-Type' => 'application/json', 'Caller-Identity' => 'test'] + ($method === 'GET' ? ['Authorization' => 'Bearer ' . self::$access->token()] : []),
             'body' => $content === null ? '' : json_encode($content, \JSON_THROW_ON_ERROR),
         ]);
         self::assertLessThan(500, $response->getStatusCode());

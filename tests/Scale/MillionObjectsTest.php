@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Scale;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\ListParameters;
 use App\Application\Objects\LocatedField;
 use App\Application\Objects\ObjectQuery;
@@ -28,6 +29,7 @@ use App\Infrastructure\Persistence\DbalObjectReader;
 use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
+use App\Tests\Application\Access\Readers;
 use App\Tests\Conformance\ObjectsConformanceTestCase;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
@@ -80,6 +82,17 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         ["buyer == '0195c1a2-7b3e-7f10-9c44-100000000001' and status == 'closed' and placed_on >= '2026-06-01' and placed_on < '2026-07-01'", 'placed_on'],
     ];
 
+    /** The filter of a request, an order, and the filter of the profile. */
+    private const array PROFILES = [
+        ['', 'id', "buyer == '0195c1a2-7b3e-7f10-9c44-100000000007'"],
+        ['total > 100', '-total', "status == 'open'"],
+        ['', 'placed_on', "tags == 'word 00103'"],
+        ["tags == 'common'", 'id', "address.city != 'nowhere'"],
+        ["status == 'closed'", 'placed_on', "buyer == '0195c1a2-7b3e-7f10-9c44-100000000001'"],
+        ['', 'placed_on', "tags == 'other'"],
+        ["status == 'lost'", '-total', "tags == 'other'"],
+    ];
+
     public function testAPageIsReadThroughAnIndex(): void
     {
         // GIVEN
@@ -97,7 +110,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
             ['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text', 'max_length' => 20, 'filterable' => true]],
         ], lookups: [['equal' => ['buyer', 'status'], 'sort' => 'placed_on']]);
         $this->fill();
-        $reader = new class (self::reader($this->connection)) implements ObjectReader {
+        $reader = new class (self::reader($this->connection, 60)) implements ObjectReader {
             public ?ObjectQuery $asked = null;
 
             public function __construct(private readonly DbalObjectReader $reader) {}
@@ -115,16 +128,23 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         $list = $this->listObjects($reader);
         $unread = [];
 
-        foreach ([...self::LISTS, ...self::LOOKUPS] as [$filter, $sort]) {
+        foreach ([...self::LISTS, ...self::LOOKUPS, ...self::PROFILES] as $case) {
+            [$filter, $sort] = $case;
+            $rows = $case[2] ?? '';
+            $who = $rows === '' ? $this->everybody() : Readers::with(['sale' => $rows]);
             $cursor = '';
 
             foreach (['first', 'second'] as $page) {
+                if ($page === 'second' && $cursor === '') {
+                    break;
+                }
+
                 // WHEN
                 $start = microtime(true);
-                $answer = $list(new TypeName('sale'), new ListParameters('', $filter, $sort, $cursor, new PageSize(50)));
+                $answer = $list($who, new TypeName('sale'), new ListParameters('', $filter, $sort, $cursor, new PageSize(50)));
                 $milliseconds = (microtime(true) - $start) * 1000;
                 $cursor = $answer->next ?? '';
-                fwrite(\STDERR, \sprintf("\n%-50s by %-10s %-6s %3d objects %7.1f ms\n", $filter, $sort, $page, \count($answer->objects), $milliseconds));
+                fwrite(\STDERR, \sprintf("\n%-50s by %-10s %-6s %3d objects %7.1f ms\n", $filter . ($rows === '' ? '' : ' | ' . $rows), $sort, $page, \count($answer->objects), $milliseconds));
 
                 foreach (new ObjectQueryCompiler($this->connection)->compile($reader->asked ?? self::fail('Nothing was read.')) as $part) {
                     $plan = $this->plan($part->setMaxResults(51)->getSQL(), $part->getParameters());
@@ -153,15 +173,38 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
     {
         foreach (['sale' => 'buyer{name}', 'buyer' => 'name,sale{total,status,tags}'] as $name => $select) {
             $start = microtime(true);
-            $this->listObjects($reader)(new TypeName($name), new ListParameters($select, '', '', '', new PageSize(100)));
+            $this->listObjects($reader)($this->everybody(), new TypeName($name), new ListParameters($select, '', '', '', new PageSize(100)));
             fwrite(\STDERR, \sprintf("\n100 of %s with %s %.1f ms\n", $name, $select, (microtime(true) - $start) * 1000));
+        }
+
+        foreach (['shown' => [], 'masked' => ['buyer' => 'mask', 'total' => 'mask', 'note' => 'mask', 'address' => 'mask', 'tags' => 'mask']] as $how => $fields) {
+            $times = [];
+
+            foreach (range(1, 20) as $_) {
+                $start = microtime(true);
+                $this->listObjects($reader)(Readers::with(['sale' => $fields === [] ? [] : ['fields' => $fields]]), new TypeName('sale'), new ListParameters('', '', 'placed_on', '', new PageSize(50)));
+                $times[] = (microtime(true) - $start) * 1000;
+            }
+
+            sort($times);
+            fwrite(\STDERR, \sprintf("\n50 sales with everything %s: %.1f ms\n", $how, $times[10]));
         }
 
         $compiler = new ObjectQueryCompiler($this->connection);
         $owner = $type->definition->fields->owner() ?? self::fail('It has no owner.');
-        $dependents = $compiler->dependents($type, $owner, 21, ...array_map(static fn(int $number): ObjectId => new ObjectId('0195c1a2-7b3e-7f10-9c44-' . (100_000_000_000 + $number)), range(1, 100)));
+        $dependents = $compiler->dependents(VisibleType::everything($type), $owner, 21, ...array_map(static fn(int $number): ObjectId => new ObjectId('0195c1a2-7b3e-7f10-9c44-' . (100_000_000_000 + $number)), range(1, 100)));
         $plan = $this->plan($dependents->getSQL(), $dependents->getParameters());
         fwrite(\STDERR, "\nwhat depends on the objects of a page\n    " . substr($plan, 0, 500) . "\n");
+        self::assertTrue($this->usesAnIndex($plan), $plan);
+
+        $visible = $this->visible()->find(Readers::with(['sale' => "status == 'open' and tags == 'common'"]), new TypeName('sale'));
+        $dependents = $compiler->dependents($visible, $owner, 21, ...array_map(static fn(int $number): ObjectId => new ObjectId('0195c1a2-7b3e-7f10-9c44-' . (100_000_000_000 + $number)), range(1, 100)));
+        $start = microtime(true);
+        $dependents->fetchAllAssociative();
+        $milliseconds = (microtime(true) - $start) * 1000;
+        fwrite(\STDERR, \sprintf("\nwhat depends on them, with a filter of the profile %.1f ms\n", $milliseconds));
+        self::assertLessThan(2000, $milliseconds, 'The entries of a list are collected again for every owner.');
+        $plan = $this->plan($dependents->getSQL(), $dependents->getParameters());
         self::assertTrue($this->usesAnIndex($plan), $plan);
 
         $referrers = new DbalReferrerReader($this->connection, new DbalTypeRepository($this->connection, new TypeDefinitionParser()));
@@ -213,7 +256,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         foreach ([false, true] as $descending) {
             foreach ([null, new PagePosition(new TextValue('city 103000', new TextMinLength(0), new TextMaxLength(50)), new ObjectId('0195c1a2-7b3e-7f10-9c44-100000500000'))] as $after) {
                 // WHEN
-                $query = ObjectQuery::page($type, $type->definition->fields, null, new ObjectSort(new LocatedField($city, $structure), $descending), new PageSize(50), $after);
+                $query = ObjectQuery::page(VisibleType::everything($type), $type->definition->fields, null, new ObjectSort(new LocatedField($city, $structure), $descending), new PageSize(50), $after);
 
                 foreach (new ObjectQueryCompiler($this->connection)->compile($query) as $part) {
                     $plan = $this->plan($part->setMaxResults(51)->getSQL(), $part->getParameters());

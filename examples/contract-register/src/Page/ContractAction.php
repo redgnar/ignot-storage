@@ -6,6 +6,7 @@ namespace ContractRegister\Page;
 
 use ContractRegister\Store\Filter;
 use ContractRegister\Store\ObjectType;
+use ContractRegister\Store\ShownTypes;
 use ContractRegister\Store\StoreReader;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
@@ -16,16 +17,17 @@ use Twig\Environment;
 #[AsController]
 final readonly class ContractAction
 {
-    private const string SELECT = '*,unit{name},category{name},counterparty{name,first_name},lease_terms{premises,area,deposit,includes},supply_terms{*}';
-
-    public function __construct(private StoreReader $store, private Environment $twig) {}
+    public function __construct(private StoreReader $store, private ShownTypes $shown, private Lists $lists, private Environment $twig) {}
 
     #[Route('/contracts/{id}', name: 'contract', requirements: ['id' => Requirement::UUID_V7], defaults: ['section' => 'contracts'], methods: ['GET'])]
     public function __invoke(string $id): Response
     {
+        $terms = array_filter([ObjectType::LeaseTerms, ObjectType::SupplyTerms], fn(ObjectType $type): bool => $this->shown->of($type)->isThere());
+        $select = ['*', 'unit{name}', 'category{name}', $this->lists->counterparty(), ...array_map(static fn(ObjectType $type): string => $type->value . '{*}', $terms)];
+
         return new Response($this->twig->render('contract.html.twig', [
-            'contract' => $this->store->one(ObjectType::Contract, $id, self::SELECT),
-            'issues' => $this->store->page(ObjectType::Issue, CounterpartyAction::ISSUES, new Filter()->equal('contract', $id), '-happened_on'),
+            'contract' => $this->store->one(ObjectType::Contract, $id, implode(',', $select)),
+            'issues' => $this->lists->issues(new Filter()->equal('contract', $id)),
         ]));
     }
 }

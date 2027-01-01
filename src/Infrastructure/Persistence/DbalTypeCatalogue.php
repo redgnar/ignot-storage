@@ -7,6 +7,7 @@ namespace App\Infrastructure\Persistence;
 use App\Application\PageSize;
 use App\Application\Types\Port\TypeCatalogue;
 use App\Application\Types\SearchWords;
+use App\Application\Types\TypeNames;
 use App\Application\Types\TypeSummaries;
 use App\Application\Types\TypeSummary;
 use App\Domain\Types\Description;
@@ -14,13 +15,14 @@ use App\Domain\Types\MajorVersion;
 use App\Domain\Types\MinorVersion;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeVersion;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
 final readonly class DbalTypeCatalogue implements TypeCatalogue
 {
     public function __construct(private Connection $connection) {}
 
-    public function search(SearchWords $words, PageSize $size, ?TypeName $after): TypeSummaries
+    public function search(SearchWords $words, PageSize $size, ?TypeName $after, ?TypeNames $among): TypeSummaries
     {
         $query = $this->connection->createQueryBuilder()
             ->select('name', 'description', 'active_major', 'active_minor')
@@ -31,6 +33,11 @@ final readonly class DbalTypeCatalogue implements TypeCatalogue
 
         if ($after !== null) {
             $query->andWhere('name > ' . $query->createNamedParameter($after->value));
+        }
+
+        if ($among !== null) {
+            $names = array_map(static fn(TypeName $name): string => $name->value, iterator_to_array($among, false));
+            $query->andWhere('name IN (' . $query->createNamedParameter($names, ArrayParameterType::STRING) . ')');
         }
 
         foreach ($words as $word) {

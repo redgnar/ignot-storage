@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
+use App\Application\Access\Reader;
+use App\Application\Access\VisibleTypes;
 use App\Application\Objects\DeleteObject;
 use App\Application\Objects\Exception\DeletionTooLarge;
 use App\Application\Objects\Exception\ObjectNotFound;
@@ -18,6 +20,7 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Tests\Application\Access\Readers;
 use App\Tests\Application\Files\Fake\InMemoryFiles;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
@@ -140,6 +143,33 @@ final class DeletionRulesTest extends DefinitionTestCase
         self::assertEqualsCanonicalizing(['customer parent clear 0', 'address customer cascade 1', 'note author refuse 0', 'order customer refuse 0', 'order payer clear 10'], $found);
     }
 
+    public function testReferrersThatWhoReadsCannotSeeAreLeftOut(): void
+    {
+        // GIVEN
+        $this->write('address', 11, ['customer' => 1]);
+        $this->write('order', 31, ['payer' => 1]);
+        $this->write('order', 32, ['payer' => 1, 'customer' => 2]);
+
+        // WHEN
+        $found = [];
+
+        foreach ($this->referrers('customer', 1, Readers::with(['customer' => [], 'order' => \sprintf("customer == '%s'", self::id(2))])) as $referrers) {
+            $found[$referrers->field->type->definition->name->value . ' ' . $referrers->field->field->path()] = array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($referrers->ids, false));
+        }
+
+        // THEN
+        self::assertEqualsCanonicalizing(['customer parent' => [], 'order customer' => [], 'order payer' => [self::id(32)]], $found);
+    }
+
+    public function testAnObjectThatIsNotVisibleHasNoReferrers(): void
+    {
+        // THEN
+        $this->expectException(ObjectNotFound::class);
+
+        // WHEN
+        $this->referrers('customer', 1, Readers::with(['customer' => 'parent != null']));
+    }
+
     public function testADeletedObjectHasNoReferrers(): void
     {
         // GIVEN
@@ -238,9 +268,9 @@ final class DeletionRulesTest extends DefinitionTestCase
     }
 
     /** @return iterable<\App\Application\Objects\FieldReferrers> */
-    private function referrers(string $type, int $number): iterable
+    private function referrers(string $type, int $number, ?Reader $reader = null): iterable
     {
-        return new GetReferrers(new GetType($this->types), $this->objects, $this->objects)(new TypeName($type), new ObjectId(self::id($number)));
+        return new GetReferrers(new VisibleTypes(new GetType($this->types)), $this->objects, $this->objects, $this->objects)($reader ?? Readers::ofAll('customer', 'address', 'note', 'order', 'folder', 'shelf'), new TypeName($type), new ObjectId(self::id($number)));
     }
 
     private function content(string $type, int $number): ?string

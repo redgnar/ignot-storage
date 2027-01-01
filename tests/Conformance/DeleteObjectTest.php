@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\Exception\ObjectReferenced;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\ObjectPresence;
@@ -21,6 +22,7 @@ use App\Domain\Types\TypeId;
 use App\Infrastructure\Persistence\DbalObjectRegistry;
 use App\Infrastructure\Persistence\DbalRevisionReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
+use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 
@@ -47,7 +49,7 @@ final class DeleteObjectTest extends ObjectsConformanceTestCase
         // THEN
         self::assertSame(['v1' => 1, 'v1_address' => 1, 'v1_tags' => 2], $this->rows());
         self::assertSame([ObjectPresence::Deleted, ObjectPresence::There, ObjectPresence::Never], array_map(
-            fn(int $number): ObjectPresence => new DbalObjectRegistry($this->connection)->presence($type, new ObjectId(self::id($number))),
+            fn(int $number): ObjectPresence => new DbalObjectRegistry($this->connection, new ObjectQueryCompiler($this->connection))->presence(VisibleType::everything($type), new ObjectId(self::id($number))),
             [1, 2, 3],
         ));
         self::assertSame([[2, false], [1, true]], $this->revisions($type, 1));
@@ -244,7 +246,7 @@ final class DeleteObjectTest extends ObjectsConformanceTestCase
     {
         return array_map(
             static fn(RevisionSummary $summary): array => [$summary->number->value, $summary->hasContent],
-            array_values(iterator_to_array(new DbalRevisionReader($this->connection)->list($type, new ObjectId(self::id($number)), new PageSize(100), null))),
+            array_values(iterator_to_array(new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection))->list(VisibleType::everything($type), new ObjectId(self::id($number)), new PageSize(100), null))),
         );
     }
 

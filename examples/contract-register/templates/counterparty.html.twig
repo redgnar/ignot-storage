@@ -7,25 +7,25 @@
     {{ show.actions('counterparties', counterparty.id) }}
     <dl>
         <dt>Kind</dt><dd>{{ it.kind }}</dd>
-        {% if it.born_on %}<dt>Born on</dt><dd>{{ it.born_on }}</dd>{% endif %}
-        {% if it.tax_number %}<dt>Tax number</dt><dd>{{ it.tax_number }}</dd>{% endif %}
-        {% if it.email %}<dt>E-mail</dt><dd>{{ it.email }}</dd>{% endif %}
-        {% for phone in it.phones %}<dt>Phone</dt><dd>{{ phone.number }}{{ phone.note is defined ? ' · ' ~ phone.note }}</dd>{% endfor %}
+        {% if it.born_on ?? null %}<dt>Born on</dt><dd>{{ it.born_on }}</dd>{% endif %}
+        {% if it.tax_number ?? null %}<dt>Tax number</dt><dd>{{ it.tax_number }}</dd>{% endif %}
+        {% if it.email ?? null %}<dt>E-mail</dt><dd>{{ it.email }}</dd>{% endif %}
+        {% for phone in it.phones ?? [] %}<dt>Phone</dt><dd>{{ phone.number }}{{ phone.note is defined ? ' · ' ~ phone.note }}</dd>{% endfor %}
         <dt>Unit</dt><dd>{{ it.unit.name }}</dd>
-        {% if it.contact %}<dt>Contact</dt><dd>{{ it.contact.first_name }} {{ it.contact.last_name }}</dd>{% endif %}
+        {% if it.contact %}<dt>Contact</dt><dd>{{ show.employee(it.contact) }}</dd>{% endif %}
         {% if it.known_since %}<dt>Known since</dt><dd>{{ it.known_since }}</dd>{% endif %}
         {% if it.tags %}<dt>Tags</dt><dd>{% for tag in it.tags %}<span class="tag">{{ tag }}</span> {% endfor %}</dd>{% endif %}
         {# Whoever a relation was with can be deleted, and the entry stays. One with oneself is a plain id. #}
-        {% for relation in it.relations|filter(relation => relation.other is defined and relation.other is iterable) %}
-            <dt>{{ show.words(relation.kind)|capitalize }}</dt><dd><a href="{{ path('counterparty', {id: relation.other.id}) }}">{{ show.name(relation.other) }}</a>{{ relation.since is defined ? ' since ' ~ relation.since }}</dd>
+        {% for relation in (it.relations ?? [])|filter(relation => relation.other is defined and relation.other is iterable) %}
+            <dt>{{ show.words(relation.kind)|capitalize }}</dt><dd>{{ show.counterparty(relation.other) }}{{ relation.since is defined ? ' since ' ~ relation.since }}</dd>
         {% endfor %}
     </dl>
 
-    <h2>Addresses</h2>
+    {% if it.counterparty_address is defined %}<h2>Addresses</h2>
     <dl>
         {% for address in it.counterparty_address.objects %}<dt>{{ address.kind|capitalize }}</dt><dd>{{ address.street }}, {{ address.postal_code ?? '' }} {{ address.city }}</dd>{% else %}<dd class="empty">None.</dd>{% endfor %}
     </dl>
-    {% if it.counterparty_address.next is not null %}<p class="empty">There are more.</p>{% endif %}
+    {% if it.counterparty_address.next is not null %}<p class="empty">There are more.</p>{% endif %}{% endif %}
 
     <h2>Contracts</h2>
     <div class="table"><table>
@@ -36,8 +36,10 @@
         </tbody>
     </table></div>
     {{ show.next('counterparty', parameters, contracts, {id: counterparty.id}) }}
-    <p><a href="{{ path('new', {section: 'contracts', counterparty: counterparty.id}) }}">New contract</a></p>
+    {% if reader.chosen.profile.showsEverything %}<p><a href="{{ path('new', {section: 'contracts', counterparty: counterparty.id}) }}">New contract</a></p>{% endif %}
 
-    <h2>Issues with these contracts</h2>
-    {{ include('_issues.html.twig') }}
+    {% if issues %}
+        <h2>Issues with these contracts</h2>
+        {{ include('_issues.html.twig') }}
+    {% endif %}
 {% endblock %}

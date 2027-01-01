@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
+use App\Application\Access\Exception\AccessTokenRefused;
+use App\Application\Access\Exception\TokenForOneFile;
+use App\Application\Access\Exception\TypeNotReadable;
+use App\Application\Access\Reader;
+use App\Application\Access\VisibleTypes;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\RevisionNotFound;
 use App\Application\Objects\Exception\TypeNotVersioned;
@@ -16,21 +21,24 @@ use App\Domain\Types\TypeName;
 
 final readonly class GetRevision
 {
-    public function __construct(private GetVersionedType $getType, private SelectionParser $selections, private RevisionReader $revisions) {}
+    public function __construct(private VisibleTypes $types, private SelectionParser $selections, private RevisionReader $revisions) {}
 
     /**
      * @param string $select an empty one asks for every field
      *
      * @throws TypeNotFound
+     * @throws TypeNotReadable
+     * @throws TokenForOneFile
+     * @throws AccessTokenRefused
      * @throws QueryNotValid
      * @throws TypeNotVersioned
      * @throws RevisionNotFound
      */
-    public function __invoke(TypeName $typeName, ObjectId $id, RevisionNumber $number, string $select = ''): RevisionView
+    public function __invoke(Reader $reader, TypeName $typeName, ObjectId $id, RevisionNumber $number, string $select = ''): RevisionView
     {
-        $type = ($this->getType)($typeName);
+        $type = $this->types->versioned($reader, $typeName);
 
-        $selection = $this->selections->parse($select, $type);
+        $selection = $this->selections->parse($reader, $select, $type);
 
         if ($selection->opensAny()) {
             throw new QueryNotValid(new QueryFinding('select', 'query.not_valid', 'A revision shows its own fields only.'));

@@ -93,7 +93,7 @@ final readonly class OpenedObjects
 
         foreach ($wanted as $references) {
             $views = $this->snapshot->read(ObjectQuery::named(
-                $references[0][2]->type,
+                $references[0][2]->visible,
                 self::fields(...array_map(static fn(array $one): Selection => $one[2], $references)),
                 new ObjectIds(...array_map(static fn(array $one) => $one[1]->id, $references)),
             ))->byId();
@@ -131,8 +131,9 @@ final readonly class OpenedObjects
         $added = [];
 
         foreach ($wanted as $owners) {
-            $type = $owners[0][1]->type;
-            $dependents = $this->snapshot->firstDependents($type, new ObjectIds(...array_map(static fn(array $one): ObjectId => $one[0]->view->id, $owners)), self::DEPENDENTS + 1);
+            $visible = $owners[0][1]->visible;
+            $type = $visible->type;
+            $dependents = $this->snapshot->firstDependents($visible, new ObjectIds(...array_map(static fn(array $one): ObjectId => $one[0]->view->id, $owners)), self::DEPENDENTS + 1);
             $ids = [];
 
             foreach ($owners as [$shown]) {
@@ -141,7 +142,7 @@ final readonly class OpenedObjects
                 array_push($ids, ...$found);
             }
 
-            $views = $ids === [] ? [] : $this->snapshot->read(ObjectQuery::named($type, self::fields(...array_map(static fn(array $one): Selection => $one[1], $owners)), new ObjectIds(...$ids)))->byId();
+            $views = $ids === [] ? [] : $this->snapshot->read(ObjectQuery::named($visible, self::fields(...array_map(static fn(array $one): Selection => $one[1], $owners)), new ObjectIds(...$ids)))->byId();
 
             foreach ($owners as [$shown, $selection]) {
                 $found = $dependents->of($shown->view->id);

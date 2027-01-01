@@ -1,0 +1,14 @@
+{
+  "description": "Reads the whole register.",
+  "types": {
+    "unit": {"classifications": {"public": "show", "internal": "show", "pii": "show"}},
+    "employee": {"classifications": {"public": "show", "internal": "show", "pii": "show"}},
+    "contract_category": {"classifications": {"public": "show", "internal": "show", "pii": "show"}},
+    "counterparty": {"classifications": {"public": "show", "internal": "show", "pii": "show"}},
+    "counterparty_address": {"classifications": {"public": "show", "internal": "show", "pii": "show"}},
+    "contract": {"classifications": {"public": "show", "internal": "show", "pii": "show"}},
+    "lease_terms": {"classifications": {"public": "show", "internal": "show", "pii": "show"}},
+    "supply_terms": {"classifications": {"public": "show", "internal": "show", "pii": "show"}},
+    "issue": {"classifications": {"public": "show", "internal": "show", "pii": "show"}}
+  }
+}

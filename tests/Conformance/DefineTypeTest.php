@@ -93,7 +93,7 @@ final class DefineTypeTest extends ConformanceTestCase
 
         $left = $this->types->find(new TypeName('order'));
         self::assertSame($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform, $left !== null);
-        self::assertCount(0, new DbalTypeCatalogue($this->connection)->search(SearchWords::in(''), new PageSize(10), null));
+        self::assertCount(0, new DbalTypeCatalogue($this->connection)->search(SearchWords::in(''), new PageSize(10), null, null));
         $definition = self::definition('order', 'The second one.');
 
         // WHEN

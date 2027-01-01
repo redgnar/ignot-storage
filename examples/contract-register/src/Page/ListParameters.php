@@ -30,6 +30,11 @@ final readonly class ListParameters
         return $this->values[$name] ?? $otherwise;
     }
 
+    public function without(string ...$names): self
+    {
+        return new self(array_diff_key($this->values, array_flip($names)));
+    }
+
     /** @return array<string, string> for a link to the same list, from its beginning unless there is a cursor */
     public function with(string $name, string $value): array
     {

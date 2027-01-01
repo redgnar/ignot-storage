@@ -1,6 +1,6 @@
 # 06 — access profiles: who sees which objects and which fields
 
-**Status: changed to access tokens on 2026-12-31, as the owner described them, with two doors, and approved the same day.** Requirements: [`docs/prd.md`](../../docs/prd.md), "Profiles". How a block is executed is in `CLAUDE.md`, "Executing a plan".
+**Status: built.** Changed to access tokens on 2026-12-31, as the owner described them, with two doors, and approved the same day. Requirements: [`docs/prd.md`](../../docs/prd.md), "Profiles". How a block is executed is in `CLAUDE.md`, "Executing a plan".
 
 Done when two callers with different profiles send the same request and get different objects and differently masked fields, and when a test that walks every endpoint finds no way to learn what a
 profile keeps back.
@@ -104,7 +104,8 @@ This table is the heart of the stage. Each row gets a test on every database.
 | one object, a list | an object outside the filter does not exist: `404`, and it is not in a list |
 | filter and order | a hidden or masked field is an unknown field, with the same words, otherwise the value could be guessed by asking |
 | an opened reference | under the rules of its own type. One that is not visible is its id and nothing else |
-| dependent objects, `referrers`, a deletion that is refused | only what is visible. A refusal says that something else is in the way too, not what |
+| dependent objects, `referrers` | only what is visible |
+| a deletion that is refused | everything that is in the way: only trusted applications delete, without a profile |
 | an address with a token for a file | that file and nothing else, until the token ends |
 | a file, and what is known about it | nothing when the field is hidden or masked, or the object is not visible |
 | revisions | under the same rules, if the object as it is now is visible. Of a deleted object only for a profile without a filter on that type |
@@ -125,6 +126,16 @@ This table is the heart of the stage. Each row gets a test on every database.
 
 - **The token and its profile are read with every request**, one small query more. An application has to ask for a token first, and again when it ends.
 - **A filter of a profile is part of every list**, so it can make one slow. A [lookup](05-lookups.md) that begins with the field of the filter helps.
+- **On MariaDB, a profile whose filter is an entry of a list that most objects have can be refused with `503`** when somebody orders by another field. The first page of a million objects by date, by the way of looking for
+  the entry:
+
+  | | 900 000 objects have it, from the entries | for each object | 50 objects have it, from the entries | for each object |
+  |---|---|---|---|---|
+  | PostgreSQL | 0.01 s | 0.01 s | 0.02 s | 2.3 s |
+  | MariaDB | 5.2 s | 0.01 s | 0.01 s | 6.8 s |
+  | SQLite | 1.7 s | 0.01 s | 0.01 s | 0.4 s |
+
+  No way is fast for both, so it stayed as it was, from the entries. PostgreSQL is free to turn that around by its statistics, and does. `EXISTS` is the same as `IN` for MariaDB.
 - **A page takes longer where more is left out**, so somebody who measures can guess that there is more. This is accepted.
 
 ## Deliberately left out
@@ -156,3 +167,114 @@ Left for block 2:
 - A profile can change after a token was issued, so a token may lack a value, or have one that no longer fits. Such a token has to be refused, not read without the condition.
 - The definition of a type can change after a profile was saved. A filter that cannot be read any more has to close the type.
 - An unknown, withdrawn or ended token is refused by one exception. It has no HTTP status yet, because no endpoint can meet it.
+
+### Block 2
+
+- **A profile opens a type only when it shows every field of it.** The plan said so for a profile that hides or masks. A classification without a rule hides too, so it counts as well. It is judged for each type, so the
+  other types of the profile can be read.
+- **401 asks for another token, and 403 for another profile.** A value that is missing or no longer fits since the profile was changed is `401`, because a new token can have it. A filter that no longer fits its type is
+  `403`: every token of the profile would fail alike.
+- **A filtered profile gets `404` for a deleted object, and nothing of its files.** The row the filter would look at is gone, so nothing says whether the object was one of theirs. `410` would confirm that it was there.
+- **A deletion that is refused still names everything.** The table of leaks wanted it narrowed to what is visible. But a deletion is for trusted applications, which have no profile to narrow it by, so the row was corrected.
+- **A reference to a type without a rule cannot be told from a broken one by guessing.** The refusal of a filter or a cursor used to name the type, and to accept its address. Now both take only an id there.
+- **What a `select` asks of a type without a rule is passed over**, not refused, so one request serves several profiles.
+- **The referrers of a request are read as a list is**, with its limit of time and in one snapshot. So they can be refused with `503`, which they could not before.
+- **The access log had to go.** RoadRunner writes whole addresses, and a token for a file stands in one.
+- **`GET /types` names types that are shown in part**, although `GET /types/{name}` refuses them. The rule about fields needs every definition, and block 3 makes the refusal go away.
+- **A condition on a list has two forms.** In a list of objects it starts from the entries that match. Where the objects are known already it looks at their entries only: SQLite collected all that match again for
+  every owner, 13 seconds for the dependents of 100 of them in a million, and now 0.1.
+
+### Block 3
+
+- **The type itself is cut, and not each answer.** A `VisibleType` has a type without the hidden fields, in which a `MaskedField` stands for a masked one. The queries, the parsers and the definition were given that type
+  already, so they needed no check of their own. What cannot be compared is a class of its own and not a flag somebody would have to ask for.
+- **Revisions are masked in PHP.** They are one JSON document, and three databases take one apart in three ways. It is done where the document is read, and `FieldsTest` holds both ways to the same result.
+- **`masked` is beside the content, with a pointer to each value.** An opened object has no place for a member that could not be a field of its type, so one list covers all of them.
+- **A missing value shows as missing, also behind a mask.** `mask` is described as "that there is one". Telling them apart is what `masked` is for, and whoever wants to keep that back hides the field.
+- **A mask on a list does not say how many entries it has.** The plan left it open, and a number is something that is known about them.
+- **Nothing is left of a structure or a list when each of its fields is hidden.** An empty one would say that it is there, and an entry of which nothing is seen would be counted.
+- **A profile that shows no field of a type at all gets `403`.** An object of nothing but an id would need a read of no field.
+- **What points somewhere through a hidden field is looked at before its type is.** Otherwise the refusal of that type would say that something points there.
+- **A lookup with a hidden or masked field is missing from the definition**, because it names the field.
+- **The audit names a structure when only a hidden field in it was changed.** It has the names of whole fields only. Leaving the structure out would keep back changes that can be seen. An entry of hidden changes alone stays, without names: the
+  number of the revision says as much.
+- **`GET /types` still does not read the definitions**, so it names a type with a rule that shows none of its fields.
+- **Masks cost nothing that can be measured**: a page of 50 with a text, a number, a reference, a structure and a list masked took 25 ms on PostgreSQL and 28 ms on MariaDB, and 26 and 29 ms with everything shown.
+- **The number of characters is that of code points**, which all three databases and PHP count alike. An accent that is a character of its own counts, so at least a half of what is seen stays hidden, but not always four letters.
+- **Entries of which every field is hidden are left out by the query, and not after it.** Skipped afterwards they still counted against the 100 000 values of an answer, so a refusal said that they were there. Found by the review.
+- **The cut of a revision relies on one definition, the present one.** `DbalRevisionReader` gives `ObjectContentParser::shown()` the fields of the `VisibleType`, and `DbalAuditReader` compares the names of an entry with them.
+  What that means for stage 5 is [below](#for-stage-5).
+
+### Block 4
+
+- **One list says what each route shows**: `tests/EveryRoute.php`. The tests of the use cases and of single ways stay beside it, because a comparison of whole answers does not say what went wrong.
+- **A route that answers without a token is held to something too**: it may only name what it was sent. Before, a `POST` that reads would have passed at the management door.
+- **Two things differ between the two worlds, and are left out of the comparison**: a visible reference to a hidden object still shows its id, and a change of hidden fields alone still adds a revision. Both are documented.
+- **The example has three profiles and not two.** Forms are open only to whoever sees everything they write, and neither the staff of a unit nor an auditor does. So the profile for everything stays, and is the one that edits.
+- **The staff of a unit see no addresses, terms and issues.** Those have no unit of their own, and a rule through a reference is left out of this stage on purpose. A real register would repeat the unit in them.
+- **A mask is an object in the example, and cannot be encoded.** So writing one back is an error in the program, and not a matter of remembering.
+- **The example has no field with a file**, and its store has the management door only. That an address opens one file at the public door is shown by `EveryRouteTest`.
+
+**Measured** through HTTP on a copy of the example's register, on PostgreSQL: 1.5 million contracts and 0.6 million counterparties, 4.5 million objects in all. The units were made uneven for this: a large one with 728 000 contracts, a
+middle one with 30 000, a small one with 200. Pages of 50, 100 requests each, the variants in turn, while other programs used the machine. Median and 95th percentile in milliseconds; "before" is the
+code of `main` before this stage, on the same data:
+
+| | before | everything shown | masks | large unit | middle unit | small unit |
+|---|---|---|---|---|---|---|
+| contracts by end, three references opened | 43 / 64 | 49 / 65 | | 54 / 77 | 62 / 210 | 40 / 48 |
+| counterparties by name | 27 / 34 | 30 / 36 | 30 / 39 | 30 / 38 | 36 / 46 | 28 / 34 |
+| contracts from a yearly value, by start | 46 / 54 | 48 / 58 | | 48 / 57 | 57 / 70 | 45 / 53 |
+| persons by birth date, by first contact | 34 / 41 | 37 / 43 | | 39 / 45 | | 27 / 33 |
+| one contract, three references opened | 36 / 43 | 39 / 49 | | 39 / 54 | | |
+| one counterparty | 21 / 40 | 23 / 35 | 23 / 34 | 24 / 45 | | |
+| list of revisions | 13 / 15 | 15 / 18 | 15 / 18 | 15 / 18 | | |
+| one revision | 12 / 15 | 14 / 17 | 14 / 17 | 15 / 17 | | |
+
+- **A token and its profile cost one statement and 2 to 6 ms**: 24 statements instead of 23 for that page of contracts, 4 instead of 3 for a revision. A filter and masks add none.
+- **The filter on an entry of a list**: a tag that 180 000 of the 600 000 counterparties have, and one that 50 have. By name 35 / 43 and 28 / 34, by first contact among persons 50 / 77 and 26 / 30, against 37 / 43 with everything shown.
+- **The slow one is the first page of active contracts by their end**, as it was before this stage: the contracts that ended long ago come first in that order. The later pages take 40 to 60 ms.
+
+| First page of active contracts by end | before | everything shown | large unit | middle unit | small unit |
+|---|---|---|---|---|---|
+| no lookup | 424 / 550 | 439 / 573 | 444 / 575 | 457 / 554 | 42 / 49 |
+| a lookup of unit, status and end | 438 / 528 | 459 / 560 | 43 / 50 | 43 / 50 | 39 / 45 |
+
+- **A lookup that begins with the unit helps whoever has a filter on the unit, and nobody else.** It is needed where the condition of the reader and that of the profile are rare together at the beginning of the order.
+  Lookups of the unit and the end, and of the unit and the name, changed the time of all statements for a page of the middle unit only from 10 to 9 ms and from 7 to 4 ms, and took 84 and 42 MB.
+- **Not measured at this size**: MariaDB and SQLite, many requests at once, and the first read after a start with nothing in memory.
+
+### The review of the whole stage
+
+Three reviewers found no way to see something hidden, and this:
+
+- **A rule for a field that is gone was passed over**, and the classification counted instead. A field with a new name would have become visible as soon as types can change. Now the type is closed, like with a filter that does not fit.
+- **A request for a token could be refused with a finding about a query nobody sent**, when the filter of the profile did not fit any more. The finding is at `/profile` now.
+- **A token for a hidden or masked file was issued and opened nothing.** It is refused in the words for an unknown field.
+- **Nothing held that a token in two places is refused.** A test does now.
+- **Whoever runs the store could not tell why access was refused.** One line in the log says it. It has a logger of its own, because the one of the framework leaves such lines out, and writes whole addresses when it does not.
+- **In the example, two values with the same mask looked unchanged**, and an order by a hidden name was an error after the profile was changed.
+- The documentation did not say what slow downloads do to the public door, what an upgrade needs, that clocks have to agree, and that the last `PUT` of a profile wins.
+
+## The stage as a whole
+
+- **What the PRD asks of the stage holds**: two profiles get different rows and fields from the same query, and a masked field cannot be filtered on.
+- **The best decision was to cut the type and not the answers.** Whatever takes a `VisibleType` needs no check of its own.
+- **What the reviews found was seldom a value and mostly a sign that there is one**: a refusal, a count, a limit, an empty list. The comparison of two worlds looks for exactly that, and would have been worth having in block 2.
+- **One sentence had become wrong on the way**: `docs/reading-objects.md` said that any content without masks can be sent back, which was true until fields could be hidden.
+
+What stays open:
+
+- Whoever writes an object back that was read with hidden or masked fields loses them, and the store does not notice. Only the documentation says so.
+- On MariaDB a filter on an entry most objects have can still be refused with `503`, as [above](#what-it-gives-up).
+- Rules through a reference are the first thing the example missed.
+
+## For stage 5
+
+- **`DbalRevisionReader` is changed there too.** The cut has to be applied to the definition of the revision's own version.
+- **Even then a field with a new name leaks from old revisions.** A rule for the new name says nothing about the old one, and `CheckProfile` refuses a name the type no longer has. Either rules follow a field to its new name, or a field of an old version is
+  shown only when the present one is.
+- **When a classification is changed in place, the stricter one of then and now counts for an old revision.**
+- `DbalAuditReader` keeps only names the type has now, so old entries lose the old ones. `DbalFileReader` looks for the field a file was uploaded for by its stored name, so a new name makes the file `404`.
+- **One type a profile does not fit also closes others**: a `select` that reaches it, and the `referrers` of what it points at, are `403` too (`VisibleTypes::through()`).
+- `SaveProfile` checks a profile against the types before its transaction, so a type can change in between.
+- Each new route needs an entry in `tests/EveryRoute.php`.

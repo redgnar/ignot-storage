@@ -8,7 +8,7 @@
     {% elseif subject.erased %}
         <p class="notice">It is erased. Nothing is left but who changed it and when.</p>
     {% else %}
-        <p class="notice">It is deleted. An earlier revision can be restored. <a href="{{ path('removal', {section: subject.section.value, id: subject.id, removal: 'erase'}) }}">Erase it for good</a></p>
+        <p class="notice">It is deleted. An earlier revision can be restored. {% if reader.chosen.profile.showsEverything %}<a href="{{ path('removal', {section: subject.section.value, id: subject.id, removal: 'erase'}) }}">Erase it for good</a>{% endif %}</p>
     {% endif %}
     <div class="table"><table>
         <thead><tr><th>Revision</th><th>When, UTC</th><th>Who</th><th>What</th><th>Fields</th></tr></thead>

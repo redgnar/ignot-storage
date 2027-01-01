@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\ChangeOperation;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\Port\ObjectReader;
@@ -57,7 +58,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
         }
 
         $registry = RegistryRow::read($row);
-        $content = (bool) $row['deleted'] ? null : $this->objects->read(ObjectQuery::one($type, $id))->last()?->content;
+        $content = (bool) $row['deleted'] ? null : $this->objects->read(ObjectQuery::one(VisibleType::everything($type), $id))->last()?->content;
 
         return new DataObject($id, $registry->revision, $content, $registry->created, $registry->changed, (bool) $row['erased']);
     }

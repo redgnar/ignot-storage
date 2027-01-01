@@ -4,18 +4,22 @@ declare(strict_types=1);
 
 namespace App\Application\Objects\Selection;
 
+use App\Application\Access\Exception\AccessTokenRefused;
+use App\Application\Access\Exception\TokenForOneFile;
+use App\Application\Access\Exception\TypeNotReadable;
+use App\Application\Access\Reader;
+use App\Application\Access\VisibleType;
+use App\Application\Access\VisibleTypes;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Port\PointingFieldReader;
 use App\Application\Objects\QueryFinding;
-use App\Application\Types\Exception\TypeNotFound;
-use App\Application\Types\GetType;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\FileField;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\MaskedField;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Field\StructureField;
-use App\Domain\Types\Type;
 
 /** Turns a text such as "number,customer{name},items{quantity,product{name}}" into a selection. */
 final readonly class SelectionParser
@@ -27,14 +31,17 @@ final readonly class SelectionParser
 
     private const string EVERY_FIELD = '*';
 
-    public function __construct(private GetType $getType, private PointingFieldReader $pointing) {}
+    public function __construct(private VisibleTypes $types, private PointingFieldReader $pointing) {}
 
     /**
      * @param string $select an empty one asks for every field
      *
      * @throws QueryNotValid with everything that is wrong
+     * @throws TypeNotReadable
+     * @throws TokenForOneFile
+     * @throws AccessTokenRefused
      */
-    public function parse(string $select, Type $type): Selection
+    public function parse(Reader $reader, string $select, VisibleType $type): Selection
     {
         if ($select === '') {
             return Selection::everything($type);
@@ -45,7 +52,7 @@ final readonly class SelectionParser
         }
 
         $findings = [];
-        $selection = $this->selection(new SelectedTypes($this->getType, $this->pointing), $type, self::names($select), 1, $findings);
+        $selection = $this->selection(new SelectedTypes($reader, $this->types, $this->pointing), $type, self::names($select), 1, $findings);
 
         return $findings === [] ? $selection : throw new QueryNotValid(...$findings);
     }
@@ -54,19 +61,21 @@ final readonly class SelectionParser
      * @param list<SelectedName> $names
      * @param list<QueryFinding> $findings
      *
-     * @throws TypeNotFound
+     * @throws TypeNotReadable
+     * @throws TokenForOneFile
+     * @throws AccessTokenRefused
      */
-    private function selection(SelectedTypes $types, Type $type, array $names, int $level, array &$findings): Selection
+    private function selection(SelectedTypes $types, VisibleType $type, array $names, int $level, array &$findings): Selection
     {
         $others = [];
-        $fields = $this->fields($types, $type->definition->fields, $names, $level, $others, $findings);
+        $fields = $this->fields($types, $type->type->definition->fields, $names, $level, $others, $findings);
         $dependents = [];
 
         foreach ($others as $other) {
-            $dependent = $types->dependent($other->name, $type->definition->name);
+            $dependent = $types->dependent($other->name, $type->type->definition->name);
 
             if ($dependent === null) {
-                $findings[] = self::finding('query.unknown_field', \sprintf('The type "%s" has no field "%s", and no type of this name depends on it.', $type->definition->name->value, $other->name));
+                $findings[] = self::finding('query.unknown_field', \sprintf('The type "%s" has no field "%s", and no type of this name depends on it.', $type->type->definition->name->value, $other->name));
             } elseif ($other->inside === null) {
                 $findings[] = self::finding('query.not_valid', \sprintf('Say what to show of the objects of "%s", such as "%1$s{*}".', $other->name));
             } else {
@@ -116,12 +125,16 @@ final readonly class SelectionParser
     {
         $holds = $field instanceof ListField ? $field->of : $field;
 
-        if ($name->inside === null) {
+        // Nothing behind a mask can be opened, and the braces are passed over, so that one request serves several profiles.
+        if ($name->inside === null || $field instanceof MaskedField) {
             return new SelectedField($field);
         }
 
         if ($holds instanceof ReferenceField) {
-            return new SelectedField($field, opened: $this->opened($types, $types->named($holds->to), $name->inside, $level, $findings));
+            $type = $types->named($holds->to);
+
+            // What is inside the braces cannot be judged without saying something about that type.
+            return new SelectedField($field, opened: $type === null ? null : $this->opened($types, $type, $name->inside, $level, $findings));
         }
 
         if ($holds instanceof StructureField) {
@@ -173,13 +186,13 @@ final readonly class SelectionParser
      * @param list<SelectedName> $names
      * @param list<QueryFinding> $findings
      */
-    private function opened(SelectedTypes $types, Type $type, array $names, int $level, array &$findings): Selection
+    private function opened(SelectedTypes $types, VisibleType $type, array $names, int $level, array &$findings): Selection
     {
         if ($level < self::MAX_LEVELS) {
             return $this->selection($types, $type, $names, $level + 1, $findings);
         }
 
-        $findings[] = self::finding('query.too_deep', \sprintf('A selection goes through at most %d levels of objects, the first ones included. Those of "%s" are one too many.', self::MAX_LEVELS, $type->definition->name->value));
+        $findings[] = self::finding('query.too_deep', \sprintf('A selection goes through at most %d levels of objects, the first ones included. Those of "%s" are one too many.', self::MAX_LEVELS, $type->type->definition->name->value));
 
         return Selection::everything($type);
     }

@@ -6,7 +6,7 @@
     <h1>{{ it.number ? 'Contract ' ~ it.number : 'Contract without a number' }}</h1>
     {{ show.actions('contracts', contract.id) }}
     <dl>
-        <dt>Counterparty</dt><dd><a href="{{ path('counterparty', {id: it.counterparty.id}) }}">{{ show.name(it.counterparty) }}</a></dd>
+        <dt>Counterparty</dt><dd>{{ show.counterparty(it.counterparty) }}</dd>
         <dt>Status</dt><dd>{{ it.status }}</dd>
         <dt>Unit</dt><dd>{{ it.unit.name }}</dd>
         <dt>Category</dt><dd>{{ it.category.name }}</dd>
@@ -16,11 +16,13 @@
         {% if it.yearly_value is not null %}<dt>Yearly value, €</dt><dd>{{ show.money(it.yearly_value) }}</dd>{% endif %}
         {% if it.payment %}<dt>Payment</dt><dd>{{ show.words(it.payment.frequency) }}, {{ show.words(it.payment.method) }}</dd>{% endif %}
         {% if it.termination %}<dt>Termination</dt><dd>{{ show.words(it.termination.reason) }}, received on {{ it.termination.on }}</dd>{% endif %}
-        {% for terms in it.lease_terms.objects|merge(it.supply_terms.objects) %}
+        {% for terms in (it.lease_terms.objects ?? [])|merge(it.supply_terms.objects ?? []) %}
             {% for field, value in terms|filter((value, field) => field not in ['id', 'contract'] and value) %}<dt>{{ show.words(field)|capitalize }}</dt><dd>{{ show.value(value) }}</dd>{% endfor %}
         {% endfor %}
     </dl>
 
-    <h2>Issues</h2>
-    {{ include('_issues.html.twig') }}
+    {% if issues %}
+        <h2>Issues</h2>
+        {{ include('_issues.html.twig') }}
+    {% endif %}
 {% endblock %}

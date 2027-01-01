@@ -21,7 +21,8 @@
             {% endfor %}
             </tbody>
         </table></div>
-        {% if revision.revision != subject.revision %}
+        {% if rows|filter(row => row.masked) is not empty %}<p class="notice">Masked values are not compared: they can differ and look the same here.</p>{% endif %}
+        {% if revision.revision != subject.revision and reader.chosen.profile.showsEverything %}
             <form method="post">
                 <input type="hidden" name="revision" value="{{ subject.revision }}">
                 <button>Restore this revision</button>

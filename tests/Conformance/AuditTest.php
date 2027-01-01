@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\AuditEntry;
 use App\Application\PageSize;
 use App\Domain\Objects\ChangeNumber;
@@ -11,6 +12,7 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Type;
 use App\Infrastructure\Persistence\DbalAuditReader;
+use App\Infrastructure\Persistence\ObjectQueryCompiler;
 
 final class AuditTest extends ObjectsConformanceTestCase
 {
@@ -67,7 +69,7 @@ final class AuditTest extends ObjectsConformanceTestCase
     /** @return list<array{int, string, int, string, string, list<string>}> */
     private function audit(Type $type, int $number, int $size = 100, ?int $before = null): array
     {
-        $entries = new DbalAuditReader($this->connection)->list($type, new ObjectId(self::id($number)), new PageSize($size), $before === null ? null : new ChangeNumber($before));
+        $entries = new DbalAuditReader($this->connection, new ObjectQueryCompiler($this->connection))->list(VisibleType::everything($type), new ObjectId(self::id($number)), new PageSize($size), $before === null ? null : new ChangeNumber($before));
 
         return array_values(array_map(static fn(AuditEntry $entry): array => [
             $entry->change->value,

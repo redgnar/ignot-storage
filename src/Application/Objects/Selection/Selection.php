@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Objects\Selection;
 
+use App\Application\Access\VisibleType;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Type;
 
@@ -13,14 +14,17 @@ final readonly class Selection
     /** @var array<self> of the types whose objects depend on these */
     public array $dependents;
 
-    public function __construct(public Type $type, public SelectedFields $fields, self ...$dependents)
+    public Type $type;
+
+    public function __construct(public VisibleType $visible, public SelectedFields $fields, self ...$dependents)
     {
+        $this->type = $visible->type;
         $this->dependents = $dependents;
     }
 
-    public static function everything(Type $type): self
+    public static function everything(VisibleType $type): self
     {
-        return new self($type, SelectedFields::all($type->definition->fields));
+        return new self($type, SelectedFields::all($type->type->definition->fields));
     }
 
     public function opensAny(): bool

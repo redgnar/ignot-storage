@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Objects;
 
+use App\Application\Access\Reader;
 use App\Application\Objects\ChangeOperation;
 use App\Application\Objects\GetLatestChange;
 use App\Application\Objects\ListChanges;
@@ -11,6 +12,7 @@ use App\Application\Objects\ObjectChange;
 use App\Application\PageSize;
 use App\Domain\Objects\ChangeNumber;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Access\ReaderResolver;
 use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -28,6 +30,7 @@ final readonly class ListChangesAction
     #[OA\Get(
         summary: 'What changed in a type after a change its reader has already seen, oldest first.',
         description: 'The "last" of an answer is the "after" of the next request. After "latest" there are no changes: it tells where to start for whoever does not need the earlier ones.',
+        security: ReaderResolver::SECURITY,
     )]
     #[OA\Response(
         response: 200,
@@ -50,16 +53,19 @@ final readonly class ListChangesAction
         ),
     )]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 401, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 403, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 409, ref: '#/components/responses/Problem')]
     public function __invoke(
+        Reader $reader,
         TypeName $type,
         #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         ListChangesQuery $query = new ListChangesQuery(),
     ): JsonResponse {
         $page = $query->after === ListChangesQuery::LATEST
-            ? ($this->getLatestChange)($type)
-            : ($this->listChanges)($type, new PageSize($query->limit), $query->after === '0' ? null : new ChangeNumber((int) $query->after));
+            ? ($this->getLatestChange)($reader, $type)
+            : ($this->listChanges)($reader, $type, new PageSize($query->limit), $query->after === '0' ? null : new ChangeNumber((int) $query->after));
 
         return new JsonResponse([
             'changes' => array_map(static fn(ObjectChange $change): array => [

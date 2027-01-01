@@ -7,6 +7,7 @@ services:
         autoconfigure: true
         bind:
             string $typesDirectory: '%kernel.project_dir%/types'
+            string $profilesDirectory: '%kernel.project_dir%/profiles'
 
     ContractRegister\Command\:
         resource: ../src/Command/
@@ -17,6 +18,9 @@ services:
     ContractRegister\Page\:
         resource: ../src/Page/
 
+    ContractRegister\Store\ShownTypes: ~
+    ContractRegister\Store\StoreAccess: ~
+    ContractRegister\Store\WhoReads: '@ContractRegister\Page\ChosenReader'
     ContractRegister\Store\StoreClient: ~
     ContractRegister\Store\StoreReader: ~
     ContractRegister\Store\StoreWriter: ~

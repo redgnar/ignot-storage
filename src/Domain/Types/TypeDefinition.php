@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Types;
 
+use App\Domain\Types\Field\Field;
+use App\Domain\Types\Field\FieldName;
+use App\Domain\Types\Field\FieldNames;
 use App\Domain\Types\Field\Fields;
+use App\Domain\Types\Field\SimpleField;
 
 final readonly class TypeDefinition
 {
@@ -29,6 +33,16 @@ final readonly class TypeDefinition
     public function withLookups(Lookups $lookups): self
     {
         return new self($this->name, $this->description, $this->fields, $this->versioned, $this->audited, $this->erasable, $lookups);
+    }
+
+    /** What somebody sees of it. A lookup with a field they cannot compare would name it. */
+    public function showing(Fields $fields): self
+    {
+        $comparable = array_filter(iterator_to_array($fields), static fn(Field $field): bool => $field instanceof SimpleField);
+        $names = new FieldNames(...array_map(static fn(Field $field): FieldName => $field->name, $comparable));
+        $lookups = array_filter(iterator_to_array($this->lookups), static fn(Lookup $lookup): bool => array_all(iterator_to_array($lookup->fields()), $names->has(...)));
+
+        return new self($this->name, $this->description, $fields, $this->versioned, $this->audited, $this->erasable, new Lookups(...$lookups));
     }
 
     public function equals(self $other): bool

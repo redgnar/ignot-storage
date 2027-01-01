@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\UserInterface\Http;
 
+use App\Application\PageSize;
+use App\Application\Types\Port\TypeCatalogue;
+use App\Application\Types\SearchWords;
+use App\Application\Types\TypeSummary;
 use App\Tests\MigratesDatabase;
+use App\Tests\StoredAccess;
 use League\OpenAPIValidation\PSR7\OperationAddress;
 use League\OpenAPIValidation\PSR7\ResponseValidator;
 use League\OpenAPIValidation\PSR7\ValidatorBuilder;
@@ -32,24 +37,31 @@ abstract class ApiTestCase extends WebTestCase
     }
 
     /**
-     * Every answer of an endpoint but a failure is checked against docs/openapi.yaml.
+     * Every answer of an endpoint but a failure is checked against docs/openapi.yaml. A request that reads has the
+     * token of somebody who sees everything, unless it brings its own.
      *
-     * @param array<string, string> $headers
+     * @param array<string, string|null> $headers null for one that is not sent
      * @param array<string, mixed> $files
      */
     protected function send(string $method, string $uri, ?string $body = null, string $type = 'application/json', ?string $caller = null, array $headers = [], array $files = []): Response
     {
         $server = ['CONTENT_TYPE' => $type] + ($caller === null ? [] : ['HTTP_CALLER_IDENTITY' => $caller]);
 
+        if (\in_array($method, ['GET', 'HEAD'], true) && preg_match('~^/(types|objects|files|changes)\b~', $uri) === 1) {
+            $headers += ['Authorization' => 'Bearer ' . $this->tokenForEverything()];
+        }
+
         foreach ($headers as $name => $value) {
-            $server['HTTP_' . strtr(strtoupper($name), '-', '_')] = $value;
+            if ($value !== null) {
+                $server['HTTP_' . strtr(strtoupper($name), '-', '_')] = $value;
+            }
         }
 
         $this->client->request($method, $uri, files: $files, server: $server, content: $body);
         $response = $this->client->getResponse();
         $route = $this->client->getRequest()->attributes->get('_route');
 
-        if (\is_string($route) && $response->getStatusCode() !== Response::HTTP_INTERNAL_SERVER_ERROR) {
+        if (\is_string($route) && $method !== 'HEAD' && $response->getStatusCode() !== Response::HTTP_INTERNAL_SERVER_ERROR) {
             $router = self::getContainer()->get('router');
             self::assertInstanceOf(RouterInterface::class, $router);
             $path = $router->getRouteCollection()->get($route)?->getPath();
@@ -61,6 +73,22 @@ abstract class ApiTestCase extends WebTestCase
         }
 
         return $response;
+    }
+
+    protected function access(): StoredAccess
+    {
+        return StoredAccess::in(self::getContainer());
+    }
+
+    /** Of the types there are now. */
+    private function tokenForEverything(): string
+    {
+        $catalogue = self::getContainer()->get(TypeCatalogue::class);
+        self::assertInstanceOf(TypeCatalogue::class, $catalogue);
+        $rule = ['classifications' => ['public' => 'show', 'internal' => 'show', 'pii' => 'show']];
+        $names = array_map(static fn(TypeSummary $type): string => $type->name->value, iterator_to_array($catalogue->search(SearchWords::in(''), new PageSize(PageSize::MAX), null, null)));
+
+        return $this->access()->token('everything', array_fill_keys($names === [] ? ['nothing'] : $names, $rule));
     }
 
     /** What a streamed answer sent. */

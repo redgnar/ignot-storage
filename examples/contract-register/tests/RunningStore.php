@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace ContractRegister\Tests;
 
 use ContractRegister\Kernel;
+use ContractRegister\Register\GeneratedRegister;
+use ContractRegister\Store\ObjectType;
+use ContractRegister\Store\ReadingProfile;
 use PHPUnit\Framework\Assert;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\ApplicationTester;
@@ -14,6 +17,8 @@ use Symfony\Component\Process\Process;
 final readonly class RunningStore
 {
     public const string URL = 'http://127.0.0.1:8098';
+
+    private const int COUNTERPARTIES = 120;
 
     private Process $process;
     private string $database;
@@ -42,7 +47,7 @@ final readonly class RunningStore
         }
     }
 
-    /** With the made-up register of 120 counterparties. */
+    /** With the made-up register. */
     public static function filled(): self
     {
         $_SERVER['STORE_URL'] = self::URL;
@@ -50,11 +55,35 @@ final readonly class RunningStore
         $application = new Application(new Kernel('test', true));
         $application->setAutoExit(false);
 
-        foreach ([['command' => 'register:types'], ['command' => 'register:generate', '--counterparties' => '120']] as $command) {
+        foreach ([['command' => 'register:types'], ['command' => 'register:profiles'], ['command' => 'register:generate', '--counterparties' => (string) self::COUNTERPARTIES]] as $command) {
             Assert::assertSame(0, new ApplicationTester($application)->run($command));
         }
 
         return $store;
+    }
+
+    /**
+     * As a browser sends it, for an employee of a unit with contracts.
+     *
+     * @return array{employee: string, profile: string}
+     */
+    public static function chosen(ReadingProfile $profile): array
+    {
+        $employees = [];
+
+        foreach (new GeneratedRegister(self::COUNTERPARTIES, 1)->batches() as $batch) {
+            foreach ($batch as $object) {
+                $unit = $object->content['unit'] ?? null;
+
+                if ($object->type === ObjectType::Employee && \is_string($unit)) {
+                    $employees[$unit] = $object->id->value;
+                } elseif ($object->type === ObjectType::Contract && \is_string($unit)) {
+                    return ['employee' => $employees[$unit], 'profile' => $profile->value];
+                }
+            }
+        }
+
+        throw new \LogicException('There is no contract.');
     }
 
     public function stop(): void

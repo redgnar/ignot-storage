@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace ContractRegister\Page;
 
 use ContractRegister\Store\Caller;
-use ContractRegister\Store\ObjectId;
 use Symfony\Component\HttpFoundation\Request;
 
 /** The employee somebody says to be. Nothing proves it. */
@@ -15,14 +14,22 @@ final readonly class Writer
 
     private const string PREFIX = 'employee/';
 
+    /** @throws NotEverythingShown */
     public static function of(Request $request): ?Caller
     {
-        $id = $request->cookies->getString(self::COOKIE);
+        $chosen = ChosenReader::in($request);
 
-        return ObjectId::isValid($id) ? new Caller(self::PREFIX . $id) : null;
+        return match ($chosen?->profile->showsEverything()) {
+            null => null,
+            true => new Caller($chosen->actor()),
+            false => throw new NotEverythingShown(),
+        };
     }
 
-    /** @throws NobodyChosen */
+    /**
+     * @throws NobodyChosen
+     * @throws NotEverythingShown
+     */
     public static function needed(Request $request): Caller
     {
         return self::of($request) ?? throw new NobodyChosen();

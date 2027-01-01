@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Access\VisibleType;
 use App\Application\Objects\DependentIds;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\ObjectQuery;
@@ -21,6 +22,7 @@ use App\Domain\Types\Field\ExternalAddressField;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
+use App\Domain\Types\Field\MaskedField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Field\TextField;
@@ -64,27 +66,24 @@ final class DbalObjectSnapshot implements ObjectSnapshot
             return $this->named($query, $query->ids ?? throw new \LogicException('Nothing says how many objects to read.'));
         }
 
-        $size = $query->size->value;
-        $rows = [];
-
-        foreach ($this->compiler->compile($query) as $part) {
-            array_push($rows, ...$this->fetch($part->setMaxResults($size + 1 - \count($rows))));
-
-            if (\count($rows) > $size) {
-                break;
-            }
-        }
-
-        $more = \count($rows) > $size;
-        $rows = \array_slice($rows, 0, $size);
+        $rows = $this->page($query, $query->size->value + 1);
+        $more = \count($rows) > $query->size->value;
+        $rows = \array_slice($rows, 0, $query->size->value);
 
         // One object can always be read, however much it holds.
         return $this->views($query->type, $query->fields, $rows, $more, \count($rows) === 1 ? null : 'limit');
     }
 
-    public function firstDependents(Type $type, ObjectIds $owners, int $each): DependentIds
+    public function ids(ObjectQuery $query): ObjectIds
     {
-        $field = $type->definition->fields->owner() ?? throw new \LogicException('Its objects depend on nothing.');
+        $size = $query->size ?? throw new \LogicException('Nothing says how many objects to read.');
+
+        return new ObjectIds(...array_map(static fn(array $row): ObjectId => new ObjectId((string) $row['id']), $this->page($query, $size->value)));
+    }
+
+    public function firstDependents(VisibleType $type, ObjectIds $owners, int $each): DependentIds
+    {
+        $field = $type->type->definition->fields->owner() ?? throw new \LogicException('Its objects depend on nothing.');
         $dependents = new DependentIds();
 
         foreach (array_chunk(iterator_to_array($owners, false), self::OWNERS_AT_ONCE) as $some) {
@@ -104,6 +103,22 @@ final class DbalObjectSnapshot implements ObjectSnapshot
         $rows = $this->fetch($select);
 
         return new StoredFiles(...array_map(FileRow::read(...), $rows));
+    }
+
+    /** @return list<array<string, string|int|float|bool|null>> */
+    private function page(ObjectQuery $query, int $limit): array
+    {
+        $rows = [];
+
+        foreach ($this->compiler->compile($query) as $part) {
+            array_push($rows, ...$this->fetch($part->setMaxResults($limit - \count($rows))));
+
+            if (\count($rows) >= $limit) {
+                break;
+            }
+        }
+
+        return $rows;
     }
 
     private function named(ObjectQuery $query, ObjectIds $ids): ObjectViews
@@ -290,6 +305,8 @@ final class DbalObjectSnapshot implements ObjectSnapshot
         foreach ($fields as $index => $field) {
             if ($field instanceof SimpleField && $row[$prefix . $index] !== null) {
                 $values[] = new NamedValue($field->name, StoredValue::read($field, $row[$prefix . $index]));
+            } elseif ($field instanceof MaskedField && $row[$prefix . $index] !== null) {
+                $values[] = new NamedValue($field->name, $field->read((string) $row[$prefix . $index]));
             } elseif ($field instanceof StructureField) {
                 $inner = self::values($field->fields, $row, $prefix . $index . '_');
 

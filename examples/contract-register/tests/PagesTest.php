@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ContractRegister\Tests;
 
 use ContractRegister\Kernel;
+use ContractRegister\Store\ReadingProfile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DomCrawler\Crawler;
@@ -151,7 +152,7 @@ final class PagesTest extends TestCase
     private static function page(string $path, int $status = 200): Crawler
     {
         $kernel = new Kernel('test', true);
-        $response = $kernel->handle(Request::create($path));
+        $response = $kernel->handle(Request::create($path, cookies: RunningStore::chosen(ReadingProfile::Everything)));
         self::assertSame($status, $response->getStatusCode(), (string) $response->getContent());
 
         return new Crawler((string) $response->getContent(), 'http://localhost' . $path);
