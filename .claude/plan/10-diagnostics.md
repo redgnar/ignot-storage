@@ -103,6 +103,7 @@ Found by the review, and by measuring the running store:
 
 - **The lock that writes of one type wait for most was missing**: the row of the type, which numbers the changes and is held until the commit. Twelve writers at once had waited about 15.6 seconds, and the metric said 1.03.
   Statements are recognised by their text, so a test holds that row and lets a write run into it: it fails when somebody words the statement differently.
+- **RoadRunner does not start a service again that died**, unless `remain_after_exit` is set too. Now it does after 30 seconds. So the command catches only what the database can cause: after an `Error` a new process is the better start, and it does not die more often than it would measure.
 
 Left for the blocks after it:
 

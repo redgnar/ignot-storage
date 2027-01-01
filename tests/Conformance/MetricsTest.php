@@ -22,6 +22,7 @@ use App\Tests\StoredAccess;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Types\Types;
+use Symfony\Component\Process\Process;
 
 /** What RoadRunner shows of the requests its workers answered, on every database. */
 final class MetricsTest extends ObjectsConformanceTestCase
@@ -164,6 +165,28 @@ final class MetricsTest extends ObjectsConformanceTestCase
         self::assertGreaterThan(0.9, $measures->finish(RouteName::none(), null, 503)->write->secondsAtLocks ?? 0);
     }
 
+    public function testTheUpkeepIsMeasuredAgainWhenItsProcessDied(): void
+    {
+        // GIVEN
+        $this->server = new RunningServer('http.pool.num_workers=1', 'service.upkeep_metrics.command=php bin/console app:metrics:upkeep --every=1', 'service.upkeep_metrics.restart_sec=1');
+        $this->shown('storage_upkeep_measured_timestamp_seconds 1');
+        $first = self::upkeep();
+
+        // WHEN
+        new Process(['kill', '-9', (string) $first])->mustRun();
+        $until = microtime(true) + 20;
+
+        do {
+            usleep(50_000);
+            $second = self::upkeep();
+        } while (($second === null || $second === $first) && microtime(true) < $until);
+
+        // THEN
+        self::assertNotNull($first);
+        self::assertNotNull($second);
+        self::assertNotSame($first, $second);
+    }
+
     public function testTheUpkeepShowsMigrationsAndFiles(): void
     {
         // GIVEN
@@ -211,6 +234,20 @@ final class MetricsTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertStringContainsString('storage_migration_state{state="copying",type="note"} 0', $this->shown('storage_migration_objects{progress="copied",type="note"} 0'));
+    }
+
+    /** @return int|null the id of its process */
+    private static function upkeep(): ?int
+    {
+        $files = glob('/proc/[0-9]*/cmdline');
+
+        foreach ($files === false ? [] : $files as $file) {
+            if (str_starts_with((string) @file_get_contents($file), "php\0bin/console\0app:metrics:upkeep")) {
+                return (int) explode('/', $file)[2];
+            }
+        }
+
+        return null;
     }
 
     /** What a worker measured arrives a moment after its answer. */

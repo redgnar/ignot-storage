@@ -184,7 +184,7 @@ RoadRunner shows numbers about every request in the format of Prometheus at `/me
 - **Those that begin with `rr_` are of RoadRunner**, which has more of them about each worker and itself. A request that broke its worker is only there.
 - **Measuring delays no answer.** A worker sends its numbers after the answer, waits for no reply, and keeps nothing. When nobody takes them they are lost, and it tries again after 10 seconds. Without RoadRunner nothing is measured.
 - **Migrations and files are measured every 30 seconds by a process that RoadRunner keeps running**, `app:metrics:upkeep`, because no request tells of them and the commands that work on them run anywhere.
-  It needs about as much memory as a worker. When `storage_upkeep_measured_timestamp_seconds` is minutes old, those numbers are old too.
+  It needs about as much memory as a worker. RoadRunner starts it again 30 seconds after it died. When `storage_upkeep_measured_timestamp_seconds` is minutes old, those numbers are old too.
 - All doors and machines of a store show the same migrations and files, so take their `max`, and the `sum` of everything else.
 - Numbers begin at 0 when RoadRunner starts.
 - **Two doors on one machine, outside containers, need different addresses**: `METRICS_ADDRESS`, and `RPC_ADDRESS`, `tcp://127.0.0.1:6001` by default, where workers hand their numbers over. Whoever reaches that one controls RoadRunner.

@@ -22,6 +22,9 @@ service:
     command: "php bin/console app:metrics:upkeep --every=30"
     env:
       RR_RPC: ${RPC_ADDRESS:-tcp://127.0.0.1:6001}
+    # Without the first, RoadRunner leaves it dead. The pause is that of the measurements, for one that dies each time.
+    remain_after_exit: true
+    restart_sec: 30
 
 metrics:
   # Neither door, and it asks nobody who they are. It shows the names of the types.
