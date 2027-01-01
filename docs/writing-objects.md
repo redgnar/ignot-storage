@@ -81,7 +81,7 @@ A [deletion](#deleting) can take other objects along and clear references. A res
 
 **`POST …/restore?with=deleted` undoes the last deletion of the object**: what was deleted because of it comes back, and the references it cleared are set again. It works also when the object itself is back already, and repeating it changes nothing.
 
-| `code` | The objects |
+| Code | The objects |
 |---|---|
 | `restore.not_asked` | were deleted with it; `with=deleted` brings them back |
 | `restore.reference_not_asked` | lost a reference; `with=deleted` sets it again |
