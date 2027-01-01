@@ -145,7 +145,7 @@ title contains 'lodz' and not (tags contains 'draft')
   Every `i` is the same, with or without its dot. Greek and Cyrillic lose their accents too, so `й` is `и`.
 - **Every other character stands for itself**, also `%`, `_`, `*`, and each space.
 - An empty text, and one of nothing but accents, is refused.
-- **There is no index for it.** A search reads the texts one after another, so what few objects have takes longest. The order by `id` is the fastest, and another condition on a `filterable` field that few objects meet helps. On MariaDB a search in a structure, or in a list in the order of a field, can take over five seconds with a million objects, which is `503`.
+- **There is no index for it.** A search reads the texts one after another, so what few objects have takes longest. The order by `id` is the fastest, and another condition on a `filterable` field that few objects meet helps. On MariaDB two searches in the order of a field can take over five seconds with a million objects, which is `503`: for a text that many entries of a list have, and for a rare one in either of two fields.
 - The filter of an [access profile](access.md) can use it, with a text of its own: `given.…` cannot stand after `contains`.
 
 ## Revisions
