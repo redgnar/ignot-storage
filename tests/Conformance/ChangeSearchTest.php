@@ -42,6 +42,7 @@ use App\Tests\Application\Access\Readers;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 
 /** Every test ends with a look at all the folded columns, see notFolded(). */
@@ -174,6 +175,32 @@ final class ChangeSearchTest extends ObjectsConformanceTestCase
 
         // THEN
         self::assertSame(array_fill_keys(array_keys($reads), TypeChangedMeanwhile::class), $answers);
+    }
+
+    public function testAColumnThatIsMissingForAnotherReasonIsNoChangeOfTheType(): void
+    {
+        // GIVEN
+        $type = $this->define('unit', [['name' => 'name', 'kind' => 'text', 'max_length' => 99, 'searchable' => true], ['name' => 'code', 'kind' => 'text', 'max_length' => 9]]);
+        $this->write($this->connection, 'unit', 1, '{"name":"Łódź"}');
+        $this->connection->executeStatement('ALTER TABLE data_unit_v1 DROP COLUMN code');
+        $this->differences = ['Missing column data_unit_v1.code'];
+        $all = VisibleType::everything($type);
+        $searched = FilterParser::parse("name contains 'lodz'", $type->definition->fields);
+        $reads = [
+            ObjectQuery::page($all, $type->definition->fields, $searched, new ObjectSort(), new PageSize(1), null),
+            ObjectQuery::one($all, new ObjectId(self::id(1))),
+        ];
+
+        foreach ($reads as $query) {
+            try {
+                // WHEN
+                self::reader($this->connection)->read($query);
+                self::fail('It was read.');
+            } catch (DriverException $exception) {
+                // THEN
+                self::assertStringContainsString('code', $exception->getMessage());
+            }
+        }
     }
 
     public function testWhatWasInterruptedAtAnyStatementIsFinishedByRepeatingIt(): void

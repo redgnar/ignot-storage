@@ -26,8 +26,15 @@ final readonly class FormerColumn
         try {
             return $read();
         } catch (DriverException $exception) {
-            // DBAL does not know how SQLite says it.
-            throw $exception instanceof InvalidFieldNameException || str_contains($exception->getMessage(), 'no such column') ? new TypeChangedMeanwhile($exception) : $exception;
+            throw self::isMissingIn($exception) ? new TypeChangedMeanwhile($exception) : $exception;
         }
+    }
+
+    /** Any other missing column is a damaged table, which trying again does not repair. */
+    private static function isMissingIn(DriverException $exception): bool
+    {
+        // DBAL does not know how SQLite says it, and after the first line PostgreSQL quotes the query.
+        return ($exception instanceof InvalidFieldNameException || str_contains($exception->getMessage(), 'no such column'))
+            && preg_match('/^.*\b' . TypeTableNames::FOLDED . '/', $exception->getMessage()) === 1;
     }
 }

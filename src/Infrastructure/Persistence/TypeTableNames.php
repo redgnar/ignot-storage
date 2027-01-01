@@ -18,7 +18,7 @@ final class TypeTableNames
     public const string POSITION = '_position';
 
     /** Before the name of a searchable field: the column with its text folded. No field can have such a name. */
-    private const string FOLDED = '_folded_';
+    public const string FOLDED = '_folded_';
 
     /** What the tables of all versions of a type end with. */
     public const array SHARED = ['objects', 'changes', 'revisions', 'migrated', 'owners', 'files', 'rejected'];
