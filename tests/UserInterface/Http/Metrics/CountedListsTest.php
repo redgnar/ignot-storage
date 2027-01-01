@@ -131,6 +131,20 @@ final class CountedListsTest extends ApiTestCase
         self::assertStringNotContainsString('secret', $list . $object . $nothing);
     }
 
+    public function testAnEmptyLimitIsNoneSet(): void
+    {
+        // GIVEN
+        $lines = $this->log();
+        $_ENV['SLOW_REQUEST_SECONDS'] = '';
+
+        // WHEN
+        $status = $this->send('GET', '/health')->getStatusCode();
+        unset($_ENV['SLOW_REQUEST_SECONDS']);
+
+        // THEN
+        self::assertSame([200, []], [$status, $lines->getArrayCopy()]);
+    }
+
     public function testARequestWithinTheLimitIsNotSaid(): void
     {
         // GIVEN

@@ -5,7 +5,7 @@ parameters:
     env(APPLICATION_KEYS): ''
     # RoadRunner sets it for its workers. Without it nothing is measured.
     env(RR_RPC): ''
-    env(SLOW_REQUEST_SECONDS): '1'
+    slow_request_seconds: 1
 
 services:
     _defaults:
@@ -94,7 +94,7 @@ services:
         resource: ../src/UserInterface/
 
     App\UserInterface\Http\Metrics\SlowRequestLog:
-        arguments: ['@access_log', '%env(float:SLOW_REQUEST_SECONDS)%']
+        arguments: ['@access_log', '%env(float:default:slow_request_seconds:SLOW_REQUEST_SECONDS)%']
     App\UserInterface\Http\Metrics\RequestMeter:
         arguments: {$logger: '@access_log'}
 
