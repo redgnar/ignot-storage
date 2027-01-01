@@ -69,7 +69,7 @@ names the implementation of a port.
 
 ### Checking the tables
 
-**Run `bin/console app:types:check` once a day.** It compares the tables, columns, indexes and foreign keys of every type with its definition, changes nothing, writes a line for each difference and for each blocked migration, whose type nobody can write to, and ends with `1` when there is one.
+**Run `bin/console app:types:check` once a day.** It compares the tables, columns, indexes and foreign keys of every type with its definition, changes no table of a type, writes a line for each difference and for each blocked migration, whose type nobody can write to, and ends with `1` when there is one.
 
 - **It knows what may be there**: a column that takes more than it has to, the tables of a migration that runs, and those of the former version until they are dropped. Tables and indexes of others are passed over, when their names are not of this kind.
 - **What an interrupted change left is a difference**, and goes away when the change is sent again. So is a type whose creation was interrupted.
@@ -213,6 +213,7 @@ Metrics say that lists of a type are slow. `list_shapes` says which ones: a row 
 
 - **Lists that differ only in values or in the order of their conditions are one row**, and so are those with an `in` of two values or fifty. `shape` has the condition, that of the access profile, and the order, as JSON that `ShapeDocument` reads.
 - A row has the number of `calls`, their `total` and `longest` time in microseconds, the sum of the `logarithms` of those times, and the first and the last use. `exp(logarithms / calls)` is a typical time, which a few very slow ones hardly move.
+- **The numbers are about the last 30 days**: every ten days a third of them is taken away. When the lookups of a type change, the times begin again, because they say nothing about the new ones. That a list was asked for is not forgotten: `last_at` stays.
 - **The time is that of reading the page**, without what a `select` opens: that is read by ids or by the owner, whatever the list compares. A list that took too long counts with the time it had. One that was refused does not count.
 - **Each worker counts in memory, and writes at most every 30 seconds**, after a request that asked the database was answered. The first list of a new worker is written at once. What a worker has not written is lost when it stops, or starts over after a failure, and a worker without requests waits with it.
 - Writing waits for a lock for a fifth of a second, on MariaDB for one, and tries again 30 seconds later. Without the database the counts wait in the worker, and the log says so.
@@ -221,6 +222,8 @@ Metrics say that lists of a type are slow. `list_shapes` says which ones: a row 
 - **A row belongs to a major version**, because a migration can remove a field or give its name to another. Those of the former version go when there are counts of the new one.
 - **No endpoint shows any of it, whoever asks.** A shape says what somebody searches for, and the condition of a profile can name a field that is hidden from its readers.
 
+[`app:diagnose`](#what-to-do-about-it) reads them.
+
 **A request that takes longer than `SLOW_REQUEST_SECONDS`, 1 by default, is a line in the log**:
 
 ```
@@ -228,6 +231,31 @@ Metrics say that lists of a type are slow. `list_shapes` says which ones: a row 
 ```
 
 It has no value either, and does not say what the profile compares, because more people read a log than the database. A download is slow when its client is.
+
+## What to do about it
+
+**`bin/console app:diagnose` says what does not run, what is slow and what nobody uses**, the most expensive first, or that there is nothing to do:
+
+```
+These lists are slow, the most expensive first:
+- contract: status == ? and unit == ?, in the order of ends_on. It took 0.44 s typically and 1.90 s at most, 1 240 times, 9 minutes in all.
+  It needs a lookup of unit and status in the order of ends_on, which is in the request below.
+
+To be sent to the management door. Each has all the lookups of its type:
+
+PUT /types/contract/lookups
+{"lookups":[{"equal":["unit","status"],"sort":"ends_on"}]}
+```
+
+- **It changes nothing and waits for nobody.** It ends with `1` when something does not work, and with `0` when something is only slow. `--format=json` gives the same facts to a program.
+- **It names fields and conditions that profiles hide**, and no value of an object. So it is for who may also read the database.
+- **A list is slow when it typically takes 0.2 s, and is judged after 20 calls**: with so many, one that began with empty caches and took a thousand times as long makes the typical time less than half as long again. The others are only counted.
+- **A proposal is a lookup that reads the list from its first object to its last**, with nothing to sort or to pass over. Where there is none, it says which condition is in the way. Where the index is there already, or the type has fewer than 10 000 objects, the cause is another one. What only a part of the list would gain from is not proposed.
+- **Of several fields that are compared with one value, the one comes first that costs most in all lists of the type**, because the lookup then may serve more of them.
+- **"Nobody uses it" is said after 30 days in which all lists of the type were counted**, and not while it is migrated. For a lookup they begin when the lookups change, for a field with each version of the type. What a profile, a lookup or a reference needs is used. What a worker counted and could not write before it stopped is missing, so look twice before you give up something that is used once a month.
+- A lookup nobody uses is left out of the request.
+
+**It knows from `command_runs` when each command of the store ran last**, and says so when that is too long ago, or when it ended with an error. Commands that go on leave their time once a minute. After an update from a version without this table, those that run once a day are missed until they have run.
 
 ## Two doors
 
@@ -344,3 +372,6 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 
 `make test-scale DB=postgresql` fills a type with a million objects and another one with a million changes, prints the plan and
 the time of several pages, and fails when one of them does not use an index. It also migrates a million objects, and prints how long others wait beside it. It takes minutes, so it is run by hand.
+
+`make test-memory` sends 20 000 requests of many kinds to one worker, with ever new shapes of lists and names of types that do not exist, and fails when the worker, or the process that measures migrations and files,
+needs over 4 MB more after them than after the first 2 500. It takes minutes too. Run it after a change to what stays in memory between requests.

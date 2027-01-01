@@ -144,3 +144,39 @@ What block 3 has to know:
 - A `reference` that is `filterable` can also be used by `/referrers` and by deletions, which are not counted.
 - A condition of a profile is joined to the filter with `and`, so a lookup should have the fields of both. For who is not told of a hidden field, `app:diagnose` has to say that the advice names one.
 - Rows older than 30 days stay until some worker writes again, so it has to look at `last_at`.
+
+### Block 3
+
+- **A proposal has to serve the whole list**: an index on all fields that are compared with one value, in any order, and after them exactly the one of the order. Anything else would be a lookup that may help and may not. So a list with one more condition gets none, and hears which condition is in the way, even where a lookup would shorten it.
+- **Which field comes first does not matter to the list itself, so it is chosen for the others**: the one that costs most in all lists of the type that compare it with one value.
+- **Since a `PUT` replaces all lookups, there is one request for a type and not one for a list.** It has the lookups that are there, without the unused ones, and with what all slow lists of the type need.
+- **When the lookups change, the times of the lists begin again**, which the plan forgot. The numbers of 30 days would have called the list slow for weeks after it became fast. What a worker still had in its memory from before is added without its time. That a list was asked for is kept: otherwise a change would make the other lookups look unused.
+- **For the same reason the numbers fade**: every ten days a third is taken away. Before, a shape that is used every day kept all it ever counted, and "the last 30 days" was not true of it.
+- **20 calls are the least that lead to advice.** A list that begins with empty caches can take a thousand times as long. Among 20 that moves the geometric mean by 1.41, among 5 by 4.
+- **A type with fewer than 10 000 objects gets no lookup.** Reading all of them takes less than a list may, so the slowness is the database's.
+- **"Nobody uses it" is careful by leaving things out**: not after a gap in the counting, not while a type is migrated, and not for a field a profile, a lookup or a reference needs. A lookup that begins with a reference may serve `/referrers` and deletions together with a profile, which nobody counts, so it is not called unused then.
+- **The time of a run is kept by a listener for all commands**, and by the two that go on by themselves. A command of the store that is missing in the list fails a test. A command nobody needs is not missed: one for files without a type that has files, one for tokens before one has ended, one for migrations before one waits.
+- After an update the commands that run once a day are missed until they have run. That is true: the store does not know better.
+- **A migration that is blocked, or breaks off whenever it is tried, is in the list too**, though its command runs.
+- **The order of `unique` and `contains` of stage 6**: both have one place here, `AdviseOnType::neededFilterable()` and `ComparisonKind`.
+
+The proof, on PostgreSQL with the register of the example and its lookup for contracts taken away. The generated contracts were copied with other ids and ends until there were enough. The list is that of the contracts of a unit with one status by their end, asked 50 times: for 25 units, active ones and drafts.
+
+| Contracts | the list before, median of the whole request | what `app:diagnose` said |
+|---|---|---|
+| 300 000 | 0.12 to 0.19 s, looked at without measuring | not asked |
+| 900 000 | 0.24 s, at most 0.54 s | nothing to do: the list itself typically took less than 0.2 s |
+| 2 700 000 | 0.57 s, at most 1.77 s | slow, 0.46 s typically, and the lookup of unit and status by end |
+
+With 2.7 million its request was sent as it was printed and answered `204` after 6.0 s. The same 50 lists then took 0.025 s, at most 0.031 s, and the command said that there is nothing to do. It took 0.9 s itself, with the start of its container.
+
+**So the smaller registers are not slow enough to prove anything**, which is why there are more contracts than the 1.5 million of the plan. The limit of 0.2 s is the plan's own, and was left as it is.
+
+Found by the second review, in block 2:
+
+- **A type whose last shape had to leave the memory of a worker was not marked**, so this block could have called a used lookup unused. What had to go is now handed over by type and version.
+- **The counts were also tried after `/health`**, which took 5 s with the database away. They wait for a request that asked the database.
+- An empty `SLOW_REQUEST_SECONDS` refused every request. It counts as not set.
+
+Asked for by the owner on the same day, **whether a worker leaks**: `make test-memory` sends 20 000 requests of twelve kinds to one worker in the mode for production, a quarter of them lists with a new shape. The worker had 31.6 MB before the first, 49.6 after 2 500, 51.1 after 10 000 and 51.1 after 20 000.
+The process that measures migrations and files had 39.1 MB at all three, measuring every second. With a leak put into the worker on purpose, one small object for each list, it grew by 10.5 MB and the test failed.

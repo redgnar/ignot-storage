@@ -234,6 +234,7 @@ Content-Type: application/json
 - **Send all of them.** One that is left out goes, and an empty list removes every one.
 - `204` answers when they can be used. That takes longer the more objects there are: seconds for a million. **Sending the same again is always safe**, and finishes what was interrupted.
 - `503` says that somebody is changing a type at the moment, maybe still this one. Send it again later.
+- [`app:diagnose`](architecture.md#what-to-do-about-it) says which lookups the lists of a store need, and which nobody uses.
 - The version of the type stays, because no object is read or written differently. Defining the type again with the lookups it had before is `409`.
 
 ## Changing a type
