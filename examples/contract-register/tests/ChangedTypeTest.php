@@ -51,7 +51,23 @@ final class ChangedTypeTest extends TestCase
         unset($_SERVER['STORE_URL']);
     }
 
-    public function testAFieldIsAddedInPlaceAndAMigrationIsTried(): void
+    public function testADryRunChangesNothing(): void
+    {
+        // GIVEN
+        $definition = (string) file_get_contents(\dirname(__DIR__) . '/types/06-contract.json');
+
+        // WHEN
+        $said = RunningStore::command(['command' => 'register:change', '--dry-run' => true]);
+
+        // THEN
+        self::assertSame(201, HttpClient::create()->request('POST', RunningStore::URL . '/types', ['headers' => ['Content-Type' => 'application/json'], 'body' => $definition])->getStatusCode(), 'It is the same as before.');
+        self::assertStringContainsString('It would be made in place, at once.', $said);
+        self::assertMatchesRegularExpression('/Of all \d+ objects, 0 would not pass/', $said);
+        self::assertStringContainsString('Nothing is started.', $said);
+    }
+
+    #[Depends('testADryRunChangesNothing')]
+    public function testAFieldIsAddedInPlaceWhileAFormIsOpen(): void
     {
         // GIVEN
         $browser = self::browser();
@@ -59,12 +75,10 @@ final class ChangedTypeTest extends TestCase
         self::assertCount(0, $browser->getCrawler()->filter('input[name="object[signed_on]"]'));
 
         // WHEN
-        $said = RunningStore::command(['command' => 'register:change', '--dry-run' => true]);
+        $changed = HttpClient::create()->request('PUT', RunningStore::URL . '/types/contract', ['json' => json_decode((string) file_get_contents(\dirname(__DIR__) . '/changes/01-contract-signed_on.json'), true, flags: \JSON_THROW_ON_ERROR)]);
 
         // THEN
-        self::assertStringContainsString('It is made in place.', $said);
-        self::assertMatchesRegularExpression('/Of all \d+ objects, 0 would not pass/', $said);
-        self::assertStringContainsString('Nothing is started.', $said);
+        self::assertSame(200, $changed->getStatusCode());
         $card = $browser->submitForm('Save', ['object[subject]' => 'A form from before.']);
         self::assertStringContainsString('A form from before.', $card->filter('dl')->text());
         $browser->request('GET', self::path(0) . '/edit');
@@ -72,7 +86,7 @@ final class ChangedTypeTest extends TestCase
         self::assertEverybodyReads();
     }
 
-    #[Depends('testAFieldIsAddedInPlaceAndAMigrationIsTried')]
+    #[Depends('testAFieldIsAddedInPlaceWhileAFormIsOpen')]
     public function testWhileContractsAreMigratedTheyAreReadAndNotWritten(): void
     {
         // GIVEN

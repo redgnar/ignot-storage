@@ -25,7 +25,7 @@ final readonly class ChangeTypesCommand
 
     public function __invoke(
         SymfonyStyle $io,
-        #[Option('Only say what a migration would do')]
+        #[Option('Only say what would be done')]
         bool $dryRun = false,
     ): int {
         $changes = TypeChange::all($this->changesDirectory);
@@ -33,13 +33,18 @@ final readonly class ChangeTypesCommand
         foreach ($changes as $number => $change) {
             $io->section(\sprintf('%s, change %d', $change->type, $number + 1));
 
+            // It refuses a type that is not there, and the question after it would define one.
+            $open = $this->migrations->open($change->type);
+
             if (array_any(\array_slice($changes, $number), fn(TypeChange $one): bool => $one->type === $change->type && $this->store->isDefinedAs($one->definition))) {
                 $io->text('It is made already.');
+            } elseif ($change->migration === null && $dryRun) {
+                $io->text('It would be made in place, at once.');
             } elseif ($change->migration === null) {
                 $profiles = $this->store->change($change->type, $change->definition);
                 $io->text('It is made in place.');
                 $io->text($profiles === [] ? [] : 'Look at what these profiles show now: ' . implode(', ', $profiles));
-            } elseif (!$this->migrate($io, $change->type, $change->migration, $dryRun)) {
+            } elseif (!$this->migrate($io, $change->type, $change->migration, $open, $dryRun)) {
                 return 1;
             }
         }
@@ -47,11 +52,12 @@ final readonly class ChangeTypesCommand
         return 0;
     }
 
-    /** @param array<mixed> $migration */
-    private function migrate(SymfonyStyle $io, string $type, array $migration, bool $dryRun): bool
+    /**
+     * @param array<mixed> $migration
+     * @param string|null $id of the one that was started already
+     */
+    private function migrate(SymfonyStyle $io, string $type, array $migration, ?string $id, bool $dryRun): bool
     {
-        $id = $this->migrations->open($type);
-
         if ($id === null) {
             $trial = $this->migrations->tried($type, $migration);
             self::say($io, $trial);
