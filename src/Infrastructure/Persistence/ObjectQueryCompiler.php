@@ -41,7 +41,11 @@ final readonly class ObjectQueryCompiler
 
     public function __construct(private Connection $connection) {}
 
-    /** @return \Generator<int, QueryBuilder> with the registry columns, and those of the fields as f0, f1 and so on, or f1_0, f1_1 in a structure */
+    /**
+     * Of a page only the ids, because whole objects take much longer to sort.
+     *
+     * @return \Generator<int, QueryBuilder> for named objects with the registry columns, and those of the fields as f0, f1 and so on, or f1_0, f1_1 in a structure
+     */
     public function compile(ObjectQuery $query): \Generator
     {
         $sorted = $query->sort->field;
@@ -147,7 +151,7 @@ final readonly class ObjectQueryCompiler
             $structures[$query->sort->field->part->name->value] = $query->sort->field->part;
         }
 
-        $select = $this->from($type, $query->fields, $structures);
+        $select = $this->from($type, $query->ids === null ? null : $query->fields, $structures);
         $direction = $query->sort->descending ? 'DESC' : 'ASC';
 
         if ($query->sort->field !== null) {
@@ -173,12 +177,15 @@ final readonly class ObjectQueryCompiler
         return $select->addOrderBy($sorted instanceof StructureField ? self::alias($sorted) . '.parent_id' : 'd.id', $direction);
     }
 
-    /** @param array<string, StructureField> $structures those that are needed besides the fields */
-    private function from(Type $type, Fields $fields, array $structures): QueryBuilder
+    /**
+     * @param Fields|null $fields null for the ids alone
+     * @param array<string, StructureField> $structures those that are needed besides the fields
+     */
+    private function from(Type $type, ?Fields $fields, array $structures): QueryBuilder
     {
         $columns = [self::ACTIVE, 'o.id', ...array_map(static fn(string $column): string => 'o.' . $column, RegistryRow::COLUMNS)];
 
-        foreach ($fields as $index => $field) {
+        foreach ($fields ?? [] as $index => $field) {
             if ($field instanceof SimpleField) {
                 $columns[] = \sprintf('%s AS f%d', $this->column(new LocatedField($field)), $index);
             } elseif ($field instanceof MaskedField) {
@@ -194,7 +201,7 @@ final readonly class ObjectQueryCompiler
         }
 
         $select = $this->connection->createQueryBuilder()
-            ->select(...$columns)
+            ->select(...($fields === null ? ['d.id'] : $columns))
             ->from(self::data($type), 'd')
             ->setParameter('type', $type->id->value);
 

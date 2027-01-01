@@ -68,7 +68,7 @@ final class DbalObjectSnapshot implements ObjectSnapshot
             return $this->named($query, $query->ids ?? throw new \LogicException('Nothing says how many objects to read.'));
         }
 
-        $rows = $this->page($query, $query->size->value + 1);
+        $rows = $query->ids === null ? $this->rowsOf($query, $this->page($query, $query->size->value + 1)) : $this->rows($query);
         $more = \count($rows) > $query->size->value;
         $rows = \array_slice($rows, 0, $query->size->value);
 
@@ -80,7 +80,7 @@ final class DbalObjectSnapshot implements ObjectSnapshot
     {
         $size = $query->size ?? throw new \LogicException('Nothing says how many objects to read.');
 
-        return new ObjectIds(...array_map(static fn(array $row): ObjectId => new ObjectId((string) $row['id']), $this->page($query, $size->value, true)));
+        return new ObjectIds(...$this->page($query, $size->value));
     }
 
     public function firstDependents(VisibleType $type, ObjectIds $owners, int $each): DependentIds
@@ -107,17 +107,41 @@ final class DbalObjectSnapshot implements ObjectSnapshot
         return new StoredFiles(...array_map(FileRow::read(...), $rows));
     }
 
+    /** @return list<ObjectId> in the order of the query */
+    private function page(ObjectQuery $query, int $limit): array
+    {
+        $ids = [];
+
+        foreach ($this->compiler->compile($query) as $part) {
+            array_push($ids, ...array_map(static fn(array $row): ObjectId => new ObjectId((string) $row['id']), $this->fetch($part->setMaxResults($limit - \count($ids)))));
+
+            if (\count($ids) >= $limit) {
+                break;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param list<ObjectId> $ids
+     *
+     * @return list<array<string, string|int|float|bool|null>> in the order of the ids
+     */
+    private function rowsOf(ObjectQuery $query, array $ids): array
+    {
+        $rows = $ids === [] ? [] : array_column($this->rows($query->found(new ObjectIds(...$ids))), null, 'id');
+
+        return array_map(static fn(ObjectId $id): array => $rows[$id->value], $ids);
+    }
+
     /** @return list<array<string, string|int|float|bool|null>> */
-    private function page(ObjectQuery $query, int $limit, bool $idsAlone = false): array
+    private function rows(ObjectQuery $query): array
     {
         $rows = [];
 
         foreach ($this->compiler->compile($query) as $part) {
-            array_push($rows, ...$this->fetch(($idsAlone ? $part->select('d.id') : $part)->setMaxResults($limit - \count($rows))));
-
-            if (\count($rows) >= $limit) {
-                break;
-            }
+            array_push($rows, ...$this->fetch($part));
         }
 
         return $rows;
