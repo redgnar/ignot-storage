@@ -147,10 +147,10 @@ One pull request for the whole stage.
   | the same by another field | 0.1 s | 3 s | 2 s |
   | a hundred have it, by `id`, by another field | 0.1, 0.1 s | 0.3, 1.7 s | 0.2, 1 s |
   | everybody has it, any order | 0.01 s | 0.01 s | 0.02 s |
-  | one or nobody has it in a structure, by `id`, by another field | 0.1, 0.1 s | 2.5, 6 s | 0.8, 4 s |
+  | one or nobody has it in a structure, by `id`, by another field | 0.1, 0.1 s | 2.5, 6 s | 1, 4 to 6 s |
   | one or nobody has it in a list, any order | 0.1 s | 0.5 s | 0.2 s |
   | everybody has it in a list, by `id`, by another field | 0.01, 0.01 s | 0.01, 11 s | 0.3, 3 s |
 
   **So on MariaDB two kinds of a search end with `503` at that size**: a rare text in a structure, and a frequent one in a list, both in the order of another field. In the order of `id` every search fits into the five seconds.
 - **The structures of an object are read before its registry row.** The other way round MariaDB took 5 s by `id` and 15 s by another field for a text in a structure. To look for it in the structure alone, as in a list, is undone by MariaDB, and forcing it makes a frequent text slow instead.
-- **Three fields of a million objects become searchable together in about 110 s** on PostgreSQL and MariaDB, and in 45 to 55 s on SQLite, where nobody writes meanwhile.
+- **Three fields of a million objects become searchable together in about 110 s** on PostgreSQL and MariaDB, and in 45 to 75 s on SQLite, where nobody writes meanwhile.
