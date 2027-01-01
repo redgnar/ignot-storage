@@ -92,6 +92,51 @@ an audited type the names of the fields.
 - Restoring a revision checks its references again. When a target is no longer there, the answer is `409`, and each finding points into the content of
   the revision.
 
+## Several objects at once
+
+`POST /writes` puts and deletes objects of any types together, and **all of it is kept, or nothing**. It needs a `Caller-Identity`.
+
+```json
+{
+  "writes": [
+    {"put": {
+      "type": "customer",
+      "id": "0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11",
+      "content": {"email": "anna@example.com", "status": "active"},
+      "expected_revision": 4
+    }},
+    {"delete": {"type": "customer", "id": "0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b12"}}
+  ]
+}
+```
+
+- **Every write obeys the rules it has alone**: the whole content, `expected_revision`, `on_delete`. Each object is named once.
+- **References are checked against the state after all the writes.** An object can point at one that is made beside it, and one can be deleted when everything that pointed at it is led elsewhere in the same request.
+- **An object that is put has the content that was sent**, whatever is deleted beside it: the deletion neither takes it along nor clears its references. When that content points at something the request deletes, that is a finding `object.no_such_target`.
+- **The answer is `200`** with the `type`, the `id` and the `revision` of each object in `writes`, in the order sent. What a deletion took along or cleared is in the [changes](reading-objects.md#what-changed-since).
+- **Sending it again changes nothing**, like every write.
+- **They are saved in the order sent.** What the deletions take along or clear comes right after the first of them.
+- **At most 1000 objects are named or changed**, those a deletion takes along or clears included. The request has at most 4 MiB and 100 000 values, and so many can the contents have that it replaces, deletes or clears.
+- **A file still belongs to the first object that names it.** It cannot be handed to another one here either.
+- Erasing, restoring and uploading are not among the writes.
+
+A refusal names everything that is wrong, each finding with its place in the request, such as `/writes/3/put/content/number`. It is `409` when only what is stored is in the way, and `422` as soon as one finding is about the request:
+
+| Status | Finding | At, inside the `put` or `delete` |
+|---|---|---|
+| `409` | `object.deleted`: it was deleted before | `/id` |
+| `409` | `object.unexpected_revision` | `/expected_revision` |
+| `409` | `object.referenced`, with the `type`, the `field` and up to 10 `ids` of what points at it, or at what would be deleted with it | `/id` |
+| `409` | `object.type_is_migrating` | `/type` |
+| `422` | `object.no_such_type` | `/type` |
+| `422` | `object.not_found`: there is nothing to delete | `/id` |
+| `422` | `writes.repeated_object`, `writes.not_one_write`, `writes.no_content` | `/id`, the write itself, `/content` |
+| `422` | everything a content is refused for alone | its place in `/content` |
+
+References and files are looked up once everything else is right. A `409` without findings says that too many objects or values would change, or that a deletion would reach a type that is being migrated.
+
+**Others wait for a large request** when they write the same objects, and for its end also when they write others of the same types. [How long](architecture.md#many-writes-at-once).
+
 ## Files
 
 `PUT /files/{type}/{id}?field=scan` uploads a file for a [file field](type-definition.md#files). Its id is then the value of the field.

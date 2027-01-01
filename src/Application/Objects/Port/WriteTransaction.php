@@ -18,11 +18,11 @@ interface WriteTransaction
      *
      * @param-immediately-invoked-callable $work
      *
-     * @param TypeName|null $type whose objects are written: its definition cannot change until the end, so it is read within the work
+     * @param TypeName ...$types whose objects are written: their definitions cannot change until the end, so they are read within the work
      *
      * @return T
      *
      * @throws WriteInterrupted
      */
-    public function run(callable $work, ?TypeName $type = null): mixed;
+    public function run(callable $work, TypeName ...$types): mixed;
 }

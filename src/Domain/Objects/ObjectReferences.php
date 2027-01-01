@@ -32,6 +32,12 @@ final readonly class ObjectReferences implements \IteratorAggregate
         return new self(...self::found($fields, $content->values, JsonPointer::root()));
     }
 
+    /** What they point at. */
+    public function targets(): ObjectKeys
+    {
+        return new ObjectKeys(...array_map(static fn(ObjectReference $reference): ObjectKey => new ObjectKey($reference->to, $reference->id), $this->references));
+    }
+
     public function getIterator(): \Traversable
     {
         return new \ArrayIterator($this->references);

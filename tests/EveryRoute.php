@@ -60,6 +60,11 @@ final readonly class EveryRoute
             ['address' => '/objects/unit/' . self::NEW, 'body' => '{"name":"b"}', 'status' => 201, 'answer' => '{"id":"' . self::NEW . '"}'],
             ['address' => self::NOTE, 'body' => '{"number":9}', 'status' => 204, 'answer' => ''],
         ],
+        'POST write_objects' => [
+            ['address' => '/writes', 'body' => '{"writes":[{"put":{"type":"unit","id":"' . self::BATCHED . '","content":{"name":"c"}}},{"delete":{"type":"unit","id":"' . self::NEW . '"}}]}', 'status' => 200, 'answer' => '{"writes":[{"type":"unit","id":"' . self::BATCHED . '","revision":1},{"type":"unit","id":"' . self::NEW . '","revision":2}]}'],
+            // Everything that is in the way, as for a deletion alone.
+            ['address' => '/writes', 'body' => '{"writes":[{"delete":{"type":"unit","id":"' . self::ONE . '"}}]}', 'status' => 409, 'answer' => '%s"errors":[{"pointer":"\/writes\/0\/delete\/id","type":"ghost","field":"unit","ids":["' . self::ONE . '"],%s'],
+        ],
         'POST restore_revision' => [['address' => self::NOTE . '/revisions/2/restore', 'body' => '', 'status' => 204, 'answer' => '']],
         'DELETE delete_object' => [
             ['address' => '/objects/unit/' . self::NEW, 'status' => 204, 'answer' => ''],
@@ -89,6 +94,8 @@ final readonly class EveryRoute
     private const string ONE = '0195c1a2-7b3e-7f10-9c44-000000000001';
 
     private const string NEW = '0195c1a2-7b3e-7f10-9c44-000000000009';
+
+    private const string BATCHED = '0195c1a2-7b3e-7f10-9c44-000000000008';
 
     private const string UNIT = '/objects/unit/' . self::ONE;
 

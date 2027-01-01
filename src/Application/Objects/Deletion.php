@@ -14,7 +14,7 @@ use App\Domain\Objects\ObjectKeys;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 
-/** The objects one deletion changes: those that go, and those that lose a reference. */
+/** The objects that are deleted together, and those that lose a reference to them. */
 final class Deletion
 {
     public const int MAX_OBJECTS = 1000;
@@ -33,31 +33,39 @@ final class Deletion
     /** @var array<string, array<string, ObjectId>> by type and id, without the content, which could be too much together */
     private array $cleared = [];
 
-    public function __construct(private readonly ObjectId $of) {}
+    /**
+     * @param ObjectId|null $of null when several are deleted
+     * @param ObjectKeys $written what the same request puts: it has the content that was sent, so the deletion neither takes it along nor clears it
+     */
+    public function __construct(private readonly ?ObjectId $of, public readonly ObjectKeys $written = new ObjectKeys()) {}
 
     /** @throws DeletionTooLarge */
+    public function refuseIfTooMany(int $objects): void
+    {
+        if ($objects + \count($this->written) > self::MAX_OBJECTS) {
+            throw $this->tooLarge();
+        }
+    }
+
     public function delete(Type $type, DataObject $object): void
     {
         $name = $type->definition->name->value;
         $this->types[$name] = $type;
         $this->deleted[$name][$object->id->value] = $object;
-        $this->checkSize();
     }
 
-    /** @throws DeletionTooLarge */
     public function clear(Type $type, ObjectId $id): void
     {
         $name = $type->definition->name->value;
         $this->types[$name] = $type;
         $this->cleared[$name][$id->value] = $id;
-        $this->checkSize();
     }
 
     /** @throws DeletionTooLarge */
     public function weigh(ObjectContent $content): void
     {
         if (($this->values += $content->values->size()) > self::MAX_VALUES) {
-            throw DeletionTooLarge::of($this->of, self::MAX_OBJECTS, self::MAX_VALUES);
+            throw $this->tooLarge();
         }
     }
 
@@ -86,7 +94,7 @@ final class Deletion
         return new ObjectKeys(...$keys);
     }
 
-    /** @return list<Type> in one order for every deletion, so that two of them cannot wait for each other */
+    /** @return list<Type> in one order for every deletion */
     public function types(): array
     {
         ksort($this->types, \SORT_STRING);
@@ -106,10 +114,8 @@ final class Deletion
         return $this->cleared[$type->value] ?? [];
     }
 
-    private function checkSize(): void
+    private function tooLarge(): DeletionTooLarge
     {
-        if (array_sum(array_map(\count(...), [...array_values($this->deleted), ...array_values($this->cleared)])) > self::MAX_OBJECTS) {
-            throw DeletionTooLarge::of($this->of, self::MAX_OBJECTS, self::MAX_VALUES);
-        }
+        return DeletionTooLarge::of($this->of, self::MAX_OBJECTS, self::MAX_VALUES);
     }
 }

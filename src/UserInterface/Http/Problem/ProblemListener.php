@@ -25,7 +25,10 @@ use App\Application\Objects\Exception\TypeNotAudited;
 use App\Application\Objects\Exception\TypeNotErasable;
 use App\Application\Objects\Exception\TypeNotVersioned;
 use App\Application\Objects\Exception\WriteInterrupted;
+use App\Application\Objects\Exception\WritesRefused;
+use App\Application\Objects\FieldReferrers;
 use App\Application\Objects\QueryFinding;
+use App\Application\Objects\WriteFinding;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Domain\Access\Exception\AccessTokenRequestNotValid;
@@ -40,6 +43,7 @@ use App\Domain\Objects\Exception\ObjectIsDeleted;
 use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\Exception\RevisionWithoutContent;
 use App\Domain\Objects\Exception\UnexpectedRevision;
+use App\Domain\Objects\Exception\WritesNotValid;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
@@ -66,10 +70,11 @@ final readonly class ProblemListener
     {
         $exception = $event->getThrowable();
         $response = match (true) {
-            $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid, $exception instanceof ProfileNotValid, $exception instanceof AccessTokenRequestNotValid, $exception instanceof MigrationNotValid => self::bodyNotValid($exception)->toResponse(),
+            $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid, $exception instanceof ProfileNotValid, $exception instanceof AccessTokenRequestNotValid, $exception instanceof MigrationNotValid, $exception instanceof WritesNotValid => self::bodyNotValid($exception)->toResponse(),
             $exception instanceof AccessTokenRefused => new Problem(Response::HTTP_UNAUTHORIZED, $exception->getMessage())->toResponse(['WWW-Authenticate' => 'Bearer']),
             $exception instanceof TokenForOneFile, $exception instanceof TypeNotReadable, $exception instanceof ChangesNotReadable => new Problem(Response::HTTP_FORBIDDEN, $exception->getMessage())->toResponse(),
             $exception instanceof RevisionNotRestorable, $exception instanceof TypeNeedsMigration => new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), self::errors($exception->findings))->toResponse(),
+            $exception instanceof WritesRefused => self::writesRefused($exception)->toResponse(),
             $exception instanceof ObjectReferenced => self::referenced($exception)->toResponse(),
             $exception instanceof QueryNotValid => self::queryNotValid($exception)->toResponse(),
             $exception instanceof RequestNotValid => new Problem(Response::HTTP_BAD_REQUEST, $exception->getMessage(), $exception->errors)->toResponse(),
@@ -116,7 +121,7 @@ final readonly class ProblemListener
         }
     }
 
-    private static function bodyNotValid(DefinitionNotValid|ObjectNotValid|ProfileNotValid|AccessTokenRequestNotValid|MigrationNotValid $exception): Problem
+    private static function bodyNotValid(DefinitionNotValid|ObjectNotValid|ProfileNotValid|AccessTokenRequestNotValid|MigrationNotValid|WritesNotValid $exception): Problem
     {
         $errors = self::errors($exception->findings);
         $malformed = ($errors[0]['code'] ?? null) === 'source.malformed_json';
@@ -135,21 +140,28 @@ final readonly class ProblemListener
 
     private static function referenced(ObjectReferenced $exception): Problem
     {
-        $errors = [];
+        return new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), array_map(
+            static fn(FieldReferrers $one): array => self::pointing($one) + ['code' => 'object.referenced', 'message' => $one->message()],
+            iterator_to_array($exception->referrers, false),
+        ));
+    }
 
-        foreach ($exception->referrers as $referrers) {
-            $type = $referrers->field->type->definition->name->value;
-            $path = $referrers->field->field->path();
-            $errors[] = [
-                'type' => $type,
-                'field' => $path,
-                'ids' => array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($referrers->ids, false)),
-                'code' => 'object.referenced',
-                'message' => \sprintf('Objects of the type "%s" point at it, or at what would be deleted with it, with "%s".', $type, $path),
-            ];
-        }
+    private static function writesRefused(WritesRefused $exception): Problem
+    {
+        return new Problem($exception->isOfTheStore() ? Response::HTTP_CONFLICT : Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage(), array_map(
+            static fn(WriteFinding $one): array => ['pointer' => $one->at->toString()] + ($one->referrers === null ? [] : self::pointing($one->referrers)) + ['code' => $one->code, 'message' => $one->message],
+            iterator_to_array($exception->findings, false),
+        ));
+    }
 
-        return new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), $errors);
+    /** @return array{type: string, field: string, ids: list<string>} */
+    private static function pointing(FieldReferrers $referrers): array
+    {
+        return [
+            'type' => $referrers->field->type->definition->name->value,
+            'field' => $referrers->field->field->path(),
+            'ids' => array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($referrers->ids, false)),
+        ];
     }
 
     private static function queryNotValid(QueryNotValid $exception): Problem

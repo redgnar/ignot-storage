@@ -10,16 +10,22 @@ use App\Application\Access\VisibleTypes;
 use App\Application\Files\ClaimFiles;
 use App\Application\Objects\CheckReferences;
 use App\Application\Objects\DeleteObject;
+use App\Application\Objects\DeleteTogether;
 use App\Application\Objects\GetVersionedType;
 use App\Application\Objects\ListObjects;
+use App\Application\Objects\LockingOrder;
+use App\Application\Objects\LockObjects;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\Port\ObjectReader;
 use App\Application\Objects\Port\ReferenceTargets;
 use App\Application\Objects\ReadSelection;
 use App\Application\Objects\RestoreRevision;
 use App\Application\Objects\SaveObject;
+use App\Application\Objects\SaveObjects;
 use App\Application\Objects\Selection\SelectionParser;
 use App\Application\Objects\WriteObject;
+use App\Application\Objects\WriteObjects;
+use App\Application\Objects\WrittenObjects;
 use App\Application\Types\ChangeType;
 use App\Application\Types\CheckTypes;
 use App\Application\Types\DefineType;
@@ -30,6 +36,7 @@ use App\Application\Types\ReferencedTypes;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Migrations\Document\MigrationDocuments;
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\Document\WritesDocuments;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
@@ -53,6 +60,7 @@ use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalRevisionReader;
 use App\Infrastructure\Persistence\DbalTablesInspector;
 use App\Infrastructure\Persistence\DbalTypeIndexes;
+use App\Infrastructure\Persistence\DbalTypeLinkReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
@@ -298,9 +306,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new GetType($types),
             new DbalWriteTransaction($connection, 1),
             $objects ?? self::repository($connection),
-            new DbalReferrerReader($connection, $types),
-            new DbalFormerOwnerReader($connection),
-            new DbalFileRepository($connection),
+            self::deleteTogether($connection, $objects),
             self::clock('14:00:00', $meanwhile),
         )(new TypeName($type), new ObjectId(self::id($number)), $erase, new CallerIdentity('jan'))->value;
     }
@@ -377,9 +383,37 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
 
     private static function saveObject(Connection $connection, ?ReferenceTargets $targets = null): SaveObject
     {
+        return new SaveObject(self::saveObjects($connection, $targets));
+    }
+
+    private static function saveObjects(Connection $connection, ?ReferenceTargets $targets = null, ?ObjectRepository $objects = null): SaveObjects
+    {
         $files = new DbalFileRepository($connection);
 
-        return new SaveObject(self::repository($connection), new CheckReferences($targets ?? new DbalReferenceTargets($connection)), new ClaimFiles($files), $files);
+        return new SaveObjects($objects ?? self::repository($connection), new CheckReferences($targets ?? new DbalReferenceTargets($connection), new LockingOrder(new DbalTypeLinkReader($connection))), new ClaimFiles($files), $files);
+    }
+
+    private static function deleteTogether(Connection $connection, ?ObjectRepository $objects = null): DeleteTogether
+    {
+        $types = new DbalTypeRepository($connection, new TypeDefinitionParser());
+        $getType = new GetType($types);
+        $objects ??= self::repository($connection);
+        $locks = new LockObjects($getType, $objects, new DbalReferenceTargets($connection), new LockingOrder(new DbalTypeLinkReader($connection)));
+
+        return new DeleteTogether($getType, $objects, new DbalReferrerReader($connection, $types), new DbalFormerOwnerReader($connection), new DbalFileRepository($connection), $locks);
+    }
+
+    /** @param (callable(): void)|null $meanwhile what happens after the objects were locked, and before they are read */
+    protected function writeTogether(Connection $connection, string $json, ?callable $meanwhile = null, string $caller = 'somebody', ?ObjectRepository $objects = null): WrittenObjects
+    {
+        return new WriteObjects(
+            new GetType(new DbalTypeRepository($connection, new TypeDefinitionParser())),
+            new DbalWriteTransaction($connection, 1),
+            $objects ?? self::repository($connection),
+            self::deleteTogether($connection, $objects),
+            self::saveObjects($connection, objects: $objects),
+            self::clock('15:00:00', $meanwhile),
+        )(new WritesDocuments()->parse($json), new CallerIdentity($caller));
     }
 
     protected static function reader(Connection $connection, int $seconds = 5): DbalObjectReader

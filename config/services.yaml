@@ -12,6 +12,7 @@ services:
     App\Domain\Types\TypeDefinitionParser: ~
     App\Domain\Access\Document\AccessDocuments: ~
     App\Domain\Migrations\Document\MigrationDocuments: ~
+    App\Domain\Objects\Document\WritesDocuments: ~
     App\Domain\Migrations\FormulaReader: '@App\Application\Migrations\Formula\FormulaParser'
 
     App\Domain\Migrations\MigrationRepository: '@App\Infrastructure\Persistence\DbalMigrationRepository'
@@ -50,6 +51,7 @@ services:
     App\Application\Objects\Port\ReferenceTargets: '@App\Infrastructure\Persistence\DbalReferenceTargets'
     App\Application\Objects\Port\ReferrerReader: '@App\Infrastructure\Persistence\DbalReferrerReader'
     App\Application\Objects\Port\RevisionReader: '@App\Infrastructure\Persistence\DbalRevisionReader'
+    App\Application\Objects\Port\TypeLinkReader: '@App\Infrastructure\Persistence\DbalTypeLinkReader'
     App\Application\Objects\Port\WriteTransaction: '@App\Infrastructure\Persistence\DbalWriteTransaction'
 
     App\Application\Files\Port\FileReader: '@App\Infrastructure\Persistence\DbalFileReader'

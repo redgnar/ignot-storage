@@ -22,10 +22,8 @@ use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Tests\Application\Access\Readers;
-use App\Tests\Application\Files\Fake\InMemoryFiles;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
-use App\Tests\Application\Objects\Fake\NoFormerOwners;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
 use App\Tests\Domain\Types\DefinitionTestCase;
 use Symfony\Component\Clock\MockClock;
@@ -132,6 +130,6 @@ final class DeleteObjectTest extends DefinitionTestCase
 
     private function delete(string $type, bool $erase = false): int
     {
-        return new DeleteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects, new NoFormerOwners(), new InMemoryFiles(), new MockClock())(new TypeName($type), new ObjectId(self::ID), $erase, new CallerIdentity('jan'))->value;
+        return new DeleteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects->deleting($this->types), new MockClock())(new TypeName($type), new ObjectId(self::ID), $erase, new CallerIdentity('jan'))->value;
     }
 }

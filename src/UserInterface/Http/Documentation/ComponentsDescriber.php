@@ -13,6 +13,8 @@ use App\Domain\Access\Document\ProfileDocument;
 use App\Domain\Access\Visibility;
 use App\Domain\Migrations\Document\StepsDocument;
 use App\Domain\Migrations\MigrationState;
+use App\Domain\Objects\Document\WritesDocument;
+use App\Domain\Objects\ObjectWrites;
 use App\Domain\Types\Document\ListEntryNotation;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
@@ -34,7 +36,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     public function describe(OpenApi $api): void
     {
         new ExternalDocDescriber(['components' => [
-            'schemas' => self::definition() + self::shapeOf(ProfileDocument::class) + self::shapeOf(AccessTokenRequestDocument::class) + self::steps() + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem(), 'Migration' => self::migration(), 'DryRunReport' => self::dryRunReport(), 'MigrationJob' => self::migrationJob(), 'FailedObject' => self::failedObject(), 'AffectedProfiles' => self::affectedProfiles()],
+            'schemas' => self::definition() + self::shapeOf(ProfileDocument::class) + self::shapeOf(AccessTokenRequestDocument::class) + self::steps() + self::namedObject() + ['Object' => self::object(), 'Revision' => self::revision(true), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem(), 'Writes' => self::writes(), 'WrittenObjects' => self::writtenObjects(), 'Migration' => self::migration(), 'DryRunReport' => self::dryRunReport(), 'MigrationJob' => self::migrationJob(), 'FailedObject' => self::failedObject(), 'AffectedProfiles' => self::affectedProfiles()],
             'responses' => ['Problem' => [
                 'description' => 'The request was refused, and why.',
                 'content' => ['application/problem+json' => ['schema' => ['$ref' => '#/components/schemas/Problem']]],
@@ -126,6 +128,40 @@ final readonly class ComponentsDescriber implements DescriberInterface
         $schema['required'] = ['definition', ...$schema['required']];
 
         return $schema;
+    }
+
+    /** @return array<mixed> */
+    private static function namedObject(): array
+    {
+        return array_intersect_key(self::shapeOf(WritesDocument::class), ['NamedObjectDocument' => true]);
+    }
+
+    /** @return array<string, mixed> */
+    private static function writes(): array
+    {
+        $object = ['$ref' => '#/components/schemas/NamedObjectDocument'];
+        /** @var array{properties: array<string, mixed>, required: list<string>, ...<string, mixed>} $put */
+        $put = self::namedObject()['NamedObjectDocument'];
+        $put['properties']['content'] = ['type' => 'object', 'description' => 'The whole content, as it would be put alone.'];
+        $put['required'][] = 'content';
+
+        return ['type' => 'object', 'required' => ['writes'], 'additionalProperties' => false, 'properties' => ['writes' => [
+            'type' => 'array',
+            'minItems' => 1,
+            'maxItems' => ObjectWrites::MAX,
+            'description' => 'They are saved in this order.',
+            'items' => ['type' => 'object', 'minProperties' => 1, 'maxProperties' => 1, 'additionalProperties' => false, 'properties' => ['put' => $put, 'delete' => $object]],
+        ]]];
+    }
+
+    /** @return array<string, mixed> */
+    private static function writtenObjects(): array
+    {
+        return ['type' => 'object', 'required' => ['writes'], 'properties' => ['writes' => self::listOf([
+            'type' => ['type' => 'string'],
+            'id' => ['type' => 'string', 'format' => 'uuid'],
+            'revision' => ['type' => 'integer', 'description' => 'The one the object is at afterwards.'],
+        ], 'The objects that were named, in the order of the request.')]];
     }
 
     /** @return array<string, mixed> */

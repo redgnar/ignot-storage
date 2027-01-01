@@ -109,6 +109,12 @@ final class DataObject
         $this->events[] = new ObjectErased($authorship, $this->removeContent($authorship));
     }
 
+    /** Whether it was created and not saved yet. */
+    public function isNew(): bool
+    {
+        return ($this->events[0] ?? null) instanceof ObjectCreated;
+    }
+
     /** Each event is given out once. */
     public function releaseEvents(): ObjectEvents
     {

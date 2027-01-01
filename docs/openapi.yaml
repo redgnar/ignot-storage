@@ -1212,6 +1212,46 @@ paths:
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
+  /writes:
+    post:
+      summary: 'Puts and deletes several objects, all of them or none.'
+      description: 'The objects can be of several types, and each is named once. References are checked against the state after all the writes. The same request can be sent again, and changes nothing. At most 1000 objects change, those a deletion takes along or clears included.'
+      operationId: post_write_objects
+      parameters:
+        -
+          name: Caller-Identity
+          in: header
+          description: 'Who writes. It is kept with each object and not checked.'
+          required: true
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Writes'
+      responses:
+        '200':
+          description: 'Everything is written.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WrittenObjects'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   '/types/{name}/lookups':
     put:
       summary: 'Gives a type the lookups it has from now on.'
@@ -2338,6 +2378,21 @@ components:
           $ref: '#/components/schemas/FieldPath'
       type: object
       additionalProperties: false
+    NamedObjectDocument:
+      required:
+        - type
+        - id
+      properties:
+        type:
+          $ref: '#/components/schemas/TypeName'
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        expected_revision:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+      type: object
+      additionalProperties: false
     Object:
       required:
         - id
@@ -2542,6 +2597,60 @@ components:
                 type: string
               message:
                 type: string
+            type: object
+      type: object
+    Writes:
+      required:
+        - writes
+      properties:
+        writes:
+          description: 'They are saved in this order.'
+          type: array
+          items:
+            maxProperties: 1
+            minProperties: 1
+            properties:
+              put:
+                required:
+                  - type
+                  - id
+                  - content
+                properties:
+                  type: { $ref: '#/components/schemas/TypeName' }
+                  id: { $ref: '#/components/schemas/ObjectId' }
+                  expected_revision: { type: integer, maximum: 2147483647, minimum: 0 }
+                  content: { description: 'The whole content, as it would be put alone.', type: object }
+                type: object
+                additionalProperties: false
+              delete:
+                $ref: '#/components/schemas/NamedObjectDocument'
+            type: object
+            additionalProperties: false
+          maxItems: 1000
+          minItems: 1
+      type: object
+      additionalProperties: false
+    WrittenObjects:
+      required:
+        - writes
+      properties:
+        writes:
+          description: 'The objects that were named, in the order of the request.'
+          type: array
+          items:
+            required:
+              - type
+              - id
+              - revision
+            properties:
+              type:
+                type: string
+              id:
+                type: string
+                format: uuid
+              revision:
+                description: 'The one the object is at afterwards.'
+                type: integer
             type: object
       type: object
     Migration:
