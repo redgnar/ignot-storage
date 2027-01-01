@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence;
 
 use App\Application\Types\Port\GrowingTables;
 use App\Application\Types\TypeGrowth;
+use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Field\TextMaxLength;
 use App\Domain\Types\Lookups;
@@ -30,15 +31,21 @@ final readonly class DbalGrowingTables implements GrowingTables
 
     private const array TEXTS = ['string', 'text'];
 
+    /** Changes that are caught up with while nobody writes, and how often it is tried to get there. */
+    private const int FEW_CHANGES = 500;
+    private const int ROUNDS = 10;
+
     private TypeSchema $schema;
 
     private ShortWaits $waits;
+    private FoldedColumns $folded;
 
     /** @param int $seconds how long it goes on asking for a lock */
     public function __construct(private Connection $connection, int $seconds = 10)
     {
         $this->schema = new TypeSchema($connection);
         $this->waits = new ShortWaits($connection, $seconds);
+        $this->folded = new FoldedColumns($connection, $this->waits);
     }
 
     public function prepare(TypeGrowth $growth): void
@@ -47,12 +54,19 @@ final readonly class DbalGrowingTables implements GrowingTables
         $new = $this->schema->of($growth->new, $growth->major, $growth->keepsFiles);
         $this->removeLeftovers($growth, $former);
         $longest = TypeSchema::longestTexts($growth->new, $growth->major);
+        $searchable = TypeSchema::searchable($growth->new, $growth->major);
 
         foreach ($new->getTables() as $table) {
             $name = self::nameOf($table);
 
             if ($former->hasTable($name)) {
+                $present = $this->table($name);
                 $this->adapt($name, $table, $longest[$name] ?? []);
+                $fields = array_filter($searchable[$name] ?? [], static fn(FieldName $field): bool => $present->hasColumn($field->value) && !$present->hasColumn(TypeTableNames::folded($field)));
+
+                if ($fields !== []) {
+                    $this->folded->fill($name, ...$fields);
+                }
             } else {
                 $this->create($table);
             }
@@ -65,8 +79,10 @@ final readonly class DbalGrowingTables implements GrowingTables
 
     public function switch(TypeGrowth $growth, callable $save): void
     {
-        $this->waits->transaction(function () use ($growth, $save): void {
+        $since = $this->foldBesideOthers($growth);
+        $this->waits->transaction(function () use ($growth, $save, $since): void {
             new TypeGate($this->connection)->close($growth->new->name);
+            $this->foldSince($growth, $since);
 
             foreach (self::newStructures($growth) as $structure) {
                 $this->catchUp($structure, $growth);
@@ -80,13 +96,21 @@ final readonly class DbalGrowingTables implements GrowingTables
     {
         $platform = $this->connection->getDatabasePlatform();
 
-        // SQLite has them from the beginning, because it cannot add them.
-        if ($platform instanceof SQLitePlatform) {
-            return;
-        }
-
         foreach ($this->schema->of($definition, $major)->getTables() as $table) {
             $name = self::nameOf($table);
+
+            // Those who wrote by the former definition needed it until the switch.
+            foreach ($this->table($name)->getColumns() as $column) {
+                if (TypeTableNames::isFolded(self::columnName($column)) && !$table->hasColumn(self::columnName($column))) {
+                    $this->dropColumn($name, self::columnName($column));
+                }
+            }
+
+            // SQLite has them from the beginning, because it cannot add them.
+            if ($platform instanceof SQLitePlatform) {
+                continue;
+            }
+
             $valid = new PresentForeignKeys($this->connection)->of($name);
 
             foreach ($table->getForeignKeys() as $key) {
@@ -324,6 +348,44 @@ final readonly class DbalGrowingTables implements GrowingTables
         $since = [$growth->since->value ?? 0];
         $this->connection->executeStatement(\sprintf('DELETE FROM %1$s WHERE parent_id IN (%2$s) AND NOT EXISTS (SELECT 1 FROM %3$s d WHERE d.id = %1$s.parent_id)', $structure, $written, $data), $since);
         $this->connection->executeStatement(\sprintf('INSERT INTO %1$s (parent_id) SELECT d.id FROM %3$s d WHERE d.id IN (%2$s) AND NOT EXISTS (SELECT 1 FROM %1$s s WHERE s.parent_id = d.id)', $structure, $written, $data), $since);
+    }
+
+    /**
+     * Whoever writes by the former definition does not fold anything.
+     *
+     * @return int the change up to which it is done
+     */
+    private function foldBesideOthers(TypeGrowth $growth): int
+    {
+        $since = $growth->since->value ?? 0;
+
+        for ($round = 0; $round < self::ROUNDS; ++$round) {
+            /** @var int|numeric-string $now */
+            $now = $this->connection->fetchOne('SELECT last_change FROM types WHERE name = ?', [$growth->new->name->value]);
+
+            if ((int) $now - $since <= self::FEW_CHANGES) {
+                break;
+            }
+
+            $this->foldSince($growth, $since);
+            $since = (int) $now;
+        }
+
+        return $since;
+    }
+
+    private function foldSince(TypeGrowth $growth, int $since): void
+    {
+        $former = $this->schema->of($growth->former, $growth->major);
+
+        foreach (TypeSchema::searchable($growth->new, $growth->major) as $table => $fields) {
+            $present = $former->hasTable($table) ? $former->getTable($table) : null;
+            $fields = array_filter($fields, static fn(FieldName $field): bool => $present?->hasColumn($field->value) === true && !$present->hasColumn(TypeTableNames::folded($field)));
+
+            if ($fields !== []) {
+                $this->folded->renew($table, TypeTableNames::changes($growth->new->name), $since, ...$fields);
+            }
+        }
     }
 
     /** @param list<string> $changes */

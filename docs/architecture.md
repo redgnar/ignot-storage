@@ -22,7 +22,7 @@ names the implementation of a port.
 | Table of a type `book` | One row for |
 |---|---|
 | `data_book_objects` | each object, also a deleted one: its revision, who wrote it and when, and the `owner_id` of one that is deleted with another. It is `owner_v2_id` in version 2, and so on |
-| `data_book_v1` | the content of each object, a column for each field |
+| `data_book_v1` | the content of each object, a column for each field, and `_folded_title` beside a `searchable` text `title`, here and in the tables of structures and lists |
 | `data_book_v1_cover` | each object: its structure `cover`, a column for each field. All of them are empty when the object has none |
 | `data_book_v1_authors` | each entry of the list `authors`: a column for each field, or `value`. `_position` is its place, counted from 0 |
 | `data_book_changes` | each change, numbered in the order of the commits: the revision it made and, when the type is `audited`, who made it and which fields it touched |
@@ -35,6 +35,7 @@ names the implementation of a port.
 - **A write locks the registry rows of what it points at**, in the order of type and id, after its own object. Whoever deletes an object takes
   `FOR UPDATE` on its row, and looks for what points at it afterwards, through the index of each reference field. What is deleted with it is locked the same way first, and what loses a reference afterwards. A write of an object takes `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at it meanwhile.
 - **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one. A [lookup](type-definition.md#lookups) has one on its fields and the id, and each entry of [`unique`](type-definition.md#unique-values) a unique one on its fields alone.
+- **A search reads `_folded_…`**, the text as `FoldedText` writes it: without case and accents, by rules of the store and not of the database. No field can have such a name, because names begin with a letter. No index is on it.
 - **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name. That of a lookup begins with `lk` and a hash of its fields, and a unique one with `uq`.
 - **An object and its lists are read in one transaction of the level `REPEATABLE READ`**, one query for each list and page.
 - Moments are kept in UTC, to the second.
@@ -50,10 +51,10 @@ names the implementation of a port.
 
 [A change in place](type-definition.md#changing-a-type) goes through steps, each of which can be repeated, and `ChangeType` holds their order:
 
-1. New columns and tables are added, limits widened, and a new structure gets its row for every object, 10 000 at a time. What an interrupted change left behind goes first.
+1. New columns and tables are added, limits widened, and a new structure gets its row for every object, 10 000 at a time. What an interrupted change left behind goes first. The texts of a field that becomes `searchable` are folded, 2000 rows at a time.
 2. Indexes are built. Before the first step and here, objects that share a value which would be unique end the change.
-3. **The definition is switched** in one transaction. Nobody writes objects of the type during it (`TypeGate`), and objects written since the first step get their rows in a new structure.
-4. Foreign keys of new tables are added, and indexes nobody needs go.
+3. **The definition is switched** in one transaction. Nobody writes objects of the type during it (`TypeGate`), and objects written since the first step get their rows in a new structure, and their texts folded. When there are more than 500 of them, most are caught up with before.
+4. Foreign keys of new tables are added, and indexes and folded texts nobody needs go.
 
 - **Everything is asked for with a short wait, again and again for 10 seconds**, because whoever comes after a waiting `ALTER TABLE` waits behind it. Then the answer is `503`.
 - **A text that is not `filterable` any more and gets longer than 255 characters loses its index before the switch**, because longer ones do not fit into it. So does a lookup that goes and whose texts together outgrow it, and on PostgreSQL an index of `unique`. When the change breaks off there, the index is missing until the change, or the former definition, is sent again.
@@ -68,6 +69,12 @@ names the implementation of a port.
 | a column that has to allow `NULL` | at once | the table is written again while objects are written | the column is copied |
 | a text that becomes `filterable` | nothing but the index | the table is copied while objects are written, which takes MariaDB 11.2 | nothing but the index |
 | who writes objects meanwhile | goes on | goes on | waits for the whole change, and is refused with `503` after 5 seconds |
+
+### When the folding changes
+
+The rules are in `FoldedText`, and the characters behind them come from PHP and from the library that takes accents apart. `FoldedTextTest` fails when an example of each kind is folded differently. **Texts that are stored already stay as the former rules made them**, and `app:types:check` does not notice, because it compares columns and not content.
+
+So a release with other rules has to say so, and name the characters. Those who have such texts switch `searchable` off and on again, for each field. Everybody else needs nothing.
 
 ### Checking the tables
 

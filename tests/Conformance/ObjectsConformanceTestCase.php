@@ -35,10 +35,14 @@ use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
+use App\Domain\Types\Field\TextMaxLength;
+use App\Domain\Types\Field\TextMinLength;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Domain\Types\Value\FoldedText;
+use App\Domain\Types\Value\TextValue;
 use App\Infrastructure\Persistence\DbalChangeReader;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalFileReader;
@@ -59,6 +63,7 @@ use App\Infrastructure\Persistence\DbalTypeTables;
 use App\Infrastructure\Persistence\DbalValueHolders;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
+use App\Infrastructure\Persistence\TypeTableNames;
 use App\Tests\Application\Access\Readers;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -78,6 +83,44 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     protected function assertPostConditions(): void
     {
         self::assertSame($this->differences, $this->differences());
+        self::assertSame([], $this->notFolded());
+    }
+
+    /** @return list<string> the texts beside which something else stands than they are folded to, in every table that is searched in */
+    protected function notFolded(): array
+    {
+        $found = [];
+
+        foreach ($this->connection->createSchemaManager()->introspectTableNames() as $name) {
+            $table = $name->getUnqualifiedName()->getValue();
+
+            if (!str_starts_with($table, 'data_')) {
+                continue;
+            }
+
+            foreach ($this->connection->createSchemaManager()->introspectTable($table)->getColumns() as $column) {
+                $folded = $column->getObjectName()->getIdentifier()->getValue();
+
+                if (!TypeTableNames::isFolded($folded)) {
+                    continue;
+                }
+
+                $text = TypeTableNames::fieldOf($folded)->value;
+                /** @var array{?string, ?string} $row */
+                foreach ($this->connection->fetchAllNumeric(\sprintf('SELECT %s, %s FROM %s', $this->connection->quoteSingleIdentifier($text), $this->connection->quoteSingleIdentifier($folded), $table)) as $row) {
+                    if ($row[1] !== ($row[0] === null ? null : self::folded($row[0]))) {
+                        $found[] = \sprintf('%s.%s: %s is beside %s', $table, $text, $row[1] ?? 'nothing', $row[0] ?? 'nothing');
+                    }
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    protected static function folded(string $text): string
+    {
+        return new FoldedText(new TextValue($text, new TextMinLength(), new TextMaxLength()))->value;
     }
 
     /** @return list<string> between the tables and the definitions */

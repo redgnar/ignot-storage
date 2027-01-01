@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Domain\Types\Field\Fields;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
@@ -260,6 +261,48 @@ final class TypeTablesTest extends ConformanceTestCase
 
         // THEN
         self::assertSame(1, $changed);
+    }
+
+    #[DataProvider('searchable')]
+    public function testARowWithTheMostSearchableTextsCanBeWrittenAndChanged(int $others, int $length, bool $areFilterable): void
+    {
+        // GIVEN
+        $fields = $lengths = [];
+
+        for ($number = 0; $number < Fields::MAX_SEARCHABLE + $others; ++$number) {
+            $isSearchable = $number < Fields::MAX_SEARCHABLE;
+            $fields[] = ['name' => 'f' . $number, 'kind' => 'text', 'max_length' => $isSearchable ? ($areFilterable ? 46 : 255) : 1000, 'searchable' => $isSearchable, 'filterable' => $isSearchable && $areFilterable];
+            $lengths['f' . $number] = $isSearchable ? min($length, $areFilterable ? 46 : 255) : $length;
+        }
+
+        $this->create(self::definition('order', $fields));
+        $values = static function (string $character) use ($lengths): array {
+            $texts = array_map(static fn(int $length): string => str_repeat($character, $length), $lengths);
+
+            foreach (\array_slice($texts, 0, Fields::MAX_SEARCHABLE) as $name => $text) {
+                // As long as one can get, but for MariaDB to keep it in the row, which it does up to 40 bytes.
+                $texts['_folded_' . $name] = str_repeat($text, \in_array(\strlen($text), [20, 24, 28, 32, 36, 40], true) ? intdiv(40, \strlen($text)) : 3);
+            }
+
+            return $texts;
+        };
+        $id = $this->plantObject(1);
+        $this->insert('data_order_v1', ['id' => $id] + $values('😀'));
+
+        // WHEN
+        $changed = $this->connection->update('data_order_v1', $values('😎'), ['id' => $id]);
+
+        // THEN
+        self::assertSame(1, $changed);
+    }
+
+    /** @return iterable<string, array{int, int, bool}> */
+    public static function searchable(): iterable
+    {
+        foreach ([[68, 3], [68, 9], [68, 10], [68, 20], [68, 46], [68, 64], [68, 255], [10, 255], [0, 255]] as [$others, $length]) {
+            yield \sprintf('%d others, of %d each', $others, $length) => [$others, $length, false];
+            yield \sprintf('%d others, of %d each, filterable too', $others, $length) => [$others, $length, true];
+        }
     }
 
     /** @return iterable<string, array{list<array{string, int}>, int, int}> */
