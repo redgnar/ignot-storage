@@ -55,6 +55,19 @@ final class GeneratedRegisterTest extends TestCase
         ))));
     }
 
+    public function testALargeRegisterCanBeMadeInParts(): void
+    {
+        // GIVEN
+        $whole = self::objects(2100, 1);
+
+        // WHEN
+        $parts = self::objects(1000, 1) + self::objects(2100, 1, from: 1000);
+
+        // THEN
+        self::assertEqualsCanonicalizing(array_keys($whole), array_keys($parts));
+        self::assertEquals($whole, $parts);
+    }
+
     public function testEveryTypeHasObjects(): void
     {
         // WHEN
@@ -132,11 +145,11 @@ final class GeneratedRegisterTest extends TestCase
     }
 
     /** @return array<string, NewObject> */
-    private static function objects(int $counterparties, int $seed, int $largest = 0): array
+    private static function objects(int $counterparties, int $seed, int $largest = 0, int $from = 0): array
     {
         $objects = [];
 
-        foreach (new GeneratedRegister($counterparties, $seed, $largest)->batches() as $batch) {
+        foreach (new GeneratedRegister($counterparties, $seed, $largest, $from)->batches() as $batch) {
             foreach ($batch as $object) {
                 self::assertArrayNotHasKey($object->id->value, $objects);
                 $objects[$object->id->value] = $object;

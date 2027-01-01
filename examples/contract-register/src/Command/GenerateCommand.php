@@ -28,12 +28,14 @@ final readonly class GenerateCommand
         int $seed = 1,
         #[Option('How many contracts the first counterparty has besides their own few')]
         int $largest = 0,
+        #[Option('Leave out so many counterparties, which are there already')]
+        int $from = 0,
     ): int {
         $caller = new Caller('register/generator');
         $filled = new Filled();
         $contract = ContractShape::of($this->shown->of(ObjectType::Contract));
 
-        foreach (new GeneratedRegister($counterparties, $seed, $largest)->batches() as $batch) {
+        foreach (new GeneratedRegister($counterparties, $seed, $largest, $from)->batches() as $batch) {
             $filled = $filled->plus($this->store->create($batch->fitting($contract), $caller));
         }
 

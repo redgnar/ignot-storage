@@ -55,7 +55,12 @@ final readonly class GeneratedRegister
         private int $counterparties,
         private int $seed,
         private int $contractsOfTheLargest = 0,
+        private int $from = 0,
     ) {
+        if ($from % self::COUNTERPARTIES_IN_A_LATER_BATCH !== 0) {
+            throw new \InvalidArgumentException(\sprintf('It can go on behind a multiple of %d counterparties.', self::COUNTERPARTIES_IN_A_LATER_BATCH));
+        }
+
         if ($counterparties < 1) {
             throw new \InvalidArgumentException('A register has at least one counterparty.');
         }
@@ -71,7 +76,7 @@ final readonly class GeneratedRegister
         yield $this->batch($this->category(...), 0, self::FIRST_NARROW_CATEGORY);
         yield $this->batch($this->category(...), self::FIRST_NARROW_CATEGORY, \count(self::CATEGORIES) - self::FIRST_NARROW_CATEGORY);
 
-        for ($first = 0; $first < $this->counterparties; $first += $size) {
+        for ($first = $this->from; $first < $this->counterparties; $first += $size) {
             $size = $first < self::COUNTERPARTIES_IN_A_LATER_BATCH ? self::COUNTERPARTIES_IN_A_BATCH : self::COUNTERPARTIES_IN_A_LATER_BATCH;
 
             yield from $this->counterpartiesFrom($first, min($size, $this->counterparties - $first));

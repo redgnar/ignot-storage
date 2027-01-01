@@ -15,13 +15,14 @@ EXAMPLE           := docker compose run --rm --no-deps -T -w /app/examples/contr
 EXAMPLE_STORE     := docker compose run --rm --no-deps -T example-store
 COUNTERPARTIES    ?= 2000
 LARGEST           ?= 0
+FROM              ?= 0
 
 INFECTION_THREADS ?= 4
 
 .DEFAULT_GOAL := help
 .PHONY: help image install update require up down shell console migrate databases \
 	test test-unit test-integration test-storage test-conformance test-conformance-all test-scale test-filter test-file \
-	example example-change example-clean example-check example-test mutation docs openapi stan cs cs-fix deptrac validate audit check ci
+	example example-more example-change example-clean example-check example-test mutation docs openapi stan cs cs-fix deptrac validate audit check ci
 
 help: ## List the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-22s %s\n", $$1, $$2}'
@@ -112,6 +113,9 @@ example: databases ## A store of its own with a made-up register, and pages to l
 
 example-change: ## Change the type of the contracts while the pages are used: make example-change [DRY_RUN=1]
 	$(EXAMPLE) bin/console register:change $(if $(DRY_RUN),--dry-run)
+
+example-more: ## More of the register, while the pages are used: make example-more FROM=2000 COUNTERPARTIES=4000
+	$(EXAMPLE) bin/console register:generate --counterparties=$(COUNTERPARTIES) --largest=$(LARGEST) --from=$(FROM)
 
 example-clean: databases ## Stop the example and its store, and drop its database
 	docker compose rm --stop --force example example-migrations example-store
