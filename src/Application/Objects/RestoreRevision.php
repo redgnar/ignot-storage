@@ -9,6 +9,7 @@ use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\RevisionNotFound;
 use App\Application\Objects\Exception\RevisionNotRestorable;
 use App\Application\Objects\Exception\TypeNotVersioned;
+use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Port\RevisionReader;
 use App\Application\Objects\Port\WriteTransaction;
@@ -56,6 +57,7 @@ final readonly class RestoreRevision
      * @throws RevisionNotRestorable
      * @throws RevisionWithoutContent
      * @throws UnexpectedRevision
+     * @throws ValueTaken
      * @throws WriteInterrupted
      */
     public function __invoke(TypeName $typeName, ObjectId $id, RevisionNumber $number, CallerIdentity $caller, ?ExpectedRevision $expected): RevisionNumber

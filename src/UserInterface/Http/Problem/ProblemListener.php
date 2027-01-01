@@ -24,13 +24,16 @@ use App\Application\Objects\Exception\TypeChangedMeanwhile;
 use App\Application\Objects\Exception\TypeNotAudited;
 use App\Application\Objects\Exception\TypeNotErasable;
 use App\Application\Objects\Exception\TypeNotVersioned;
+use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Exception\WritesRefused;
 use App\Application\Objects\FieldReferrers;
 use App\Application\Objects\QueryFinding;
+use App\Application\Objects\UniqueCheck;
 use App\Application\Objects\WriteFinding;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
+use App\Application\Types\Exception\ValuesShared;
 use App\Domain\Access\Exception\AccessTokenRequestNotValid;
 use App\Domain\Access\Exception\ProfileNotValid;
 use App\Domain\Files\Exception\FileIdTaken;
@@ -76,6 +79,8 @@ final readonly class ProblemListener
             $exception instanceof RevisionNotRestorable, $exception instanceof TypeNeedsMigration => new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), self::errors($exception->findings))->toResponse(),
             $exception instanceof WritesRefused => self::writesRefused($exception)->toResponse(),
             $exception instanceof ObjectReferenced => self::referenced($exception)->toResponse(),
+            $exception instanceof ValueTaken => self::taken($exception)->toResponse(),
+            $exception instanceof ValuesShared => self::shared($exception)->toResponse(),
             $exception instanceof QueryNotValid => self::queryNotValid($exception)->toResponse(),
             $exception instanceof RequestNotValid => new Problem(Response::HTTP_BAD_REQUEST, $exception->getMessage(), $exception->errors)->toResponse(),
             $exception instanceof FileTooLarge => new Problem(Response::HTTP_REQUEST_ENTITY_TOO_LARGE, $exception->getMessage())->toResponse(),
@@ -149,7 +154,7 @@ final readonly class ProblemListener
     private static function writesRefused(WritesRefused $exception): Problem
     {
         return new Problem($exception->isOfTheStore() ? Response::HTTP_CONFLICT : Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage(), array_map(
-            static fn(WriteFinding $one): array => ['pointer' => $one->at->toString()] + ($one->referrers === null ? [] : self::pointing($one->referrers)) + ['code' => $one->code, 'message' => $one->message],
+            static fn(WriteFinding $one): array => ['pointer' => $one->at->toString()] + ($one->referrers === null ? [] : self::pointing($one->referrers)) + ($one->holder === null ? [] : ['ids' => [$one->holder->value]]) + ['code' => $one->code, 'message' => $one->message],
             iterator_to_array($exception->findings, false),
         ));
     }
@@ -162,6 +167,34 @@ final readonly class ProblemListener
             'field' => $referrers->field->field->path(),
             'ids' => array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($referrers->ids, false)),
         ];
+    }
+
+    private static function taken(ValueTaken $exception): Problem
+    {
+        $errors = [];
+
+        foreach ($exception->values as $value) {
+            $finding = $value->finding();
+            $errors[] = ['pointer' => $finding->pointer->toString(), 'ids' => [$value->holder->value], 'code' => $finding->code, 'message' => $finding->message];
+        }
+
+        return new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), $errors);
+    }
+
+    private static function shared(ValuesShared $exception): Problem
+    {
+        $errors = [];
+
+        foreach ($exception->values as $value) {
+            $errors[] = [
+                'pointer' => '/unique/' . $value->rule,
+                'ids' => array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($value->named, false)),
+                'code' => 'definition.values_shared',
+                'message' => \sprintf('%d objects have the same %s.', $value->objects, UniqueCheck::named($value->fields)),
+            ];
+        }
+
+        return new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), $errors);
     }
 
     private static function queryNotValid(QueryNotValid $exception): Problem

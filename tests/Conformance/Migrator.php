@@ -99,7 +99,7 @@ final readonly class Migrator
             $this->migrations,
             $this->transaction,
             $lost,
-            new CopyObjects(new DbalObjectReader($this->connection, new ObjectQueryCompiler($this->connection)), new OutsideChecks($targets), $this->tables, $failed, $this->migrations, $this->transaction, $this->clock),
+            new CopyObjects(new DbalObjectReader($this->connection, new ObjectQueryCompiler($this->connection)), new OutsideChecks($targets), $this->tables, $failed, $this->migrations, $this->transaction, $this->clock, 2),
             new SwitchVersion($this->getType, $this->lock, new DbalDefinitionSwitch($this->connection, $this->seconds), $this->referencedTypes, $lost, $this->tables, $failed, $files, $this->types, $this->migrations, $this->transaction, $this->clock),
             $this->removeLeftTables,
         ), $this->clock)();

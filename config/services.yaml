@@ -52,6 +52,7 @@ services:
     App\Application\Objects\Port\ReferrerReader: '@App\Infrastructure\Persistence\DbalReferrerReader'
     App\Application\Objects\Port\RevisionReader: '@App\Infrastructure\Persistence\DbalRevisionReader'
     App\Application\Objects\Port\TypeLinkReader: '@App\Infrastructure\Persistence\DbalTypeLinkReader'
+    App\Application\Objects\Port\ValueHolders: '@App\Infrastructure\Persistence\DbalValueHolders'
     App\Application\Objects\Port\WriteTransaction: '@App\Infrastructure\Persistence\DbalWriteTransaction'
 
     App\Application\Files\Port\FileReader: '@App\Infrastructure\Persistence\DbalFileReader'

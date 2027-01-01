@@ -31,10 +31,13 @@ use App\Application\Objects\Port\ObjectSnapshot;
 use App\Application\Objects\Port\ReferenceTargets;
 use App\Application\Objects\Port\ReferrerReader;
 use App\Application\Objects\Port\TypeLinkReader;
+use App\Application\Objects\Port\ValueHolders;
 use App\Application\Objects\SaveObject;
 use App\Application\Objects\SaveObjects;
 use App\Application\Objects\TypeLink;
 use App\Application\Objects\TypeLinks;
+use App\Application\Objects\UniqueCheck;
+use App\Application\Objects\UniqueChecks;
 use App\Application\Types\GetType;
 use App\Domain\Files\FileIds;
 use App\Domain\Files\StoredFiles;
@@ -52,6 +55,7 @@ use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
+use App\Domain\Types\UniqueFields;
 use App\Domain\Types\Value\FieldValue;
 use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\ReferenceValue;
@@ -60,13 +64,16 @@ use App\Domain\Types\Value\StructureValue;
 use App\Tests\Application\Files\Fake\InMemoryFiles;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
 
-final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnapshot, ObjectRepository, ReferenceTargets, ReferrerReader, TypeLinkReader
+final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnapshot, ObjectRepository, ReferenceTargets, ReferrerReader, TypeLinkReader, ValueHolders
 {
     /** @var list<string> the operation, the type and the revision */
     public array $changes = [];
 
     /** @var list<int> how many files each read asked for */
     public array $fileReads = [];
+
+    /** @var list<UniqueCheck> that an index makes, and the definition does not know */
+    public array $unfinished = [];
 
     private InMemoryFiles $files;
 
@@ -146,7 +153,7 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
 
     public function saving(InMemoryFiles $files = new InMemoryFiles()): SaveObject
     {
-        return new SaveObject($this->savingMany($files));
+        return new SaveObject($this->savingMany($files), $this);
     }
 
     public function savingMany(InMemoryFiles $files = new InMemoryFiles()): SaveObjects
@@ -177,6 +184,25 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         }
 
         return new TypeLinks(...$links);
+    }
+
+    public function checks(Type $type): UniqueChecks
+    {
+        return new UniqueChecks(...UniqueChecks::of($type->definition), ...$this->unfinished);
+    }
+
+    public function holder(Type $type, ObjectId $id, ObjectContent $content, UniqueFields $fields): ?ObjectId
+    {
+        $check = new UniqueCheck($fields);
+        $values = $check->valuesOf($content);
+
+        foreach ($this->objects as $key => $object) {
+            if ($values !== null && $object->content !== null && $object->id->value !== $id->value && $this->types[$key]->id->value === $type->id->value && $check->valuesOf($object->content) === $values) {
+                return $object->id;
+            }
+        }
+
+        return null;
     }
 
     /** A type is known with its first object, or from here. */

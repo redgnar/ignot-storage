@@ -28,8 +28,6 @@ use App\UserInterface\Http\Objects\WriteObjectsRequestResolver;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Driver\AbstractException;
 use Doctrine\DBAL\Exception\DeadlockException;
-use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
-use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -382,29 +380,6 @@ final class WriteObjectsTest extends ObjectsConformanceTestCase
         self::assertSame($before, $this->deadlocks());
 
         return $statuses[0];
-    }
-
-    private function deadlocks(): int
-    {
-        $platform = $this->connection->getDatabasePlatform();
-
-        if ($platform instanceof PostgreSQLPlatform) {
-            // A connection reports what it met when it is idle, at most once a second.
-            usleep(1_500_000);
-            /** @var int|numeric-string $count */
-            $count = $this->connection->fetchOne('SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()');
-
-            return (int) $count;
-        }
-
-        if ($platform instanceof AbstractMySQLPlatform) {
-            /** @var array{Variable_name: string, Value: numeric-string} $row */
-            $row = $this->connection->fetchAssociative("SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'");
-
-            return (int) $row['Value'];
-        }
-
-        return 0;
     }
 
     /** @return list<string> the number, the operation and the object of each */

@@ -105,6 +105,24 @@ One pull request for the whole stage.
 
 ## What the building corrected
 
+### Block 1
+
+- **The index alone cannot say who has the value.** PostgreSQL ends the transaction with the refused statement. So the store looks for the holder before it writes, and when the index still refuses, after the transaction. The look before is for objects written in one transaction (block 2):
+  nobody else sees those, and the request would end with `503`.
+- **An index refuses values before the definition says so**, and for a moment after it stopped saying so. That cannot be avoided without stopping all writes while the index is built. Such a write is `409` with the holder too, and the finding says that a change of the type is not finished.
+  After an interrupted change it stays like that until the change, or the former definition, is sent again. `app:types:check` shows the index as `Left`.
+- **Duplicates are looked for twice**: before anything is touched, and when the index cannot be built because a value came to be shared meanwhile. Indexes built by then go at once, or the former definition would refuse what it allows. A value that was shared for a moment only does not end the change: three attempts.
+- **PostgreSQL leaves an index half built** when it finds a duplicate, and by its documentation such an index can go on refusing values. It is dropped before the answer.
+- **On PostgreSQL a unique index can go before the switch**, as a lookup does: when it is taken away and its three texts get longer than an index can hold. Broken off there, the former definition misses its index until something is sent again. MariaDB has room for three texts of 255, because the index is without the id.
+- **Each value is named, not each object**: the answer of `PUT /types/{name}` has up to 10 values, each with how many objects share it and the first 10 ids.
+- **Another `unique` is a minor version**, unlike other lookups: it says which objects there can be.
+- **A migration compares the objects when all are copied**, in the new tables, so values that only the steps make equal are found. All of the objects that share one fail, each with another one named, in portions of 5000. One that fails for another reason has no new content, so it is not compared yet.
+- **A dry run does not compare objects with each other**, because it looks at the first 10 000 only. The documentation says so.
+- **The pointer of several fields names the first of them**, and the message all.
+- **The two orders `["a", "b"]` and `["b", "a"]` are the same rule**, and both in one definition are refused.
+- **Measured with a million objects** (`MillionUniqueTest`, on a shared development machine): one field becomes unique in 1.3 to 1.8 s on all three databases, two fields together in 2 to 3 s, and in 17 s on MariaDB. A change refused for its duplicates takes up to 2 s.
+  A portion of a migration's duplicates takes up to 2 s, and 12 to 28 s on MariaDB. Each portion groups the whole table again, so a migration with hundreds of thousands of them is slow there; one without any pays once.
+
 ### Block 2
 
 - **Deletions did not take their locks in the order of writes.** A deletion locked the object first and what points at it afterwards, a write its own object first and then its target. So a deletion could meet a write of an object that goes with it, and the database stopped one of them.
@@ -120,6 +138,11 @@ One pull request for the whole stage.
 - **Values have a limit too**: 100 000 in the request, and as many in the contents it replaces, deletes or clears. Small values take up to a hundred times their length in memory, so 4 MiB of them would not fit into a worker. One content still has at most 50 000, as alone.
 - **The 1000 count what is named, also when it does not change**, because it is locked and read all the same.
 - **References and files are looked for only when everything else is right**, as for a write alone. So a request can be refused twice, for different things.
+- **Unique values follow the order of the request**, because an index compares with every single statement: one that is given up is free for the writes after it. Two objects cannot swap theirs, which the final state would allow. To allow it, the values would have to go first and come again, in two statements for each object.
+  Two objects that want the same value make the request wrong (`422`). A holder that gives it up later does not (`409`), and the finding says so.
+- **Who has a value is looked up by the indexes there are**, not by the definition. Otherwise two objects of one request that share a value which only an unfinished change makes unique would end with `503` forever.
+- **What the index refuses is tried again first**, and only the third refusal is answered from the indexes. The second look finds all that is taken, and not only what the index met first. So a single write that an unfinished change refuses takes three tries.
+- **A reference that is cleared frees no value that somebody else could take in the same request**: whoever has the same value points at the deleted object too, and is refused for that.
 - **A file cannot move to another object in the same request.** It belongs to the first one that names it, and to nobody else afterwards.
 - **Saying which deletion is refused by what took 19 seconds for 1000 of them**, and 2 when the fields that point at a type are asked for once.
 - **Saving several objects knows nothing of HTTP**: `SaveObjects` checks and saves, `DeleteTogether` does what a deletion does to others, and `WriteObjects`, `DeleteObject` and the write of one object use both. Block 3 can too.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Objects;
 
 use App\Application\Objects\Exception\DeletionTooLarge;
+use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Exception\WritesRefused;
 use App\Application\Objects\Port\WriteTransaction;
@@ -28,6 +29,7 @@ use App\Domain\Objects\ObjectWrite;
 use App\Domain\Objects\ObjectWrites;
 use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Type;
+use Ingot\Error\MappingError;
 use Ingot\JsonPointer;
 use Psr\Clock\ClockInterface;
 
@@ -40,6 +42,7 @@ final readonly class WriteObjects
         private ObjectRepository $objects,
         private DeleteTogether $deleteTogether,
         private SaveObjects $saveObjects,
+        private CheckValues $checkValues,
         private ClockInterface $clock,
     ) {}
 
@@ -53,7 +56,11 @@ final readonly class WriteObjects
      */
     public function __invoke(ObjectWrites $writes, CallerIdentity $caller): WrittenObjects
     {
-        return $this->transaction->run(fn(): WrittenObjects => $this->write($writes, $caller), ...$writes->types());
+        try {
+            return $this->transaction->run(fn(): WrittenObjects => $this->write($writes, $caller), ...$writes->types());
+        } catch (ValueTaken $refusal) {
+            throw self::refusedBySave($writes, $refusal);
+        }
     }
 
     private function write(ObjectWrites $writes, CallerIdentity $caller): WrittenObjects
@@ -93,15 +100,26 @@ final readonly class WriteObjects
         $objects = array_filter($objects);
         $this->deleteTogether->takeAlong($deletion, $locked, false, $authorship);
         $this->addKept($writes, $deletion, $findings);
-        $checked = $this->saveObjects->check(new ChangedObjects(...array_intersect_key($objects, $contents)), $deletion->keys());
+        $put = new ChangedObjects(...array_intersect_key($objects, $contents));
+        $checked = $this->saveObjects->check($put, $deletion->keys());
 
         foreach ($writes as $index => $write) {
             $findings->addReport(self::at($index, $write)->append('content'), $checked->findings->of($write->type, $write->id));
         }
 
         self::refuse($findings);
+        $inOrder = $this->inOrder($writes, $objects, $deletion, $authorship);
+        $conflicts = ($this->checkValues)($inOrder, $put, $deletion->keys());
+
+        foreach ($writes as $index => $write) {
+            foreach ($conflicts->of($write->type, $write->id) as $conflict) {
+                $findings->add(self::taken($index, $write, $conflict->finding(), $conflict->value, $conflict->isOfTheStore()));
+            }
+        }
+
+        self::refuse($findings);
         $this->deleteTogether->removeFiles($deletion, false, $authorship);
-        $this->saveObjects->save($checked, $this->inOrder($writes, $objects, $deletion, $authorship));
+        $this->saveObjects->save($checked, $inOrder);
 
         return new WrittenObjects(...array_map(
             static fn(ChangedObject $one): WrittenObject => new WrittenObject(new ObjectKey($one->type->definition->name, $one->id), ($one->object() ?? throw new \LogicException('It was just written.'))->revision),
@@ -258,6 +276,27 @@ final readonly class WriteObjects
         }
 
         return new ChangedObjects(...$changed);
+    }
+
+    /** Somebody else was faster each time, so the look before the save did not find all of them. */
+    private static function refusedBySave(ObjectWrites $writes, ValueTaken $refusal): WritesRefused
+    {
+        $findings = new WriteFindings();
+
+        foreach ($writes as $index => $write) {
+            if ($write->type->value === $refusal->by->type->value && $write->id->value === $refusal->by->id->value) {
+                foreach ($refusal->values as $value) {
+                    $findings->add(self::taken($index, $write, $value->finding(), $value, true));
+                }
+            }
+        }
+
+        return new WritesRefused($findings);
+    }
+
+    private static function taken(int $index, ObjectWrite $write, MappingError $finding, TakenValue $value, bool $isOfTheStore): WriteFinding
+    {
+        return new WriteFinding(self::at($index, $write)->append('content')->join($finding->pointer), $finding->code, $finding->message, $isOfTheStore, holder: $value->holder);
     }
 
     private static function at(int $index, ObjectWrite $write): JsonPointer

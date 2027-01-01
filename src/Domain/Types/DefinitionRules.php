@@ -49,7 +49,16 @@ final class DefinitionRules
 
         $this->fields($document->fields, '/fields');
         $this->deletions($document->fields);
-        $this->lookups($document);
+        $filterable = [];
+
+        foreach ($document->fields as $field) {
+            if (self::isFilterable($field)) {
+                $filterable[$field->name] = $field;
+            }
+        }
+
+        $this->lookups($document, $filterable);
+        $this->unique($document, $filterable);
     }
 
     /** @param list<FieldDocument> $fields */
@@ -87,16 +96,9 @@ final class DefinitionRules
         }
     }
 
-    private function lookups(DefinitionDocument $document): void
+    /** @param array<string, FieldDocument> $fields the filterable ones by their names */
+    private function lookups(DefinitionDocument $document, array $fields): void
     {
-        $fields = [];
-
-        foreach ($document->fields as $field) {
-            if (self::isFilterable($field)) {
-                $fields[$field->name] = $field;
-            }
-        }
-
         $served = array_map(static fn(LookupDocument $lookup): array => $lookup->names(), $document->lookups);
 
         foreach ($document->lookups as $index => $lookup) {
@@ -128,20 +130,57 @@ final class DefinitionRules
             $this->add($at, 'definition.needless_lookup', 'A lookup needs two fields: one alone is fast already.', null);
         }
 
+        $this->indexed('lookup', $names, $at, $fields);
+    }
+
+    /** @param array<string, FieldDocument> $fields the filterable ones by their names */
+    private function unique(DefinitionDocument $document, array $fields): void
+    {
+        $sets = [];
+
+        foreach ($document->unique as $index => $names) {
+            $at = '/unique/' . $index;
+            $places = [];
+
+            foreach ($names as $number => $name) {
+                $places[$at . '/' . $number] = $name;
+            }
+
+            $this->indexed('unique', $places, $at, $fields);
+            sort($names);
+            $first = array_search($names, $sets, true);
+
+            if ($first !== false) {
+                $this->add($at, 'definition.duplicate_unique', \sprintf('It has the same fields as entry %d.', $first), null);
+            }
+
+            $sets[] = $names;
+        }
+    }
+
+    /**
+     * Fields that have an index together.
+     *
+     * @param 'lookup'|'unique' $what it is for
+     * @param array<string, string> $names by their places
+     * @param array<string, FieldDocument> $fields the filterable ones by their names
+     */
+    private function indexed(string $what, array $names, string $at, array $fields): void
+    {
         $characters = 0;
 
         foreach ($names as $place => $name) {
             if (array_search($name, $names, true) !== $place) {
-                $this->add($place, 'definition.duplicate_lookup_field', \sprintf('The lookup has the field "%s" already.', $name), $name);
+                $this->add($place, \sprintf('definition.duplicate_%s_field', $what), \sprintf('The field "%s" is named here already.', $name), $name);
             } elseif (!isset($fields[$name])) {
-                $this->add($place, 'definition.no_lookup_field', \sprintf('The type itself has no filterable field "%s".', $name), $name);
+                $this->add($place, \sprintf('definition.no_%s_field', $what), \sprintf('The type itself has no filterable field "%s".', $name), $name);
             } else {
                 $characters += self::charactersOf($fields[$name]);
             }
         }
 
         if ($characters > Lookups::MAX_CHARACTERS) {
-            $this->add($at, 'definition.too_much_lookup_text', \sprintf('The fields of a lookup can have %d characters together, counted as for "filterable"; these have %d.', Lookups::MAX_CHARACTERS, $characters), null);
+            $this->add($at, \sprintf('definition.too_much_%s_text', $what), \sprintf('The fields named here can have %d characters together, counted as for "filterable"; these have %d.', Lookups::MAX_CHARACTERS, $characters), null);
         }
     }
 

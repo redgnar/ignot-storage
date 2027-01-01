@@ -82,6 +82,27 @@ final class MigrationTest extends TestCase
         self::assertSame([MigrationState::Blocked, 4, 2, 'There are objects that do not pass.'], [$migration->state, $migration->copied, $migration->failed, $migration->obstacle]);
     }
 
+    public function testObjectsThatAreInEachOthersWayWereCopiedToo(): void
+    {
+        // GIVEN
+        $migration = self::at(MigrationState::Copying);
+        $migration->advance(self::object(1), 5, 1, EmptiedFields::none());
+
+        // WHEN
+        $migration->reject(2);
+        $migration->reject(1);
+
+        // THEN
+        self::assertTrue($migration->isCopyingAfter(self::object(1)));
+        self::assertSame([2, 4], [$migration->copied, $migration->failed]);
+
+        // WHEN
+        $migration->finishCopying();
+
+        // THEN
+        self::assertSame(MigrationState::Blocked, $migration->state);
+    }
+
     public function testObjectsThatDoNotPassAnyMoreWereCopied(): void
     {
         // GIVEN
@@ -156,6 +177,7 @@ final class MigrationTest extends TestCase
     {
         yield 'to begin' => [static fn(Migration $one) => $one->begin(1, WatchedChanges::none()), MigrationState::Waiting];
         yield 'to copy' => [static fn(Migration $one) => $one->advance(self::object(1), 1, 0, EmptiedFields::none()), MigrationState::Copying];
+        yield 'to reject what was copied' => [static fn(Migration $one) => $one->reject(1), MigrationState::Copying];
         yield 'to end copying' => [static fn(Migration $one) => $one->finishCopying(), MigrationState::Copying];
         yield 'to block' => [static fn(Migration $one) => $one->block('No.'), MigrationState::Completing];
         yield 'to switch' => [static fn(Migration $one) => $one->switchOver(new \DateTimeImmutable()), MigrationState::Completing];

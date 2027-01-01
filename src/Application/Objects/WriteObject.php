@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
+use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Port\WriteTransaction;
 use App\Application\Types\Exception\TypeNotFound;
@@ -41,6 +42,7 @@ final readonly class WriteObject
      * @throws ObjectNotValid
      * @throws ObjectIsDeleted
      * @throws UnexpectedRevision
+     * @throws ValueTaken
      * @throws WriteInterrupted
      */
     public function __invoke(TypeName $typeName, ObjectId $id, ObjectDocument $document, CallerIdentity $caller, ?ExpectedRevision $expected = null): WriteOutcome

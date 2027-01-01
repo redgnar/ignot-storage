@@ -327,7 +327,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
                         'part' => $text + ['description' => 'The part of the form that is wrong.'],
                         'type' => $text + ['description' => 'The type of the objects that are in the way.'],
                         'field' => $text + ['description' => 'The field with which they point at the object.'],
-                        'ids' => ['type' => 'array', 'items' => $text + ['format' => 'uuid'], 'description' => 'The first ' . ObjectReferrers::NAMED . ' of them.'],
+                        'ids' => ['type' => 'array', 'items' => $text + ['format' => 'uuid'], 'description' => 'The first ' . ObjectReferrers::NAMED . ' of them, or of those that share a value that would be unique, or the one that has it.'],
                         'code' => $text,
                         'message' => $text,
                     ],

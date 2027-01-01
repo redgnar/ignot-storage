@@ -32,7 +32,7 @@ final class DocumentedObjectTest extends TestCase
         $type = new TypeDefinitionParser()->parse(self::example('type-definition.md'));
 
         // WHEN
-        $writes = iterator_to_array(new WritesDocuments()->parse(self::example('writing-objects.md', 1)), false);
+        $writes = iterator_to_array(new WritesDocuments()->parse(self::example('writing-objects.md', 2)), false);
 
         // THEN
         self::assertSame([$type->name->value, $type->name->value], array_map(static fn(ObjectWrite $write): string => $write->type->value, $writes));

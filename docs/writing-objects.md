@@ -92,6 +92,31 @@ an audited type the names of the fields.
 - Restoring a revision checks its references again. When a target is no longer there, the answer is `409`, and each finding points into the content of
   the revision.
 
+## Unique values
+
+A type can say that [no two of its objects share a value](type-definition.md#unique-values). A write that would take the value of another object is `409`:
+
+```json
+{
+  "status": 409,
+  "title": "Conflict",
+  "detail": "The object \"0195c1a2-7b3e-7f10-9c44-000000000002\" cannot have this content: other objects have values of it that are unique.",
+  "errors": [
+    {
+      "pointer": "/number",
+      "ids": ["0195c1a2-7b3e-7f10-9c44-000000000001"],
+      "code": "object.value_taken",
+      "message": "The object \"0195c1a2-7b3e-7f10-9c44-000000000001\" has the same value in \"number\"."
+    }
+  ]
+}
+```
+
+- **Every value that is taken is named**, once everything else in the document is right. `ids` has the object that has it. Of fields that are unique together, the pointer names the first.
+- **Of two writes at the same moment one wins**, and the other gets this answer.
+- **A deleted object gives its values back.** Restoring it, or an older revision, is `409` in the same way when another object has taken them.
+- To hand a value over, write the object that gives it up first, alone or [in the same request](#several-objects-at-once).
+
 ## Several objects at once
 
 `POST /writes` puts and deletes objects of any types together, and **all of it is kept, or nothing**. It needs a `Caller-Identity`.
@@ -116,6 +141,7 @@ an audited type the names of the fields.
 - **The answer is `200`** with the `type`, the `id` and the `revision` of each object in `writes`, in the order sent. What a deletion took along or cleared is in the [changes](reading-objects.md#what-changed-since).
 - **Sending it again changes nothing**, like every write.
 - **They are saved in the order sent.** What the deletions take along or clear comes right after the first of them.
+- **A [unique value](#unique-values) is free for the writes after the one that gives it up**, and not for those before it. So two objects cannot swap theirs in one request. What a deletion takes along gives its values back with the first deletion.
 - **At most 1000 objects are named or changed**, those a deletion takes along or clears included. The request has at most 4 MiB and 100 000 values, and so many can the contents have that it replaces, deletes or clears.
 - **A file still belongs to the first object that names it.** It cannot be handed to another one here either.
 - Erasing, restoring and uploading are not among the writes.
@@ -128,12 +154,14 @@ A refusal names everything that is wrong, each finding with its place in the req
 | `409` | `object.unexpected_revision` | `/expected_revision` |
 | `409` | `object.referenced`, with the `type`, the `field` and up to 10 `ids` of what points at it, or at what would be deleted with it | `/id` |
 | `409` | `object.type_is_migrating` | `/type` |
+| `409` | `object.value_taken`, with the object that has the value in `ids` | its place in `/content` |
 | `422` | `object.no_such_type` | `/type` |
 | `422` | `object.not_found`: there is nothing to delete | `/id` |
 | `422` | `writes.repeated_object`, `writes.not_one_write`, `writes.no_content` | `/id`, the write itself, `/content` |
+| `422` | `object.value_taken`: two of the writes want the same value, and `ids` has the other object | its place in `/content` |
 | `422` | everything a content is refused for alone | its place in `/content` |
 
-References and files are looked up once everything else is right. A `409` without findings says that too many objects or values would change, or that a deletion would reach a type that is being migrated.
+References and files are looked up once everything else is right, and unique values after them. A `409` without findings says that too many objects or values would change, or that a deletion would reach a type that is being migrated.
 
 **Others wait for a large request** when they write the same objects, and for its end also when they write others of the same types. [How long](architecture.md#many-writes-at-once).
 

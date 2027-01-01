@@ -52,6 +52,10 @@ final class DefinitionComparison
         if (!$former->lookups->equals($new->lookups)) {
             $this->add(DifferenceKind::Lookups, $root->append('lookups'), null);
         }
+
+        if (!$former->unique->equals($new->unique)) {
+            $this->add(DifferenceKind::Unique, $root->append('unique'), null);
+        }
     }
 
     /**

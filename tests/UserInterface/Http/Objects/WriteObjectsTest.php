@@ -60,6 +60,18 @@ final class WriteObjectsTest extends ApiTestCase
         self::assertProblem(409, [['pointer' => '/writes/0/put/expected_revision', 'code' => 'object.unexpected_revision']], $this->together(self::put('unit', 1, '{"title": "b"}', ', "expected_revision": 4')));
     }
 
+    public function testAValueThatIsTakenIsNamedWithTheObjectThatHasIt(): void
+    {
+        // GIVEN
+        $field = '{"classification": "public", "description": "A field.", "name": "number", "kind": "integer", "filterable": true}';
+        self::assertSame(201, $this->send('POST', '/types', \sprintf('{"name": "label", "description": "A type.", "fields": [%s], "unique": [["number"]]}', $field))->getStatusCode());
+        $this->together(self::put('label', 1, '{"number": 1}'));
+
+        // THEN
+        self::assertProblem(409, [['pointer' => '/writes/1/put/content/number', 'ids' => [self::id(1)], 'code' => 'object.value_taken']], $this->together(self::put('label', 2, '{"number": 2}'), self::put('label', 3, '{"number": 1}')));
+        self::assertProblem(422, [['pointer' => '/writes/1/put/content/number', 'ids' => [self::id(2)], 'code' => 'object.value_taken']], $this->together(self::put('label', 2, '{"number": 2}'), self::put('label', 3, '{"number": 2}')));
+    }
+
     public function testARequestThatCannotBeReadIsRefused(): void
     {
         self::assertProblem(400, [['pointer' => '', 'code' => 'source.malformed_json']], $this->send('POST', '/writes', '{', caller: 'anna'));

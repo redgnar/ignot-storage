@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
+use App\Application\Objects\CheckValues;
 use App\Application\Objects\Exception\DeletionTooLarge;
 use App\Application\Objects\Exception\WritesRefused;
+use App\Application\Objects\UniqueCheck;
 use App\Application\Objects\WriteFinding;
 use App\Application\Objects\WriteObjects;
 use App\Application\Objects\WrittenObject;
@@ -22,11 +24,13 @@ use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\Document\WritesDocuments;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
+use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\MediaType;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Domain\Types\UniqueFields;
 use App\Tests\Application\Files\Fake\InMemoryFiles;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
@@ -235,6 +239,78 @@ final class WriteObjectsTest extends DefinitionTestCase
         self::assertSame(self::id(1), $this->file(3)->object?->value);
     }
 
+    public function testAValueIsFreeOnlyForThoseAfterTheOneThatGivesItUp(): void
+    {
+        // GIVEN
+        $this->defineLabels();
+        $this->write(['put', 'unit', 1, []], ['put', 'unit', 2, []], ['put', 'label', 1, ['number' => 'A', 'unit' => 2]], ['put', 'label', 2, ['number' => 'B', 'unit' => 2]], ['put', 'label', 3, ['number' => 'C', 'unit' => 1]]);
+
+        // WHEN
+        $refusal = $this->refusal(['put', 'label', 4, ['number' => 'A', 'unit' => 2]], ['put', 'label', 5, ['number' => 'B', 'unit' => 2]], ['put', 'label', 6, ['number' => 'C', 'unit' => 2]], ['put', 'label', 1, ['number' => 'D', 'unit' => 2]], ['delete', 'label', 2, null], ['delete', 'unit', 1, null]);
+        $written = $this->write(['put', 'label', 1, ['number' => 'D', 'unit' => 2]], ['delete', 'label', 2, null], ['delete', 'unit', 1, null], ['put', 'label', 4, ['number' => 'A', 'unit' => 2]], ['put', 'label', 5, ['number' => 'B', 'unit' => 2]], ['put', 'label', 6, ['number' => 'C', 'unit' => 2]]);
+
+        // THEN
+        self::assertSame([['/writes/0/put/content/number', 'object.value_taken'], ['/writes/1/put/content/number', 'object.value_taken'], ['/writes/2/put/content/number', 'object.value_taken']], self::findings($refusal));
+        self::assertTrue($refusal->isOfTheStore());
+
+        foreach ($refusal->findings as $place => $finding) {
+            self::assertSame(self::id($place + 1), $finding->holder?->value);
+            self::assertSame(\sprintf('The object "%s" has the same value in "number". It gives that up later in this request.', self::id($place + 1)), $finding->message);
+        }
+
+        self::assertSame(['label 1 2', 'label 2 2', 'unit 1 2', 'label 4 1', 'label 5 1', 'label 6 1'], $written);
+    }
+
+    public function testTheSameValueForTwoOfThemIsNeverRight(): void
+    {
+        // GIVEN
+        $this->defineLabels();
+        $this->write(['put', 'unit', 2, []], ['put', 'label', 1, ['number' => 'A', 'unit' => 2]]);
+
+        // WHEN
+        $refusals = [
+            $this->refusal(['put', 'label', 2, ['number' => 'B', 'unit' => 2]], ['put', 'label', 3, ['number' => 'B', 'unit' => 2]]),
+            $this->refusal(['put', 'label', 2, ['number' => 'A', 'unit' => 2]], ['put', 'label', 1, ['number' => 'A', 'size' => 1, 'unit' => 2]]),
+            $this->refusal(['put', 'label', 2, ['number' => 'C', 'size' => 0.0, 'unit' => 2]], ['put', 'label', 3, ['number' => 'D', 'size' => -0.0, 'unit' => 2]], ['put', 'label', 4, ['number' => 'A', 'unit' => 2]]),
+        ];
+
+        // THEN
+        self::assertSame([
+            [['/writes/1/put/content/number', 'object.value_taken']],
+            [['/writes/0/put/content/number', 'object.value_taken']],
+            [['/writes/1/put/content/size', 'object.value_taken'], ['/writes/2/put/content/number', 'object.value_taken']],
+        ], array_map(self::findings(...), $refusals));
+        self::assertSame([false, false, false], array_map(static fn(WritesRefused $refusal): bool => $refusal->isOfTheStore(), $refusals));
+        self::assertNull($this->content('label', 2));
+    }
+
+    public function testAnObjectThatOnlyLosesAReferenceKeepsItsValues(): void
+    {
+        // GIVEN
+        $this->defineLabels('clear');
+        $this->write(['put', 'unit', 1, []], ['put', 'label', 1, ['number' => 'A', 'unit' => 1]]);
+
+        // WHEN
+        $refusal = $this->refusal(['delete', 'unit', 1, null], ['put', 'label', 2, ['number' => 'A']]);
+
+        // THEN
+        self::assertSame([['/writes/1/put/content/number', 'object.value_taken']], self::findings($refusal));
+        self::assertSame(\sprintf('The object "%s" has the same value in "number".', self::id(1)), array_first(iterator_to_array($refusal->findings))?->message);
+    }
+
+    public function testWhatAnUnfinishedChangeMakesUniqueIsCheckedToo(): void
+    {
+        // GIVEN
+        $this->objects->unfinished = [new UniqueCheck(new UniqueFields(new FieldName('title')), true)];
+
+        // WHEN
+        $refusal = $this->refusal(['put', 'unit', 1, ['title' => 'a']], ['put', 'unit', 2, ['title' => 'a']]);
+
+        // THEN
+        self::assertSame([['/writes/1/put/content/title', 'object.value_taken']], self::findings($refusal));
+        self::assertSame(\sprintf('The object "%s" has the same value in "title". That is refused because of a change of the type that is not finished. Both are in this request.', self::id(1)), array_first(iterator_to_array($refusal->findings))?->message);
+    }
+
     public function testAThousandObjectsChangeAtMostWithThoseADeletionTakesAlong(): void
     {
         // GIVEN
@@ -297,8 +373,8 @@ final class WriteObjectsTest extends DefinitionTestCase
             $documents[] = [$write[0] => ['type' => $write[1], 'id' => self::id($write[2])] + ($content === null ? [] : ['content' => (object) $content]) + (isset($write[4]) ? ['expected_revision' => $write[4]] : [])];
         }
 
-        $written = new WriteObjects(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects->deleting($this->types, $this->files), $this->objects->savingMany($this->files), new MockClock('2027-01-01 10:00:00'))(
-            new WritesDocuments()->parse(json_encode(['writes' => $documents], \JSON_THROW_ON_ERROR)),
+        $written = new WriteObjects(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects->deleting($this->types, $this->files), $this->objects->savingMany($this->files), new CheckValues($this->objects), new MockClock('2027-01-01 10:00:00'))(
+            new WritesDocuments()->parse(json_encode(['writes' => $documents], \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION)),
             new CallerIdentity('anna'),
         );
 
@@ -322,10 +398,22 @@ final class WriteObjectsTest extends DefinitionTestCase
         return $this->objects->find(new GetType($this->types)(new TypeName($type)), new ObjectId(self::id($number)))?->content?->toJson();
     }
 
-    /** @param list<\stdClass> $fields */
-    private function defineType(string $name, array $fields): void
+    private function defineLabels(string $rule = 'cascade'): void
     {
-        $type = Type::define($this->types->nextId(), new TypeDefinitionParser()->parse(self::document(['name' => $name, 'fields' => $fields])), new \DateTimeImmutable());
+        $this->defineType('label', [
+            self::field(['name' => 'number', 'max_length' => 20, 'filterable' => true, 'required' => true]),
+            self::field(['name' => 'size', 'kind' => 'decimal', 'precision' => 5, 'scale' => 2, 'filterable' => true]),
+            self::field(['name' => 'unit', 'kind' => 'reference', 'to' => 'unit', 'on_delete' => $rule, 'required' => $rule === 'cascade']),
+        ], [['number'], ['size']]);
+    }
+
+    /**
+     * @param list<\stdClass> $fields
+     * @param list<list<string>> $unique
+     */
+    private function defineType(string $name, array $fields, array $unique = []): void
+    {
+        $type = Type::define($this->types->nextId(), new TypeDefinitionParser()->parse(self::document(['name' => $name, 'fields' => $fields, 'unique' => $unique])), new \DateTimeImmutable());
         $type->activate();
         $this->types->save($type);
         $this->objects->know($type);

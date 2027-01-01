@@ -82,6 +82,14 @@ final readonly class Fields implements \Countable, \IteratorAggregate
         }
     }
 
+    /** The one of this name, when objects can be found by its value. */
+    public function filterable(FieldName $name): ?SimpleField
+    {
+        $field = array_find($this->fields, static fn(Field $field): bool => $field->name->value === $name->value);
+
+        return $field instanceof SimpleField && $field->filterable ? $field : null;
+    }
+
     /** What the objects depend on: they are deleted with the object it points at. */
     public function owner(): ?ReferenceField
     {

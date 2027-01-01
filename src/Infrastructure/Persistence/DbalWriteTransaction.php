@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Port\WriteTransaction;
+use App\Application\Objects\TakenValues;
+use App\Domain\Objects\ObjectKey;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeNames;
 use Doctrine\DBAL\Connection;
@@ -32,9 +35,11 @@ final readonly class DbalWriteTransaction implements WriteTransaction
         for ($attempt = 1; ; ++$attempt) {
             try {
                 return $this->attempt($work, $types);
-            } catch (DeadlockException|UniqueConstraintViolationException $exception) {
+            } catch (DeadlockException|UniqueConstraintViolationException|ValuesMet $exception) {
                 // Two writes that create the same object both find that there is none.
                 if ($attempt === self::ATTEMPTS) {
+                    $this->refuseTaken($exception);
+
                     throw new WriteInterrupted($exception);
                 }
 
@@ -45,6 +50,21 @@ final readonly class DbalWriteTransaction implements WriteTransaction
                     ? new WriteInterrupted($exception)
                     : $exception;
             }
+        }
+    }
+
+    /** The next attempt finds who has the values, but by the definition only. */
+    private function refuseTaken(\Exception $exception): void
+    {
+        if (!$exception instanceof ValuesMet) {
+            return;
+        }
+
+        $holders = new DbalValueHolders($this->connection);
+        $taken = TakenValues::find($holders, $exception->type, $exception->id, $exception->content, $holders->checks($exception->type));
+
+        if (\count($taken) > 0) {
+            throw ValueTaken::by($taken, new ObjectKey($exception->type->definition->name, $exception->id));
         }
     }
 

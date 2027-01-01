@@ -23,7 +23,7 @@ final readonly class ChangeTypeAction
     #[Route('/types/{name}', name: 'change_type', requirements: ['name' => TypeName::PATTERN], defaults: Door::MANAGEMENT_ONLY, methods: ['PUT'])]
     #[OA\Put(
         summary: 'Gives a type another definition.',
-        description: 'The whole definition is sent. It answers when objects can be written by it, which can take longer the more objects there are. When a difference needs a migration, nothing is changed, and the answer is 409 with a finding for each of those. The same can be sent again, and finishes what was interrupted.',
+        description: 'The whole definition is sent. It answers when objects can be written by it, which can take longer the more objects there are. When a difference needs a migration, nothing is changed, and the answer is 409 with a finding for each of those. It is 409 too when objects share a value that would be unique, with the first of them. The same can be sent again, and finishes what was interrupted.',
     )]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/TypeDefinition'))]
     #[OA\Response(response: 200, description: 'The type has this definition, and access profiles are affected by it.', content: new OA\JsonContent(required: ['profiles'], properties: [new OA\Property(property: 'profiles', ref: '#/components/schemas/AffectedProfiles')]))]
