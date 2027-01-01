@@ -110,9 +110,9 @@ final class MillionUniqueTest extends ObjectsConformanceTestCase
 
         foreach ([
             'data_contract_objects (id, rev, created_at, created_by, updated_at, updated_by)' => "$id, 1, '2026-12-29 11:00:00', 'somebody', '2026-12-29 11:00:00', 'somebody'",
-            'data_contract_v1 (id, number, unit, file_number, pair, few)' => \sprintf('%s, %s, %s, n, n / 2, CASE WHEN n <= 100000 THEN (n + 1) / 2 ELSE n END', $id, $platform->getConcatExpression("'number '", 'CAST(1000000 + n AS CHAR(7))'), $platform->getConcatExpression("'unit '", 'CAST(n % 10 AS CHAR(1))')),
+            'data_contract_v1 (id, number, unit, file_number, pair, few)' => \sprintf('%s, %s, %s, n, (n + 1) / 2, CASE WHEN n <= 100000 THEN (n + 1) / 2 ELSE n END', $id, $platform->getConcatExpression("'number '", 'CAST(1000000 + n AS CHAR(7))'), $platform->getConcatExpression("'unit '", 'CAST(n % 10 AS CHAR(1))')),
         ] as $table => $values) {
-            $this->connection->executeStatement(\sprintf('INSERT INTO %s WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < %d) SELECT %s FROM numbers', $table, self::OBJECTS, $platform instanceof AbstractMySQLPlatform ? str_replace(['n / 2', '(n + 1) / 2'], ['n DIV 2', '(n + 1) DIV 2'], $values) : $values));
+            $this->connection->executeStatement(\sprintf('INSERT INTO %s WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < %d) SELECT %s FROM numbers', $table, self::OBJECTS, $platform instanceof AbstractMySQLPlatform ? str_replace('(n + 1) / 2', '(n + 1) DIV 2', $values) : $values));
         }
 
         foreach ($platform instanceof SQLitePlatform ? [] : ['data_contract_objects', 'data_contract_v1'] as $table) {
