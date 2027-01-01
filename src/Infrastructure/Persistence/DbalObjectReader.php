@@ -14,7 +14,6 @@ use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\ListField;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
-use Doctrine\DBAL\Exception\InvalidFieldNameException;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 
@@ -37,20 +36,15 @@ final readonly class DbalObjectReader implements ObjectReader
         $lists = array_any(iterator_to_array($query->fields), static fn(Field $field): bool => $field instanceof ListField);
 
         // Whoever changes an object has locked it, and one query is always of one state.
-        return $lists && !$this->connection->isTransactionActive() ? $this->atOnce($read) : $read();
+        return FormerColumn::mayBeGone(fn(): ObjectViews => $lists && !$this->connection->isTransactionActive() ? $this->atOnce($read) : $read());
     }
 
     public function snapshot(\Closure $work): mixed
     {
         try {
-            return $this->atOnce(fn(): mixed => $work(new DbalObjectSnapshot($this->connection, $this->compiler, microtime(true) + $this->seconds)));
+            return FormerColumn::mayBeGone(fn(): mixed => $this->atOnce(fn(): mixed => $work(new DbalObjectSnapshot($this->connection, $this->compiler, microtime(true) + $this->seconds))));
         } catch (DriverException $exception) {
-            throw match (true) {
-                \in_array($exception->getSQLState(), self::TIMED_OUT, true) => new ReadInterrupted($exception),
-                // The column of a field that is not searchable any more goes while others read. DBAL does not know how SQLite says it.
-                $exception instanceof InvalidFieldNameException, str_contains($exception->getMessage(), 'no such column') => new TypeChangedMeanwhile($exception),
-                default => $exception,
-            };
+            throw \in_array($exception->getSQLState(), self::TIMED_OUT, true) ? new ReadInterrupted($exception) : $exception;
         }
     }
 

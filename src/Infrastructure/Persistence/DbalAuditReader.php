@@ -39,7 +39,7 @@ final readonly class DbalAuditReader implements AuditReader
         }
 
         /** @var list<array{seq: int|numeric-string, operation: string, rev: int|numeric-string, fields: string, created_at: string, created_by: ?string}> $rows */
-        $rows = $this->compiler->within($query, $type, 'c.object_id')->fetchAllAssociative();
+        $rows = FormerColumn::mayBeGone(fn(): mixed => $this->compiler->within($query, $type, 'c.object_id')->fetchAllAssociative());
 
         $seen = new SeenVersions($this->types, $type);
         $entries = [];

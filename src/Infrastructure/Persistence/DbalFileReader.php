@@ -35,7 +35,7 @@ final readonly class DbalFileReader implements FileReader
         $select = $this->connection->createQueryBuilder()->select('f.*')->from(TypeTableNames::files($type->type->definition->name), 'f');
         $select->where('f.id = ' . $select->createNamedParameter($id->value));
         /** @var Row|false $row */
-        $row = $this->compiler->within($select, $type, 'f.object_id')->fetchAssociative();
+        $row = FormerColumn::mayBeGone(fn(): mixed => $this->compiler->within($select, $type, 'f.object_id')->fetchAssociative());
 
         $file = $row === false ? null : FileRow::read($row);
 

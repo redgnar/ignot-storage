@@ -18,7 +18,7 @@ final readonly class DbalObjectRegistry implements ObjectRegistry
     {
         $select = $this->connection->createQueryBuilder()->select('o.deleted')->from(TypeTableNames::objects($type->type->definition->name), 'o');
         $select->where('o.id = ' . $select->createNamedParameter($id->value));
-        $row = $this->compiler->within($select, $type, 'o.id')->fetchAssociative();
+        $row = FormerColumn::mayBeGone(fn(): mixed => $this->compiler->within($select, $type, 'o.id')->fetchAssociative());
 
         return match (true) {
             $row === false => ObjectPresence::Never,

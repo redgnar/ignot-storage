@@ -5,17 +5,41 @@ declare(strict_types=1);
 namespace App\Tests\Conformance;
 
 use App\Application\Access\VisibleType;
+use App\Application\Access\VisibleTypes;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Exception\TypeChangedMeanwhile;
 use App\Application\Objects\Filter\FilterParser;
+use App\Application\Objects\GetObject;
+use App\Application\Objects\GetReferrers;
+use App\Application\Objects\ListAudit;
+use App\Application\Objects\ListObjects;
 use App\Application\Objects\ListParameters;
+use App\Application\Objects\ListRevisions;
+use App\Application\Objects\ObjectPresence;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectSort;
+use App\Application\Objects\ReadSelection;
+use App\Application\Objects\SeenRevision;
+use App\Application\Objects\Selection\SelectionParser;
 use App\Application\PageSize;
+use App\Application\Types\GetType;
+use App\Domain\Files\FileId;
+use App\Domain\Files\StoredFile;
 use App\Domain\Migrations\MigrationState;
+use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\TypeDefinition;
+use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Infrastructure\Persistence\DbalAuditReader;
+use App\Infrastructure\Persistence\DbalFileReader;
+use App\Infrastructure\Persistence\DbalObjectRegistry;
+use App\Infrastructure\Persistence\DbalReferrerReader;
+use App\Infrastructure\Persistence\DbalRevisionReader;
+use App\Infrastructure\Persistence\DbalTypeRepository;
+use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use App\Tests\Application\Access\Readers;
+use App\Tests\Application\Types\Fake\InMemoryTypes;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
@@ -84,6 +108,72 @@ final class ChangeSearchTest extends ObjectsConformanceTestCase
         // THEN
         $this->expectException(TypeChangedMeanwhile::class);
         self::reader($this->connection)->read($query);
+    }
+
+    /** Whoever found the type before the switch may look for the folded texts after it. */
+    public function testWhoeverReadsByTheFormerDefinitionIsToldThatTheTypeWasChanged(): void
+    {
+        // GIVEN
+        $text = ['name' => 'name', 'kind' => 'text', 'max_length' => 99];
+        $unit = static fn(bool $searchable): array => [['searchable' => $searchable] + $text, ['name' => 'place', 'kind' => 'structure', 'fields' => [['searchable' => $searchable, 'classification' => 'public', 'description' => 'A field.'] + $text]], ['name' => 'plan', 'kind' => 'file']];
+        $letter = static fn(bool $searchable): array => [['searchable' => $searchable] + $text, ['name' => 'unit', 'kind' => 'reference', 'to' => 'unit', 'on_delete' => 'cascade', 'required' => true]];
+        $file = new FileId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b77');
+        $former = new InMemoryTypes();
+        $former->save($this->define('unit', $unit(true), versioned: true, audited: true));
+        $former->save($this->define('letter', $letter(true)));
+        $this->connection->insert('data_unit_files', ['id' => $file->value, 'field' => 'plan', 'object_id' => null, 'state' => 'stored', 'name' => 'a', 'media_type' => 'text/plain', 'size' => 1, 'sha256' => str_repeat('0', 64), 'created_at' => '2026-12-29 11:00:00', 'created_by' => 'somebody']);
+        $this->write($this->connection, 'unit', 1, \sprintf('{"name":"Łódź","place":{"name":"Łódź"},"plan":"%s"}', $file->value));
+        $this->write($this->connection, 'letter', 2, \sprintf('{"name":"Łódź","unit":"%s"}', self::id(1)));
+        $types = new VisibleTypes(new GetType($former));
+        $pointing = new DbalReferrerReader($this->connection, $former);
+        $selections = new SelectionParser($types, $pointing);
+        $repository = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
+        $compiler = new ObjectQueryCompiler($this->connection);
+        $objects = self::reader($this->connection);
+        $registry = new DbalObjectRegistry($this->connection, $compiler);
+        $revisions = new DbalRevisionReader($this->connection, $compiler, $repository);
+        $files = new DbalFileReader($this->connection, $compiler, $objects, $repository);
+        $audit = new DbalAuditReader($this->connection, $compiler, $repository);
+        $list = new ListObjects($types, $selections, new ReadSelection($objects));
+        $searched = "name contains 'lodz' and place.name contains 'lodz'";
+        $ofUnits = Readers::with(['unit' => $searched, 'letter' => []]);
+        $ofLetters = Readers::with(['unit' => [], 'letter' => "name contains 'lodz'"]);
+        [$units, $letters, $id, $page] = [new TypeName('unit'), new TypeName('letter'), new ObjectId(self::id(1)), new PageSize(5)];
+        $shown = $types->find($ofUnits, $units);
+        $select = static fn(string $select): ListParameters => new ListParameters($select, '', '', '', new PageSize(5));
+        $reads = [
+            'a list' => static fn(): int => \count($list($ofUnits, $units, $select(''))->objects),
+            'an opened reference' => static fn(): int => \count($list($ofUnits, $letters, $select('unit{name}'))->objects),
+            'dependent objects' => static fn(): int => \count($list($ofLetters, $units, $select('letter{name}'))->objects),
+            'one object' => static fn(): string => new GetObject($types, $selections, new ReadSelection($objects), $registry)($ofUnits, $units, $id)->view->id->value,
+            'whether there is an object' => static fn(): ObjectPresence => $registry->presence($shown, $id),
+            'the objects that point at one' => static fn(): array => iterator_to_array(new GetReferrers($types, $registry, $pointing, $objects)($ofLetters, $units, $id)),
+            'the audit' => static fn(): int => \count(new ListAudit($types, $audit, $registry)($ofUnits, $units, $id, $page, null)->entries),
+            'the revisions' => static fn(): int => \count(new ListRevisions($types, $revisions, $registry)($ofUnits, $units, $id, $page, null)->revisions),
+            'one revision' => static fn(): ?SeenRevision => $revisions->find($shown, $id, new RevisionNumber(1)),
+            'a file' => static fn(): ?StoredFile => $files->find($shown, $file),
+        ];
+
+        foreach ($reads as $what => $read) {
+            self::assertNotEmpty($read(), $what);
+        }
+
+        $this->changeType(self::definitionOf('unit', $unit(false), versioned: true, audited: true));
+        $this->changeType(self::definitionOf('letter', $letter(false)));
+        $answers = [];
+
+        // WHEN
+        foreach ($reads as $what => $read) {
+            try {
+                $read();
+                $answers[$what] = 'answered';
+            } catch (\Exception $exception) {
+                $answers[$what] = $exception::class;
+            }
+        }
+
+        // THEN
+        self::assertSame(array_fill_keys(array_keys($reads), TypeChangedMeanwhile::class), $answers);
     }
 
     public function testWhatWasInterruptedAtAnyStatementIsFinishedByRepeatingIt(): void

@@ -55,7 +55,7 @@ final readonly class DbalRevisionReader implements RevisionReader
         }
 
         /** @var array{type_major: int|numeric-string, type_minor: int|numeric-string, content: string|null, created_at: string, created_by: string, restored_rev: int|numeric-string|null, migrated_rev: int|numeric-string|null}|false $row */
-        $row = $this->compiler->within($select, $type, 'r.object_id')->fetchAssociative();
+        $row = FormerColumn::mayBeGone(fn(): mixed => $this->compiler->within($select, $type, 'r.object_id')->fetchAssociative());
 
         if ($row === false) {
             return null;
@@ -87,7 +87,7 @@ final readonly class DbalRevisionReader implements RevisionReader
         }
 
         /** @var list<array{rev: int|numeric-string, created_at: string, created_by: string, restored_rev: int|numeric-string|null, has_content: int|numeric-string}> $rows */
-        $rows = $this->compiler->within($query, $type, 'r.object_id')->fetchAllAssociative();
+        $rows = FormerColumn::mayBeGone(fn(): mixed => $this->compiler->within($query, $type, 'r.object_id')->fetchAllAssociative());
 
         return new RevisionSummaries(...array_map(
             static fn(array $row): RevisionSummary => new RevisionSummary(
