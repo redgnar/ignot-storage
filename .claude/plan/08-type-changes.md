@@ -228,7 +228,7 @@ Measured with a copy of a register of 1 499 550 contracts, with six readers of t
 
 Three reviewers read all of it. No run had lost or changed a live object. What they found, and what became of it:
 
-- **Erasing an object left the content of what had been deleted with it**, when a migration had since made the type depend on something else or on nothing. The registry has a column for the owner only while the type has a field for it. Each migrated type with revisions now keeps the former owners of its deleted objects in `data_…_owners`, until they are erased or brought back.
+- **Erasing an object left the content of what had been deleted with it**, when a migration had since made the type depend on something else or on nothing. The registry has a column for the owner only while the type has a field for it. Each migrated type now keeps the former owners of its deleted objects in `data_…_owners`, until they are erased or brought back. At first only types with revisions did, and an erasure stopped at one without them, although what depended on its objects had revisions.
 - **A mask can show more without being changed.** It leaves the year of a date and the end of a text, so a date that becomes a text shows something new under the same `mask`. What the masks leave is compared now, and the answer says it in words.
 - **A dry run of the example made the change that needs no migration.** It would even have defined a type that was not there.
 - **An option that the comparison of two definitions does not know** was accepted as no difference, and the stored definition replaced under the same version. That is an error of the program now, and so is a kind of field that the formulas do not know.

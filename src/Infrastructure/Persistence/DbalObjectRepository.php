@@ -163,7 +163,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
     private function forgetOwner(Type $type, DataObject $object): void
     {
-        if (TypeTableNames::hasMigrated($type->definition, $type->version->major)) {
+        if (TypeTableNames::hasOwners($type->version->major)) {
             $this->connection->delete(TypeTableNames::owners($type->definition->name), ['object_id' => $object->id->value]);
         }
     }

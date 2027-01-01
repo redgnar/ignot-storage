@@ -41,10 +41,15 @@ final class TypeTableNames
         return \sprintf('data_%s_migrated', $type->value);
     }
 
-    /** What the deleted objects depended on, when the active version has no field for it. It is there together with the one above. */
+    /** What the deleted objects depended on, when the active version has no field for it. Every type that was migrated has it: without revisions an object still has others that depend on it. */
     public static function owners(TypeName $type): string
     {
         return \sprintf('data_%s_owners', $type->value);
+    }
+
+    public static function hasOwners(MajorVersion $major): bool
+    {
+        return $major->value > 1;
     }
 
     public static function hasMigrated(TypeDefinition $definition, MajorVersion $major): bool

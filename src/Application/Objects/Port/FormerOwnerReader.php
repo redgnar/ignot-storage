@@ -9,7 +9,7 @@ use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeNames;
 
-/** The deleted objects whose types no longer say what they depended on. Their content is still in their revisions. */
+/** The deleted objects whose types no longer say what they depended on. An erasure of the owner reaches them, and what depends on them. */
 interface FormerOwnerReader
 {
     /** The types with such objects of the given owners. Their definitions cannot change until the transaction ends. */

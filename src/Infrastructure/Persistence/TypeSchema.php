@@ -96,7 +96,9 @@ final readonly class TypeSchema
             $table->addColumn('content', 'text');
             $table->setPrimaryKey(['object_id', 'rev']);
             self::addReference($table, $objects);
+        }
 
+        if (TypeTableNames::hasOwners($major)) {
             $owners = TypeTableNames::owners($definition->name);
             $table = $schema->createTable($owners);
             $table->addColumn('object_id', 'guid');

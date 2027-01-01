@@ -287,6 +287,36 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
         self::assertSame('{"unit":"' . self::id(2) . '"}', $this->contentOf('contract', 2));
     }
 
+    /** An object without revisions has nothing to erase itself, and still stands between two that have them. */
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testAnErasureGoesOnThroughATypeThatHadNoRevisions(bool $versionedNow): void
+    {
+        // GIVEN
+        $owner = static fn(string $type): array => ['name' => $type, 'kind' => 'reference', 'to' => $type, 'on_delete' => 'cascade', 'required' => true];
+        $this->define('unit', [self::TITLE], versioned: true, erasable: true);
+        $this->define('contract', [$owner('unit')], erasable: true);
+        $this->define('contract_note', [self::TITLE, $owner('contract')], versioned: true, erasable: true);
+
+        foreach ([1, 2] as $number) {
+            $this->write($this->connection, 'unit', $number, '{}');
+            $this->write($this->connection, 'contract', $number, \sprintf('{"unit":"%s"}', self::id($number)));
+            $this->write($this->connection, 'contract_note', $number, \sprintf('{"title":"a","contract":"%s"}', self::id($number)));
+        }
+
+        $this->delete($this->connection, 'unit', 1);
+        new Migrator($this->connection)->start(['name' => 'contract', 'description' => 'A type.', 'fields' => [self::described(['on_delete' => 'refuse'] + $owner('unit'))], 'versioned' => $versionedNow, 'erasable' => true], [['cast' => ['field' => 'unit']]]);
+        new Migrator($this->connection)->run();
+        new Migrator($this->connection, new MockClock('2027-02-01'))->run();
+
+        // WHEN
+        $this->delete($this->connection, 'unit', 1, erase: true);
+
+        // THEN
+        self::assertSame([self::id(2)], $this->connection->fetchFirstColumn('SELECT DISTINCT object_id FROM data_contract_note_revisions WHERE content IS NOT NULL'));
+        self::assertEquals(0, $this->connection->fetchOne('SELECT COUNT(*) FROM data_contract_owners'));
+    }
+
     /** Abandoned or not, a migration does not make an object depend on what it did not depend on at its last deletion. */
     public function testAnOwnerFromBeforeAnAbandonedMigrationIsNoOwnerAnyMore(): void
     {

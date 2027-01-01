@@ -28,7 +28,7 @@ names the implementation of a port.
 | `data_book_changes` | each change, numbered in the order of the commits: the revision it made and, when the type is `audited`, who made it and which fields it touched |
 | `data_book_revisions` | the content after every change, as JSON; only when the type is `versioned` |
 | `data_book_migrated` | what a migration made of the content of a revision, written before the first change after it; only when the type is `versioned` and was migrated |
-| `data_book_owners` | what a deleted object that is not erased depended on, when the active version has no field for it: an erasure of that one still finds it. There together with `data_book_migrated` |
+| `data_book_owners` | what a deleted object that is not erased depended on, when the active version has no field for it: an erasure of that one still finds it. Only when the type was migrated |
 | `data_book_rejected` | each object that did not pass the last migration, and what is wrong with it; only when there was one |
 | `data_book_files` | each uploaded file: the field it is for, its name, media type, size and hash, the object that has it, and who uploaded it; only when the type has a `file` field |
 
