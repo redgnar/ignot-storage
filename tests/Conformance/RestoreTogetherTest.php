@@ -499,7 +499,7 @@ final class RestoreTogetherTest extends ObjectsConformanceTestCase
 
     /**
      * @param array{string, string} $before
-     * @param list<array<string, mixed>> $steps
+     * @param list<array<string, array<string, string>>> $steps
      * @param array{string, string} $after
      */
     #[TestWith([['hours', 'customer'], [['rename' => ['from' => 'hours', 'to' => 'time']]], ['time', 'customer'], '{"time":2}'])]
@@ -507,13 +507,13 @@ final class RestoreTogetherTest extends ObjectsConformanceTestCase
     public function testWhatIsLeftOfAMigratedObjectDoesNotRefuseTheOthers(array $before, array $steps, array $after, string $left): void
     {
         // GIVEN
-        $fields = static fn(array $names): array => [['name' => $names[0], 'kind' => 'integer'], self::reference($names[1], 'customer', 'clear')];
+        $fields = static fn(string $hours, string $customer): array => [['name' => $hours, 'kind' => 'integer'], self::reference($customer, 'customer', 'clear')];
         $this->plant();
-        $this->define('visit', $fields($before), versioned: true);
+        $this->define('visit', $fields(...$before), versioned: true);
         $this->put('visit', 81, '{"customer":"1","hours":2}');
         $this->delete($this->connection, 'customer', 1);
         $migrator = new Migrator($this->connection);
-        $migrator->start(['name' => 'visit', 'description' => 'A type.', 'versioned' => true, 'fields' => array_map(self::described(...), $fields($after))], $steps);
+        $migrator->start(['name' => 'visit', 'description' => 'A type.', 'versioned' => true, 'fields' => array_map(self::described(...), $fields(...$after))], $steps);
         $migrator->run();
 
         // WHEN
