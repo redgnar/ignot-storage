@@ -183,11 +183,14 @@ One pull request for the whole stage.
 - **It is known when the last deletion that is remembered is the last revision without content.** So types from before the upgrade need nothing but the database migration, and an object deleted before it is told from one that took nothing along.
 - **Nothing is removed by an erasure.** What is remembered are ids, revision numbers and names of types. The registry and the changes keep the first two as well, and without them the answer could not say that something was erased.
 - **A migration must not be undone by a reference that comes back.** The former content is from before the migration. It is taken only when it is the present one but for the references, otherwise the object counts as changed.
+  This is looked at before anything is restored: at first the former content of an object that only lost a reference had to fit, and one migration made `with=deleted` a `409` for good.
+- **A lost reference can stay lost though its object is untouched**, when its target was erased or changed since. It has a reason of its own, `restore.target_not_back`. An object that is not `versioned` is named `restore.nothing_kept` without knowing whether it lost anything to this group: what it lost is not stored.
 - **The contents have a limit of their own, 16 MiB together.** Unlike in a deletion they are all in the memory, and 1000 objects of 4 MiB would fit the other two limits.
 - **Two cleared references of one object come back in the reverse order only**, the last deletion first. The plan asked for an object that was not changed since, and the second deletion is a change.
 - **The group is computed before the locks**, because it says what to lock, and each revision is compared after them. When one is another, the answer is `503`: try again.
 - **`?restore=true` for an object that is not deleted is an ordinary write.** A refusal would have made the second of two identical requests fail.
 - **Measured with 1000 objects that are restored together** (`make test-scale`, through the service, on a shared development machine): 4.7 s on PostgreSQL and 4.1 s on MariaDB, about twice as long as their deletion. The longest write of another object of the type took 0.08 s meanwhile.
+- **Most of the time of a restoring was reading the same definition again**, 6 ms for each object, and more once for each revision of a former version. An object that 990 others point at took 9.5 s to restore alone, and 1.4 s since the parsed definitions are kept in the memory of a worker, by their text and at most 64 of them. With the references it was 21 s, and is 5 s. A restoring of the revisions in portions would save the rest and is not built: nobody else waits meanwhile but who writes these very objects.
 
 ### Block 4
 
