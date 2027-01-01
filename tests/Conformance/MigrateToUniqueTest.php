@@ -6,6 +6,7 @@ namespace App\Tests\Conformance;
 
 use App\Application\Objects\Exception\ValueTaken;
 use App\Domain\Migrations\MigrationState;
+use Doctrine\DBAL\DriverManager;
 
 final class MigrateToUniqueTest extends ObjectsConformanceTestCase
 {
@@ -82,6 +83,26 @@ final class MigrateToUniqueTest extends ObjectsConformanceTestCase
         self::assertTrue($this->isTaken(['number' => 'FF']));
     }
 
+    /** They are words that the search for shared values needs itself. */
+    public function testFieldsOfAnyNameCanBeUnique(): void
+    {
+        // GIVEN
+        $names = ['one', 'other', 'objects', 'g', 'd', 'g0', 'o0', 's'];
+        $fields = array_map(static fn(string $name): array => ['name' => $name, 'kind' => 'integer', 'filterable' => true], $names);
+        $this->define('contract', [...$fields, ['name' => 'gone', 'kind' => 'integer']]);
+        $this->store(1, array_fill_keys($names, 1));
+        $this->store(2, array_fill_keys($names, 1));
+        $definition = ['name' => 'contract', 'description' => 'A contract.', 'fields' => array_map(self::described(...), $fields), 'unique' => array_map(static fn(string $name): array => [$name], $names)];
+
+        // WHEN
+        $id = $this->migrator->start($definition, [['remove' => ['field' => 'gone']]]);
+        $this->migrator->run();
+
+        // THEN
+        $codes = array_map(static fn(string $name): string => \sprintf('/%s object.value_taken', $name), $names);
+        self::assertSame([1 => $codes, 2 => $codes], $this->migrator->failures('contract', $id));
+    }
+
     public function testBothVersionsHaveAnIndexOfTheirOwn(): void
     {
         // GIVEN
@@ -153,6 +174,42 @@ final class MigrateToUniqueTest extends ObjectsConformanceTestCase
         $blocked = $this->migrator->find('contract', $id);
         self::assertSame([MigrationState::Blocked, 0, 7], [$blocked->state, $blocked->copied, $blocked->failed]);
         self::assertSame(range(1, 7), array_keys($this->migrator->failures('contract', $id)));
+    }
+
+    /** Only the first portion looks at all objects, and a portion that was not recorded is not lost. */
+    public function testSharedValuesAreLookedForOnceWhateverBreaksOff(): void
+    {
+        // GIVEN
+        $this->define('contract', self::FIELDS);
+
+        foreach (range(1, 9) as $number) {
+            $this->store($number, ['number' => 'same', 'part' => '']);
+        }
+
+        $breaking = DriverManager::getConnection(['wrapperClass' => BreakingConnection::class] + $this->connection->getParams());
+        $breaking->failure = new \Error('Interrupted.');
+        $migrator = new Migrator($breaking);
+        $id = $migrator->start(self::definition([['whole']]), self::STEPS);
+
+        // WHEN
+        $runs = 0;
+
+        while ($this->migrator->find('contract', $id)->state !== MigrationState::Blocked && $runs < 50) {
+            $breaking->statementsLeft = $runs++;
+
+            try {
+                $migrator->run();
+            } catch (\Error $error) {
+                self::assertSame('Interrupted.', $error->getMessage());
+            }
+        }
+
+        // THEN
+        $breaking->close();
+        $blocked = $this->migrator->find('contract', $id);
+        self::assertSame([MigrationState::Blocked, 0, 9], [$blocked->state, $blocked->copied, $blocked->failed]);
+        self::assertSame(range(1, 9), array_keys($this->migrator->failures('contract', $id)));
+        self::assertGreaterThan(5, $runs);
     }
 
     /** @param array<string, string|int> $content */

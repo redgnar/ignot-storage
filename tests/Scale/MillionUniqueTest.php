@@ -6,12 +6,11 @@ namespace App\Tests\Scale;
 
 use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Types\Exception\ValuesShared;
-use App\Domain\Types\MajorVersion;
-use App\Infrastructure\Persistence\DbalMigrationTables;
+use App\Infrastructure\Persistence\DbalFailedObjectStore;
+use App\Tests\Conformance\Migrator;
 use App\Tests\Conformance\ObjectsConformanceTestCase;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
-use Doctrine\DBAL\Schema\Schema;
 
 /** Prints what it measured: the times depend on the machine, so only what takes no time however many objects there are is asserted. */
 final class MillionUniqueTest extends ObjectsConformanceTestCase
@@ -23,6 +22,7 @@ final class MillionUniqueTest extends ObjectsConformanceTestCase
         ['name' => 'unit', 'kind' => 'text', 'max_length' => 30, 'filterable' => true],
         ['name' => 'file_number', 'kind' => 'integer', 'filterable' => true],
         ['name' => 'pair', 'kind' => 'integer', 'filterable' => true],
+        ['name' => 'few', 'kind' => 'integer', 'filterable' => true],
     ];
 
     public function testValuesOfAMillionObjectsBecomeUnique(): void
@@ -61,21 +61,41 @@ final class MillionUniqueTest extends ObjectsConformanceTestCase
         // THEN
         self::assertLessThan(100, $milliseconds);
 
-        // WHEN
-        $tables = new DbalMigrationTables($this->connection);
-        $this->connection->executeStatement($this->connection->getDatabasePlatform()->getCreateTableSQL((static function () {
-            $table = new Schema()->createTable('data_contract_rejected');
-            $table->addColumn('object_id', 'guid');
-            $table->setPrimaryKey(['object_id']);
+        // GIVEN
+        $migrator = new Migrator($this->connection);
+        $id = $migrator->start(['name' => 'contract', 'description' => 'A contract.', 'fields' => array_map(self::described(...), \array_slice(self::FIELDS, 1))], [['remove' => ['field' => 'number']]]);
+        $migration = $migrator->find('contract', $id);
+        $failed = new DbalFailedObjectStore($this->connection);
+        $this->connection->executeStatement('CREATE TABLE data_contract_v2 AS SELECT * FROM data_contract_v1');
 
-            return $table;
-        })())[0]);
+        foreach ([100_000 => [['few'], ['unit', 'file_number']], self::OBJECTS => [['pair']]] as $expected => $unique) {
+            // WHEN
+            $failed->startOver($migration);
+            $definition = self::definitionOf('contract', self::FIELDS, unique: $unique);
+            $found = $portions = 0;
+            $longest = 0.0;
+            self::measured(\sprintf('%d objects that share a value fail in a migration', $expected), function () use ($migrator, $migration, $definition, $failed, &$found, &$portions, &$longest): void {
+                do {
+                    $start = microtime(true);
+                    $shared = $migrator->tables->shared($migration, $definition, 5_000);
+                    $this->connection->transactional(static fn() => $failed->add($migration, $shared));
+                    $found += \count($shared);
 
-        foreach ([[['number'], ['unit', 'file_number']], [['pair']]] as $unique) {
-            self::measured(\sprintf('%d rules of a migration, a portion of those that do not pass', \count($unique)), fn(): int => \count($tables->shared(self::definitionOf('contract', self::FIELDS, unique: $unique), new MajorVersion(1), 5_000)));
+                    if ($portions++ > 0) {
+                        $longest = max($longest, microtime(true) - $start);
+                    }
+                } while (\count($shared) > 0);
+            });
+            fwrite(\STDERR, \sprintf("\n%d portions, the longest after the first %.2f s\n", $portions, $longest));
+
+            // THEN
+            self::assertSame($expected, $found);
         }
 
-        $this->differences = ['Left table data_contract_rejected'];
+        $this->connection->executeStatement('DROP TABLE data_contract_v2');
+        $this->connection->executeStatement('DROP TABLE data_contract_rejected');
+        $migrator->abandon('contract', $id);
+        $migrator->run();
     }
 
     private function fill(): void
@@ -90,9 +110,9 @@ final class MillionUniqueTest extends ObjectsConformanceTestCase
 
         foreach ([
             'data_contract_objects (id, rev, created_at, created_by, updated_at, updated_by)' => "$id, 1, '2026-12-29 11:00:00', 'somebody', '2026-12-29 11:00:00', 'somebody'",
-            'data_contract_v1 (id, number, unit, file_number, pair)' => \sprintf('%s, %s, %s, n, n / 2', $id, $platform->getConcatExpression("'number '", 'CAST(1000000 + n AS CHAR(7))'), $platform->getConcatExpression("'unit '", 'CAST(n % 10 AS CHAR(1))')),
+            'data_contract_v1 (id, number, unit, file_number, pair, few)' => \sprintf('%s, %s, %s, n, n / 2, CASE WHEN n <= 100000 THEN (n + 1) / 2 ELSE n END', $id, $platform->getConcatExpression("'number '", 'CAST(1000000 + n AS CHAR(7))'), $platform->getConcatExpression("'unit '", 'CAST(n % 10 AS CHAR(1))')),
         ] as $table => $values) {
-            $this->connection->executeStatement(\sprintf('INSERT INTO %s WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < %d) SELECT %s FROM numbers', $table, self::OBJECTS, $platform instanceof AbstractMySQLPlatform ? str_replace('n / 2', 'n DIV 2', $values) : $values));
+            $this->connection->executeStatement(\sprintf('INSERT INTO %s WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < %d) SELECT %s FROM numbers', $table, self::OBJECTS, $platform instanceof AbstractMySQLPlatform ? str_replace(['n / 2', '(n + 1) / 2'], ['n DIV 2', '(n + 1) DIV 2'], $values) : $values));
         }
 
         foreach ($platform instanceof SQLitePlatform ? [] : ['data_contract_objects', 'data_contract_v1'] as $table) {

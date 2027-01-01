@@ -51,12 +51,12 @@ names the implementation of a port.
 [A change in place](type-definition.md#changing-a-type) goes through steps, each of which can be repeated, and `ChangeType` holds their order:
 
 1. New columns and tables are added, limits widened, and a new structure gets its row for every object, 10 000 at a time. What an interrupted change left behind goes first.
-2. Indexes are built. Before the first step and here, objects that share a value which would be unique end the change.
+2. Indexes are built. Before the first step and here, objects that share a value which would be unique end the change. In the second case the tables and indexes are made again as the former definition has them.
 3. **The definition is switched** in one transaction. Nobody writes objects of the type during it (`TypeGate`), and objects written since the first step get their rows in a new structure.
 4. Foreign keys of new tables are added, and indexes nobody needs go.
 
 - **Everything is asked for with a short wait, again and again for 10 seconds**, because whoever comes after a waiting `ALTER TABLE` waits behind it. Then the answer is `503`.
-- **A text that is not `filterable` any more and gets longer than 255 characters loses its index before the switch**, because longer ones do not fit into it. So does a lookup that goes and whose texts together outgrow it, and on PostgreSQL an index of `unique`. When the change breaks off there, the index is missing until the change, or the former definition, is sent again.
+- **A text that is not `filterable` any more and gets longer than 255 characters loses its index before the switch**, because longer ones do not fit into it. So does a lookup that goes and whose texts together outgrow it, and on PostgreSQL an index of `unique`. One of `unique` goes only when nothing can refuse the change any more. When the change breaks off there, the index is missing until the change, or the former definition, is sent again.
 - **A unique index refuses values from the moment it is there**, and who writes reads the former definition until the switch. So whatever the index refuses is looked up by the indexes of the table and not by the definition, after the transaction,
   because PostgreSQL has ended it. The answer is `409` with the object that has the value, never a failure.
 - **What is wider than the definition says stays.** A text that is not `filterable` any more keeps its `varchar` on MariaDB, and one that becomes `filterable` stays a `text` on PostgreSQL. A field that is required can stand in a column that allows `NULL` after an interrupted change. The values are checked before they are written.
@@ -85,7 +85,7 @@ names the implementation of a port.
 1. `POST …/migrations` takes the type over in one transaction: writes that have begun end first, and those that come later are refused.
 2. The tables of the next version are made, without indexes and foreign keys.
 3. **Objects are copied by their ids, in portions**: up to 500 in a transaction, or fewer when their new contents reach 4 MiB or 2 seconds are over. Each transaction also moves the place the job has got to. The place is looked at again inside it, so no portion is written twice.
-   When all are copied, those that share a value which is unique in the next version fail, up to 5000 in a transaction.
+   When all are copied, those that share a value which is unique in the next version fail, up to 5000 in a transaction. They are looked for once, into a temporary table of the connection, so the database user has to be allowed one.
 4. Indexes and foreign keys are built, one after another, and the objects of both versions are counted.
 5. **The type is switched** in one transaction, which waits for writes that have begun, at most half a second at a time.
 6. The former tables are dropped after 7 days. Until then they still have the content of objects that are deleted meanwhile, and nobody can read it through the store. An object that is erased goes from them at once.

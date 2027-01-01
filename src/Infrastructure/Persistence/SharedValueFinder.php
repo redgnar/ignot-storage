@@ -4,19 +4,14 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
-use App\Application\Migrations\FailedObject;
-use App\Application\Migrations\FailedObjects;
-use App\Application\Objects\TakenValue;
 use App\Application\Types\SharedValue;
 use App\Application\Types\SharedValues;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\UniqueFields;
-use App\Domain\Types\UniqueRules;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
-use Ingot\Error\ErrorReport;
 
 /** Finds the objects of a data table that share values, without an index. The values themselves stay in the database. */
 final readonly class SharedValueFinder
@@ -29,14 +24,14 @@ final readonly class SharedValueFinder
         $values = [];
 
         foreach ($rules as $place => $fields) {
-            /** @var array{one: string, objects: int|numeric-string} $group */
-            foreach ($this->connection->fetchAllAssociative($this->groups($table, $fields) . ' ORDER BY one LIMIT ' . (SharedValues::MAX - \count($values))) as $group) {
+            /** @var array{_one: string, _objects: int|numeric-string} $group */
+            foreach ($this->connection->fetchAllAssociative($this->groups($table, $fields) . ' ORDER BY _one LIMIT ' . (SharedValues::MAX - \count($values))) as $group) {
                 /** @var list<string> $ids */
                 $ids = $this->connection->fetchFirstColumn(
                     \sprintf('SELECT d.id FROM %1$s d JOIN %1$s g ON %2$s WHERE g.id = ? ORDER BY d.id LIMIT %3$d', $table, $this->same($fields, 'g'), SharedValue::NAMED),
-                    [$group['one']],
+                    [$group['_one']],
                 );
-                $values[] = new SharedValue($place, $fields, (int) $group['objects'], new ObjectIds(...array_map(static fn(string $id): ObjectId => new ObjectId($id), $ids)));
+                $values[] = new SharedValue($place, $fields, (int) $group['_objects'], new ObjectIds(...array_map(static fn(string $id): ObjectId => new ObjectId($id), $ids)));
             }
 
             if (\count($values) === SharedValues::MAX) {
@@ -48,66 +43,35 @@ final readonly class SharedValueFinder
     }
 
     /**
-     * The first objects that are not listed in another table, each with one that it shares a value with.
+     * Each object that shares a value, as id, and for each rule by its number one that it shares it with, as o0.
      *
-     * @param string $listed the table that has their ids as object_id
+     * @param non-empty-array<int, UniqueFields> $rules
      */
-    public function objects(string $table, UniqueRules $rules, string $listed, int $limit): FailedObjects
+    public function objects(string $table, array $rules): string
     {
         $columns = $joins = $shared = [];
-        $rules = iterator_to_array($rules);
 
         foreach ($rules as $number => $fields) {
             $group = 'g' . $number;
-            $columns[] = \sprintf('CASE WHEN %1$s.one = %2$s THEN %1$s.other ELSE %1$s.one END AS o%3$d', $group, $this->text('d.id'), $number);
+            $columns[] = \sprintf('CASE WHEN %1$s._one = %2$s THEN %1$s._other ELSE %1$s._one END AS o%3$d', $group, $this->text('d.id'), $number);
             $joins[] = \sprintf('LEFT JOIN (%s) %s ON %s', $this->groups($table, $fields), $group, $this->same($fields, $group));
-            $shared[] = $group . '.one IS NOT NULL';
+            $shared[] = $group . '._one IS NOT NULL';
         }
 
-        if ($rules === []) {
-            return new FailedObjects();
-        }
-
-        /** @var list<array<string, string|null>> $rows */
-        $rows = $this->connection->fetchAllAssociative(\sprintf(
-            'SELECT d.id, %s FROM %s d %s WHERE (%s) AND NOT EXISTS (SELECT 1 FROM %s r WHERE r.object_id = d.id) ORDER BY d.id LIMIT %d',
-            implode(', ', $columns),
-            $table,
-            implode(' ', $joins),
-            implode(' OR ', $shared),
-            $listed,
-            $limit,
-        ));
-
-        return new FailedObjects(...array_map(static fn(array $row): FailedObject => new FailedObject(new ObjectId((string) $row['id']), self::findings($row, $rules)), $rows));
+        return \sprintf('SELECT d.id, %s FROM %s d %s WHERE %s', implode(', ', $columns), $table, implode(' ', $joins), implode(' OR ', $shared));
     }
 
     /**
-     * @param array<string, string|null> $row
-     * @param array<int, UniqueFields> $rules
+     * No field can have a name like _one.
+     *
+     * Each set of values that several objects have, with the ids of two of them. Who has no value in one of the fields is in none.
      */
-    private static function findings(array $row, array $rules): ErrorReport
-    {
-        $findings = [];
-
-        foreach ($rules as $number => $fields) {
-            $other = $row['o' . $number];
-
-            if ($other !== null) {
-                $findings[] = new TakenValue($fields, new ObjectId($other))->finding();
-            }
-        }
-
-        return ErrorReport::of(...$findings);
-    }
-
-    /** Each set of values that several objects have, with the ids of two of them. Who has no value in one of the fields is in none. */
     private function groups(string $table, UniqueFields $fields): string
     {
         $columns = $this->columns($fields);
 
         return \sprintf(
-            'SELECT %1$s, MIN(%2$s) AS one, MAX(%2$s) AS other, COUNT(*) AS objects FROM %3$s WHERE %4$s GROUP BY %1$s HAVING COUNT(*) > 1',
+            'SELECT %1$s, MIN(%2$s) AS _one, MAX(%2$s) AS _other, COUNT(*) AS _objects FROM %3$s WHERE %4$s GROUP BY %1$s HAVING COUNT(*) > 1',
             implode(', ', $columns),
             $this->text('id'),
             $table,

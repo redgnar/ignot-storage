@@ -52,7 +52,7 @@ final readonly class CopyObjects
         // Nobody writes objects of the type, so they can be read before the transaction.
         $copy = \count($ids) === 0 ? null : $this->copy($type, $plan, $ids);
         // One object alone does not say it.
-        $shared = $copy === null ? $this->tables->shared($plan->new, $migration->to(), $this->sharedAtOnce) : new FailedObjects();
+        $shared = $copy === null ? $this->tables->shared($migration, $plan->new, $this->sharedAtOnce) : new FailedObjects();
 
         $this->transaction->run(function () use ($migration, $type, $plan, $copy, $shared): void {
             $held = $this->migrations->lock($migration->type, $migration->id);
