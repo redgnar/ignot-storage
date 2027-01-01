@@ -6,9 +6,12 @@ namespace App\Application\Objects;
 
 use App\Application\Access\VisibleType;
 use App\Application\Objects\Exception\DeletionNotKnown;
+use App\Application\Objects\Exception\RevisionNotRestorable;
 use App\Application\Objects\Port\DeletionMemory;
+use App\Application\Objects\Port\ObjectReader;
 use App\Application\Objects\Port\RevisionReader;
 use App\Application\Types\GetType;
+use App\Domain\Objects\ClearedReferences;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectKey;
 use App\Domain\Objects\ObjectKeys;
@@ -19,7 +22,7 @@ use App\Domain\Types\Type;
 /** What the last deletion of an object did to others, and what became of them since. */
 final readonly class LookBackAtDeletion
 {
-    public function __construct(private GetType $getType, private DeletionMemory $memory, private RevisionReader $revisions) {}
+    public function __construct(private GetType $getType, private DeletionMemory $memory, private RevisionReader $revisions, private FitRevision $fitRevision, private ObjectReader $objects) {}
 
     /**
      * @return PastDeletion|null null when the object was never deleted
@@ -129,6 +132,12 @@ final readonly class LookBackAtDeletion
                 $targets = self::both($lost, $there);
 
                 if (\count($targets) > 0) {
+                    if ($this->isMigrated($type, $one)) {
+                        $left[] = new LeftObject($key, LeftReason::ChangedSince);
+
+                        continue;
+                    }
+
                     $references[] = new LostReferences($one, $targets);
                 }
             } elseif (\count($lost->without($this->targets($type, $key->id, $one->now))) > 0) {
@@ -137,6 +146,34 @@ final readonly class LookBackAtDeletion
         }
 
         return [$references, $left];
+    }
+
+    /** Whether a migration made more of the object than references that are not there. */
+    private function isMigrated(Type $type, PastChange $one): bool
+    {
+        $id = $one->change->key->id;
+        $everything = VisibleType::everything($type);
+
+        if ($this->revisions->find($everything, $id, $one->change->revision)?->major->value === $type->version->major->value) {
+            return false;
+        }
+
+        $now = $this->objects->read(ObjectQuery::one($everything, $id))->last()?->content;
+
+        try {
+            $former = ($this->fitRevision)($type, $id, $one->before(), false)->content;
+        } catch (RevisionNotRestorable) {
+            return true;
+        }
+
+        if ($former === null || $now === null) {
+            return true;
+        }
+
+        $fields = $type->definition->fields;
+        $lost = ObjectReferences::in($fields, $former)->targets()->without(ObjectReferences::in($fields, $now)->targets());
+
+        return !ClearedReferences::in($fields, $former, $lost)->equals($now);
     }
 
     private function targets(Type $type, ObjectId $id, RevisionNumber $number): ObjectKeys

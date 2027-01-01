@@ -112,7 +112,6 @@ final readonly class RestoreTogether
         }
 
         self::refuse($findings);
-        $left = [];
         $changed = $object->revision === $before ? [] : [ChangedObject::of($type, $object)];
 
         foreach ($fitting as [$change, $itsType, $revision, $targets]) {
@@ -125,15 +124,7 @@ final readonly class RestoreTogether
             if ($targets === null || $other->content === null || $revision->content === null) {
                 $other->restore($revision, $authorship);
             } else {
-                $content = self::pointing($itsType, $other->content, $revision->content, $targets);
-
-                if ($content === null) {
-                    $left[] = new LeftObject($change->change->key, LeftReason::ChangedSince);
-
-                    continue;
-                }
-
-                $other->change($content, $authorship);
+                $other->change(self::pointing($itsType, $other->content, $revision->content, $targets), $authorship);
             }
 
             $changed[] = ChangedObject::of($itsType, $other);
@@ -143,7 +134,7 @@ final readonly class RestoreTogether
             $this->save(new ChangedObjects(...$changed));
         }
 
-        return new RestoredObject($object->revision, new LeftObjects(...$aftermath->left, ...$left));
+        return new RestoredObject($object->revision, $aftermath->left);
     }
 
     /** @return RestoringRefused when the save met a value that somebody took at the same moment */
@@ -158,13 +149,13 @@ final readonly class RestoreTogether
         return new RestoringRefused($findings);
     }
 
-    /** @return ObjectContent|null the former content without the references it does not get back, and null when more than references went since, as in a migration */
-    private static function pointing(Type $type, ObjectContent $present, ObjectContent $former, ObjectKeys $targets): ?ObjectContent
+    /** @return ObjectContent the former one without the references it does not get back */
+    private static function pointing(Type $type, ObjectContent $present, ObjectContent $former, ObjectKeys $targets): ObjectContent
     {
         $fields = $type->definition->fields;
         $lost = ObjectReferences::in($fields, $former)->targets()->without(ObjectReferences::in($fields, $present)->targets());
 
-        return ClearedReferences::in($fields, $former, $lost)->equals($present) ? ClearedReferences::in($fields, $former, $lost->without($targets)) : null;
+        return ClearedReferences::in($fields, $former, $lost->without($targets));
     }
 
     /**

@@ -494,6 +494,36 @@ final class RestoreTogetherTest extends ObjectsConformanceTestCase
         self::assertSame(['{"hours":2,"minutes":120}', self::json('{"customer":"1"}')], [$this->contentOf('visit', 81), $this->contentOf('visit', 82)]);
     }
 
+    /**
+     * @param array{string, string} $before
+     * @param list<array<string, mixed>> $steps
+     * @param array{string, string} $after
+     */
+    #[TestWith([['hours', 'customer'], [['rename' => ['from' => 'hours', 'to' => 'time']]], ['time', 'customer'], '{"time":2}'])]
+    #[TestWith([['hours', 'customer'], [['rename' => ['from' => 'customer', 'to' => 'visited']]], ['hours', 'visited'], '{"hours":2}'])]
+    public function testWhatIsLeftOfAMigratedObjectDoesNotRefuseTheOthers(array $before, array $steps, array $after, string $left): void
+    {
+        // GIVEN
+        $fields = static fn(array $names): array => [['name' => $names[0], 'kind' => 'integer'], self::reference($names[1], 'customer', 'clear')];
+        $this->plant();
+        $this->define('visit', $fields($before), versioned: true);
+        $this->put('visit', 81, '{"customer":"1","hours":2}');
+        $this->delete($this->connection, 'customer', 1);
+        $migrator = new Migrator($this->connection);
+        $migrator->start(['name' => 'visit', 'description' => 'A type.', 'versioned' => true, 'fields' => array_map(self::described(...), $fields($after))], $steps);
+        $migrator->run();
+
+        // WHEN
+        $alone = $this->restoring('customer', 1, 1);
+        $restored = $this->bringBack('customer', 1, 1);
+
+        // THEN
+        self::assertContains('visit 81 changed_since', self::left($alone));
+        self::assertSame(['visit 81 changed_since'], self::left($restored));
+        self::assertSame('a', $this->nameOf('address', 11));
+        self::assertSame($left, $this->contentOf('visit', 81));
+    }
+
     public function testAWriteThatMayRestoreBringsADeletedObjectBack(): void
     {
         // GIVEN
