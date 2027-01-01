@@ -7,6 +7,7 @@ namespace App\Infrastructure\Persistence;
 use App\Application\Migrations\FailedObject;
 use App\Application\Migrations\FailedObjects;
 use App\Application\Objects\TakenValue;
+use App\Application\Objects\UniqueCheck;
 use App\Domain\Migrations\Migration;
 use App\Domain\Migrations\MigrationId;
 use App\Domain\Objects\ObjectId;
@@ -44,10 +45,15 @@ final class SharedObjects
 
         $rejected = TypeTableNames::rejected($new->name);
 
-        if ($this->of?->value !== $migration->id->value) {
+        if ($this->of?->value !== $migration->id->value || !$this->isThere()) {
             $this->drop();
             $this->connection->executeStatement(\sprintf('CREATE TEMPORARY TABLE %s AS %s', self::FOUND, new SharedValueFinder($this->connection)->objects(TypeTableNames::data($new->name, $migration->to()), $rules)));
             $this->connection->executeStatement(\sprintf('CREATE INDEX %1$s_id ON %1$s (id)', self::FOUND));
+
+            if ($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+                $this->connection->executeStatement('SET @shared_objects = 1');
+            }
+
             [$this->of, $this->from] = [$migration->id, ''];
         }
 
@@ -64,6 +70,18 @@ final class SharedObjects
         }
 
         return new FailedObjects(...array_map(static fn(array $row): FailedObject => new FailedObject(new ObjectId((string) $row['id']), self::findings($row, $rules)), $rows));
+    }
+
+    /** A connection that was lost took the table with it. MariaDB lists no temporary tables, but a variable goes the same way. */
+    private function isThere(): bool
+    {
+        $platform = $this->connection->getDatabasePlatform();
+
+        return (bool) $this->connection->fetchOne(match (true) {
+            $platform instanceof PostgreSQLPlatform => \sprintf("SELECT to_regclass('pg_temp.%s') IS NOT NULL", self::FOUND),
+            $platform instanceof AbstractMySQLPlatform => 'SELECT @shared_objects IS NOT NULL',
+            default => \sprintf("SELECT COUNT(*) FROM sqlite_temp_master WHERE name = '%s'", self::FOUND),
+        });
     }
 
     private function drop(): void
@@ -89,7 +107,7 @@ final class SharedObjects
             $other = $row['o' . $number];
 
             if ($other !== null) {
-                $findings[] = new TakenValue($fields, new ObjectId($other))->finding();
+                $findings[] = new TakenValue(new UniqueCheck($fields), new ObjectId($other))->finding();
             }
         }
 

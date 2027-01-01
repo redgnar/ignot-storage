@@ -9,6 +9,8 @@ use App\Application\Objects\ChangeOperation;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\Port\ObjectReader;
+use App\Domain\Objects\ChangedObject;
+use App\Domain\Objects\ChangedObjects;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectChanged;
 use App\Domain\Objects\Event\ObjectCreated;
@@ -38,6 +40,8 @@ use Doctrine\DBAL\Platforms\SQLitePlatform;
 
 final readonly class DbalObjectRepository implements ObjectRepository
 {
+    private const int AT_ONCE = 10_000;
+
     private ObjectRows $rows;
 
     public function __construct(private Connection $connection, private ObjectReader $objects)
@@ -65,34 +69,87 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
     public function lock(Type $type, ObjectIds $ids, bool $toDelete): void
     {
-        $this->connection->fetchFirstColumn(
-            \sprintf('SELECT id FROM %s WHERE id IN (?) ORDER BY id%s', TypeTableNames::objects($type->definition->name), $this->lockClause($toDelete)),
-            [array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($ids, false))],
-            [ArrayParameterType::STRING],
-        );
+        $sql = \sprintf('SELECT id FROM %s WHERE id IN (?) ORDER BY id%s', TypeTableNames::lockable($type->definition->name, $this->connection->getDatabasePlatform()), $this->lockClause($toDelete));
+
+        // They come in the order in which they are locked, and a database takes only so many parameters.
+        foreach (array_chunk(array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($ids, false)), self::AT_ONCE) as $some) {
+            $this->connection->fetchFirstColumn($sql, [$some], [ArrayParameterType::STRING]);
+        }
     }
 
     public function save(Type $type, DataObject $object): void
     {
-        foreach ($object->releaseEvents() as $event) {
-            if (!$event instanceof ObjectCreated && TypeTableNames::hasMigrated($type->definition, $type->version->major)) {
-                $this->keepMigrated($type, $object->id);
+        $this->saveAll(new ChangedObjects(ChangedObject::of($type, $object)));
+    }
+
+    public function saveAll(ChangedObjects $objects): void
+    {
+        $this->register($objects);
+        $types = $changes = [];
+
+        foreach ($objects as $changed) {
+            $object = $changed->object();
+            $type = $changed->type;
+
+            if ($object === null) {
+                continue;
             }
 
-            match (true) {
-                $event instanceof ObjectCreated => $this->create($type, $object),
-                $event instanceof ObjectChanged, $event instanceof ObjectRestored && !$event->wasDeleted => $this->change($type, $object, $event->fields),
-                $event instanceof ObjectRestored => $this->bringBack($type, $object),
-                $event instanceof ObjectDeleted => $this->delete($type, $object),
-                $event instanceof ObjectErased => $this->erase($type, $object),
-                default => throw new \LogicException(\sprintf('Nothing is written for %s.', $event::class)),
-            };
-
-            if ($type->definition->versioned) {
-                $this->keepRevision($type, $object, $event instanceof ObjectRestored ? $event->from : null);
+            foreach ($object->releaseEvents() as $event) {
+                $this->write($type, $object, $event);
+                $types[$type->definition->name->value] = $type;
+                $changes[$type->definition->name->value][] = self::changeRow($type, $object, $event);
             }
+        }
 
-            $this->recordChange($type, $object, $event);
+        // Last in the transaction: from here on, every other write to these types waits. So they are taken in one order.
+        ksort($types, \SORT_STRING);
+
+        foreach ($types as $name => $type) {
+            $this->number($type, $changes[$name]);
+        }
+    }
+
+    /** In one order, whatever order they are saved in: who creates the same objects waits here, and holds nothing of the next ones. */
+    private function register(ChangedObjects $objects): void
+    {
+        $types = $rows = [];
+
+        foreach ($objects as $changed) {
+            $object = $changed->isNew ? $changed->object() : null;
+
+            if ($object !== null) {
+                $name = $changed->type->definition->name->value;
+                $types[$name] = $changed->type;
+                $rows[$name][$object->id->value] = ['id' => $object->id->value] + self::registryRow($changed->type, $object);
+            }
+        }
+
+        ksort($types, \SORT_STRING);
+
+        foreach ($types as $name => $type) {
+            ksort($rows[$name], \SORT_STRING);
+            $this->rows->insert(TypeTableNames::objects($type->definition->name), ...array_values($rows[$name]));
+        }
+    }
+
+    private function write(Type $type, DataObject $object, ObjectEvent $event): void
+    {
+        if (!$event instanceof ObjectCreated && TypeTableNames::hasMigrated($type->definition, $type->version->major)) {
+            $this->keepMigrated($type, $object->id);
+        }
+
+        match (true) {
+            $event instanceof ObjectCreated => $this->insertContent($type, $object),
+            $event instanceof ObjectChanged, $event instanceof ObjectRestored && !$event->wasDeleted => $this->change($type, $object, $event->fields),
+            $event instanceof ObjectRestored => $this->bringBack($type, $object),
+            $event instanceof ObjectDeleted => $this->delete($type, $object),
+            $event instanceof ObjectErased => $this->erase($type, $object),
+            default => throw new \LogicException(\sprintf('Nothing is written for %s.', $event::class)),
+        };
+
+        if ($type->definition->versioned) {
+            $this->keepRevision($type, $object, $event instanceof ObjectRestored ? $event->from : null);
         }
     }
 
@@ -106,12 +163,6 @@ final readonly class DbalObjectRepository implements ObjectRepository
             $platform instanceof PostgreSQLPlatform && !$toDelete => ' FOR NO KEY UPDATE',
             default => ' FOR UPDATE',
         };
-    }
-
-    private function create(Type $type, DataObject $object): void
-    {
-        $this->rows->insert(TypeTableNames::objects($type->definition->name), ['id' => $object->id->value] + self::registryRow($type, $object));
-        $this->insertContent($type, $object);
     }
 
     private function bringBack(Type $type, DataObject $object): void
@@ -281,10 +332,9 @@ final readonly class DbalObjectRepository implements ObjectRepository
         ]);
     }
 
-    /** Last in the transaction: from here on, every other write to the type waits. */
-    private function recordChange(Type $type, DataObject $object, ObjectEvent $event): void
+    /** @return array<string, string|int|null> without its number */
+    private static function changeRow(Type $type, DataObject $object, ObjectEvent $event): array
     {
-        $this->connection->executeStatement('UPDATE types SET last_change = last_change + 1 WHERE id = ?', [$type->id->value]);
         $operation = match (true) {
             $event instanceof ObjectCreated => ChangeOperation::Create,
             $event instanceof ObjectRestored => ChangeOperation::Restore,
@@ -293,17 +343,31 @@ final readonly class DbalObjectRepository implements ObjectRepository
             default => ChangeOperation::Update,
         };
         $fields = array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($event->fields, false));
-        $this->connection->executeStatement(
-            \sprintf('INSERT INTO %s (seq, object_id, rev, operation, created_at, created_by, fields) VALUES ((SELECT last_change FROM types WHERE id = ?), ?, ?, ?, ?, ?, ?)', TypeTableNames::changes($type->definition->name)),
-            [
-                $type->id->value,
-                $object->id->value,
-                $object->revision->value,
-                $operation->value,
-                RegistryRow::moment($event->authorship),
-                ...$type->definition->audited ? [$event->authorship->by->value, json_encode($fields, \JSON_THROW_ON_ERROR)] : [null, null],
-            ],
-        );
+
+        return [
+            'object_id' => $object->id->value,
+            'rev' => $object->revision->value,
+            'operation' => $operation->value,
+            'created_at' => RegistryRow::moment($event->authorship),
+            'created_by' => $type->definition->audited ? $event->authorship->by->value : null,
+            'fields' => $type->definition->audited ? json_encode($fields, \JSON_THROW_ON_ERROR) : null,
+        ];
+    }
+
+    /** @param list<array<string, string|int|null>> $changes */
+    private function number(Type $type, array $changes): void
+    {
+        $this->connection->executeStatement('UPDATE types SET last_change = last_change + ? WHERE id = ?', [\count($changes), $type->id->value]);
+        /** @var int|numeric-string $last */
+        $last = $this->connection->fetchOne('SELECT last_change FROM types WHERE id = ?', [$type->id->value]);
+        $first = (int) $last - \count($changes) + 1;
+        $rows = [];
+
+        foreach ($changes as $place => $change) {
+            $rows[] = ['seq' => $first + $place] + $change;
+        }
+
+        $this->rows->insert(TypeTableNames::changes($type->definition->name), ...$rows);
     }
 
     /** @return array<string, list<array<string, string|int|bool|null>>> by the tables */

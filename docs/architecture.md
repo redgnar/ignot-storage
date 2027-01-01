@@ -27,13 +27,14 @@ names the implementation of a port.
 | `data_book_v1_authors` | each entry of the list `authors`: a column for each field, or `value`. `_position` is its place, counted from 0 |
 | `data_book_changes` | each change, numbered in the order of the commits: the revision it made and, when the type is `audited`, who made it and which fields it touched |
 | `data_book_revisions` | the content after every change, as JSON; only when the type is `versioned` |
+| `data_book_deletions` | each object that a deletion deleted, or that lost a reference to one of those: which deletion it was, the revision it made, and for one that went with another that one. Ids and numbers only, so an erasure leaves it |
 | `data_book_migrated` | what a migration made of the content of a revision, written before the first change after it; only when the type is `versioned` and was migrated |
 | `data_book_owners` | what a deleted object that is not erased depended on, when the active version has no field for it: an erasure of that one still finds it. Only when the type was migrated |
 | `data_book_rejected` | each object that did not pass the last migration, and what is wrong with it; only when there was one |
 | `data_book_files` | each uploaded file: the field it is for, its name, media type, size and hash, the object that has it, and who uploaded it; only when the type has a `file` field |
 
-- **A write locks the registry rows of what it points at**, in the order of type and id, after its own object. Whoever deletes an object takes
-  `FOR UPDATE` on its row, and looks for what points at it afterwards, through the index of each reference field. What is deleted with it is locked the same way first, and what loses a reference afterwards. A write of an object takes `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at it meanwhile.
+- **Whoever writes or deletes takes his locks in one order**, described [below](#who-locks-what). A deletion takes `FOR UPDATE` on the rows of the registry, and looks again for what points at them once they are locked. A write takes
+  `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at the object meanwhile.
 - **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one. A [lookup](type-definition.md#lookups) has one on its fields and the id, and each entry of [`unique`](type-definition.md#unique-values) a unique one on its fields alone.
 - **A search reads `_folded_…`**, the text as `FoldedText` writes it: without case and accents, by rules of the store and not of the database. No field can have such a name, because names begin with a letter. No index is on it.
 - **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name. That of a lookup begins with `lk` and a hash of its fields, and a unique one with `uq`.
@@ -47,6 +48,29 @@ names the implementation of a port.
   The lock on definitions belongs to the connection, so a pooler between the service and the database has to keep a connection for the whole session.
 - **On MariaDB, change lookups while nothing long runs on that type.** An older transaction that has read the table holds the change up, and every query of the type waits with it, for up to 5 seconds.
 
+### Who locks what
+
+Two writers that need the same things in opposite orders would wait for each other until the database stops one of them. So there is one order for everybody, whether one object is written or a thousand:
+
+1. **the gates of the types** that are written, by their names: nobody changes their definitions until the end;
+2. **the registry rows, each type before those it points at**, and within a type by the ids. `LockingOrder` says the order of the types. What an object points at is locked in the same pass;
+3. **the files** that are named, by type and id;
+4. **the rows of new objects**, by type and id, before any content;
+5. **the counters of the changes**, by the names of the types, when everything else is written. From there to the end of the transaction all other writes to these types wait, so that no reader of `/changes` passes a number that is not committed yet.
+
+Three meetings are still possible, and are tried again up to three times: objects of one type that point at each other, or types that do, written one by one; objects somebody else creates between the locks and the writing;
+and what a deletion finds only after it has locked. After the third time the answer is `503`.
+
+### Many writes at once
+
+`POST /writes` keeps its locks until all of it is committed, and one worker is busy with it. Measured with 1000 objects, through the service with four workers, on a machine that others kept busy: on PostgreSQL and MariaDB it took 1 to 6 seconds, and up to 10 with 88 entries of a list in each object.
+
+- **Who writes another object of the same types hardly waits**: 0.2 seconds at most.
+- **Who writes one of the same objects waits to the end**, and gets a `503` after 5 seconds. So does a change of the definition of one of the types.
+- **With SQLite every write waits**, because it has one writer.
+
+`make test-scale DB=…` with `FILTER=ThousandWritesTest` measures it again.
+
 ### Changing a type
 
 [A change in place](type-definition.md#changing-a-type) goes through steps, each of which can be repeated, and `ChangeType` holds their order:
@@ -58,8 +82,8 @@ names the implementation of a port.
 
 - **Everything is asked for with a short wait, again and again for 10 seconds**, because whoever comes after a waiting `ALTER TABLE` waits behind it. Then the answer is `503`.
 - **A text that is not `filterable` any more and gets longer than 255 characters loses its index before the switch**, because longer ones do not fit into it. So does a lookup that goes and whose texts together outgrow it, and on PostgreSQL an index of `unique`. One of `unique` goes only when nothing can refuse the change any more. When the change breaks off there, the index is missing until the change, or the former definition, is sent again.
-- **A unique index refuses values from the moment it is there**, and who writes reads the former definition until the switch. So whatever the index refuses is looked up by the indexes of the table and not by the definition, after the transaction,
-  because PostgreSQL has ended it. The answer is `409` with the object that has the value, never a failure.
+- **A unique index refuses values from the moment it is there**, and who writes reads the former definition until the switch. So what the index refuses three times is looked up by the indexes of the table and not by the definition, after the transaction,
+  because PostgreSQL has ended it. `POST /writes` looks by the indexes before it writes. The answer is `409` with the object that has the value, never a failure.
 - **What is wider than the definition says stays.** A text that is not `filterable` any more keeps its `varchar` on MariaDB, and one that becomes `filterable` stays a `text` on PostgreSQL. A field that is required can stand in a column that allows `NULL` after an interrupted change. The values are checked before they are written.
 - **A read that began before the switch can meet what only the new definition allows**, and is answered with `503`.
 

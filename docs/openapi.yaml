@@ -602,7 +602,7 @@ paths:
           application: []
     put:
       summary: 'Creates an object, or replaces its content.'
-      description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards. It is 409 when another object has a value that only one can have.'
+      description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards. It is 409 when another object has a value that only one can have. With "restore=true" it also brings back a deleted object of a versioned type, unless it was erased.'
       operationId: put_write_object
       parameters:
         -
@@ -637,6 +637,16 @@ paths:
           schema:
             type: string
             pattern: '[a-z][a-z0-9_]*'
+        -
+          name: restore
+          in: query
+          required: false
+          schema:
+            type: string
+            default: 'false'
+            enum:
+              - 'true'
+              - 'false'
       requestBody:
         description: 'The values, by the name of the field.'
         required: true
@@ -1154,7 +1164,7 @@ paths:
   '/objects/{type}/{id}/revisions/{revision}/restore':
     post:
       summary: 'Gives an object the content of one of its revisions.'
-      description: 'It is a change like any other, and removes no later revision. The state it replaces is a revision too. Restoring what the object already holds does not change it.'
+      description: 'It is a change like any other, and removes no later revision. The state it replaces is a revision too. Restoring what the object already holds does not change it. With "with=deleted", everything that its last deletion took along comes back too, and the references it cleared are set again, or nothing is restored.'
       operationId: post_restore_revision
       parameters:
         -
@@ -1196,14 +1206,29 @@ paths:
           schema:
             type: string
             pattern: '[a-z][a-z0-9_]*'
+        -
+          name: with
+          in: query
+          required: false
+          schema:
+            type:
+              - string
+              - 'null'
+            default: null
+            enum:
+              - deleted
       responses:
-        '204':
-          description: 'The object has the content of the revision.'
+        '200':
+          description: 'The object has the content of the revision. The answer names what its last deletion did to others and nobody has undone.'
           headers:
             Object-Revision:
               description: 'The revision the object is at.'
               schema:
                 type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Restored'
         '400':
           $ref: '#/components/responses/Problem'
         '404':
@@ -1211,6 +1236,46 @@ paths:
         '409':
           $ref: '#/components/responses/Problem'
         '412':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /writes:
+    post:
+      summary: 'Puts and deletes several objects, all of them or none.'
+      description: 'The objects can be of several types, and each is named once. References are checked against the state after all the writes. The same request can be sent again, and changes nothing. At most 1000 objects change, those a deletion takes along or clears included.'
+      operationId: post_write_objects
+      parameters:
+        -
+          name: Caller-Identity
+          in: header
+          description: 'Who writes. It is kept with each object and not checked.'
+          required: true
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Writes'
+      responses:
+        '200':
+          description: 'Everything is written.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WrittenObjects'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
@@ -2357,6 +2422,21 @@ components:
           $ref: '#/components/schemas/FieldPath'
       type: object
       additionalProperties: false
+    NamedObjectDocument:
+      required:
+        - type
+        - id
+      properties:
+        type:
+          $ref: '#/components/schemas/TypeName'
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        expected_revision:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+      type: object
+      additionalProperties: false
     Object:
       required:
         - id
@@ -2445,6 +2525,40 @@ components:
           type: array
           items:
             type: string
+      type: object
+    Restored:
+      required:
+        - not_restored
+      properties:
+        not_restored:
+          description: 'What the last deletion of the object did to others, and nobody has undone. One entry for each type and reason.'
+          type: array
+          items:
+            required:
+              - code
+              - message
+            properties:
+              type:
+                description: 'Left out, like the ids, when it is not known what the deletion did.'
+                type: string
+              ids:
+                type: array
+                items:
+                  type: string
+                  format: uuid
+              code:
+                type: string
+                enum:
+                  - restore.not_asked
+                  - restore.reference_not_asked
+                  - restore.erased
+                  - restore.changed_since
+                  - restore.nothing_kept
+                  - restore.without_owner
+                  - restore.not_known
+              message:
+                type: string
+            type: object
       type: object
     RevisionSummary:
       required:
@@ -2546,8 +2660,12 @@ components:
                 description: 'The part of the form that is wrong.'
                 type: string
               type:
-                description: 'The type of the objects that are in the way.'
+                description: 'The type of the objects that are in the way, or of the one that cannot be restored.'
                 type: string
+              id:
+                description: 'The object that cannot be restored, when several are restored together.'
+                type: string
+                format: uuid
               field:
                 description: 'The field with which they point at the object.'
                 type: string
@@ -2561,6 +2679,60 @@ components:
                 type: string
               message:
                 type: string
+            type: object
+      type: object
+    Writes:
+      required:
+        - writes
+      properties:
+        writes:
+          description: 'They are saved in this order.'
+          type: array
+          items:
+            maxProperties: 1
+            minProperties: 1
+            properties:
+              put:
+                required:
+                  - type
+                  - id
+                  - content
+                properties:
+                  type: { $ref: '#/components/schemas/TypeName' }
+                  id: { $ref: '#/components/schemas/ObjectId' }
+                  expected_revision: { type: integer, maximum: 2147483647, minimum: 0 }
+                  content: { description: 'The whole content, as it would be put alone.', type: object }
+                type: object
+                additionalProperties: false
+              delete:
+                $ref: '#/components/schemas/NamedObjectDocument'
+            type: object
+            additionalProperties: false
+          maxItems: 1000
+          minItems: 1
+      type: object
+      additionalProperties: false
+    WrittenObjects:
+      required:
+        - writes
+      properties:
+        writes:
+          description: 'The objects that were named, in the order of the request.'
+          type: array
+          items:
+            required:
+              - type
+              - id
+              - revision
+            properties:
+              type:
+                type: string
+              id:
+                type: string
+                format: uuid
+              revision:
+                description: 'The one the object is at afterwards.'
+                type: integer
             type: object
       type: object
     Migration:
@@ -2916,6 +3088,25 @@ components:
           default: null
           maximum: 2147483647
           minimum: 1
+      type: object
+    RestoreRevisionQuery:
+      properties:
+        with:
+          type:
+            - string
+            - 'null'
+          default: null
+          enum:
+            - deleted
+      type: object
+    WriteObjectQuery:
+      properties:
+        restore:
+          type: string
+          default: 'false'
+          enum:
+            - 'true'
+            - 'false'
       type: object
     SearchTypesQuery:
       properties:

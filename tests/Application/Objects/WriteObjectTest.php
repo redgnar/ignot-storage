@@ -69,7 +69,7 @@ final class WriteObjectTest extends DefinitionTestCase
         $waiting = new class ($this->types, $changed) implements WriteTransaction {
             public function __construct(private readonly InMemoryTypes $types, private readonly Type $changed) {}
 
-            public function run(callable $work, ?TypeName $type = null): mixed
+            public function run(callable $work, TypeName ...$types): mixed
             {
                 $this->types->save($this->changed);
 

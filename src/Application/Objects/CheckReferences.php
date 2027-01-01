@@ -5,45 +5,63 @@ declare(strict_types=1);
 namespace App\Application\Objects;
 
 use App\Application\Objects\Port\ReferenceTargets;
-use App\Domain\Objects\ObjectContent;
-use App\Domain\Objects\ObjectId;
-use App\Domain\Objects\ObjectIds;
+use App\Domain\Objects\ChangedObject;
+use App\Domain\Objects\ChangedObjects;
+use App\Domain\Objects\ObjectKey;
+use App\Domain\Objects\ObjectKeys;
 use App\Domain\Objects\ObjectReference;
 use App\Domain\Objects\ObjectReferences;
-use App\Domain\Types\Type;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
 
 final readonly class CheckReferences
 {
-    public function __construct(private ReferenceTargets $targets) {}
+    public function __construct(private ReferenceTargets $targets, private LockingOrder $order) {}
 
-    /** Belongs in the transaction of the write: what the object points at stays there until its end. */
-    public function __invoke(Type $type, ObjectId $id, ObjectContent $content): ErrorReport
+    /**
+     * Belongs in the transaction of the write: what the objects point at stays there until its end. They may point at
+     * themselves and at each other, also when they are new.
+     *
+     * @param ObjectKeys $gone what will not be there any more when they are saved
+     *
+     * @return ObjectFindings at their places in each content
+     */
+    public function __invoke(ChangedObjects $objects, ObjectKeys $gone = new ObjectKeys()): ObjectFindings
     {
-        $wanted = [];
+        $there = $objects->keys();
+        $targets = [];
 
-        foreach (ObjectReferences::in($type->definition->fields, $content) as $reference) {
-            // An object may point at itself, also when it is new.
-            if ($reference->id->value !== $id->value || $reference->to->value !== $type->definition->name->value) {
-                $wanted[$reference->to->value][] = $reference;
-            }
+        foreach ($objects as $one) {
+            $targets[] = self::references($one)->targets();
         }
 
-        // One order for every write, so that two of them cannot wait for each other.
-        ksort($wanted, \SORT_STRING);
+        $wanted = new ObjectKeys()->with(...$targets)->without($there)->without($gone);
+
+        foreach ($this->order->of($wanted->types()) as $name) {
+            $there = $there->with(ObjectKeys::ofType($name, $this->targets->hold($name, $wanted->idsOf($name))));
+        }
+
         $findings = [];
 
-        foreach ($wanted as $references) {
-            $there = $this->targets->hold($references[0]->to, new ObjectIds(...array_map(static fn(ObjectReference $reference): ObjectId => $reference->id, $references)));
+        foreach ($objects as $one) {
+            $missing = [];
+            $references = iterator_to_array(self::references($one), false);
+            usort($references, static fn(ObjectReference $one, ObjectReference $other): int => $one->to->value <=> $other->to->value);
 
             foreach ($references as $reference) {
-                if (!$there->has($reference->id)) {
-                    $findings[] = new MappingError($reference->at, 'object.no_such_target', \sprintf('There is no object of the type "%s" with this id.', $reference->to->value), $reference->id->value);
+                if (!$there->has($reference->to, $reference->id)) {
+                    $missing[] = new MappingError($reference->at, 'object.no_such_target', \sprintf('There is no object of the type "%s" with this id.', $reference->to->value), $reference->id->value);
                 }
             }
+
+            $findings[] = new ObjectFinding(new ObjectKey($one->type->definition->name, $one->id), ErrorReport::of(...$missing));
         }
 
-        return ErrorReport::of(...$findings);
+        return new ObjectFindings(...$findings);
+    }
+
+    private static function references(ChangedObject $one): ObjectReferences
+    {
+        return ObjectReferences::in($one->type->definition->fields, $one->object()->content ?? throw new \LogicException('A deletion points at nothing.'));
     }
 }

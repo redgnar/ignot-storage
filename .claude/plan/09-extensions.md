@@ -125,7 +125,69 @@ One pull request for the whole stage.
 - **A migration looks for shared values once**, after the review. Each portion used to group the whole table again, which would have been more than an hour for a million duplicates on MariaDB. What is found stands in a temporary table of the connection, and the portions are read from it.
   A portion takes up to 0.5 s and is a transaction of its own. After a kill the search is made again, without those that are recorded already.
 - **A refused change gives the former definition back what it took**, after the review. Unique indexes of it are not dropped before nothing can refuse the change any more: in the moments without them, two writers could have stored the same value. Other indexes and the columns are made again.
+- **The temporary table can be gone while the process is there**, found by the second review: a run that watches gets a new connection when it loses one, and looked for the table on that. So the connection is asked each time whether it has it.
 - **Names in a query that no field can have** begin with `_`. Fields called `one`, `other` and `objects` broke the search for shared values, found by the review.
+
+### Block 2
+
+- **Deletions did not take their locks in the order of writes.** A deletion locked the object first and what points at it afterwards, a write its own object first and then its target. So a deletion could meet a write of an object that goes with it, and the database stopped one of them.
+  Nobody saw it, because that one was tried again, after a second on PostgreSQL. Now whoever points comes before what he points at, for everybody, and the types have one order that follows from their references.
+- **The counters of the changes were taken with each object.** With objects of several types they would have been taken in the order of the request, and held while the other objects were written. They are taken at the end now, by the names of the types, so a deletion holds others up for a shorter time too.
+- **The registry rows of new objects are written first, by their ids.** Two requests that make the same objects in opposite order would wait for each other otherwise.
+- **One lock of MariaDB was a lock on everything.** From 1000 ids on it makes a table of the list and locks every row it compares with it, and from about half of the objects of a type on it reads the whole table and waits for rows nobody named.
+  A single write with so many references had that too. Found by the measurement: a write of another object took 5 seconds and was refused, in two of eleven runs.
+- **The order cannot hold for everything.** Objects of one type that point at each other, and types that do, are still written one by one in the order of their references. Objects that somebody creates between the locks and the writing are locked late.
+  The next try answers those.
+- **An object that is put is out of reach for the deletions beside it.** It has the content that was sent. To take it along would throw away what the caller has just sent, and to clear it would change it behind his back. So a content that still points at something deleted is refused, also when it is the one the object has already.
+- **The statuses of a write alone do not fit several.** `410`, `412` and `404` say something about one address. Here the answer is `409` when only what is stored is in the way, and `422` as soon as one finding is about the request, so that whoever gets a `409` knows that looking again can help.
+- **Values have a limit too**: 100 000 in the request, and as many in the contents it replaces, deletes or clears. Small values take up to a hundred times their length in memory, so 4 MiB of them would not fit into a worker. One content still has at most 50 000, as alone.
+- **The 1000 count what is named, also when it does not change**, because it is locked and read all the same.
+- **References and files are looked for only when everything else is right**, as for a write alone. So a request can be refused twice, for different things.
+- **Unique values follow the order of the request**, because an index compares with every single statement: one that is given up is free for the writes after it. Two objects cannot swap theirs, which the final state would allow. To allow it, the values would have to go first and come again, in two statements for each object.
+  Two objects that want the same value make the request wrong (`422`). A holder that gives it up later does not (`409`), and the finding says so.
+- **Who has a value is looked up by the indexes there are**, not by the definition. Otherwise two objects of one request that share a value which only an unfinished change makes unique would end with `503` forever.
+- **What the index refuses is tried again first**, and only the third refusal is answered from the indexes. The second look finds all that is taken, and not only what the index met first. So a single write that an unfinished change refuses takes three tries.
+- **A reference that is cleared frees no value that somebody else could take in the same request**: whoever has the same value points at the deleted object too, and is refused for that.
+- **A file cannot move to another object in the same request.** It belongs to the first one that names it, and to nobody else afterwards.
+- **Saying which deletion is refused by what took 19 seconds for 1000 of them**, and 2 when the fields that point at a type are asked for once.
+- **Saving several objects knows nothing of HTTP**: `SaveObjects` checks and saves, `DeleteTogether` does what a deletion does to others, and `WriteObjects`, `DeleteObject` and the write of one object use both. Block 3 can too.
+
+- **Others wait little, so the limit stays at 1000.** In seconds, through the service with four workers, on a machine that others kept busy (`make test-scale`, `ThousandWritesTest`):
+
+  | 1000 objects in one request | PostgreSQL | MariaDB |
+  |---|---|---|
+  | created | 1.6 | 1.0 |
+  | changed | 4.1 | 2.3 |
+  | sent again | 2.2 | 1.1 |
+  | changed, with 88 entries of a list each | 8.8 | 4.9 |
+  | the same with 4 MiB | 10.2 | 9.5 |
+  | deleted one by one | 4.9 | 5.6 |
+  | one deleted that takes 999 along | 4.3 | 2.6 |
+  | 1000 deletions refused, each with what is in its way | 2.8 | 2.1 |
+  | **the longest write of another object of the type meanwhile** | **0.18** | **0.13** |
+
+  Only the counters hold up the whole type, and they are taken at the end.
+- **Whoever writes one of the objects of the request waits to its end**, and gets a `503` after 5 seconds. So does a definition that is to change. That happens with objects of about 100 values, not with small ones.
+- **A worker with 256 MB took 4 MiB with 1000 objects of 92 entries each**, twice in a row, and deleted them all.
+- **A request can point at more objects than a statement takes parameters**, found by the review: 70 000 targets of the type that is written were one list, and a `500` on PostgreSQL. They are locked in portions, in the same order.
+
+### Block 3
+
+- **The same deletion is that of one named object.** A request can delete several, and each has its own, with what it takes along. What is named itself never belongs to another one, also when that would have taken it along. An object that loses references to both belongs to both.
+- **It is always the last deletion of the object**, whether the object is still deleted or not. So whoever restored it alone can ask for the rest afterwards, and sending the request again changes nothing.
+- **Only what is below the object comes back.** An object in the middle does not bring back what it depends on, or what else went with that.
+- **The answer is `200` with a body, no longer `204`**: there was no place to name anything.
+- **What cannot come back and what is in the way are two things.** Erased, changed since, never kept: left out and named, with all that depends on it. A content that does not fit, a target that is not there, a value that is taken: nothing is restored.
+  Types without revisions are in the first group, or one of them would block the whole restoring for good.
+- **A deletion that is not known refuses `with=deleted`.** The object alone would be a part that looks like the whole. Without the parameter it is restored, and the answer says that it is not known.
+- **It is known when the last deletion that is remembered is the last revision without content.** So types from before the upgrade need nothing but the database migration, and an object deleted before it is told from one that took nothing along.
+- **Nothing is removed by an erasure.** What is remembered are ids, revision numbers and names of types. The registry and the changes keep the first two as well, and without them the answer could not say that something was erased.
+- **A migration must not be undone by a reference that comes back.** The former content is from before the migration. It is taken only when it is the present one but for the references, otherwise the object counts as changed.
+- **The contents have a limit of their own, 16 MiB together.** Unlike in a deletion they are all in the memory, and 1000 objects of 4 MiB would fit the other two limits.
+- **Two cleared references of one object come back in the reverse order only**, the last deletion first. The plan asked for an object that was not changed since, and the second deletion is a change.
+- **The group is computed before the locks**, because it says what to lock, and each revision is compared after them. When one is another, the answer is `503`: try again.
+- **`?restore=true` for an object that is not deleted is an ordinary write.** A refusal would have made the second of two identical requests fail.
+- **Measured with 1000 objects that are restored together** (`make test-scale`, through the service, on a shared development machine): 4.7 s on PostgreSQL and 4.1 s on MariaDB, about twice as long as their deletion. The longest write of another object of the type took 0.08 s meanwhile.
 
 ### Block 4
 

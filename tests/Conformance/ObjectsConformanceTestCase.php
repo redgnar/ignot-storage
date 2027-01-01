@@ -9,18 +9,30 @@ use App\Application\Access\Reader;
 use App\Application\Access\VisibleTypes;
 use App\Application\Files\ClaimFiles;
 use App\Application\Objects\CheckReferences;
+use App\Application\Objects\CheckValues;
 use App\Application\Objects\DeleteObject;
+use App\Application\Objects\DeleteTogether;
+use App\Application\Objects\FitRevision;
 use App\Application\Objects\GetVersionedType;
 use App\Application\Objects\ListObjects;
+use App\Application\Objects\LockingOrder;
+use App\Application\Objects\LockObjects;
+use App\Application\Objects\LookBackAtDeletion;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\Port\ObjectReader;
 use App\Application\Objects\Port\ReferenceTargets;
 use App\Application\Objects\Port\ValueHolders;
 use App\Application\Objects\ReadSelection;
+use App\Application\Objects\RestoredObject;
 use App\Application\Objects\RestoreRevision;
+use App\Application\Objects\RestoreTogether;
 use App\Application\Objects\SaveObject;
+use App\Application\Objects\SaveObjects;
 use App\Application\Objects\Selection\SelectionParser;
+use App\Application\Objects\UniqueChecks;
 use App\Application\Objects\WriteObject;
+use App\Application\Objects\WriteObjects;
+use App\Application\Objects\WrittenObjects;
 use App\Application\Types\ChangeType;
 use App\Application\Types\CheckTypes;
 use App\Application\Types\DefineType;
@@ -31,7 +43,9 @@ use App\Application\Types\ReferencedTypes;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Migrations\Document\MigrationDocuments;
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\Document\WritesDocuments;
 use App\Domain\Objects\ExpectedRevision;
+use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
@@ -41,10 +55,12 @@ use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Domain\Types\UniqueFields;
 use App\Domain\Types\Value\FoldedText;
 use App\Domain\Types\Value\TextValue;
 use App\Infrastructure\Persistence\DbalChangeReader;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
+use App\Infrastructure\Persistence\DbalDeletionMemory;
 use App\Infrastructure\Persistence\DbalFileReader;
 use App\Infrastructure\Persistence\DbalFileRepository;
 use App\Infrastructure\Persistence\DbalFormerOwnerReader;
@@ -58,6 +74,7 @@ use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalRevisionReader;
 use App\Infrastructure\Persistence\DbalTablesInspector;
 use App\Infrastructure\Persistence\DbalTypeIndexes;
+use App\Infrastructure\Persistence\DbalTypeLinkReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
 use App\Infrastructure\Persistence\DbalValueHolders;
@@ -67,6 +84,8 @@ use App\Infrastructure\Persistence\TypeTableNames;
 use App\Tests\Application\Access\Readers;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Schema\Name\OptionallyQualifiedName;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Clock\MockClock;
@@ -189,7 +208,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     {
         $names = array_map(static fn(OptionallyQualifiedName $name): string => $name->getUnqualifiedName()->getValue(), $this->connection->createSchemaManager()->introspectTableNames());
 
-        foreach (['v\d+_.+', 'v\d+', 'files', 'changes', 'migrated', 'owners', 'revisions', 'rejected', 'objects'] as $kind) {
+        foreach (['v\d+_.+', 'v\d+', 'deletions', 'files', 'changes', 'migrated', 'owners', 'revisions', 'rejected', 'objects'] as $kind) {
             foreach (array_filter($names, static fn(string $name): bool => preg_match(\sprintf('/^data_%s_%s$/D', $type->value, $kind), $name) === 1) as $table) {
                 $this->connection->executeStatement('DROP TABLE ' . $table);
             }
@@ -325,7 +344,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     }
 
     /** @param (callable(): void)|null $meanwhile what happens after the write found what is stored */
-    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, ?int $expected = null, ?ReferenceTargets $targets = null, ?ValueHolders $holders = null): bool
+    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, ?int $expected = null, ?ReferenceTargets $targets = null, ?ValueHolders $holders = null, bool $restore = false): bool
     {
         return new WriteObject(
             new GetType(new DbalTypeRepository($connection, new TypeDefinitionParser())),
@@ -333,7 +352,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             self::repository($connection),
             self::saveObject($connection, $targets, $holders),
             self::clock($time, $meanwhile),
-        )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $expected === null ? null : new ExpectedRevision($expected))->created;
+        )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $expected === null ? null : new ExpectedRevision($expected), $restore)->created;
     }
 
     /** @param (callable(): void)|null $meanwhile what happens after the object was found */
@@ -345,9 +364,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new GetType($types),
             new DbalWriteTransaction($connection, 1),
             $objects ?? self::repository($connection),
-            new DbalReferrerReader($connection, $types),
-            new DbalFormerOwnerReader($connection),
-            new DbalFileRepository($connection),
+            self::deleteTogether($connection, $objects),
             self::clock('14:00:00', $meanwhile),
         )(new TypeName($type), new ObjectId(self::id($number)), $erase, new CallerIdentity('jan'))->value;
     }
@@ -355,15 +372,30 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     /** @return int the revision the object is at afterwards */
     protected function restore(string $type, int $number, int $revision, string $caller, string $time): int
     {
-        return new RestoreRevision(
-            new GetVersionedType(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()))),
-            new DbalWriteTransaction($this->connection, 1),
-            self::repository($this->connection),
-            new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser())),
-            new DbalTypeRepository($this->connection, new TypeDefinitionParser()),
-            self::saveObject($this->connection),
-            new MockClock('2026-12-29 ' . $time . ' +01:00'),
-        )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;
+        return $this->restoring($type, $number, $revision, $caller, $time)->revision->value;
+    }
+
+    /** @param (callable(): void)|null $meanwhile what happens after the deletion was looked back at, and before the objects are locked */
+    protected function restoring(string $type, int $number, int $revision, string $caller = 'somebody', string $time = '16:00:00', bool $withDeleted = false, ?callable $meanwhile = null): RestoredObject
+    {
+        $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
+        $getType = new GetType($types);
+        $revisions = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), $types);
+        $memory = new DbalDeletionMemory($this->connection, $types);
+        $lookBack = new LookBackAtDeletion($getType, $meanwhile === null ? $memory : new HookedMemory($memory, $meanwhile(...)), $revisions);
+        $fit = new FitRevision($revisions, $types);
+        $objects = self::repository($this->connection);
+        $locks = new LockObjects($getType, $objects, new DbalReferenceTargets($this->connection), new LockingOrder(new DbalTypeLinkReader($this->connection)));
+        $together = new RestoreTogether($getType, $lookBack, $fit, $locks, $objects, self::saveObjects($this->connection), new CheckValues(new DbalValueHolders($this->connection)));
+
+        return new RestoreRevision(new GetVersionedType($getType), new DbalWriteTransaction($this->connection, 1), $objects, $fit, self::saveObject($this->connection), $together, $lookBack, new MockClock('2026-12-29 ' . $time . ' +01:00'))(
+            new TypeName($type),
+            new ObjectId(self::id($number)),
+            new RevisionNumber($revision),
+            new CallerIdentity($caller),
+            null,
+            $withDeleted,
+        );
     }
 
     protected function fileReader(): DbalFileReader
@@ -424,9 +456,78 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
 
     protected static function saveObject(Connection $connection, ?ReferenceTargets $targets = null, ?ValueHolders $holders = null): SaveObject
     {
+        return new SaveObject(self::saveObjects($connection, $targets), $holders ?? new DbalValueHolders($connection));
+    }
+
+    /** @return int how often the database found that two waited for each other */
+    protected function deadlocks(): int
+    {
+        $platform = $this->connection->getDatabasePlatform();
+
+        if ($platform instanceof PostgreSQLPlatform) {
+            // A connection reports what it met when it is idle, at most once a second.
+            usleep(1_500_000);
+            /** @var int|numeric-string $count */
+            $count = $this->connection->fetchOne('SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()');
+
+            return (int) $count;
+        }
+
+        if ($platform instanceof AbstractMySQLPlatform) {
+            /** @var array{Variable_name: string, Value: numeric-string} $row */
+            $row = $this->connection->fetchAssociative("SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'");
+
+            return (int) $row['Value'];
+        }
+
+        return 0;
+    }
+
+    /** As if the others had not committed yet when somebody looked. */
+    protected static function nobody(): ValueHolders
+    {
+        return new class implements ValueHolders {
+            public function checks(Type $type): UniqueChecks
+            {
+                return new UniqueChecks();
+            }
+
+            public function holder(Type $type, ObjectId $id, ObjectContent $content, UniqueFields $fields): ?ObjectId
+            {
+                return null;
+            }
+        };
+    }
+
+    private static function saveObjects(Connection $connection, ?ReferenceTargets $targets = null, ?ObjectRepository $objects = null): SaveObjects
+    {
         $files = new DbalFileRepository($connection);
 
-        return new SaveObject(self::repository($connection), new CheckReferences($targets ?? new DbalReferenceTargets($connection)), new ClaimFiles($files), $files, $holders ?? new DbalValueHolders($connection));
+        return new SaveObjects($objects ?? self::repository($connection), new CheckReferences($targets ?? new DbalReferenceTargets($connection), new LockingOrder(new DbalTypeLinkReader($connection))), new ClaimFiles($files), $files);
+    }
+
+    private static function deleteTogether(Connection $connection, ?ObjectRepository $objects = null): DeleteTogether
+    {
+        $types = new DbalTypeRepository($connection, new TypeDefinitionParser());
+        $getType = new GetType($types);
+        $objects ??= self::repository($connection);
+        $locks = new LockObjects($getType, $objects, new DbalReferenceTargets($connection), new LockingOrder(new DbalTypeLinkReader($connection)));
+
+        return new DeleteTogether($getType, $objects, new DbalReferrerReader($connection, $types), new DbalFormerOwnerReader($connection), new DbalFileRepository($connection), $locks, new DbalDeletionMemory($connection, $types));
+    }
+
+    /** @param (callable(): void)|null $meanwhile what happens after the objects were locked, and before they are read */
+    protected function writeTogether(Connection $connection, string $json, ?callable $meanwhile = null, string $caller = 'somebody', ?ObjectRepository $objects = null, ?ValueHolders $holders = null): WrittenObjects
+    {
+        return new WriteObjects(
+            new GetType(new DbalTypeRepository($connection, new TypeDefinitionParser())),
+            new DbalWriteTransaction($connection, 1),
+            $objects ?? self::repository($connection),
+            self::deleteTogether($connection, $objects),
+            self::saveObjects($connection, objects: $objects),
+            new CheckValues($holders ?? new DbalValueHolders($connection)),
+            self::clock('15:00:00', $meanwhile),
+        )(new WritesDocuments()->parse($json), new CallerIdentity($caller));
     }
 
     protected static function reader(Connection $connection, int $seconds = 5): DbalObjectReader

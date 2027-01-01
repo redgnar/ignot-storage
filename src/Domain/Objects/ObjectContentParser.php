@@ -38,8 +38,6 @@ final class ObjectContentParser
     /** @throws ObjectNotValid with everything that is wrong */
     public static function parse(Fields $fields, string $json): ObjectContent
     {
-        $parser = new self(true);
-
         if (self::countValues($json) > ObjectContent::MAX_VALUES) {
             throw new ObjectNotValid(ErrorReport::of(
                 new MappingError(JsonPointer::root(), 'object.too_many_values', \sprintf('A document has at most %d values.', ObjectContent::MAX_VALUES)),
@@ -47,7 +45,25 @@ final class ObjectContentParser
         }
 
         try {
-            $values = $parser->values($fields, JsonNode::of(Source::json($json)));
+            $document = JsonNode::of(Source::json($json));
+        } catch (MappingFailed $refusal) {
+            throw new ObjectNotValid($refusal->report());
+        }
+
+        return self::read($fields, $document);
+    }
+
+    /**
+     * As parse(), for a document that is decoded already and not too large.
+     *
+     * @throws ObjectNotValid
+     */
+    public static function read(Fields $fields, JsonNode $document): ObjectContent
+    {
+        $parser = new self(true);
+
+        try {
+            $values = $parser->values($fields, $document);
         } catch (MappingFailed $refusal) {
             throw new ObjectNotValid($refusal->report());
         }
@@ -170,7 +186,7 @@ final class ObjectContentParser
     }
 
     /** Before they are decoded, because small ones take a hundred times their length. */
-    private static function countValues(string $json): int
+    public static function countValues(string $json): int
     {
         // Texts may hold any of these characters. Without the escaped quotes, each text ends at the next quote.
         $structure = preg_replace('/"[^"]*+"?/', '', strtr($json, ['\\\\' => '', '\\"' => ''])) ?? $json;

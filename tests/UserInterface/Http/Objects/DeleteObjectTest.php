@@ -48,7 +48,7 @@ final class DeleteObjectTest extends ApiTestCase
         $restored = $this->send('POST', self::PAGE . '/revisions/1/restore', caller: 'anna');
 
         // THEN
-        self::assertSame([204, '3'], [$restored->getStatusCode(), $restored->headers->get('Object-Revision')]);
+        self::assertSame([200, '{"not_restored":[]}', '3'], [$restored->getStatusCode(), $restored->getContent(), $restored->headers->get('Object-Revision')]);
         self::assertSame(['title' => 'a'], self::json($this->send('GET', self::PAGE))['content']);
     }
 
@@ -62,6 +62,84 @@ final class DeleteObjectTest extends ApiTestCase
         self::assertProblem(409, [], $this->send('POST', self::PAGE . '/revisions/1/restore', caller: 'anna'));
         self::assertNull(self::json($this->send('GET', self::PAGE . '/revisions/1'))['content']);
         self::assertSame([['operation' => 'erase'], ['operation' => 'create']], $this->listed(self::PAGE . '/audit', 'entries', 'operation'));
+    }
+
+    public function testWhatWentWithAnObjectIsNamedOrComesBackWithIt(): void
+    {
+        // GIVEN
+        $line = '{"name": "line", "description": "A line.", "versioned": true, "erasable": true, "fields": [{"name": "page", "kind": "reference", "to": "page", "on_delete": "cascade", "required": true, "classification": "public", "description": "A page."}, {"name": "number", "kind": "integer", "filterable": true, "classification": "public", "description": "A number."}], "unique": [["number"]]}';
+        self::assertSame(201, $this->send('POST', '/types', $line)->getStatusCode());
+        $ids = ['0195c1a2-7b3e-7f10-9c44-000000000011', '0195c1a2-7b3e-7f10-9c44-000000000012'];
+
+        foreach ($ids as $number => $id) {
+            $this->send('PUT', '/objects/line/' . $id, \sprintf('{"page": "%s", "number": %d}', self::ID, $number), caller: 'anna');
+        }
+
+        $this->send('DELETE', self::PAGE, caller: 'jan');
+
+        // WHEN
+        $alone = self::json($this->send('POST', self::PAGE . '/revisions/1/restore', caller: 'anna'));
+
+        // THEN
+        self::assertSame(['not_restored' => [['type' => 'line', 'ids' => $ids, 'code' => 'restore.not_asked', 'message' => 'They were deleted with it, and "with=deleted" brings them back.']]], $alone);
+
+        // WHEN
+        $other = '0195c1a2-7b3e-7f10-9c44-000000000013';
+        $this->send('PUT', '/objects/line/' . $other, \sprintf('{"page": "%s", "number": 1}', self::ID), caller: 'anna');
+        $refused = $this->send('POST', self::PAGE . '/revisions/1/restore?with=deleted', caller: 'anna');
+        $this->send('DELETE', '/objects/line/' . $other, caller: 'anna');
+        $restored = $this->send('POST', self::PAGE . '/revisions/1/restore?with=deleted', caller: 'anna');
+
+        // THEN
+        self::assertProblem(409, [['type' => 'line', 'id' => $ids[1], 'pointer' => '/number', 'ids' => [$other], 'code' => 'object.value_taken']], $refused);
+        self::assertSame([200, '{"not_restored":[]}', '3'], [$restored->getStatusCode(), $restored->getContent(), $restored->headers->get('Object-Revision')]);
+        self::assertSame(200, $this->send('GET', '/objects/line/' . $ids[1])->getStatusCode());
+    }
+
+    public function testADeletionFromBeforeTheUpgradeIsNotUndoneByHalf(): void
+    {
+        // GIVEN
+        $this->send('DELETE', self::PAGE, caller: 'jan');
+        $connection = self::getContainer()->get(Connection::class);
+        self::assertInstanceOf(Connection::class, $connection);
+        $connection->executeStatement('DELETE FROM data_page_deletions');
+
+        // WHEN
+        $with = $this->send('POST', self::PAGE . '/revisions/1/restore?with=deleted', caller: 'anna');
+        $alone = self::json($this->send('POST', self::PAGE . '/revisions/1/restore', caller: 'anna'));
+
+        // THEN
+        self::assertProblem(409, [], $with);
+        self::assertIsArray($alone['not_restored']);
+        self::assertSame([['code' => 'restore.not_known']], array_map(static fn(mixed $one): array => array_diff_key((array) $one, ['message' => true]), $alone['not_restored']));
+    }
+
+    public function testAWriteBringsADeletedObjectBackWhenItSaysSo(): void
+    {
+        // GIVEN
+        $this->send('DELETE', self::PAGE, caller: 'jan');
+        $this->send('DELETE', self::NOTE, caller: 'jan');
+
+        // WHEN
+        $wrong = $this->send('PUT', self::PAGE . '?restore=true', '{"title": "b"}', caller: 'anna', headers: ['Expected-Revision' => '1']);
+        $restored = $this->send('PUT', self::PAGE . '?restore=true', '{"title": "b"}', caller: 'anna', headers: ['Expected-Revision' => '2']);
+        $again = $this->send('PUT', self::PAGE . '?restore=true', '{"title": "b"}', caller: 'anna', headers: ['Expected-Revision' => '2']);
+
+        // THEN
+        self::assertProblem(412, [], $wrong);
+        self::assertSame([204, '3', 204, '3'], [$restored->getStatusCode(), $restored->headers->get('Object-Revision'), $again->getStatusCode(), $again->headers->get('Object-Revision')]);
+        self::assertSame([['operation' => 'restore'], ['operation' => 'delete'], ['operation' => 'create']], $this->listed(self::PAGE . '/audit', 'entries', 'operation'));
+        self::assertSame([['restored_from' => null]], \array_slice($this->listed(self::PAGE . '/revisions', 'revisions', 'restored_from'), 0, 1));
+        self::assertProblem(410, [], $this->send('PUT', self::NOTE . '?restore=true', '{}', caller: 'anna'));
+        self::assertSame(201, $this->send('PUT', '/objects/page/0195c1a2-7b3e-7f10-9c44-000000000008?restore=true', '{}', caller: 'anna')->getStatusCode());
+        self::assertProblem(400, [['parameter' => 'restore', 'code' => 'query.not_valid']], $this->send('PUT', self::PAGE . '?restore=', '{}', caller: 'anna'));
+        self::assertProblem(400, [['parameter' => 'erase', 'code' => 'query.unknown_parameter']], $this->send('PUT', self::PAGE . '?erase=true', '{}', caller: 'anna'));
+
+        // WHEN
+        $this->send('DELETE', self::PAGE . '?erase=true', caller: 'jan');
+
+        // THEN
+        self::assertProblem(410, [], $this->send('PUT', self::PAGE . '?restore=true', '{"title": "b"}', caller: 'anna'));
     }
 
     public function testWhatPointsAtTheObjectIsNamed(): void

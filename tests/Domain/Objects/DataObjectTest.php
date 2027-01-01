@@ -196,6 +196,60 @@ final class DataObjectTest extends ObjectsTestCase
         self::assertEquals([new ObjectRestored($ewa, self::names('integer'), new RevisionNumber(1), true)], self::events($object));
     }
 
+    public function testAWriteThatMayRestoreBringsADeletedObjectBack(): void
+    {
+        // GIVEN
+        $object = self::deleted();
+
+        // WHEN
+        $object->change(self::content('{"integer": 7}'), $ewa = self::by('ewa'), new ExpectedRevision(2), restore: true);
+
+        // THEN
+        self::assertSame([3, '{"integer":7}'], [$object->revision->value, $object->content?->toJson()]);
+        self::assertEquals([new ObjectRestored($ewa, self::names('integer'), null, true)], self::events($object));
+        self::assertFalse($object->isNew());
+
+        // WHEN
+        $object->change(self::content('{"integer": 8}'), $ewa, restore: true);
+
+        // THEN
+        self::assertEquals([new ObjectChanged($ewa, self::names('integer'))], self::events($object));
+    }
+
+    public function testAWriteThatMayRestoreCanExpectNothing(): void
+    {
+        // GIVEN
+        $object = self::deleted();
+
+        // WHEN
+        $object->change(self::content('{"integer": 7}'), self::by('ewa'), restore: true);
+
+        // THEN
+        self::assertSame(3, $object->revision->value);
+    }
+
+    public function testAWriteThatMayRestoreExpectsTheRevisionOfTheDeletion(): void
+    {
+        // THEN
+        $this->expectException(UnexpectedRevision::class);
+
+        // WHEN
+        self::deleted()->change(self::content('{"integer": 7}'), self::by('ewa'), new ExpectedRevision(1), restore: true);
+    }
+
+    public function testNoWriteBringsAnErasedObjectBack(): void
+    {
+        // GIVEN
+        $object = self::deleted();
+        $object->erase(self::by('jan'));
+
+        // THEN
+        $this->expectException(ObjectIsDeleted::class);
+
+        // WHEN
+        $object->change(self::content('{"integer": 7}'), self::by('ewa'), restore: true);
+    }
+
     public function testARevisionWithoutContentIsNotRestored(): void
     {
         // GIVEN

@@ -11,6 +11,8 @@ use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\UniqueFields;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\AbstractPlatform;
 
 final class TypeTableNames
 {
@@ -21,12 +23,18 @@ final class TypeTableNames
     public const string FOLDED = '_folded_';
 
     /** What the tables of all versions of a type end with. */
-    public const array SHARED = ['objects', 'changes', 'revisions', 'migrated', 'owners', 'files', 'rejected'];
+    public const array SHARED = ['objects', 'changes', 'revisions', 'migrated', 'owners', 'files', 'rejected', 'deletions'];
 
     /** One row for each object, whatever version its type is in. */
     public static function objects(TypeName $type): string
     {
         return \sprintf('data_%s_objects', $type->value);
+    }
+
+    /** As objects(), to lock some of them by their ids: MariaDB also locks the rows it passes on a way of its own. */
+    public static function lockable(TypeName $type, AbstractPlatform $platform): string
+    {
+        return self::objects($type) . ($platform instanceof AbstractMySQLPlatform ? ' FORCE INDEX (PRIMARY)' : '');
     }
 
     public static function changes(TypeName $type): string
@@ -49,6 +57,12 @@ final class TypeTableNames
     public static function owners(TypeName $type): string
     {
         return \sprintf('data_%s_owners', $type->value);
+    }
+
+    /** What each deletion changed: the objects that went, and those that lost a reference. */
+    public static function deletions(TypeName $type): string
+    {
+        return \sprintf('data_%s_deletions', $type->value);
     }
 
     public static function hasOwners(MajorVersion $major): bool

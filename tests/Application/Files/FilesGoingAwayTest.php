@@ -36,7 +36,6 @@ use App\Tests\Application\Files\Fake\InMemoryStorage;
 use App\Tests\Application\Files\Fake\PathInspector;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
-use App\Tests\Application\Objects\Fake\NoFormerOwners;
 use App\Tests\Application\Types\Fake\InMemoryCatalogue;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
 use App\Tests\Domain\Types\DefinitionTestCase;
@@ -269,7 +268,7 @@ final class FilesGoingAwayTest extends DefinitionTestCase
             /** @param \Closure(): void $beforeTheSecond */
             public function __construct(private readonly \Closure $beforeTheSecond) {}
 
-            public function run(callable $work, ?TypeName $type = null): mixed
+            public function run(callable $work, TypeName ...$types): mixed
             {
                 if (++$this->runs === 2) {
                     ($this->beforeTheSecond)();
@@ -455,7 +454,7 @@ final class FilesGoingAwayTest extends DefinitionTestCase
 
     private function delete(string $type, bool $erase): void
     {
-        new DeleteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects, new NoFormerOwners(), $this->files, $this->clock)(new TypeName($type), new ObjectId(self::id(1)), $erase, new CallerIdentity('anna'));
+        new DeleteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects->deleting($this->types, $this->files), $this->clock)(new TypeName($type), new ObjectId(self::id(1)), $erase, new CallerIdentity('anna'));
     }
 
     private function type(string $name): Type

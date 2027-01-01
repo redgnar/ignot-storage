@@ -4,19 +4,18 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
-use App\Application\Files\ClaimFiles;
 use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Port\ValueHolders;
-use App\Domain\Files\FileRepository;
+use App\Domain\Objects\ChangedObject;
+use App\Domain\Objects\ChangedObjects;
 use App\Domain\Objects\DataObject;
-use App\Domain\Objects\ObjectContentParser;
-use App\Domain\Objects\ObjectRepository;
+use App\Domain\Objects\ObjectKey;
 use App\Domain\Types\Type;
 use Ingot\Error\ErrorReport;
 
 final readonly class SaveObject
 {
-    public function __construct(private ObjectRepository $objects, private CheckReferences $checkReferences, private ClaimFiles $claimFiles, private FileRepository $files, private ValueHolders $holders) {}
+    public function __construct(private SaveObjects $saveObjects, private ValueHolders $holders) {}
 
     /**
      * @return ErrorReport what its content names and cannot have; then nothing was written
@@ -25,32 +24,19 @@ final readonly class SaveObject
      */
     public function __invoke(Type $type, DataObject $object): ErrorReport
     {
-        if ($object->content === null) {
-            throw new \LogicException('A deletion is not saved here.');
-        }
+        $written = new ChangedObjects(ChangedObject::of($type, $object));
+        $checked = $this->saveObjects->check($written);
 
-        $references = ($this->checkReferences)($type, $object->id, $object->content);
-        $claim = ($this->claimFiles)($type, $object->id, $object->content);
-        $findings = ErrorReport::of(...\array_slice([...$references->errors, ...$claim->findings->errors], 0, ObjectContentParser::MAX_FINDINGS));
-
-        if ($findings->isEmpty()) {
-            $taken = $this->holders->of($type, $object->id, $object->content);
+        if ($checked->findings->areNone()) {
+            $taken = TakenValues::find($this->holders, $type, $object->id, $object->content ?? throw new \LogicException('A deletion is not saved here.'), UniqueChecks::of($type->definition));
 
             if (\count($taken) > 0) {
-                throw ValueTaken::by($taken, $object->id);
+                throw ValueTaken::by($taken, new ObjectKey($type->definition->name, $object->id));
             }
 
-            // Without revisions nothing can bring back a file that is not named any more.
-            if (!$type->definition->versioned && $type->definition->fields->haveFiles()) {
-                $this->files->remove($type, $this->files->named($type, $object->id)->without($claim->named), $object->changed->at);
-            }
-
-            $this->objects->save($type, $object);
-
-            // Only now is there an object they can belong to.
-            $this->files->give($type, $claim->new, $object->id);
+            $this->saveObjects->save($checked, $written);
         }
 
-        return $findings;
+        return $checked->findings->of($type->definition->name, $object->id);
     }
 }

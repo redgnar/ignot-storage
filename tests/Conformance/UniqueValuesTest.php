@@ -7,14 +7,11 @@ namespace App\Tests\Conformance;
 use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Port\ValueHolders;
-use App\Application\Objects\TakenValues;
 use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\DataObject;
-use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
-use App\Domain\Types\Type;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
@@ -205,7 +202,8 @@ final class UniqueValuesTest extends ObjectsConformanceTestCase
 
         // THEN
         $isAlone = $this->connection->getDatabasePlatform() instanceof SQLitePlatform;
-        self::assertSame([[!$isAlone], $isAlone ? null : ['/number 2']], [$written, $refusal]);
+        // It writes again with each attempt, and cannot any more.
+        self::assertSame([!$isAlone, $isAlone ? null : ['/number 2']], [$written[0], $refusal]);
         $other->close();
     }
 
@@ -297,16 +295,5 @@ final class UniqueValuesTest extends ObjectsConformanceTestCase
 
             return $found;
         }
-    }
-
-    /** As if the others had not committed yet when somebody looked. */
-    private static function nobody(): ValueHolders
-    {
-        return new class implements ValueHolders {
-            public function of(Type $type, ObjectId $id, ObjectContent $content): TakenValues
-            {
-                return new TakenValues();
-            }
-        };
     }
 }

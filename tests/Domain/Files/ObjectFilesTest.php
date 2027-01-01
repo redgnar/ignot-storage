@@ -23,6 +23,7 @@ final class ObjectFilesTest extends DefinitionTestCase
             $file('scan'),
             $file('empty'),
             self::field(['name' => 'cover', 'kind' => 'structure', 'fields' => [self::field([]), $file('photo')]]),
+            self::field(['name' => 'back', 'kind' => 'structure', 'fields' => [$file('photo')]]),
             self::field(['name' => 'items', 'kind' => 'list', 'of' => ['kind' => 'structure', 'fields' => [self::field([]), $file('photo')]]]),
             self::field(['name' => 'pages', 'kind' => 'list', 'of' => ['kind' => 'file']]),
             self::field(['name' => 'tags', 'kind' => 'list', 'of' => ['kind' => 'text']]),
