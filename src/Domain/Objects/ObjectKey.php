@@ -17,8 +17,13 @@ final readonly class ObjectKey
     public static function ownerIn(Fields $fields, ObjectContent $content): ?self
     {
         $field = $fields->owner();
-        $owner = $field === null ? null : $content->valueOf($field->name);
 
-        return $field !== null && $owner instanceof ReferenceValue ? new self($field->to, $owner->id) : null;
+        if ($field === null) {
+            return null;
+        }
+
+        $owner = $content->valueOf($field->name);
+
+        return $owner instanceof ReferenceValue ? new self($field->to, $owner->id) : null;
     }
 }

@@ -216,6 +216,18 @@ final class DataObjectTest extends ObjectsTestCase
         self::assertEquals([new ObjectChanged($ewa, self::names('integer'))], self::events($object));
     }
 
+    public function testAWriteThatMayRestoreCanExpectNothing(): void
+    {
+        // GIVEN
+        $object = self::deleted();
+
+        // WHEN
+        $object->change(self::content('{"integer": 7}'), self::by('ewa'), restore: true);
+
+        // THEN
+        self::assertSame(3, $object->revision->value);
+    }
+
     public function testAWriteThatMayRestoreExpectsTheRevisionOfTheDeletion(): void
     {
         // THEN

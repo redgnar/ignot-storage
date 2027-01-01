@@ -49,23 +49,19 @@ final class DataObject
      */
     public function change(ObjectContent $content, Authorship $authorship, ?ExpectedRevision $expected = null, bool $restore = false): void
     {
-        if ($this->content === null) {
-            if (!$restore || $this->erased) {
-                throw ObjectIsDeleted::of($this->id);
-            }
+        $wasDeleted = $this->content === null;
 
-            $expected?->check($this->revision);
-            $this->events[] = new ObjectRestored($authorship, $this->replaceContent($content, $authorship), null, true);
-
-            return;
+        if ($wasDeleted && (!$restore || $this->erased)) {
+            throw ObjectIsDeleted::of($this->id);
         }
 
-        if ($this->content->equals($content)) {
+        if ($this->content?->equals($content) === true) {
             return;
         }
 
         $expected?->check($this->revision);
-        $this->events[] = new ObjectChanged($authorship, $this->replaceContent($content, $authorship));
+        $fields = $this->replaceContent($content, $authorship);
+        $this->events[] = $wasDeleted ? new ObjectRestored($authorship, $fields, null, true) : new ObjectChanged($authorship, $fields);
     }
 
     /**
