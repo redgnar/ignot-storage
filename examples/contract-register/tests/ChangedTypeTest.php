@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ContractRegister\Tests;
 
 use ContractRegister\Kernel;
+use ContractRegister\Register\GeneratedRegister;
 use ContractRegister\Store\Filter;
 use ContractRegister\Store\ObjectType;
 use ContractRegister\Store\ReadingProfile;
@@ -226,7 +227,18 @@ final class ChangedTypeTest extends TestCase
 
         // THEN
         self::assertStringContainsString('9 types are defined', $types);
-        self::assertMatchesRegularExpression('/[1-9]\d objects are new/', $objects);
+        self::assertMatchesRegularExpression('/\d+ objects are there/', $objects);
+        $contracts = [];
+
+        foreach (new GeneratedRegister(130, 1)->batches() as $batch) {
+            foreach ($batch as $one) {
+                if ($one->type === ObjectType::Contract) {
+                    $contracts[] = $one->id->value;
+                }
+            }
+        }
+
+        self::assertCount(\count($contracts), self::$reader->some(ObjectType::Contract, $contracts, 'runs_until'));
     }
 
     /** The lists, a card and its history, as they are asked for from before the change too. */

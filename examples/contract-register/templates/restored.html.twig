@@ -1,0 +1,31 @@
+{% extends 'base.html.twig' %}
+{% import 'macros.html.twig' as show %}
+{% set why = {
+    'restore.not_asked': 'were deleted along with it, and are still deleted',
+    'restore.reference_not_asked': 'named it, and do not name it any more',
+    'restore.erased': 'were erased since',
+    'restore.changed_since': 'were changed since, and are left as they are',
+    'restore.nothing_kept': 'are of a sort of which nothing is kept',
+    'restore.without_owner': 'belong to something that did not come back',
+} %}
+{% block title %}{{ subject.name }} is restored{% endblock %}
+{% block main %}
+    <h1>{{ subject.name }} is restored</h1>
+    <div class="notice" role="alert">
+        <p>Not everything is as it was before the deletion:</p>
+        <ul>
+        {% for one in restored.leftOut %}
+            <li>{% if one.type %}{{ show.words(one.type.value)|capitalize }}, {{ one.ids|length }}: {{ why[one.code] ?? one.code }}.
+                {% for id, name in names[loop.index0] %}{% if one.type.value in ['counterparty', 'contract'] %}<a href="{{ path(one.type.value, {id: id}) }}">{{ name }}</a>{% else %}{{ name }}{% endif %}{{ loop.last ? '' : ', ' }}{% endfor %}
+            {% else %}It is not known what else was deleted or changed along with it.{% endif %}</li>
+        {% endfor %}
+        </ul>
+    </div>
+    {% if restored.leftOut|filter(one => one.canFollow) is not empty %}
+        <form method="post" action="{{ path('restore', {section: subject.section.value, id: subject.id, number: restored.revision}) }}">
+            <input type="hidden" name="revision" value="{{ restored.revision }}">
+            <button name="with" value="deleted">Bring back what can come back</button>
+        </form>
+    {% endif %}
+    <p><a href="{{ path(subject.section.type.value, {id: subject.id}) }}">What it is now</a></p>
+{% endblock %}

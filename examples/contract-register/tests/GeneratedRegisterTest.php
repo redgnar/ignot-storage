@@ -37,6 +37,24 @@ final class GeneratedRegisterTest extends TestCase
         self::assertEquals($small, array_intersect_key($large, $small));
     }
 
+    public function testOneCounterpartyCanHaveManyMoreContracts(): void
+    {
+        // GIVEN
+        $without = self::objects(20, 1);
+
+        // WHEN
+        $with = self::objects(20, 1, 1002);
+
+        // THEN
+        self::assertEquals($without, array_intersect_key($with, $without));
+        $more = array_diff_key($with, $without);
+        self::assertCount(1002, $more);
+        self::assertSame([ObjectType::Contract->value . ' ' . array_find_key($with, static fn(NewObject $one): bool => $one->type === ObjectType::Counterparty)], array_values(array_unique(array_map(
+            static fn(NewObject $one): string => $one->type->value . ' ' . (\is_string($one->content['counterparty'] ?? null) ? $one->content['counterparty'] : ''),
+            $more,
+        ))));
+    }
+
     public function testEveryTypeHasObjects(): void
     {
         // WHEN
@@ -114,11 +132,11 @@ final class GeneratedRegisterTest extends TestCase
     }
 
     /** @return array<string, NewObject> */
-    private static function objects(int $counterparties, int $seed): array
+    private static function objects(int $counterparties, int $seed, int $largest = 0): array
     {
         $objects = [];
 
-        foreach (new GeneratedRegister($counterparties, $seed)->batches() as $batch) {
+        foreach (new GeneratedRegister($counterparties, $seed, $largest)->batches() as $batch) {
             foreach ($batch as $object) {
                 self::assertArrayNotHasKey($object->id->value, $objects);
                 $objects[$object->id->value] = $object;

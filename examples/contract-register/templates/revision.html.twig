@@ -26,9 +26,10 @@
         {% if revision.revision != subject.revision and reader.chosen.profile.showsEverything and (not other_fields or revision.hasMigrated) %}
             <form method="post">
                 <input type="hidden" name="revision" value="{{ subject.revision }}">
-                <button>Restore this revision</button>
+                {% if not subject.current %}<button name="with" value="deleted">Restore it with all that was deleted along</button>{% endif %}
+                <button>Restore this revision{{ subject.current ? '' : ' alone' }}</button>
             </form>
-            <p class="empty">It becomes the newest revision, and none is lost.{% if not subject.current %} What was deleted along with it, such as addresses, does not come back with it.{% endif %}</p>
+            <p class="empty">It becomes the newest revision, and none is lost.</p>
         {% endif %}
     {% endif %}
 {% endblock %}

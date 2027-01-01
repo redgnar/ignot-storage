@@ -35,6 +35,12 @@ final readonly class Filter
         return $value === '' ? $this : $this->with(\sprintf('%s >= %s and %1$s < %s', $field, self::quoted($value), self::quoted($value . self::LAST_CHARACTER)));
     }
 
+    /** Whatever the case and the accents of both. */
+    public function contains(string $field, string $value): self
+    {
+        return $value === '' ? $this : $this->with($field . ' contains ' . self::quoted($value));
+    }
+
     /** @param non-empty-list<string> $values */
     public function in(string $field, array $values): self
     {

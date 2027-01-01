@@ -6,7 +6,7 @@
     {% if reader.chosen.profile.showsEverything %}<p><a href="{{ path('new', {section: 'counterparties'}) }}">New counterparty</a></p>{% endif %}
     <form>
         {% if parameters.get('sort') %}<input type="hidden" name="sort" value="{{ parameters.get('sort') }}">{% endif %}
-        {% if shown.comparable('name') %}<label>Name begins with <input name="name" value="{{ parameters.get('name') }}"></label>{% endif %}
+        {% if shown.searchable('name') %}<label>Part of the name <input name="name" value="{{ parameters.get('name') }}"></label>{% endif %}
         {{ show.choice('kind', 'Kind', {person: 'person', company: 'company'}, parameters.get('kind')) }}
         {{ show.choice('unit', 'Unit', units, parameters.get('unit')) }}
         <label>Tag <input name="tag" value="{{ parameters.get('tag') }}"></label>
@@ -24,7 +24,7 @@
                 <td>{% for tag in one.content.tags %}<span class="tag">{{ tag }}</span> {% endfor %}</td>
             </tr>
         {% else %}
-            <tr><td colspan="5" class="empty">None.{% if parameters.get('name') %} The letters have to be in the same case: “Now” finds Nowak, “now” does not.{% endif %}</td></tr>
+            <tr><td colspan="5" class="empty">None.</td></tr>
         {% endfor %}
         </tbody>
     </table></div>
