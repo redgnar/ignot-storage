@@ -127,6 +127,28 @@ final class ChangeSearchTest extends ObjectsConformanceTestCase
         self::assertGreaterThan(10, \count($versions));
     }
 
+    public function testWhatASwitchOffLeftBehindIsNotTakenForTheTexts(): void
+    {
+        // GIVEN
+        $this->define('unit', self::fields(true));
+        $this->store(1, 'Łódź');
+        $columns = ['data_unit_v1' => 'name', 'data_unit_v1_place' => 'city', 'data_unit_v1_words' => 'value', 'data_unit_v1_parts' => 'note'];
+        $this->changeType(self::definition(false));
+
+        foreach ($columns as $table => $column) {
+            $this->connection->executeStatement(\sprintf('ALTER TABLE %s ADD COLUMN _folded_%s TEXT', $table, $column));
+            $this->connection->executeStatement(\sprintf("UPDATE %s SET _folded_%s = 'lodz'", $table, $column));
+        }
+
+        $this->store(1, 'Żółw');
+
+        // WHEN
+        $this->changeType(self::definition(true));
+
+        // THEN
+        self::assertSame([[], [1]], [$this->found("name contains 'lodz'"), $this->found(\sprintf(self::EVERYWHERE, 'zolw'))]);
+    }
+
     public function testObjectsAreWrittenBesideEveryStep(): void
     {
         // GIVEN
