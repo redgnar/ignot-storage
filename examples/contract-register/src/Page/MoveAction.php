@@ -32,7 +32,14 @@ final readonly class MoveAction
         $unit = $request->request->getString('unit');
         $contact = $request->request->getString('contact');
         $counterparty = $this->store->one(ObjectType::Counterparty, $id, '*');
-        $reasons = $this->reasonsAgainst($counterparty, $request->request->getInt('revision'), $unit, $contact);
+        $revision = $request->request->getInt('revision');
+
+        // The form was sent twice.
+        if ($revision !== $counterparty->revision && $unit === $counterparty->text('unit') && $contact === $counterparty->text('contact')) {
+            return $this->card($id);
+        }
+
+        $reasons = $this->reasonsAgainst($counterparty, $revision, $unit, $contact);
 
         if ($reasons !== []) {
             return $this->page->show($counterparty, $unit, $contact, $reasons, status: Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -45,9 +52,18 @@ final readonly class MoveAction
                 $moved += $contracts;
             }
         } catch (StoreRefused|BeingChanged|TransportExceptionInterface $refusal) {
-            return $this->page->show($this->store->one(ObjectType::Counterparty, $id, '*'), $unit, $contact, self::said($refusal), $moved, Response::HTTP_CONFLICT);
+            try {
+                return $this->page->show($this->store->one(ObjectType::Counterparty, $id, '*'), $unit, $contact, self::said($refusal), $moved, Response::HTTP_CONFLICT);
+            } catch (StoreRefused|TransportExceptionInterface) {
+                return $this->page->showWithoutTheStore($counterparty, $moved);
+            }
         }
 
+        return $this->card($id);
+    }
+
+    private function card(string $id): Response
+    {
         return new RedirectResponse($this->urls->generate('counterparty', ['id' => $id]), Response::HTTP_SEE_OTHER);
     }
 

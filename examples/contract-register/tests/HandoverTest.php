@@ -51,6 +51,8 @@ final class HandoverTest extends TestCase
     protected function setUp(): void
     {
         FailingWrites::$writes = FailingWrites::$failing = 0;
+        FailingWrites::$meanwhile = null;
+        FailingWrites::$isStoreAway = false;
     }
 
     /** At a thousand the counterparty does not fit into the request with the last contracts. */
@@ -107,6 +109,58 @@ final class HandoverTest extends TestCase
         self::assertSame(303, $again->getStatusCode());
         self::assertSame([0, 1001], [self::contractsOf($id, $from->id), self::contractsOf($id, $to->id)]);
         self::assertSame($to->id, self::reader()->one(ObjectType::Counterparty, $id, 'unit')->text('unit'));
+    }
+
+    public function testWhatHasGoneIsSaidAlsoWhenTheStoreGoesAway(): void
+    {
+        // GIVEN
+        [$from, $to] = self::$units;
+        $id = self::counterparty(1001, $from->id);
+        FailingWrites::$meanwhile = static fn(): bool => FailingWrites::$isStoreAway = FailingWrites::$writes === 2;
+
+        // WHEN
+        $answer = self::send($id, ['unit' => $to->id, 'revision' => '1']);
+
+        // THEN
+        self::assertSame(503, $answer->getStatusCode());
+        self::assertStringContainsString('gone to the new unit for certain: 1000.', (string) $answer->getContent());
+        self::assertSame([1, 1000], [self::contractsOf($id, $from->id), self::contractsOf($id, $to->id)]);
+    }
+
+    public function testAContractThatSomebodyChangesMeanwhileIsNotWrittenOver(): void
+    {
+        // GIVEN
+        [$from, $to] = self::$units;
+        $id = self::counterparty(0, $from->id);
+        $contract = self::contracts($id, $from->id, 2)[0];
+        FailingWrites::$meanwhile = static function () use ($contract): void {
+            $theirs = ['subject' => 'Theirs'] + self::reader()->one(ObjectType::Contract, $contract, '*')->content;
+            self::http()->request('PUT', '/objects/contract/' . $contract, ['json' => $theirs, 'headers' => ['Caller-Identity' => 'somebody']])->getHeaders();
+        };
+
+        // WHEN
+        $answer = self::send($id, ['unit' => $to->id, 'revision' => '1']);
+
+        // THEN
+        self::assertSame(409, $answer->getStatusCode());
+        self::assertStringContainsString('Somebody changed it, or one of the contracts, meanwhile.', (string) $answer->getContent());
+        self::assertSame(['Theirs', $from->id], [self::reader()->one(ObjectType::Contract, $contract, '*')->text('subject'), self::reader()->one(ObjectType::Contract, $contract, '*')->text('unit')]);
+        self::assertSame([2, 0], [self::contractsOf($id, $from->id), self::contractsOf($id, $to->id)]);
+    }
+
+    public function testAFormThatIsSentTwiceHandsOverOnce(): void
+    {
+        // GIVEN
+        [$from, $to] = self::$units;
+        $id = self::counterparty(1, $from->id);
+        $form = ['unit' => $to->id, 'contact' => self::employeeOf($to->id), 'revision' => '1'];
+        self::send($id, $form);
+
+        // WHEN
+        $again = self::send($id, $form);
+
+        // THEN
+        self::assertSame([303, '/counterparties/' . $id, 1], [$again->getStatusCode(), $again->headers->get('Location'), FailingWrites::$writes]);
     }
 
     #[TestWith(['', '', 1, 'Say which unit'])]

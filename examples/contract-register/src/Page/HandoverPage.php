@@ -42,6 +42,14 @@ final readonly class HandoverPage
         ]), $status);
     }
 
+    public function showWithoutTheStore(StoredObject $counterparty, int $moved): Response
+    {
+        return new Response($this->twig->render('refused.html.twig', ['status' => Response::HTTP_SERVICE_UNAVAILABLE, 'reasons' => [
+            'The store does not answer any more.',
+            \sprintf('Contracts of %s that have gone to the new unit for certain: %d. They stay there, and the next ones may have gone as well.', Names::name(ObjectType::Counterparty, $counterparty->content), $moved),
+        ]]), Response::HTTP_SERVICE_UNAVAILABLE);
+    }
+
     /** @return array<string, int> how many there are, by the id of their unit */
     private function contracts(string $counterparty): array
     {
