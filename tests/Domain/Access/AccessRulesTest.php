@@ -16,6 +16,7 @@ use App\Domain\Access\ParameterNames;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\Profiles;
 use App\Domain\Access\RowFilter;
+use App\Domain\Access\SeenPart;
 use App\Domain\Access\TypeRule;
 use App\Domain\Access\TypeRules;
 use App\Domain\Access\Visibility;
@@ -66,7 +67,7 @@ final class AccessRulesTest extends TestCase
     {
         yield 'parameters' => [static fn(): ParameterNames => new ParameterNames(...['x' => new ParameterName('a')])];
         yield 'profiles' => [static fn(): Profiles => new Profiles(...['x' => new AccessDocuments()->profile('{"description": "A.", "types": {"unit": {}}}')->named(new ProfileName('a'))])];
-        yield 'widened fields' => [static fn(): WidenedFields => new WidenedFields(...['x' => new WidenedField(new FieldPath('a'), Visibility::Hide, Visibility::Show)])];
+        yield 'widened fields' => [static fn(): WidenedFields => new WidenedFields(...['x' => new WidenedField(new FieldPath('a'), new SeenPart(Visibility::Hide), new SeenPart(Visibility::Show))])];
         yield 'values' => [static fn(): GivenValues => new GivenValues(...['x' => new GivenValue(new ParameterName('a'), 1)])];
         yield 'classifications' => [static fn(): ClassificationRules => new ClassificationRules(...['x' => new ClassificationRule(new Classification('a'), Visibility::Show)])];
         yield 'fields' => [static fn(): FieldRules => new FieldRules(...['x' => new FieldRule(new FieldPath('a'), Visibility::Show)])];

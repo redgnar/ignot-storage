@@ -52,6 +52,23 @@ final class MigrateTypeTest extends ApiTestCase
         self::assertSame($before, array_map(fn(string $uri): string => (string) $this->send('GET', $uri)->getContent(), ['/types/contract', self::object(1), self::object(2), '/objects/contract/changes']));
     }
 
+    public function testAMaskThatLeavesSomethingElseOfAFieldOfAnotherKindIsNamed(): void
+    {
+        // GIVEN
+        $fields = static fn(string $kind): array => ['name' => 'book'] + self::definition([self::field('published_on', ['kind' => $kind]), self::field('pages', ['kind' => $kind === 'date' ? 'integer' : 'text'])]);
+        $this->send('POST', '/types', self::encoded($fields('date')));
+        $this->send('PUT', '/profiles/clerk', '{"description":"A.","types":{"book":{"classifications":{"public":"mask","internal":"mask"}}}}');
+
+        // WHEN
+        $response = $this->send('POST', '/types/book/migrations', self::encoded(['definition' => $fields('text'), 'steps' => [['cast' => ['field' => 'published_on']], ['cast' => ['field' => 'pages']]], 'dry_run' => true]));
+
+        // THEN
+        self::assertSame([['name' => 'clerk', 'findings' => [], 'shows_more' => [
+            ['field' => 'published_on', 'from' => 'mask', 'to' => 'mask', 'message' => 'It was masked except for its year, and is masked except for the end of its text now.'],
+            ['field' => 'pages', 'from' => 'mask', 'to' => 'mask', 'message' => 'It was masked as a whole, and is masked except for the end of its text now.'],
+        ]]], self::json($response)['profiles'] ?? $response->getContent());
+    }
+
     public function testWhatIsWrongWithAnObjectAsAWholeHasNoField(): void
     {
         // GIVEN

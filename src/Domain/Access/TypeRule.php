@@ -11,6 +11,7 @@ use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\MaskedField;
+use App\Domain\Types\Field\MaskedPart;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeName;
 
@@ -67,12 +68,12 @@ final readonly class TypeRule
         $before = $widened = [];
 
         foreach (PlacedFields::of($former) as $placed) {
-            $before[$became->of($placed->path)->value ?? ''] = $this->visibilityAt($placed);
+            $before[$became->of($placed->path)->value ?? ''] = $this->seenOf($placed);
         }
 
         foreach (PlacedFields::of($new) as $path => $placed) {
-            $then = $before[$path] ?? Visibility::Hide;
-            $now = $this->visibilityAt($placed);
+            $then = $before[$path] ?? new SeenPart(Visibility::Hide);
+            $now = $this->seenOf($placed);
 
             if ($now->showsMoreThan($then)) {
                 $widened[] = new WidenedField($placed->path, $then, $now);
@@ -80,6 +81,15 @@ final readonly class TypeRule
         }
 
         return new WidenedFields(...$widened);
+    }
+
+    private function seenOf(PlacedField $placed): SeenPart
+    {
+        $visibility = $this->visibilityAt($placed);
+        // Nothing is left of what is in a masked structure.
+        $isMaskedAlone = $visibility === Visibility::Mask && ($placed->part === null || $this->visibilityAt($placed->part) === Visibility::Show);
+
+        return new SeenPart($visibility, $isMaskedAlone ? new MaskedField($placed->field)->shows() : MaskedPart::Nothing);
     }
 
     /** Of the field itself. Of one in a structure or a list nobody sees more than of the whole. */

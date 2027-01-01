@@ -105,10 +105,26 @@ final class PastRuleTest extends DefinitionTestCase
         // THEN
         self::assertSame(
             ['c mask show', 's hide show', 's.x hide show', 't.x hide show', 't.y hide show', 'x hide show', 'n hide show', 'm hide mask'],
-            array_map(static fn(WidenedField $one): string => \sprintf('%s %s %s', $one->field->value, $one->before->value, $one->now->value), iterator_to_array($widened)),
+            array_map(static fn(WidenedField $one): string => \sprintf('%s %s %s', $one->field->value, $one->before->visibility->value, $one->now->visibility->value), iterator_to_array($widened)),
         );
         self::assertCount(8, $widened);
         self::assertCount(0, self::rule([])->widenedBy($new, new FieldSuccession(), $new));
+    }
+
+    public function testWhatAMaskLeavesNowAndDidNotLeaveBeforeIsNamed(): void
+    {
+        // GIVEN
+        $former = self::fields('a:part:date b:part:integer c:part d:part e:part s:part[x:part y:part] t:part[x:part]');
+        $new = self::fields('a:part b:part c:part:date d:part:integer e:part n:part x:part s:open[y:part] t:part[x:part:date]');
+
+        // WHEN
+        $widened = self::rule([])->widenedBy($former, self::succession(['s.x' => 'x']), $new);
+
+        // THEN
+        self::assertSame(
+            ['a mask Year mask LastCharacters', 'b mask Nothing mask LastCharacters', 'c mask LastCharacters mask Year', 'n hide Nothing mask LastCharacters', 'x mask Nothing mask LastCharacters', 's mask Nothing show Nothing', 's.y mask Nothing mask LastCharacters'],
+            array_map(static fn(WidenedField $one): string => \sprintf('%s %s %s %s %s', $one->field->value, $one->before->visibility->value, $one->before->masked->name, $one->now->visibility->value, $one->now->masked->name), iterator_to_array($widened)),
+        );
     }
 
     /** @param array<string, string> $rules */

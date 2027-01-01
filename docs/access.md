@@ -173,11 +173,12 @@ The object says beside its content which values are not the real ones, with a JS
 {"profiles": [
   {"name": "reader", "findings": [{"pointer": "/types/contract/fields/note", "code": "profile.unknown_field", "message": "…"}], "shows_more": []},
   {"name": "clerk", "findings": [{"pointer": "/types/contract/filter", "code": "profile.other_field", "message": "…"}], "shows_more": []},
-  {"name": "unit_worker", "findings": [], "shows_more": [{"field": "phone", "from": "mask", "to": "show"}]}
+  {"name": "unit_worker", "findings": [], "shows_more": [{"field": "phone", "from": "mask", "to": "show", "message": "It was masked except for the end of its text, and is shown now."}]}
 ]}
 ```
 
 - `findings` are the places in the profile that do not fit, and `shows_more` the fields it would show, or show more of, than before.
+  A mask leaves another part of a field of another kind: a date that becomes a text goes from `mask` to `mask`, and the `message` says that the end of the text is seen instead of the year.
 - **What was written before a change is shown by the stricter rule of then and now.** A field of an older revision, its name in the audit and its file are shown only as far as its classification then and that of the field it has become allow, through every
   migration. A rule for a field counts for its former names too.
 - **A field that is gone is shown only by a profile that hides and masks nothing of the type.** Nobody can say any more what it would be judged by.

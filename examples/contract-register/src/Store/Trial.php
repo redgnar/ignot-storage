@@ -41,7 +41,7 @@ final readonly class Trial
             }
 
             foreach ($one->list('shows_more') as $more) {
-                $opened[] = \sprintf('%s to %s', $more->text('field'), $one->text('name'));
+                $opened[] = \sprintf('%s to %s: %s', $more->text('field'), $one->text('name'), $more->text('message'));
             }
         }
 

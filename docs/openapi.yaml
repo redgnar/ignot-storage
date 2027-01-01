@@ -2753,6 +2753,7 @@ components:
                 - field
                 - from
                 - to
+                - message
               properties:
                 field:
                   description: 'Its path in the new definition.'
@@ -2763,6 +2764,9 @@ components:
                 to:
                   type: string
                   enum: [show, mask, hide]
+                message:
+                  description: 'What is seen of it before and after. From "mask" to "mask", it says what each of them leaves.'
+                  type: string
               type: object
         type: object
     ListProfilesQuery:

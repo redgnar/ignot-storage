@@ -100,7 +100,7 @@ final class FindAffectedProfilesTest extends AccessTestCase
         foreach ($profiles as $one) {
             $described[$one->name->value] = [
                 array_map(static fn(MappingError $error): string => \sprintf('%s %s %s', $error->pointer->toString(), $error->code, $error->message), $one->findings->errors),
-                array_map(static fn(WidenedField $field): string => \sprintf('%s %s %s', $field->field->value, $field->before->value, $field->now->value), iterator_to_array($one->shown, false)),
+                array_map(static fn(WidenedField $field): string => \sprintf('%s %s %s', $field->field->value, $field->before->visibility->value, $field->now->visibility->value), iterator_to_array($one->shown, false)),
             ];
         }
 
