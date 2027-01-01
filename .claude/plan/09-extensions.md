@@ -102,3 +102,42 @@ One pull request for the whole stage.
 - Unique values in a structure or a list, or across types.
 - Restoring and uploading files in `POST /writes`, and writes chosen by a filter instead of by their ids.
 - **The other candidates**: filters through a reference, counts and sums, [HTTP caching](07-http-caching.md), archiving, tools for AI agents, a second protocol, pinned references, an expected version for types and profiles. None of them is in the way of these four.
+
+## What the building corrected
+
+### Block 2
+
+- **Deletions did not take their locks in the order of writes.** A deletion locked the object first and what points at it afterwards, a write its own object first and then its target. So a deletion could meet a write of an object that goes with it, and the database stopped one of them.
+  Nobody saw it, because that one was tried again, after a second on PostgreSQL. Now whoever points comes before what he points at, for everybody, and the types have one order that follows from their references.
+- **The counters of the changes were taken with each object.** With objects of several types they would have been taken in the order of the request, and held while the other objects were written. They are taken at the end now, by the names of the types, so a deletion holds others up for a shorter time too.
+- **The registry rows of new objects are written first, by their ids.** Two requests that make the same objects in opposite order would wait for each other otherwise.
+- **One lock of MariaDB was a lock on everything.** From 1000 ids on it makes a table of the list and locks every row it compares with it, and from about half of the objects of a type on it reads the whole table and waits for rows nobody named.
+  A single write with so many references had that too. Found by the measurement: a write of another object took 5 seconds and was refused, in two of eleven runs.
+- **The order cannot hold for everything.** Objects of one type that point at each other, and types that do, are still written one by one in the order of their references. Objects that somebody creates between the locks and the writing are locked late.
+  The next try answers those.
+- **An object that is put is out of reach for the deletions beside it.** It has the content that was sent. To take it along would throw away what the caller has just sent, and to clear it would change it behind his back. So a content that still points at something deleted is refused, also when it is the one the object has already.
+- **The statuses of a write alone do not fit several.** `410`, `412` and `404` say something about one address. Here the answer is `409` when only what is stored is in the way, and `422` as soon as one finding is about the request, so that whoever gets a `409` knows that looking again can help.
+- **Values have a limit too**: 100 000 in the request, and as many in the contents it replaces, deletes or clears. Small values take up to a hundred times their length in memory, so 4 MiB of them would not fit into a worker. One content still has at most 50 000, as alone.
+- **The 1000 count what is named, also when it does not change**, because it is locked and read all the same.
+- **References and files are looked for only when everything else is right**, as for a write alone. So a request can be refused twice, for different things.
+- **A file cannot move to another object in the same request.** It belongs to the first one that names it, and to nobody else afterwards.
+- **Saying which deletion is refused by what took 19 seconds for 1000 of them**, and 2 when the fields that point at a type are asked for once.
+- **Saving several objects knows nothing of HTTP**: `SaveObjects` checks and saves, `DeleteTogether` does what a deletion does to others, and `WriteObjects`, `DeleteObject` and the write of one object use both. Block 3 can too.
+
+- **Others wait little, so the limit stays at 1000.** In seconds, through the service with four workers, on a machine that others kept busy (`make test-scale`, `ThousandWritesTest`):
+
+  | 1000 objects in one request | PostgreSQL | MariaDB |
+  |---|---|---|
+  | created | 1.6 | 1.0 |
+  | changed | 4.1 | 2.3 |
+  | sent again | 2.2 | 1.1 |
+  | changed, with 88 entries of a list each | 8.8 | 4.9 |
+  | the same with 4 MiB | 10.2 | 9.5 |
+  | deleted one by one | 4.9 | 5.6 |
+  | one deleted that takes 999 along | 4.3 | 2.6 |
+  | 1000 deletions refused, each with what is in its way | 2.8 | 2.1 |
+  | **the longest write of another object of the type meanwhile** | **0.18** | **0.13** |
+
+  Only the counters hold up the whole type, and they are taken at the end.
+- **Whoever writes one of the objects of the request waits to its end**, and gets a `503` after 5 seconds. So does a definition that is to change. That happens with objects of about 100 values, not with small ones.
+- **A worker with 256 MB took 4 MiB with 1000 objects of 92 entries each**, twice in a row, and deleted them all.

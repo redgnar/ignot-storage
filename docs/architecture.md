@@ -32,8 +32,8 @@ names the implementation of a port.
 | `data_book_rejected` | each object that did not pass the last migration, and what is wrong with it; only when there was one |
 | `data_book_files` | each uploaded file: the field it is for, its name, media type, size and hash, the object that has it, and who uploaded it; only when the type has a `file` field |
 
-- **A write locks the registry rows of what it points at**, in the order of type and id, after its own object. Whoever deletes an object takes
-  `FOR UPDATE` on its row, and looks for what points at it afterwards, through the index of each reference field. What is deleted with it is locked the same way first, and what loses a reference afterwards. A write of an object takes `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at it meanwhile.
+- **Whoever writes or deletes takes his locks in one order**, described [below](#who-locks-what). A deletion takes `FOR UPDATE` on the rows of the registry, and looks again for what points at them once they are locked. A write takes
+  `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at the object meanwhile.
 - **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one. A [lookup](type-definition.md#lookups) has one on its fields and the id.
 - **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name. That of a lookup begins with `lk` and a hash of its fields.
 - **An object and its lists are read in one transaction of the level `REPEATABLE READ`**, one query for each list and page.
@@ -45,6 +45,29 @@ names the implementation of a port.
 - On PostgreSQL that build waits for every transaction that is older, a dump of the database too, and gives up after a minute with `503`.
   The lock on definitions belongs to the connection, so a pooler between the service and the database has to keep a connection for the whole session.
 - **On MariaDB, change lookups while nothing long runs on that type.** An older transaction that has read the table holds the change up, and every query of the type waits with it, for up to 5 seconds.
+
+### Who locks what
+
+Two writers that need the same things in opposite orders would wait for each other until the database stops one of them. So there is one order for everybody, whether one object is written or a thousand:
+
+1. **the gates of the types** that are written, by their names: nobody changes their definitions until the end;
+2. **the registry rows, each type before those it points at**, and within a type by the ids. `LockingOrder` says the order of the types. What an object points at is locked in the same pass;
+3. **the files** that are named, by type and id;
+4. **the rows of new objects**, by type and id, before any content;
+5. **the counters of the changes**, by the names of the types, when everything else is written. From there to the end of the transaction all other writes to these types wait, so that no reader of `/changes` passes a number that is not committed yet.
+
+Three meetings are still possible, and are tried again up to three times: objects of one type that point at each other, or types that do, written one by one; objects somebody else creates between the locks and the writing;
+and what a deletion finds only after it has locked. After the third time the answer is `503`.
+
+### Many writes at once
+
+`POST /writes` keeps its locks until all of it is committed, and one worker is busy with it. Measured with 1000 objects, through the service with four workers, on a machine that others kept busy: on PostgreSQL and MariaDB it took 1 to 6 seconds, and up to 10 with 88 entries of a list in each object.
+
+- **Who writes another object of the same types hardly waits**: 0.2 seconds at most.
+- **Who writes one of the same objects waits to the end**, and gets a `503` after 5 seconds. So does a change of the definition of one of the types.
+- **With SQLite every write waits**, because it has one writer.
+
+`make test-scale DB=…` with `FILTER=ThousandWritesTest` measures it again.
 
 ### Changing a type
 
