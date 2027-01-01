@@ -168,7 +168,7 @@ RoadRunner shows numbers about every request in the format of Prometheus at `/me
 | `storage_database_seconds_total` | `route`, `type` | how much of that was the database |
 | `storage_database_queries_total` | `route`, `type` | how many queries there were |
 | `storage_request_objects` | `route`, `type` | how many objects a page of `list_objects` had, or a request changed, a deletion with everything that went with it, as a histogram. One that was refused or changed nothing is not in it |
-| `storage_write_lock_seconds` | `type` | how long a write of objects took to get its locks, as a histogram: the waiting for others, and about a millisecond or less when there is none. A write that waits for another to create the same object is not seen here |
+| `storage_write_lock_seconds` | `type` | how long a write of an object, or an upload, took to get its locks, as a histogram: the waiting for others, and about a millisecond or less when there is none. A write that waits for another to create the same object is not seen here |
 | `storage_write_repeats_total` | `type` | how often a write was run again because another got in its way |
 | `storage_writes_abandoned_total` | `type` | how many writes gave up with `503` |
 | `storage_migration_objects` | `type`, `progress` | how many objects of a migration that is not over are `left`, `copied`, or `failed` to pass |

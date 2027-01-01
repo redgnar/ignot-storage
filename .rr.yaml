@@ -50,7 +50,7 @@ metrics:
       buckets: [0, 1, 10, 50, 100, 500, 1000]
     storage_write_lock_seconds:
       type: histogram
-      help: "How long a write of objects took to get its locks, which is the waiting for others."
+      help: "How long a write of an object, or an upload, took to get its locks, which is the waiting for others."
       labels: [type]
       buckets: [0.01, 0.05, 0.1, 0.5, 1, 5]
     storage_write_repeats_total:
