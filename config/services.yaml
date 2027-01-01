@@ -5,6 +5,7 @@ parameters:
     env(APPLICATION_KEYS): ''
     # RoadRunner sets it for its workers. Without it nothing is measured.
     env(RR_RPC): ''
+    env(SLOW_REQUEST_SECONDS): '1'
 
 services:
     _defaults:
@@ -46,7 +47,7 @@ services:
     App\Application\Objects\Port\AuditReader: '@App\Infrastructure\Persistence\DbalAuditReader'
     App\Application\Objects\Port\ChangeReader: '@App\Infrastructure\Persistence\DbalChangeReader'
     App\Application\Objects\Port\FormerOwnerReader: '@App\Infrastructure\Persistence\DbalFormerOwnerReader'
-    App\Application\Objects\Port\ObjectReader: '@App\Infrastructure\Persistence\DbalObjectReader'
+    App\Application\Objects\Port\ObjectReader: '@App\Infrastructure\Metrics\MeasuredObjectReader'
     App\Application\Objects\Port\ObjectRegistry: '@App\Infrastructure\Persistence\DbalObjectRegistry'
     App\Application\Objects\Port\PointingFieldReader: '@App\Infrastructure\Persistence\DbalReferrerReader'
     App\Application\Objects\Port\ReferenceTargets: '@App\Infrastructure\Persistence\DbalReferenceTargets'
@@ -72,6 +73,8 @@ services:
         factory: ['App\Infrastructure\Access\TrustedCallersFactory', create]
         arguments: ['%env(TRUSTED_CALLERS)%', '%env(APPLICATION_KEYS)%']
 
+    App\Application\Diagnostics\Port\ListStatistics: '@App\Infrastructure\Diagnostics\DbalListStatistics'
+
     App\Application\Metrics\RequestMeasures:
         tags: [{name: kernel.reset, method: forget}]
     App\Application\Metrics\Port\Metrics: '@App\Infrastructure\Metrics\RoadRunnerMetrics'
@@ -80,6 +83,8 @@ services:
         arguments: ['@App\Infrastructure\Persistence\DbalTypeRepository']
     App\Infrastructure\Metrics\MeasuredObjectRepository:
         arguments: ['@App\Infrastructure\Persistence\DbalObjectRepository']
+    App\Infrastructure\Metrics\MeasuredObjectReader:
+        arguments: ['@App\Infrastructure\Persistence\DbalObjectReader']
     App\Infrastructure\Metrics\MeasuredWriteTransaction:
         arguments: ['@App\Infrastructure\Persistence\DbalWriteTransaction']
     App\Infrastructure\Metrics\OneWayConnection:
@@ -87,6 +92,11 @@ services:
 
     App\UserInterface\:
         resource: ../src/UserInterface/
+
+    App\UserInterface\Http\Metrics\SlowRequestLog:
+        arguments: ['@access_log', '%env(float:SLOW_REQUEST_SECONDS)%']
+    App\UserInterface\Http\Metrics\RequestMeter:
+        arguments: {$logger: '@access_log'}
 
     App\UserInterface\Http\Door\DoorKeeper:
         arguments:
@@ -98,7 +108,7 @@ services:
     App\UserInterface\Http\Problem\ProblemListener:
         arguments: ['@access_log']
 
-    # The logger of the framework leaves "info" out, and would write whole addresses with it.
+    # The logger of the framework leaves "info" and "warning" out, and would write whole addresses with it.
     access_log:
         class: Symfony\Component\HttpKernel\Log\Logger
         arguments: [info]

@@ -1,0 +1,199 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\Diagnostics;
+
+use App\Application\Diagnostics\CountLists;
+use App\Application\Diagnostics\ListTallies;
+use App\Application\Diagnostics\Port\ListStatistics;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DeadlockException;
+use Doctrine\DBAL\Exception\DriverException;
+use Doctrine\DBAL\Exception\LockWaitTimeoutException;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+
+final readonly class DbalListStatistics implements ListStatistics
+{
+    private const int ATTEMPTS = 3;
+
+    /** In milliseconds. The lock of SQLite is that of every writer. */
+    private const int PATIENCE = 200;
+
+    private const string POSTGRESQL_LOCK_NOT_AVAILABLE = '55P03';
+
+    private const array COUNTED = ['type_id', 'major', 'hash', 'shape', 'calls', 'total', 'longest', 'logarithms', 'first_at', 'last_at', 'weight'];
+
+    public function __construct(private Connection $connection) {}
+
+    public function add(ListTallies $tallies): bool
+    {
+        $floors = $this->floors();
+        $shapes = $counts = [];
+
+        foreach ($tallies as $tally) {
+            $type = $tally->type->value;
+            $document = ShapeDocument::write($tally->shape);
+            $hash = hash('sha256', $document);
+            $of = $type . $tally->major->value;
+            $since = min($counts[$of][2] ?? self::moment($tally->first), self::moment($tally->first));
+            $counts[$of] = [$type, $tally->major->value, $since, $tallies->areAll ? null : self::moment($tally->last)];
+            $shapes[$of . $hash] = [
+                $type, $tally->major->value, $hash, $document, $tally->calls, $tally->total, $tally->longest, $tally->logarithms,
+                self::moment($tally->first), self::moment($tally->last), $tally->calls + ($floors[$type] ?? 0),
+            ];
+        }
+
+        // Workers that lock the same rows in the same order do not meet in a deadlock.
+        ksort($counts);
+        ksort($shapes);
+
+        return $this->briefly(function () use ($counts, $shapes): void {
+            $this->upsert('list_counts', ['type_id', 'major', 'since', 'left_out_at'], ['type_id', 'major'], array_values($counts), ['left_out_at' => 'COALESCE(%2$s, %1$s)']);
+            $this->upsert('list_shapes', self::COUNTED, ['type_id', 'major', 'hash'], array_values($shapes), [
+                'calls' => '%1$s + %2$s',
+                'total' => '%1$s + %2$s',
+                'longest' => 'CASE WHEN %1$s < %2$s THEN %2$s ELSE %1$s END',
+                'logarithms' => '%1$s + %2$s',
+                'last_at' => 'CASE WHEN %1$s < %2$s THEN %2$s ELSE %1$s END',
+                // A new one begins with the weight of the lightest, and one that is there has it already.
+                'weight' => '%1$s + %3$s',
+            ]);
+        });
+    }
+
+    public function tidy(\DateTimeImmutable $now, int $days, int $most): void
+    {
+        /** @var list<array{type_id: string, major: int|numeric-string, hash: string}> $gone */
+        $gone = $this->connection->fetchAllAssociative(
+            'SELECT s.type_id, s.major, s.hash FROM list_shapes s JOIN types t ON t.id = s.type_id WHERE s.last_at < ? OR s.major < t.active_major',
+            [self::moment($now->modify(\sprintf('-%d days', $days)))],
+        );
+        /** @var list<string> $full */
+        $full = $this->connection->fetchFirstColumn('SELECT type_id FROM list_shapes GROUP BY type_id HAVING COUNT(*) > ?', [$most], [ParameterType::INTEGER]);
+
+        foreach ($full as $type) {
+            /** @var list<array{type_id: string, major: int|numeric-string, hash: string}> $sorted */
+            $sorted = $this->connection->fetchAllAssociative('SELECT type_id, major, hash FROM list_shapes WHERE type_id = ? ORDER BY weight DESC, last_at DESC, hash', [$type]);
+            array_push($gone, ...\array_slice($sorted, $most));
+        }
+
+        if ($gone === []) {
+            return;
+        }
+
+        $this->briefly(function () use ($gone, $full, $now): void {
+            // In the order of add().
+            $this->connection->executeStatement('DELETE FROM list_counts WHERE major < (SELECT t.active_major FROM types t WHERE t.id = type_id)');
+            $this->connection->executeStatement('UPDATE list_counts SET left_out_at = ? WHERE type_id IN (?)', [self::moment($now), $full], [1 => ArrayParameterType::STRING]);
+
+            foreach ($gone as $one) {
+                $this->connection->delete('list_shapes', $one);
+            }
+        });
+    }
+
+    /** @return array<string, int> by the ids of the types that have all the shapes they may have: the weight of their lightest */
+    private function floors(): array
+    {
+        /** @var array<string, int|numeric-string> $floors */
+        $floors = $this->connection->fetchAllKeyValue('SELECT type_id, MIN(weight) FROM list_shapes GROUP BY type_id HAVING COUNT(*) >= ?', [CountLists::MOST_OF_A_TYPE], [ParameterType::INTEGER]);
+
+        return array_map(intval(...), $floors);
+    }
+
+    /**
+     * @param list<string> $columns
+     * @param list<string> $key
+     * @param list<list<string|int|float|null>> $rows
+     * @param array<string, string> $sums what becomes of a column of a row that is there: %1$s is its value, %2$s the new one
+     */
+    private function upsert(string $table, array $columns, array $key, array $rows, array $sums): void
+    {
+        $isMariaDb = $this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform;
+        $new = static fn(string $column): string => $isMariaDb ? \sprintf('VALUES(%s)', $column) : 'excluded.' . $column;
+        $sets = [];
+
+        foreach ($sums as $column => $sum) {
+            $sets[] = $column . ' = ' . \sprintf($sum, $table . '.' . $column, $new($column), $new('calls'));
+        }
+
+        $row = '(' . implode(', ', array_fill(0, \count($columns), '?')) . ')';
+        $this->connection->executeStatement(\sprintf(
+            'INSERT INTO %s (%s) VALUES %s %s %s',
+            $table,
+            implode(', ', $columns),
+            implode(', ', array_fill(0, \count($rows), $row)),
+            $isMariaDb ? 'ON DUPLICATE KEY UPDATE' : \sprintf('ON CONFLICT (%s) DO UPDATE SET', implode(', ', $key)),
+            implode(', ', $sets),
+        ), array_merge(...$rows));
+    }
+
+    /**
+     * @param \Closure(): void $work
+     *
+     * @return bool false when others were in the way all the time
+     */
+    private function briefly(\Closure $work): bool
+    {
+        $platform = $this->connection->getDatabasePlatform();
+        // Whoever uses the connection next waits as long as before.
+        [$read, $set] = match (true) {
+            $platform instanceof SQLitePlatform => ['PRAGMA busy_timeout', 'PRAGMA busy_timeout = %d'],
+            $platform instanceof AbstractMySQLPlatform => ['SELECT @@innodb_lock_wait_timeout', 'SET innodb_lock_wait_timeout = %d'],
+            default => [null, ''],
+        };
+        $before = $read === null ? 0 : $this->connection->fetchOne($read);
+
+        if ($read !== null) {
+            $this->connection->executeStatement(\sprintf($set, $platform instanceof SQLitePlatform ? self::PATIENCE : 1));
+        }
+
+        try {
+            return $this->attempt($work, self::ATTEMPTS);
+        } catch (DriverException $exception) {
+            if ($exception instanceof LockWaitTimeoutException || $exception instanceof DeadlockException || $exception->getSQLState() === self::POSTGRESQL_LOCK_NOT_AVAILABLE) {
+                return false;
+            }
+
+            throw $exception;
+        } finally {
+            if (is_numeric($before) && $read !== null && $this->connection->isConnected()) {
+                $this->connection->executeStatement(\sprintf($set, $before));
+            }
+        }
+    }
+
+    /** @param \Closure(): void $work */
+    private function attempt(\Closure $work, int $left): true
+    {
+        $platform = $this->connection->getDatabasePlatform();
+
+        if ($platform instanceof AbstractMySQLPlatform) {
+            $this->connection->executeStatement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+        }
+
+        try {
+            $this->connection->transactional(function () use ($work, $platform): void {
+                if ($platform instanceof PostgreSQLPlatform) {
+                    $this->connection->executeStatement(\sprintf("SET LOCAL lock_timeout = '%dms'", self::PATIENCE));
+                }
+
+                $work();
+            });
+        } catch (DeadlockException $exception) {
+            return $left === 1 ? throw $exception : $this->attempt($work, $left - 1);
+        }
+
+        return true;
+    }
+
+    private static function moment(\DateTimeImmutable $moment): string
+    {
+        return $moment->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+}

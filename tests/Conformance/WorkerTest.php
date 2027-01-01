@@ -62,6 +62,35 @@ final class WorkerTest extends ObjectsConformanceTestCase
         self::assertSame($worker, $this->server->workers());
     }
 
+    /** What lists compare is the one thing a worker keeps from request to request on purpose. CountLists bounds it. */
+    public function testAWorkerCountsListsBetweenRequestsAndBothDoorsAddUp(): void
+    {
+        // GIVEN
+        $this->define('ticket', [['name' => 'title', 'kind' => 'text', 'max_length' => 50, 'filterable' => true]]);
+        $token = $this->token('ticket');
+        $answers = [];
+
+        foreach (['management', 'public'] as $door) {
+            $this->server = new RunningServer('http.pool.num_workers=1', \sprintf('server.command=env DOOR=%s php -d memory_limit=256M public/index.php', $door));
+            $worker = $this->server->workers();
+
+            // WHEN
+            foreach (['secret1', 'secret2', 'secret3'] as $title) {
+                $answers[] = $this->server->answer('GET', '/objects/ticket?filter=' . rawurlencode(\sprintf('title == "%s"', $title)), token: $token);
+            }
+
+            // THEN
+            self::assertSame($worker, $this->server->workers());
+            $this->server->stop();
+        }
+
+        self::assertSame([200], array_values(array_unique(array_column($answers, 0))));
+        self::assertCount(1, array_unique(array_column($answers, 1)));
+        // The first list of each worker is written at once. The others were to wait for half a minute.
+        $rows = $this->connection->fetchAllAssociative('SELECT calls, shape FROM list_shapes');
+        self::assertEquals([['calls' => 2, 'shape' => '{"filter":{"field":"title","is":"=="},"profile":null,"sort":null,"descending":false}']], $rows);
+    }
+
     public function testAWriteIsKeptUnderItsOwnCaller(): void
     {
         // GIVEN

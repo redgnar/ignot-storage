@@ -24,6 +24,8 @@ final class RequestMeasures
 
     private ?int $objects = null;
 
+    private ?MeasuredList $list = null;
+
     private int $writes = 0;
 
     private int $repeats = 0;
@@ -41,6 +43,7 @@ final class RequestMeasures
         $this->seen = [];
         $this->isRefused = false;
         $this->objects = null;
+        $this->list = null;
         $this->began = $this->queries = $this->inDatabase = $this->atLocks = $this->writes = $this->repeats = $this->abandoned = 0;
     }
 
@@ -68,6 +71,11 @@ final class RequestMeasures
     public function fetch(int $nanoseconds): void
     {
         $this->inDatabase += $nanoseconds;
+    }
+
+    public function list(MeasuredList $list): void
+    {
+        $this->list = $list;
     }
 
     public function objects(int $count): void
@@ -101,6 +109,7 @@ final class RequestMeasures
             self::seconds($this->inDatabase),
             $this->objects,
             $this->writes === 0 ? null : new MeasuredWrite(self::seconds($this->atLocks), $this->repeats, $this->abandoned),
+            $this->list,
         );
     }
 

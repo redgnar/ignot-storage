@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Application\Diagnostics\Fake;
+
+use App\Application\Diagnostics\ListTallies;
+use App\Application\Diagnostics\ListTally;
+use App\Application\Diagnostics\Port\ListStatistics;
+
+final class KeptListStatistics implements ListStatistics
+{
+    /** @var list<array<string, int>> the calls of each shape, for every time they were written */
+    public array $written = [];
+
+    /** @var list<bool> */
+    public array $wereAll = [];
+
+    /** @var list<array{string, int, int}> */
+    public array $tidied = [];
+
+    public bool|\Exception $answer = true;
+
+    /** @var list<ListTally> of the last time */
+    public array $last = [];
+
+    /** @return array<string, int> */
+    public function written(int $time): array
+    {
+        return $this->written[$time] ?? [];
+    }
+
+    public function times(): int
+    {
+        return \count($this->written);
+    }
+
+    public function add(ListTallies $tallies): bool
+    {
+        if ($this->answer instanceof \Exception) {
+            throw $this->answer;
+        }
+
+        if ($this->answer) {
+            $this->last = iterator_to_array($tallies, false);
+            $this->written[] = array_combine(array_map(static fn(ListTally $one): string => $one->shape->toString(), $this->last), array_map(static fn(ListTally $one): int => $one->calls, $this->last));
+            $this->wereAll[] = $tallies->areAll;
+        }
+
+        return $this->answer;
+    }
+
+    public function tidy(\DateTimeImmutable $now, int $days, int $most): void
+    {
+        $this->tidied[] = [$now->format('H:i:s'), $days, $most];
+    }
+}

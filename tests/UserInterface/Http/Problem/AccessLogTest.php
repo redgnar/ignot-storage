@@ -13,19 +13,13 @@ final class AccessLogTest extends ApiTestCase
 {
     private const string ID = '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11';
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->put('/types', '{"name": "contract", "description": "A contract.", "fields": [{"name": "number", "kind": "integer", "filterable": true, "max": 99, "classification": "public", "description": "Its number."}, {"name": "code", "kind": "text", "max_length": 5, "filterable": true, "classification": "public", "description": "Its code."}, {"name": "scan", "kind": "file", "classification": "public", "description": "A scan."}]}', 'POST');
-        $this->profile('"filter": "number != given.n"', '"n"');
-    }
-
     public function testEachRefusalIsOneLineThatHoldsNoSecret(): void
     {
         // GIVEN
         $file = fopen('php://memory', 'w+');
         self::assertIsResource($file);
         self::getContainer()->set('access_log', new Logger('info', $file));
+        $this->defineContract();
         $usual = $this->token();
         $forFile = $this->token(\sprintf(', "only": {"type": "contract", "id": "%s", "file": "scan"}', self::ID));
         $list = '/objects/contract?filter=number%20%3E%207';
@@ -87,6 +81,12 @@ final class AccessLogTest extends ApiTestCase
         // THEN
         self::assertProblem(401, [], $answer);
         self::assertSame([$before->getContent(), 'Bearer'], [$answer->getContent(), $answer->headers->get('WWW-Authenticate')]);
+    }
+
+    private function defineContract(): void
+    {
+        $this->put('/types', '{"name": "contract", "description": "A contract.", "fields": [{"name": "number", "kind": "integer", "filterable": true, "max": 99, "classification": "public", "description": "Its number."}, {"name": "code", "kind": "text", "max_length": 5, "filterable": true, "classification": "public", "description": "Its code."}, {"name": "scan", "kind": "file", "classification": "public", "description": "A scan."}]}', 'POST');
+        $this->profile('"filter": "number != given.n"', '"n"');
     }
 
     private function profile(string $rule, string $parameters): void

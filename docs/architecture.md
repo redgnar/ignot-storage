@@ -17,7 +17,7 @@ names the implementation of a port.
 
 ## How data is stored
 
-`types` and `type_versions` hold the definitions, each version with the changes that were made before it and what became of the fields of the one before, `type_references` says which field of which type points at which type, and `migration_jobs` how far each migration is. Everything that grows with objects is generated for each type:
+`types` and `type_versions` hold the definitions, each version with the changes that were made before it and what became of the fields of the one before, `type_references` says which field of which type points at which type, `migration_jobs` how far each migration is, and `list_shapes` and `list_counts` [what lists compare](#what-lists-compare). Everything that grows with objects is generated for each type:
 
 | Table of a type `book` | One row for |
 |---|---|
@@ -135,7 +135,7 @@ one for the files something is shown of, one for the ids of what depends on up t
 RoadRunner keeps PHP workers running, and each of them answers many requests one after another. The settings are in
 [`.rr.yaml`](../.rr.yaml).
 
-- **A service keeps nothing about a request.** One that has to implements `ResetInterface`, or is tagged `kernel.reset`. `WorkerTest` compares the
+- **A service keeps nothing about a request.** One that has to implements `ResetInterface`, or is tagged `kernel.reset`. The one exception is `CountLists`, which counts [what lists compare](#what-lists-compare) between requests. `WorkerTest` compares the
   answers of one worker with those of fresh ones.
 - After an exception that is not a refusal, the worker starts over with a new container.
 - A worker checks its connection to the database before each request and replaces a lost one.
@@ -206,6 +206,28 @@ And questions to ask it:
 | which share of it is the database | `sum by (route, type) (rate(storage_database_seconds_total[5m])) / sum by (route, type) (rate(storage_request_duration_seconds_sum[5m]))` |
 | do writes wait for each other | `histogram_quantile(0.95, sum by (type, le) (rate(storage_write_lock_seconds_bucket[5m])))` |
 | are there too few workers | `rr_http_requests_queue - rr_http_workers_working > 0` |
+
+## What lists compare
+
+Metrics say that lists of a type are slow. `list_shapes` says which ones: a row for everything that lists of a type compare and sort by, without the values.
+
+- **Lists that differ only in values or in the order of their conditions are one row**, and so are those with an `in` of two values or fifty. `shape` has the condition, that of the access profile, and the order, as JSON that `ShapeDocument` reads.
+- A row has the number of `calls`, their `total` and `longest` time in microseconds, the sum of the `logarithms` of those times, and the first and the last use. `exp(logarithms / calls)` is a typical time, which a few very slow ones hardly move.
+- **The time is that of reading the page**, without what a `select` opens: that is read by ids or by the owner, whatever the list compares. A list that took too long counts with the time it had. One that was refused does not count.
+- **Each worker counts in memory, and writes at most every 30 seconds**, after an answer was sent. The first list of a new worker is written at once. What a worker has not written is lost when it stops, or starts over after a failure, and a worker without requests waits with it.
+- Writing waits for a lock for a fifth of a second, on MariaDB for one, and tries again 30 seconds later. Without the database the counts wait in the worker, and the log says so.
+- **A type keeps 200 shapes, each until 30 days after its last use**, and between two writes a few more. When there are more, the rarest go, and a new one starts where they were: many odd lists cannot drive a frequent one out. `left_out_at` in `list_counts` says when that last happened, and `since` how long
+  the lists of the type are counted.
+- **A row belongs to a major version**, because a migration can remove a field or give its name to another. Those of the former version go when there are counts of the new one.
+- **No endpoint shows any of it, whoever asks.** A shape says what somebody searches for, and the condition of a profile can name a field that is hidden from its readers.
+
+**A request that takes longer than `SLOW_REQUEST_SECONDS`, 1 by default, is a line in the log**:
+
+```
+[warning] Slow: list_objects contract 200 took 1.92 s, 1.90 s of it in 4 queries. The list: status == ? and unit == ?, sort ends_on, with the condition of a profile, 1.89 s.
+```
+
+It has no value either, and does not say what the profile compares, because more people read a log than the database. A download is slow when its client is.
 
 ## Two doors
 

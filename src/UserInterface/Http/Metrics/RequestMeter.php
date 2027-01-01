@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Metrics;
 
 use App\Application\Access\Exception\AccessRefusal;
+use App\Application\Diagnostics\CountLists;
 use App\Application\Metrics\Port\Metrics;
 use App\Application\Metrics\RequestMeasures;
 use App\Application\Metrics\RouteName;
+use App\Application\Migrations\Port\FailureText;
 use App\Application\Objects\ObjectPage;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Domain\Types\TypeName;
 use App\UserInterface\Http\Types\TypeNameResolver;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -19,7 +22,7 @@ use Symfony\Component\HttpKernel\Event\TerminateEvent;
 
 final readonly class RequestMeter
 {
-    public function __construct(private RequestMeasures $measures, private Metrics $metrics) {}
+    public function __construct(private RequestMeasures $measures, private Metrics $metrics, private SlowRequestLog $slowRequests, private CountLists $countLists, private LoggerInterface $logger, private FailureText $failureText) {}
 
     #[AsEventListener(priority: 4096)]
     public function begin(RequestEvent $event): void
@@ -51,13 +54,17 @@ final readonly class RequestMeter
         $type = $attributes->get(TypeNameResolver::NAMED);
 
         try {
-            $this->metrics->request($this->measures->finish(
+            $measured = $this->measures->finish(
                 \is_string($route) ? RouteName::of($route) : RouteName::none(),
                 $type instanceof TypeName ? $type : null,
                 $event->getResponse()->getStatusCode(),
-            ));
-        } catch (\Throwable) {
+            );
+            $this->metrics->request($measured);
+            $this->slowRequests->tell($measured);
+            ($this->countLists)($measured->list);
+        } catch (\Throwable $failure) {
             // The worker goes on, whatever became of its numbers.
+            $this->logger->warning(\sprintf('A request was not measured: %s', $failure instanceof \Exception ? $this->failureText->of($failure) : $failure::class));
         }
 
         $this->measures->forget();
