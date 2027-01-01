@@ -120,3 +120,5 @@ One pull request for the whole stage.
 - **A dry run does not compare objects with each other**, because it looks at the first 10 000 only. The documentation says so.
 - **The pointer of several fields names the first of them**, and the message all.
 - **The two orders `["a", "b"]` and `["b", "a"]` are the same rule**, and both in one definition are refused.
+- **Measured with a million objects** (`MillionUniqueTest`, on a shared development machine): one field becomes unique in 1.3 to 1.8 s on all three databases, two fields together in 2 to 3 s, and in 17 s on MariaDB. A change refused for its duplicates takes up to 2 s.
+  A portion of a migration's duplicates takes up to 2 s, and 12 to 28 s on MariaDB. Each portion groups the whole table again, so a migration with hundreds of thousands of them is slow there; one without any pays once.
