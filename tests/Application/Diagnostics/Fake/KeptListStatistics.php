@@ -13,8 +13,8 @@ final class KeptListStatistics implements ListStatistics
     /** @var list<array<string, int>> the calls of each shape, for every time they were written */
     public array $written = [];
 
-    /** @var list<bool> */
-    public array $wereAll = [];
+    /** @var list<list<string>> the types of which shapes were left out */
+    public array $leftOut = [];
 
     /** @var list<array{string, int, int}> */
     public array $tidied = [];
@@ -35,7 +35,7 @@ final class KeptListStatistics implements ListStatistics
         return \count($this->written);
     }
 
-    public function add(ListTallies $tallies): bool
+    public function add(ListTallies $tallies, ListTallies $leftOut): bool
     {
         if ($this->answer instanceof \Exception) {
             throw $this->answer;
@@ -44,7 +44,7 @@ final class KeptListStatistics implements ListStatistics
         if ($this->answer) {
             $this->last = iterator_to_array($tallies, false);
             $this->written[] = array_combine(array_map(static fn(ListTally $one): string => $one->shape->toString(), $this->last), array_map(static fn(ListTally $one): int => $one->calls, $this->last));
-            $this->wereAll[] = $tallies->areAll;
+            $this->leftOut[] = array_map(static fn(ListTally $one): string => $one->type->value, iterator_to_array($leftOut, false));
         }
 
         return $this->answer;

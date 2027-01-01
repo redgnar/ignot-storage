@@ -30,7 +30,7 @@ final readonly class DbalListStatistics implements ListStatistics
 
     public function __construct(private Connection $connection) {}
 
-    public function add(ListTallies $tallies): bool
+    public function add(ListTallies $tallies, ListTallies $leftOut): bool
     {
         $floors = $this->floors();
         $shapes = $counts = [];
@@ -39,13 +39,18 @@ final readonly class DbalListStatistics implements ListStatistics
             $type = $tally->type->value;
             $document = ShapeDocument::write($tally->shape);
             $hash = hash('sha256', $document);
-            $of = $type . $tally->major->value;
+            $of = $type . ' ' . $tally->major->value;
             $since = min($counts[$of][2] ?? self::moment($tally->first), self::moment($tally->first));
-            $counts[$of] = [$type, $tally->major->value, $since, $tallies->areAll ? null : self::moment($tally->last)];
+            $counts[$of] = [$type, $tally->major->value, $since, null];
             $shapes[$of . $hash] = [
                 $type, $tally->major->value, $hash, $document, $tally->calls, $tally->total, $tally->longest, $tally->logarithms,
                 self::moment($tally->first), self::moment($tally->last), $tally->calls + ($floors[$type] ?? 0),
             ];
+        }
+
+        foreach ($leftOut as $gone) {
+            $of = $gone->type->value . ' ' . $gone->major->value;
+            $counts[$of] = [$gone->type->value, $gone->major->value, $counts[$of][2] ?? self::moment($gone->first), self::moment($gone->last)];
         }
 
         // Workers that lock the same rows in the same order do not meet in a deadlock.

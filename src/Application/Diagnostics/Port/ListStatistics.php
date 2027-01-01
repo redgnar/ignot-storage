@@ -12,9 +12,11 @@ interface ListStatistics
     /**
      * All of them or none. It waits for others only for a moment.
      *
+     * @param ListTallies $leftOut one of each version of a type of which shapes had to go
+     *
      * @return bool false when that was not enough
      */
-    public function add(ListTallies $tallies): bool;
+    public function add(ListTallies $tallies, ListTallies $leftOut): bool;
 
     /**
      * Forgets the shapes nobody uses any more, and those of a former major version.

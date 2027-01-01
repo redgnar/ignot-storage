@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Application\Diagnostics;
 
 use App\Application\Diagnostics\CountLists;
+use App\Application\Diagnostics\ListTally;
 use App\Tests\Application\Diagnostics\Fake\KeptListStatistics;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -102,6 +103,8 @@ final class CountListsTest extends TestCase
         }
 
         ($this->count)($this->lists->list());
+        $other = new CountedLists('0195c1a2-7b3e-7f10-9c44-0000000000ff');
+        ($this->count)($other->list());
 
         // WHEN
         foreach ($odd as $number => $list) {
@@ -118,6 +121,14 @@ final class CountListsTest extends TestCase
         self::assertCount(756, $odd);
         self::assertCount(CountLists::MOST, $this->statistics->written(1));
         self::assertSame(152, $this->statistics->written(1)['unit == ?, sort ends_on'] ?? 0);
-        self::assertSame([true, false], $this->statistics->wereAll);
+        self::assertArrayNotHasKey($other->type->id->value, array_flip(array_map(static fn(ListTally $one): string => $one->type->value, $this->statistics->last)));
+        self::assertSame([[], [$other->type->id->value, $this->lists->type->id->value]], $this->statistics->leftOut);
+
+        // WHEN
+        $this->clock->sleep(30);
+        ($this->count)($this->lists->list());
+
+        // THEN
+        self::assertSame([[], [$other->type->id->value, $this->lists->type->id->value], []], $this->statistics->leftOut);
     }
 }

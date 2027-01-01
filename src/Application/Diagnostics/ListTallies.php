@@ -10,8 +10,7 @@ final readonly class ListTallies implements \Countable, \IteratorAggregate
     /** @var list<ListTally> */
     private array $all;
 
-    /** @param bool $areAll false when there were more shapes than a worker counts at once */
-    public function __construct(public bool $areAll, ListTally ...$all)
+    public function __construct(ListTally ...$all)
     {
         $this->all = array_values($all);
     }

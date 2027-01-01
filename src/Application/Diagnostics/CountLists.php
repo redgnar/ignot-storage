@@ -29,7 +29,8 @@ final class CountLists
     /** @var array<string, int> how good a reason there is to keep each of them */
     private array $weights = [];
 
-    private bool $areAll = true;
+    /** @var array<string, ListTally> by type and major version, the last one that had to go */
+    private array $leftOut = [];
 
     private ?\DateTimeImmutable $wrote = null;
 
@@ -53,12 +54,11 @@ final class CountLists
         // Also when it fails: then they wait for the next time.
         $this->wrote = $now;
 
-        if (!$this->statistics->add(new ListTallies($this->areAll, ...array_values($this->tallies)))) {
+        if (!$this->statistics->add(new ListTallies(...array_values($this->tallies)), new ListTallies(...array_values($this->leftOut)))) {
             return;
         }
 
-        $this->tallies = $this->weights = [];
-        $this->areAll = true;
+        $this->tallies = $this->weights = $this->leftOut = [];
         $this->statistics->tidy($now, self::DAYS, self::MOST_OF_A_TYPE);
     }
 
@@ -70,9 +70,11 @@ final class CountLists
 
         if (!isset($this->tallies[$key]) && $this->weights !== [] && \count($this->tallies) >= self::MOST) {
             $weight = min($this->weights);
-            $lightest = array_search($weight, $this->weights, true);
+            $lightest = (string) array_search($weight, $this->weights, true);
+            $gone = $this->tallies[$lightest];
+            $of = $gone->type->value . ' ' . $gone->major->value;
+            $this->leftOut[$of] = isset($this->leftOut[$of]) && $this->leftOut[$of]->last > $gone->last ? $this->leftOut[$of] : $gone;
             unset($this->tallies[$lightest], $this->weights[$lightest]);
-            $this->areAll = false;
         }
 
         $this->weights[$key] = $weight + 1;

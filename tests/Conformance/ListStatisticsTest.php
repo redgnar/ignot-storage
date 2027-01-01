@@ -41,7 +41,7 @@ final class ListStatisticsTest extends ObjectsConformanceTestCase
             for ($i = 0; $i < 40; ++$i) {
                 $tallies = array_map(fn(int $n) => App\Application\Diagnostics\ListTally::one($lists->type->id, $lists->type->version->major, App\Application\Diagnostics\Shape\ListShape::of($lists->query("n$n == 1")), 100 * $argv[2], new DateTimeImmutable()), range(1, 28));
                 shuffle($tallies);
-                $written += $statistics->add(new App\Application\Diagnostics\ListTallies(true, ...$tallies)) ? 1 : 0;
+                $written += $statistics->add(new App\Application\Diagnostics\ListTallies(...$tallies), new App\Application\Diagnostics\ListTallies()) ? 1 : 0;
             }
             echo $written;
             PHP, (string) getenv('DATABASE_URL'), (string) $number], timeout: 120), range(1, 4));
@@ -66,10 +66,16 @@ final class ListStatisticsTest extends ObjectsConformanceTestCase
     {
         // GIVEN
         $statistics = new DbalListStatistics($this->connection);
+        $gone = fn(string $at, ?TypeId $type = null): ListTallies => new ListTallies($this->tally('n1 == 1', at: $at, type: $type));
+        $other = new TypeId('0195c1a2-7b3e-7f10-9c44-0000000000ff');
 
         // WHEN
         foreach (['2027-01-02 10:00:00' => 1_000, '2027-01-03 10:00:00' => 4_000, '2027-01-01 10:00:00' => 2_000] as $at => $time) {
-            self::assertTrue($statistics->add(new ListTallies($time !== 4_000, $this->tally('unit == "a"', $time, $at))));
+            self::assertTrue($statistics->add(new ListTallies($this->tally('unit == "a"', $time, $at)), match ($time) {
+                1_000 => new ListTallies(),
+                4_000 => $gone('2027-01-03 09:00:00'),
+                2_000 => $gone('2027-01-04 10:00:00', $other),
+            }));
         }
 
         // THEN
@@ -77,7 +83,7 @@ final class ListStatisticsTest extends ObjectsConformanceTestCase
         self::assertEquals([3, 7_000, 4_000], [$row['calls'], $row['total'], $row['longest']]);
         self::assertEqualsWithDelta(2_000, exp((float) $row['logarithms'] / 3), 1);
         self::assertSame(['2027-01-02 10:00:00', '2027-01-03 10:00:00'], [$row['first_at'], $row['last_at']]);
-        self::assertSame([['2027-01-02 10:00:00', '2027-01-03 10:00:00']], $this->connection->fetchAllNumeric('SELECT since, left_out_at FROM list_counts'));
+        self::assertSame([['2027-01-02 10:00:00', '2027-01-03 09:00:00'], ['2027-01-04 10:00:00', '2027-01-04 10:00:00']], $this->connection->fetchAllNumeric('SELECT since, left_out_at FROM list_counts ORDER BY since'));
     }
 
     public function testAFrequentShapeStaysHoweverManyOddOnesThereAre(): void
@@ -96,7 +102,7 @@ final class ListStatisticsTest extends ObjectsConformanceTestCase
         // WHEN
         foreach (array_chunk($odd, 60) as $number => $some) {
             // It begins when there are as many as there can be, each of them used twice.
-            $statistics->add(new ListTallies(true, ...$number < 4 ? array_map(static fn(ListTally $one): ListTally => $one->and($one), $some) : [...$some, $this->tally('unit == "a"', type: $type->id)]));
+            $statistics->add(new ListTallies(...$number < 4 ? array_map(static fn(ListTally $one): ListTally => $one->and($one), $some) : [...$some, $this->tally('unit == "a"', type: $type->id)]), new ListTallies());
             $statistics->tidy(new \DateTimeImmutable('2027-01-01 11:00:00'), CountLists::DAYS, CountLists::MOST_OF_A_TYPE);
             self::assertLessThanOrEqual(200, \count($this->rows()));
         }
@@ -112,7 +118,7 @@ final class ListStatisticsTest extends ObjectsConformanceTestCase
         $type = $this->define('contract', [['name' => 'unit', 'kind' => 'integer', 'filterable' => true]]);
         $statistics = new DbalListStatistics($this->connection);
         $now = new \DateTimeImmutable('2027-02-01 10:00:00');
-        $statistics->add(new ListTallies(true, $this->tally('n1 == 1', at: '2027-01-02 09:59:59', type: $type->id), $this->tally('n2 == 1', at: '2027-01-02 10:00:00', type: $type->id)));
+        $statistics->add(new ListTallies($this->tally('n1 == 1', at: '2027-01-02 09:59:59', type: $type->id), $this->tally('n2 == 1', at: '2027-01-02 10:00:00', type: $type->id)), new ListTallies());
 
         // WHEN
         $statistics->tidy($now, 30, 200);
@@ -123,7 +129,7 @@ final class ListStatisticsTest extends ObjectsConformanceTestCase
 
         // WHEN
         $this->connection->executeStatement('UPDATE types SET active_major = 2');
-        $statistics->add(new ListTallies(true, $this->tally('n1 == 1', at: '2027-02-01 10:00:00', type: $type->id, major: 2)));
+        $statistics->add(new ListTallies($this->tally('n1 == 1', at: '2027-02-01 10:00:00', type: $type->id, major: 2)), new ListTallies());
         $statistics->tidy($now, 30, 200);
         $this->connection->executeStatement('UPDATE types SET active_major = 1');
 
@@ -136,7 +142,7 @@ final class ListStatisticsTest extends ObjectsConformanceTestCase
     {
         // GIVEN
         $statistics = new DbalListStatistics($this->connection);
-        $tallies = new ListTallies(true, $this->tally('n1 == 1'));
+        $tallies = new ListTallies($this->tally('n1 == 1'));
         $platform = $this->connection->getDatabasePlatform();
         $settings = fn(): mixed => $this->connection->fetchOne(match (true) {
             $platform instanceof PostgreSQLPlatform => 'SHOW lock_timeout',
@@ -144,14 +150,14 @@ final class ListStatisticsTest extends ObjectsConformanceTestCase
             default => 'PRAGMA busy_timeout',
         });
         $before = $settings();
-        $statistics->add($tallies);
+        $statistics->add($tallies, new ListTallies());
         $other = $this->otherConnection();
         $other->beginTransaction();
         $other->executeStatement('UPDATE list_shapes SET calls = calls');
 
         // WHEN
         $since = microtime(true);
-        $isWritten = $statistics->add($tallies);
+        $isWritten = $statistics->add($tallies, new ListTallies());
         $waited = microtime(true) - $since;
         $other->rollBack();
         $other->close();
@@ -160,7 +166,7 @@ final class ListStatisticsTest extends ObjectsConformanceTestCase
         self::assertFalse($isWritten);
         self::assertLessThan(1.5, $waited);
         self::assertSame($before, $settings());
-        self::assertTrue($statistics->add($tallies));
+        self::assertTrue($statistics->add($tallies, new ListTallies()));
         self::assertEquals(2, $this->rows()[0]['calls']);
     }
 
