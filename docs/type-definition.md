@@ -109,6 +109,7 @@ whose name or description contains every word.
 | `audited` | default `false` | it is kept [who changed which fields](reading-objects.md#audit) of its objects |
 | `erasable` | default `false` | its objects can be [erased](writing-objects.md#deleting), revisions included |
 | `lookups` | default none | up to 8 [lists that stay fast](#lookups) |
+| `unique` | default none | up to 8 sets of fields [no two objects share](#unique-values) |
 
 What can be changed later is said [below](#changing-a-type).
 
@@ -236,6 +237,21 @@ Content-Type: application/json
 - `503` says that somebody is changing a type at the moment, maybe still this one. Send it again later.
 - The version of the type stays, because no object is read or written differently. Defining the type again with the lookups it had before is `409`.
 
+## Unique values
+
+```json
+"unique": [["number"], ["unit", "file_number"]]
+```
+
+No two contracts have the same `number`, and none of a unit has the `file_number` of another one of it. **The database itself watches over it**, so two programs that write at the same moment cannot both have a value.
+
+- Each entry has 1 to 3 `filterable` fields of the type itself, not of a `structure` or a `list`. Counted as for `filterable`, they can have 650 characters together.
+- **An object without a value in one of the fields is not compared.** Any number of contracts can have no `number`.
+- **Values are compared exactly**, as in a filter: `A-1`, `a-1` and `A-1` with a space after it are three numbers.
+- A write that takes a value of another object [is refused](writing-objects.md#unique-values).
+- **It can be added to a type that has objects**, [in place](#changing-a-type). When some of them share a value, the answer is `409` and nothing is changed. Each finding `definition.values_shared` is one value, with how many objects have it and the first 10 of them in `ids`. At most 10 values are named.
+- **While it is added or taken away, a write can already or still be refused because of it.** The finding says so. When the change broke off, it stays like that until the change, or the former definition, is sent again.
+
 ## Changing a type
 
 ```http
@@ -257,6 +273,7 @@ Content-Type: application/json
 | another classification | in place |
 | another order of fields, options or media types | in place |
 | other [lookups](#lookups) | in place |
+| other [`unique`](#unique-values) fields, when no objects share a value in them | in place |
 | a new field that is required | needs a migration |
 | a field that goes, or gets another name | needs a migration |
 | another `kind` | needs a migration |
@@ -274,7 +291,7 @@ Content-Type: application/json
   What a profile begins to show is said only by this first answer. Sending the same again does not repeat it, so when the answer got lost, look at the profiles.
 - **A definition replaces the whole one.** Who sends a copy from before somebody else's change undoes that change, or is refused when that needs a migration. Read the type first.
 - Each change is a minor version, such as `1.1` after `1.0`. Other lookups alone are none. A revision is always read by the definition it was written with.
-- **It takes longer the more objects there are** when a field becomes `filterable`, a structure is added, or a text gets longer that is `filterable`. Objects are read and written meanwhile, by the former definition until the end.
+- **It takes longer the more objects there are** when a field becomes `filterable`, fields become `unique`, a structure is added, or a text gets longer that is `filterable`. Objects are read and written meanwhile, by the former definition until the end.
 - **Sending the same again is always safe**, and finishes what was interrupted. `503` says that somebody is changing a type at the moment, or that something long is running on its objects. Send it again later.
 
 ## Migrating a type
@@ -340,7 +357,7 @@ A field of a structure or a list is written with a dot, such as `address.city`.
 - **Every difference needs its step, and a step without a difference is refused.** So no field is lost through a forgotten line. A field that stays the same is copied.
 - **`on_error` can be `null` only for a field that is not required**, and never for a file. When one entry of a list of values does not fit, the whole list is left out. A list of structures is left out only when it has too many entries, because the fields in them have steps of their own.
 - **A value that means something else afterwards needs a field with a new name.** `price` divided by 100 under the same name is taken for the old one by whoever read it before: the revision has not changed, so nothing refuses the old content when it is sent back. As `price_in_euro` it is unknown to them.
-- **What only refers to a field by its name is not changed by a `rename`**: `lookups` are part of the new definition and name the new one there.
+- **What only refers to a field by its name is not changed by a `rename`**: `lookups` and `unique` are part of the new definition and name the new one there.
 
 ### Kinds that become others
 
@@ -420,6 +437,7 @@ old.closed_on != null ? 'closed' : 'open'
 - **It changes nothing.** It makes the steps with the first objects by their ids and holds each to the new definition, as a write would.
 - **It looks at 10 000 objects at most, and stops after 10 seconds**, so that nobody else waits for it. `more` says that there are others it did not look at.
 - **`emptied` counts the objects that pass with a field left empty although there was a value**: one that did not fit and a step said `"on_error": "null"`, or one it is computed from, such as the last name in `old.first_name ~ old.last_name` when there is no first name. `findings` counts the objects with each finding, the most frequent first.
+- **It does not compare the objects with each other.** That several of them would share a [unique](#unique-values) value is found by the migration itself, at the end of the copying.
 - **The first 20 objects that do not pass are named**, each with its first 10 findings. Their pointers lead into the new document of the object.
 - **A reference that is new has to lead to an object**, and a file has to be within narrower limits. Nothing is locked, so an answer can be old by the time it is read.
 - **`profiles` names the [access profiles](access.md#when-a-type-changes)** that would not fit the new definition, or would show more of the type. They stop nothing. `GET …/migrations/{id}` names them too.
@@ -464,6 +482,7 @@ The answer is `202`, with the `id` of the migration and its address in `Location
 - **From the `202` until the end nobody writes objects of the type.** A write, a deletion, a restoration, an upload, another change of the type and another migration are refused with `409` and the id of the migration. So is the deletion of an object of another type
   that would delete or change one of these. Reading goes on all the time, by the former definition until the switch.
 - **An object that does not pass stops only the switch.** All others are copied, and the migration is `blocked` when that is done. Look at the failed objects, abandon it, correct the objects or the steps, and start again.
+- **Objects that would share a [unique](#unique-values) value do not pass either**, none of them, and each finding `object.value_taken` names another one with the same value. They are looked for when all objects are copied, so one that fails for another reason is not compared yet.
 - **In any other state `obstacle` says why the last run got no further.** The next one tries it again. When the same is said for long, somebody has to look into it, or abandon the migration.
 - **`blocked` has other reasons too**: another type was changed so that the new definition does not fit it any more, or an object was deleted that a computed reference would point at.
 - **`emptied` says what is lost**, as in a dry run, and is counted while objects are copied. Look at it before the switch, or in the dry run, because afterwards there is no way back but another migration.

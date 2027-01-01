@@ -46,6 +46,7 @@ final class DocumentedDefinitionTest extends DefinitionTestCase
             'another classification' => DifferenceKind::Classification,
             'another order' => DifferenceKind::Order,
             'other [lookups]' => DifferenceKind::Lookups,
+            'other [`unique`]' => DifferenceKind::Unique,
             'a new field that is required' => DifferenceKind::RequiredField,
             'a field that goes' => DifferenceKind::Removal,
             'another `kind`' => DifferenceKind::Kind,

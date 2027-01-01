@@ -186,6 +186,7 @@ final class DefinitionComparisonTest extends DefinitionTestCase
         $some = static fn(int ...$which): string => self::document(['fields' => array_map(static fn(int $one): \stdClass => $fields[$one], $which)]);
         $all = ['fields' => $fields];
         $lookups = static fn(string ...$names): string => self::document($all + ['lookups' => [['equal' => $names]]]);
+        $unique = static fn(string $name): string => self::document($all + ['unique' => [[$name]]]);
 
         yield 'nothing' => [$some(0, 1), $some(0, 1), []];
         yield 'description' => [self::document([]), self::document(['description' => 'Other.']), ['Description /description']];
@@ -201,6 +202,9 @@ final class DefinitionComparisonTest extends DefinitionTestCase
         yield 'another lookup' => [$lookups('a', 'b'), $lookups('b', 'a'), ['Lookups /lookups']];
         yield 'a lookup of a field that is new too' => [$some(0, 1), $lookups('a', 'c'), ['Field /fields/2 c', 'Lookups /lookups']];
         yield 'the same lookup' => [$lookups('a', 'b'), $lookups('a', 'b'), []];
+        yield 'a unique field' => [self::document($all), $unique('a'), ['Unique /unique']];
+        yield 'another unique field' => [$unique('a'), $unique('b'), ['Unique /unique']];
+        yield 'the same unique field' => [$unique('a'), $unique('a'), []];
         yield 'a lookup, and more' => [self::document($all), self::document($all + ['description' => 'Other.', 'lookups' => [['equal' => ['a', 'b']]]]), ['Description /description', 'Lookups /lookups']];
     }
 
