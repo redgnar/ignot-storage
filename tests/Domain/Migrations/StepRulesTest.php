@@ -174,6 +174,12 @@ final class StepRulesTest extends MigrationTestCase
         yield 'a field that goes with its structure' => [['a' => $a, 'p' => self::place(['x' => $a, 'y' => $a])], ['a' => $a], [['remove' => ['field' => 'p']], ['remove' => ['field' => 'p.x']]], [
             '/steps/1/remove/field migration.no_difference' => 'The field "p.x" goes with "p".',
         ]];
+        yield 'a field that stays in its structure' => [['p' => self::place(['x' => $a, 'y' => $a])], ['p' => self::place(['x' => $a])], [['remove' => ['field' => 'p.y']], ['remove' => ['field' => 'p.x']]], [
+            '/steps/1/remove/field migration.no_difference' => 'The new definition has the field "p.x" too.',
+        ]];
+        yield 'a structure that is required, and a value beside it' => [['p' => self::place(['x' => $a])], ['p' => self::place(['x' => $a], self::REQUIRED), 'pq' => $a], [['set' => ['field' => 'pq', 'value' => '"x"']]], [
+            '/definition/fields/0/required migration.step_missing' => 'What is there in "p" may not fit any more. Say with "cast" what happens then, or compute it with "set".',
+        ]];
         yield 'a value in a list that is required' => [['r' => self::rows(['x' => $a])], ['r' => self::rows(['x' => $a]) + self::REQUIRED], [['cast' => ['field' => 'r']], ['set' => ['field' => 'r.x', 'value' => '"x"']]], [
             '/steps/1/set/field migration.no_difference' => 'The field "r.x" is as it was. A field that stays is copied.',
         ]];

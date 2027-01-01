@@ -322,7 +322,7 @@ final class StepRules
     private function isComputedInside(string $path): bool
     {
         return $this->inNew($path)->field instanceof StructureField
-            && array_any(array_keys($this->sets), fn(string $set): bool => $this->inNew($set)->part?->path->value === $path);
+            && array_any(array_keys($this->sets), static fn(string $set): bool => str_starts_with($set, $path . '.'));
     }
 
     private function option(Difference $difference): void
@@ -346,8 +346,8 @@ final class StepRules
     private function needless(array $changed, array $kinds, array $removed): void
     {
         foreach (array_diff_key($this->removals, $removed) as $path => $at) {
-            $part = $this->formerFields->at(new FieldPath($path))?->part?->path->value;
-            $this->refuse($at, 'migration.no_difference', $part !== null && isset($removed[$part])
+            $part = strstr($path, '.', true);
+            $this->refuse($at, 'migration.no_difference', $part !== false && isset($removed[$part])
                 ? \sprintf('The field "%s" goes with "%s".', $path, $part)
                 : \sprintf('The new definition has the field "%s" too.', $path));
         }
