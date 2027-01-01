@@ -6,6 +6,7 @@ namespace App\Application\Types;
 
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
+use App\Application\Types\Exception\ValuesShared;
 use App\Application\Types\Port\DefinitionLock;
 use App\Application\Types\Port\GrowingTables;
 use App\Application\Types\Port\TypeIndexes;
@@ -30,6 +31,7 @@ final readonly class ChangeLookups
      *
      * @throws TypeNotFound
      * @throws DefinitionNotValid
+     * @throws ValuesShared when the index of unique fields was lost, and objects share a value since
      * @throws DefinitionLockTaken
      */
     public function __invoke(TypeName $name, SentLookups $sent): void

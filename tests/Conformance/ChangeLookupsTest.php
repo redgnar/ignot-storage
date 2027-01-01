@@ -71,6 +71,8 @@ final class ChangeLookupsTest extends ObjectsConformanceTestCase
         $breaking = new class (new DbalTypeIndexes($this->connection)) implements TypeIndexes {
             public function __construct(private readonly TypeIndexes $indexes) {}
 
+            public function refuseSharedValues(TypeDefinition $definition, MajorVersion $major): void {}
+
             public function build(TypeDefinition $definition, MajorVersion $major): void
             {
                 $this->indexes->build($definition, $major);

@@ -121,6 +121,12 @@ final readonly class TypeSchema
             $schema->getTable($name)->addIndex([...$columns, self::quoted('id')], TypeTableNames::lookup($name, $lookup));
         }
 
+        foreach ($definition->unique as $fields) {
+            $columns = array_map(static fn(FieldName $field): string => self::quoted($field->value), iterator_to_array($fields, false));
+            \assert($columns !== []);
+            $schema->getTable($name)->addUniqueIndex($columns, TypeTableNames::unique($name, $fields));
+        }
+
         foreach ($definition->fields as $field) {
             if ($field instanceof StructureField) {
                 $this->addFields($schema, TypeTableNames::part($definition->name, $major, $field->name), 'parent_id', $name, $field->fields, $field->required);

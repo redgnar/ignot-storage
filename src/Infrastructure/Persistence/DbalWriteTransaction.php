@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Port\WriteTransaction;
 use App\Domain\Types\TypeName;
@@ -29,7 +30,9 @@ final readonly class DbalWriteTransaction implements WriteTransaction
         for ($attempt = 1; ; ++$attempt) {
             try {
                 return $this->attempt($work, $type);
-            } catch (DeadlockException|UniqueConstraintViolationException $exception) {
+            } catch (DeadlockException|UniqueConstraintViolationException|ValuesMet $exception) {
+                $this->refuseTaken($exception);
+
                 // Two writes that create the same object both find that there is none.
                 if ($attempt === self::ATTEMPTS) {
                     throw new WriteInterrupted($exception);
@@ -42,6 +45,20 @@ final readonly class DbalWriteTransaction implements WriteTransaction
                     ? new WriteInterrupted($exception)
                     : $exception;
             }
+        }
+    }
+
+    /** When nobody has the values any more, the write is repeated. */
+    private function refuseTaken(\Exception $exception): void
+    {
+        if (!$exception instanceof ValuesMet) {
+            return;
+        }
+
+        $taken = new DbalValueHolders($this->connection)->byIndexes($exception->type, $exception->id, $exception->content);
+
+        if (\count($taken) > 0) {
+            throw ValueTaken::by($taken, $exception->id);
         }
     }
 

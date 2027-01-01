@@ -128,7 +128,7 @@ The answer is `201`, and the only place where the token can be read:
 
 **For this profile the type has no such field.** Whoever names it in a `select`, a filter or an order gets the same refusal as for a name nobody has used.
 
-- It is missing from every object, from revisions, and from the definition, with every lookup it is in.
+- It is missing from every object, from revisions, and from the definition, with every lookup and every entry of `unique` it is in.
 - **A hidden reference says nothing about the other side either**: the objects that have it are missing from the [referrers](reading-objects.md) of the object it points at, and from the dependent ones a `select` can add.
 - The file of a hidden field is `404`.
 - **The audit leaves its name out.** An entry stays when only hidden fields were changed, with an empty `fields`: the number of the revision has grown, and says as much. A structure or a list is named when anything in it was

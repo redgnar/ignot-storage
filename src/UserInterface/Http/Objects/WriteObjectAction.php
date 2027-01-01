@@ -24,7 +24,7 @@ final readonly class WriteObjectAction
     #[Route('/objects/{type}/{id}', name: 'write_object', requirements: ['type' => TypeName::PATTERN], defaults: Door::MANAGEMENT_ONLY, methods: ['PUT'])]
     #[OA\Put(
         summary: 'Creates an object, or replaces its content.',
-        description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards.',
+        description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards. It is 409 when another object has a value that only one can have.',
     )]
     #[OA\Parameter(name: 'id', in: 'path', required: true, description: 'A UUID of version 7, chosen by the caller.', schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Parameter(

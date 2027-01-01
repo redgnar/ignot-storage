@@ -9,6 +9,7 @@ use App\Application\Access\FindAffectedProfiles;
 use App\Application\Objects\Port\ChangeReader;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
+use App\Application\Types\Exception\ValuesShared;
 use App\Application\Types\Port\DefinitionLock;
 use App\Application\Types\Port\GrowingTables;
 use App\Application\Types\Port\TypeIndexes;
@@ -42,6 +43,7 @@ final readonly class ChangeType
      * @throws TypeNotFound
      * @throws DefinitionNotValid
      * @throws TypeNeedsMigration
+     * @throws ValuesShared
      * @throws DefinitionLockTaken
      */
     public function __invoke(TypeName $name, TypeDefinition $definition): AffectedProfiles
@@ -64,11 +66,20 @@ final readonly class ChangeType
                 $this->referencedTypes->checkDependents($definition);
             }
 
+            $this->indexes->refuseSharedValues($definition, $major);
             $growth = new TypeGrowth($former, $definition, $major, $this->changes->newest($type), $keepsFiles);
             // In this order the definition never names a column or a table that is not there. An interrupted change to
             // another definition may have taken an index of this one, so all of it is done for the same one too.
             $this->tables->prepare($growth);
-            $this->indexes->build($definition, $major);
+
+            try {
+                $this->indexes->build($definition, $major);
+            } catch (ValuesShared $refusal) {
+                // What was built already would refuse objects that the definition allows.
+                $this->indexes->dropOthers($former, $major);
+
+                throw $refusal;
+            }
 
             if ($isAnother) {
                 $this->tables->switch($growth, fn() => $this->types->save($type));

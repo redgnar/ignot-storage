@@ -249,6 +249,8 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
         }) implements TypeIndexes {
             public function __construct(private TypeIndexes $indexes, private \Closure $first) {}
 
+            public function refuseSharedValues(TypeDefinition $definition, MajorVersion $major): void {}
+
             public function build(TypeDefinition $definition, MajorVersion $major): void
             {
                 $this->indexes->build($definition, $major);

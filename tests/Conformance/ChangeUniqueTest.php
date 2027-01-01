@@ -1,0 +1,314 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Conformance;
+
+use App\Application\Objects\Exception\ValueTaken;
+use App\Application\Objects\Exception\WriteInterrupted;
+use App\Application\Types\Exception\ValuesShared;
+use App\Application\Types\Port\TypeIndexes;
+use App\Domain\Types\MajorVersion;
+use App\Domain\Types\TypeDefinition;
+use App\Domain\Types\UniqueFields;
+use App\Infrastructure\Persistence\DbalTypeIndexes;
+use App\Infrastructure\Persistence\PresentIndexes;
+use App\Infrastructure\Persistence\TypeTableNames;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+use PHPUnit\Framework\Attributes\TestWith;
+
+final class ChangeUniqueTest extends ObjectsConformanceTestCase
+{
+    private const array FIELDS = [
+        ['name' => 'number', 'kind' => 'text', 'max_length' => 40, 'filterable' => true],
+        ['name' => 'unit', 'kind' => 'text', 'max_length' => 20, 'filterable' => true],
+        ['name' => 'file_number', 'kind' => 'integer', 'filterable' => true],
+    ];
+
+    public function testATypeWithObjectsGetsUniqueFieldsAndLosesThem(): void
+    {
+        // GIVEN
+        $this->define('contract', self::FIELDS);
+        $this->store(1, '{"number":"A-1","unit":"north"}');
+        $this->store(2, '{"number":"A-2","unit":"north"}');
+        $this->store(3, '{"unit":"north"}');
+        $this->store(4, '{"unit":"north"}');
+        $states = [];
+
+        foreach ([[['number']], [['number']], [['unit', 'number']], [['number'], ['unit', 'number']], []] as $unique) {
+            // WHEN
+            $version = $this->change($unique);
+
+            // THEN
+            $states[] = [$version, $this->unique(), $this->isTaken('{"number":"A-1","unit":"north"}')];
+        }
+
+        self::assertSame([
+            ['1.1', ['number'], true], ['1.1', ['number'], true], ['1.2', ['unit,number'], true], ['1.3', ['number', 'unit,number'], true], ['1.4', [], false],
+        ], $states);
+    }
+
+    public function testObjectsThatShareAValueAreNamedAndNothingIsChanged(): void
+    {
+        // GIVEN
+        $this->define('contract', self::FIELDS);
+
+        foreach (range(1, 12) as $number) {
+            $this->store($number, '{"number":"same"}');
+        }
+
+        foreach (range(20, 40) as $number) {
+            $this->store($number, \sprintf('{"number":"%d","unit":"north"}', intdiv($number, 2)));
+        }
+
+        $before = $this->tables('contract');
+        $fields = [...self::FIELDS, ['name' => 'new', 'kind' => 'integer', 'filterable' => true]];
+
+        // WHEN
+        $shared = $this->shared([['new'], ['file_number'], ['unit', 'number'], ['number']], $fields);
+
+        // THEN
+        self::assertSame([[2, 2, [20, 21]], [2, 2, [22, 23]], [2, 2, [24, 25]], [2, 2, [26, 27]], [2, 2, [28, 29]], [2, 2, [30, 31]], [2, 2, [32, 33]], [2, 2, [34, 35]], [2, 2, [36, 37]], [2, 2, [38, 39]]], $shared);
+        self::assertSame([[0, 12, range(1, 10)], [0, 2, [20, 21]]], \array_slice($this->shared([['number']]), 0, 2));
+        self::assertSame([$before, '1.0'], [$this->tables('contract'), $this->type('contract')->version->toString()]);
+    }
+
+    public function testAValueThatComesToBeSharedMeanwhileIsFoundToo(): void
+    {
+        // GIVEN
+        $this->define('contract', self::FIELDS);
+        $this->store(1, '{"number":"A-1","unit":"north"}');
+
+        // WHEN
+        $shared = $this->shared([['unit'], ['number']], indexes: $this->indexes(before: fn() => $this->store(2, '{"number":"A-1"}')));
+
+        // THEN
+        self::assertSame([[[1, 2, [1, 2]]], []], [$shared, $this->unique()]);
+        self::assertSame('1.0', $this->type('contract')->version->toString());
+
+        if (!$this->isSqlite()) {
+            self::assertTrue($this->store(3, '{"number":"A-1","unit":"north"}'));
+        }
+    }
+
+    /** Only PostgreSQL leaves something behind. */
+    public function testAnIndexThatWasLeftHalfBuiltIsBuiltAgain(): void
+    {
+        // GIVEN
+        $this->define('contract', self::FIELDS);
+        $this->store(1, '{"number":"A-1"}');
+        $this->store(2, '{"number":"A-1"}');
+
+        if ($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            $name = TypeTableNames::unique('data_contract_v1', self::firstUnique([['number']]));
+
+            try {
+                $this->connection->executeStatement(\sprintf('CREATE UNIQUE INDEX CONCURRENTLY %s ON data_contract_v1 (number)', $name));
+                self::fail('Nothing interrupted it.');
+            } catch (UniqueConstraintViolationException) {
+                self::assertSame([$name => ['number', false]], array_intersect_key(new PresentIndexes($this->connection)->of('data_contract_v1'), [$name => true]));
+            }
+        }
+
+        $this->store(2, '{"number":"A-2"}');
+
+        // WHEN
+        $this->change([['number']]);
+
+        // THEN
+        self::assertSame(['number'], $this->unique());
+    }
+
+    /** @param list<list<string>> $then what is sent afterwards */
+    #[TestWith([[['number']], '1.1', true])]
+    #[TestWith([[], '1.0', false])]
+    public function testWhoeverWritesAfterAnInterruptedChangeIsToldWhy(array $then, string $version, bool $isTaken): void
+    {
+        // GIVEN
+        $this->define('contract', self::FIELDS);
+        $this->store(1, '{"number":"A-1"}');
+        new DbalTypeIndexes($this->connection)->build(self::definitionOf('contract', self::FIELDS, unique: [['number']]), new MajorVersion(1));
+
+        try {
+            // WHEN
+            $this->store(2, '{"number":"A-1"}');
+            self::fail('The index let it pass.');
+        } catch (ValueTaken $refusal) {
+            // THEN
+            $messages = array_map(static fn($value): string => $value->finding()->pointer->toString() . ' ' . $value->finding()->message, iterator_to_array($refusal->values));
+            self::assertSame([\sprintf('/number The object "%s" has the same value in "number". That is refused because of a change of the type that is not finished.', self::id(1))], $messages);
+        }
+
+        $this->differences = ['Left index ' . TypeTableNames::unique('data_contract_v1', self::firstUnique([['number']])) . ' of data_contract_v1 (number)'];
+        self::assertSame($this->differences, $this->differences());
+
+        // WHEN
+        $sent = $this->change($then);
+
+        // THEN
+        $this->differences = [];
+        self::assertSame([$version, $isTaken], [$sent, $this->isTaken('{"number":"A-1"}')]);
+    }
+
+    public function testWhoeverWritesByTheFormerDefinitionMeanwhileIsRefusedHonestly(): void
+    {
+        // GIVEN
+        $this->define('contract', self::FIELDS);
+        $this->store(1, '{"number":"A-1"}');
+        $other = $this->otherConnection();
+        $answers = [];
+        $write = function () use ($other, &$answers): void {
+            foreach (['{"number":"A-1"}', '{"number":"A-2"}'] as $number => $json) {
+                try {
+                    $answers[] = $this->write($other, 'contract', 2 + $number, $json);
+                } catch (ValueTaken|WriteInterrupted $refusal) {
+                    $answers[] = $refusal::class;
+                }
+            }
+        };
+
+        // WHEN
+        $this->change([['number']], indexes: $this->indexes(after: $write));
+
+        // THEN
+        self::assertSame($this->isSqlite() ? [WriteInterrupted::class, WriteInterrupted::class] : [ValueTaken::class, true], $answers);
+        self::assertTrue($this->isTaken('{"number":"A-1"}'));
+        $other->close();
+    }
+
+    /**
+     * @param list<int> $lengths of the texts afterwards
+     * @param list<list<string>> $then
+     */
+    #[TestWith([[255, 255, 140], [['a', 'b', 'c']]])]
+    #[TestWith([[255, 255, 255], [['a', 'b']]])]
+    #[TestWith([[255, 255, 255], []])]
+    public function testTextsGetLongerTogetherWithWhatIsUnique(array $lengths, array $then): void
+    {
+        // GIVEN
+        $texts = static fn(int ...$lengths): array => array_map(static fn(string $name, int $length): array => ['name' => $name, 'kind' => 'text', 'max_length' => $length, 'filterable' => true], ['a', 'b', 'c'], $lengths);
+        $content = static fn(int ...$lengths): string => json_encode(array_combine(['a', 'b', 'c'], array_map(static fn(int $length): string => str_repeat("\u{1F4C4}", $length), $lengths)), \JSON_THROW_ON_ERROR);
+        $this->define('contract', $texts(200, 200, 140), unique: [['a', 'b', 'c'], ['c']]);
+        $this->store(1, $content(200, 200, 140));
+
+        // WHEN
+        $this->change($then, $texts(...$lengths));
+
+        // THEN
+        self::assertTrue($this->store(2, $content(...$lengths)));
+        self::assertSame($then !== [], $this->isTaken($content(...$lengths)));
+    }
+
+    /**
+     * @param list<list<string>> $unique
+     * @param list<array<string, mixed>> $fields
+     *
+     * @return list<array{int, int, list<int>}> of each value the place in the definition, how many share it, and who is named
+     */
+    private function shared(array $unique, array $fields = self::FIELDS, ?TypeIndexes $indexes = null): array
+    {
+        try {
+            $this->change($unique, $fields, $indexes);
+        } catch (ValuesShared $refusal) {
+            self::assertNull($refusal->getPrevious());
+            $shared = [];
+
+            foreach ($refusal->values as $value) {
+                $shared[] = [$value->rule, $value->objects, array_map(static fn($id): int => (int) substr($id->value, -12), iterator_to_array($value->named, false))];
+            }
+
+            return $shared;
+        }
+
+        self::fail('The change was accepted.');
+    }
+
+    /**
+     * @param list<list<string>> $unique
+     * @param list<array<string, mixed>> $fields
+     */
+    private function change(array $unique, array $fields = self::FIELDS, ?TypeIndexes $indexes = null): string
+    {
+        return $this->changeType(self::definitionOf('contract', $fields, unique: $unique), indexes: $indexes)->version->toString();
+    }
+
+    private function store(int $number, string $json): bool
+    {
+        return $this->write($this->connection, 'contract', $number, $json);
+    }
+
+    private function isTaken(string $json): bool
+    {
+        try {
+            $this->store(99, $json);
+            $this->delete($this->connection, 'contract', 99);
+
+            return false;
+        } catch (ValueTaken) {
+            return true;
+        }
+    }
+
+    private function isSqlite(): bool
+    {
+        return $this->connection->getDatabasePlatform() instanceof SQLitePlatform;
+    }
+
+    /** @return list<string> the columns of each index that refuses values */
+    private function unique(): array
+    {
+        $unique = [];
+
+        foreach ($this->connection->createSchemaManager()->introspectTable('data_contract_v1')->getIndexes() as $index) {
+            if ($index->isUnique() && !$index->isPrimary()) {
+                $unique[] = implode(',', $index->getUnquotedColumns());
+            }
+        }
+
+        sort($unique);
+
+        return $unique;
+    }
+
+    /** @param list<list<string>> $unique */
+    private static function firstUnique(array $unique): UniqueFields
+    {
+        return array_first(iterator_to_array(self::definitionOf('contract', self::FIELDS, unique: $unique)->unique)) ?? self::fail('Nothing is unique.');
+    }
+
+    /**
+     * @param (\Closure(): mixed)|null $before what happens when the values were looked through
+     * @param (\Closure(): mixed)|null $after what happens when the indexes are there, and the definition is still the former one
+     */
+    private function indexes(?\Closure $before = null, ?\Closure $after = null): TypeIndexes
+    {
+        return new readonly class (new DbalTypeIndexes($this->connection), $before, $after) implements TypeIndexes {
+            public function __construct(private TypeIndexes $indexes, private ?\Closure $before, private ?\Closure $after) {}
+
+            public function refuseSharedValues(TypeDefinition $definition, MajorVersion $major): void
+            {
+                $this->indexes->refuseSharedValues($definition, $major);
+            }
+
+            public function build(TypeDefinition $definition, MajorVersion $major): void
+            {
+                if ($this->before !== null) {
+                    ($this->before)();
+                }
+
+                $this->indexes->build($definition, $major);
+
+                if ($this->after !== null) {
+                    ($this->after)();
+                }
+            }
+
+            public function dropOthers(TypeDefinition $definition, MajorVersion $major): void
+            {
+                $this->indexes->dropOthers($definition, $major);
+            }
+        };
+    }
+}

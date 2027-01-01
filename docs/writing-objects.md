@@ -92,6 +92,31 @@ an audited type the names of the fields.
 - Restoring a revision checks its references again. When a target is no longer there, the answer is `409`, and each finding points into the content of
   the revision.
 
+## Unique values
+
+A type can say that [no two of its objects share a value](type-definition.md#unique-values). A write that would take the value of another object is `409`:
+
+```json
+{
+  "status": 409,
+  "title": "Conflict",
+  "detail": "The object \"0195c1a2-7b3e-7f10-9c44-000000000002\" cannot have this content: other objects have values of it that are unique.",
+  "errors": [
+    {
+      "pointer": "/number",
+      "ids": ["0195c1a2-7b3e-7f10-9c44-000000000001"],
+      "code": "object.value_taken",
+      "message": "The object \"0195c1a2-7b3e-7f10-9c44-000000000001\" has the same value in \"number\"."
+    }
+  ]
+}
+```
+
+- **Every value that is taken is named**, once everything else in the document is right. `ids` has the object that has it. Of fields that are unique together, the pointer names the first.
+- **Of two writes at the same moment one wins**, and the other gets this answer.
+- **A deleted object gives its values back.** Restoring it, or an older revision, is `409` in the same way when another object has taken them.
+- To hand a value over, write the object that gives it up first.
+
 ## Files
 
 `PUT /files/{type}/{id}?field=scan` uploads a file for a [file field](type-definition.md#files). Its id is then the value of the field.
@@ -145,7 +170,7 @@ What the table says, within the limits the definition sets for the field.
 |---|---|
 | `400` | the body is not JSON; the id or a header is missing or malformed |
 | `404` | there is no such type; for a restore or a deletion, no such object or revision |
-| `409` | the type is being [migrated](type-definition.md#the-job), or one whose objects the deletion would change; the id of a file belongs to another one; a revision is to be restored, and the type is not versioned, or its content points at an object that is not there, does not fit the type any more, or is gone; an object to be deleted is pointed at, would take too many others with it, or is to be erased and its type is not `erasable` |
+| `409` | the type is being [migrated](type-definition.md#the-job), or one whose objects the deletion would change; the id of a file belongs to another one; a revision is to be restored, and the type is not versioned, or its content points at an object that is not there, does not fit the type any more, or is gone; a [unique value](#unique-values) belongs to another object; an object to be deleted is pointed at, would take too many others with it, or is to be erased and its type is not `erasable` |
 | `410` | the object was deleted, or the file removed |
 | `412` | the object is not at the expected revision |
 | `413` | the document or the file is too large |

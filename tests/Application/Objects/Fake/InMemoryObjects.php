@@ -27,7 +27,10 @@ use App\Application\Objects\Port\ObjectRegistry;
 use App\Application\Objects\Port\ObjectSnapshot;
 use App\Application\Objects\Port\ReferenceTargets;
 use App\Application\Objects\Port\ReferrerReader;
+use App\Application\Objects\Port\ValueHolders;
 use App\Application\Objects\SaveObject;
+use App\Application\Objects\TakenValue;
+use App\Application\Objects\TakenValues;
 use App\Domain\Files\FileIds;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Objects\DataObject;
@@ -40,9 +43,11 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectReferences;
 use App\Domain\Objects\ObjectRepository;
+use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
+use App\Domain\Types\UniqueFields;
 use App\Domain\Types\Value\FieldValue;
 use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\ReferenceValue;
@@ -50,7 +55,7 @@ use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
 use App\Tests\Application\Files\Fake\InMemoryFiles;
 
-final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnapshot, ObjectRepository, ReferenceTargets, ReferrerReader
+final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnapshot, ObjectRepository, ReferenceTargets, ReferrerReader, ValueHolders
 {
     /** @var list<string> the operation, the type and the revision */
     public array $changes = [];
@@ -128,7 +133,34 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         $this->files = $files;
         $files->objects = $this;
 
-        return new SaveObject($this, new CheckReferences($this), new ClaimFiles($files), $files);
+        return new SaveObject($this, new CheckReferences($this), new ClaimFiles($files), $files, $this);
+    }
+
+    public function of(Type $type, ObjectId $id, ObjectContent $content): TakenValues
+    {
+        $taken = [];
+
+        foreach ($type->definition->unique as $fields) {
+            $values = self::valuesOf($fields, $content);
+
+            foreach ($this->objects as $key => $object) {
+                if ($values !== null && $object->content !== null && $object->id->value !== $id->value && $this->types[$key]->id->value === $type->id->value && self::valuesOf($fields, $object->content) === $values) {
+                    $taken[] = new TakenValue($fields, $object->id);
+
+                    break;
+                }
+            }
+        }
+
+        return new TakenValues(...$taken);
+    }
+
+    /** @return list<mixed>|null null when one of them has none */
+    private static function valuesOf(UniqueFields $fields, ObjectContent $content): ?array
+    {
+        $values = array_map(static fn(FieldName $name): mixed => $content->valueOf($name)?->toJson(), iterator_to_array($fields, false));
+
+        return \in_array(null, $values, true) ? null : $values;
     }
 
     /** A type is known with its first object, or from here. */

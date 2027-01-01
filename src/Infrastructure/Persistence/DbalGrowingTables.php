@@ -149,7 +149,7 @@ final readonly class DbalGrowingTables implements GrowingTables
     /** @param array<string, int> $longest how many characters a text can have, by its column */
     private function adapt(string $name, Table $wanted, array $longest): void
     {
-        $this->dropOutgrownLookups($this->table($name), $wanted, $longest);
+        $this->dropOutgrown($this->table($name), $wanted, $longest);
         $present = $this->table($name);
         $platform = $this->connection->getDatabasePlatform();
         $together = [];
@@ -196,7 +196,7 @@ final readonly class DbalGrowingTables implements GrowingTables
      *
      * @param array<string, int> $longest how many characters a text can have, by its column
      */
-    private function dropOutgrownLookups(Table $present, Table $wanted, array $longest): void
+    private function dropOutgrown(Table $present, Table $wanted, array $longest): void
     {
         if ($this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
             return;
@@ -205,7 +205,7 @@ final readonly class DbalGrowingTables implements GrowingTables
         foreach ($present->getIndexes() as $index) {
             $characters = array_sum(array_map(static fn(string $column): int => $longest[$column] ?? 0, $index->getUnquotedColumns()));
 
-            if (TypeTableNames::isOfALookup($index->getName()) && !$wanted->hasIndex($index->getName()) && $characters > Lookups::MAX_CHARACTERS) {
+            if (TypeTableNames::isNamedAfterItsFields($index->getName()) && !$wanted->hasIndex($index->getName()) && $characters > Lookups::MAX_CHARACTERS) {
                 $this->dropIndex($present, $index->getName());
             }
         }

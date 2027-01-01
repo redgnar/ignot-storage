@@ -15,6 +15,7 @@ use App\Application\Objects\ListObjects;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\Port\ObjectReader;
 use App\Application\Objects\Port\ReferenceTargets;
+use App\Application\Objects\Port\ValueHolders;
 use App\Application\Objects\ReadSelection;
 use App\Application\Objects\RestoreRevision;
 use App\Application\Objects\SaveObject;
@@ -55,6 +56,7 @@ use App\Infrastructure\Persistence\DbalTablesInspector;
 use App\Infrastructure\Persistence\DbalTypeIndexes;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
+use App\Infrastructure\Persistence\DbalValueHolders;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use App\Tests\Application\Access\Readers;
@@ -226,10 +228,11 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     /**
      * @param list<array<string, mixed>> $fields
      * @param list<array{equal: list<string>, sort?: string}> $lookups
+     * @param list<list<string>> $unique
      */
-    protected function define(string $name, array $fields, bool $versioned = false, bool $audited = false, bool $erasable = false, array $lookups = []): Type
+    protected function define(string $name, array $fields, bool $versioned = false, bool $audited = false, bool $erasable = false, array $lookups = [], array $unique = []): Type
     {
-        $definition = self::definitionOf($name, $fields, $versioned, $audited, $erasable, $lookups);
+        $definition = self::definitionOf($name, $fields, $versioned, $audited, $erasable, $lookups, unique: $unique);
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
         $this->defined[] = $definition->name;
         new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new ReferencedTypes($types, new DbalReferrerReader($this->connection, $types)), new MockClock())($definition);
@@ -240,12 +243,13 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     /**
      * @param list<array<string, mixed>> $fields
      * @param list<array{equal: list<string>, sort?: string}> $lookups
+     * @param list<list<string>> $unique
      */
-    protected static function definitionOf(string $name, array $fields, bool $versioned = false, bool $audited = false, bool $erasable = false, array $lookups = [], string $description = 'A type.'): TypeDefinition
+    protected static function definitionOf(string $name, array $fields, bool $versioned = false, bool $audited = false, bool $erasable = false, array $lookups = [], string $description = 'A type.', array $unique = []): TypeDefinition
     {
         $fields = array_map(static fn(array $field): array => self::described(\is_array($field['fields'] ?? null) ? ['fields' => array_map(static fn(mixed $inner): array => self::described((array) $inner), $field['fields'])] + $field : $field), $fields);
 
-        return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => $description, 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited, 'erasable' => $erasable, 'lookups' => $lookups], \JSON_THROW_ON_ERROR));
+        return new TypeDefinitionParser()->parse(json_encode(['name' => $name, 'description' => $description, 'fields' => $fields, 'versioned' => $versioned, 'audited' => $audited, 'erasable' => $erasable, 'lookups' => $lookups, 'unique' => $unique], \JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -278,13 +282,13 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     }
 
     /** @param (callable(): void)|null $meanwhile what happens after the write found what is stored */
-    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, ?int $expected = null, ?ReferenceTargets $targets = null): bool
+    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, ?int $expected = null, ?ReferenceTargets $targets = null, ?ValueHolders $holders = null): bool
     {
         return new WriteObject(
             new GetType(new DbalTypeRepository($connection, new TypeDefinitionParser())),
             new DbalWriteTransaction($connection, 1),
             self::repository($connection),
-            self::saveObject($connection, $targets),
+            self::saveObject($connection, $targets, $holders),
             self::clock($time, $meanwhile),
         )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $expected === null ? null : new ExpectedRevision($expected))->created;
     }
@@ -375,11 +379,11 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
         return new DbalObjectRepository($connection, self::reader($connection));
     }
 
-    private static function saveObject(Connection $connection, ?ReferenceTargets $targets = null): SaveObject
+    private static function saveObject(Connection $connection, ?ReferenceTargets $targets = null, ?ValueHolders $holders = null): SaveObject
     {
         $files = new DbalFileRepository($connection);
 
-        return new SaveObject(self::repository($connection), new CheckReferences($targets ?? new DbalReferenceTargets($connection)), new ClaimFiles($files), $files);
+        return new SaveObject(self::repository($connection), new CheckReferences($targets ?? new DbalReferenceTargets($connection)), new ClaimFiles($files), $files, $holders ?? new DbalValueHolders($connection));
     }
 
     protected static function reader(Connection $connection, int $seconds = 5): DbalObjectReader

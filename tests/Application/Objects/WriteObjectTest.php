@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Objects;
 
+use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\Port\WriteTransaction;
+use App\Application\Objects\TakenValue;
 use App\Application\Objects\WriteObject;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
+use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Exception\ObjectNotValid;
+use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
@@ -152,6 +156,38 @@ final class WriteObjectTest extends DefinitionTestCase
 
         // WHEN
         $this->write(json_encode(['customer' => self::ID], \JSON_THROW_ON_ERROR), 'anna', 'order');
+    }
+
+    public function testAValueOfAnotherObjectIsRefusedAndNothingIsWritten(): void
+    {
+        // GIVEN
+        $fields = ['fields' => [self::field(['name' => 'number', 'max_length' => 20, 'filterable' => true]), self::field(['name' => 'unit', 'max_length' => 20, 'filterable' => true]), self::field(['name' => 'year', 'kind' => 'integer', 'filterable' => true])]];
+        $type = Type::define($this->types->nextId(), new TypeDefinitionParser()->parse(self::document(['name' => 'contract', 'unique' => [['number'], ['unit', 'year', 'number']]] + $fields)), $this->clock->now());
+        $type->activate();
+        $this->types->save($type);
+        $content = ObjectContentParser::parse($type->definition->fields, '{"number": "1", "unit": "north", "year": 2026}');
+        $holder = new ObjectId(substr(self::ID, 0, -1) . '2');
+        $this->objects->save($type, DataObject::create($holder, $content, new Authorship(new CallerIdentity('jan'), $this->clock->now())));
+
+        // WHEN
+        try {
+            $this->write('{"number": "1", "unit": "north", "year": 2026}', 'anna', 'contract');
+            self::fail('The object was accepted.');
+        } catch (ValueTaken $refusal) {
+        }
+
+        // THEN
+        self::assertNull($this->objects->find($type, new ObjectId(self::ID)));
+        self::assertSame([
+            \sprintf('/number The object "%s" has the same value in "number".', $holder->value),
+            \sprintf('/unit The object "%s" has the same values in "unit", "year" and "number".', $holder->value),
+        ], array_map(static fn(TakenValue $value): string => $value->finding()->pointer->toString() . ' ' . $value->finding()->message, iterator_to_array($refusal->values)));
+
+        // WHEN
+        $this->write('{"number": "2", "unit": "north", "year": 2026}', 'anna', 'contract');
+
+        // THEN
+        self::assertNotNull($this->objects->find($type, new ObjectId(self::ID)));
     }
 
     public function testNotEveryMissingTargetIsNamed(): void

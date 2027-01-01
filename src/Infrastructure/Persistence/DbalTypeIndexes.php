@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Application\Types\Exception\DefinitionLockTaken;
+use App\Application\Types\Exception\ValuesShared;
 use App\Application\Types\Port\TypeIndexes;
+use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
+use App\Domain\Types\UniqueFields;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 
@@ -19,6 +24,9 @@ final readonly class DbalTypeIndexes implements TypeIndexes
     /** MariaDB has no more on a table, and one of them is the primary key. */
     private const int MOST = 63;
 
+    /** How often a unique index is built when objects shared a value for a moment only. */
+    private const int ATTEMPTS = 3;
+
     private TypeSchema $schema;
 
     private PresentIndexes $present;
@@ -27,6 +35,23 @@ final readonly class DbalTypeIndexes implements TypeIndexes
     {
         $this->schema = new TypeSchema($connection);
         $this->present = new PresentIndexes($connection);
+    }
+
+    public function refuseSharedValues(TypeDefinition $definition, MajorVersion $major): void
+    {
+        $table = TypeTableNames::data($definition->name, $major);
+        $present = array_filter($this->present->of($table), static fn(array $index): bool => $index[1]);
+        $columns = $this->connection->createSchemaManager()->introspectTable($table);
+        $rules = array_filter(
+            iterator_to_array($definition->unique),
+            static fn(UniqueFields $fields): bool => !isset($present[TypeTableNames::unique($table, $fields)])
+                && array_all(iterator_to_array($fields), static fn(FieldName $name): bool => $columns->hasColumn($name->value)),
+        );
+        $values = new SharedValueFinder($this->connection)->values($table, $rules);
+
+        if (\count($values) > 0) {
+            throw ValuesShared::in($definition->name, $values);
+        }
     }
 
     public function build(TypeDefinition $definition, MajorVersion $major): void
@@ -49,7 +74,7 @@ final readonly class DbalTypeIndexes implements TypeIndexes
 
             foreach ($missing as $columns => $name) {
                 $name = $this->freeName($table, $name, $present);
-                $this->create($table, $name, $columns);
+                TypeTableNames::isUnique($name) ? $this->createUnique($definition, $major, $name, $columns) : $this->create($table, $name, $columns);
                 $present[$name] = [$columns, true];
             }
 
@@ -70,7 +95,7 @@ final readonly class DbalTypeIndexes implements TypeIndexes
             $present = $this->present->of($table);
 
             foreach (array_diff_key($wanted, array_flip(array_column($present, 0))) as $columns => $name) {
-                $this->connection->executeStatement(\sprintf('CREATE INDEX %s', $this->definition($table, $this->freeName($table, $name, $present), $columns)));
+                $this->connection->executeStatement(self::creation($name) . $this->definition($table, $this->freeName($table, $name, $present), $columns));
 
                 return true;
             }
@@ -103,16 +128,43 @@ final readonly class DbalTypeIndexes implements TypeIndexes
         return $staying;
     }
 
+    private function createUnique(TypeDefinition $definition, MajorVersion $major, string $name, string $columns): void
+    {
+        $table = TypeTableNames::data($definition->name, $major);
+
+        for ($attempt = 1; $attempt <= self::ATTEMPTS; ++$attempt) {
+            try {
+                $this->create($table, $name, $columns);
+
+                return;
+            } catch (UniqueConstraintViolationException) {
+                // PostgreSQL leaves it half built, and it may go on refusing objects.
+                if (isset($this->present->of($table)[$name])) {
+                    $this->drop($table, $name);
+                }
+
+                $this->refuseSharedValues($definition, $major);
+            }
+        }
+
+        throw new DefinitionLockTaken();
+    }
+
     private function create(string $table, string $name, string $columns): void
     {
         $on = $this->definition($table, $name, $columns);
 
         $this->connection->executeStatement(match (true) {
-            $this->isPostgreSql() => 'CREATE INDEX CONCURRENTLY ' . $on,
+            $this->isPostgreSql() => self::creation($name) . 'CONCURRENTLY ' . $on,
             // Without the last words it would lock the table where it cannot do without, and not say so.
-            $this->isMariaDb() => \sprintf('SET STATEMENT lock_wait_timeout = %d FOR CREATE INDEX %s ALGORITHM = INPLACE LOCK = NONE', self::WAIT, $on),
-            default => 'CREATE INDEX ' . $on,
+            $this->isMariaDb() => \sprintf('SET STATEMENT lock_wait_timeout = %d FOR %s%s ALGORITHM = INPLACE LOCK = NONE', self::WAIT, self::creation($name), $on),
+            default => self::creation($name) . $on,
         });
+    }
+
+    private static function creation(string $name): string
+    {
+        return TypeTableNames::isUnique($name) ? 'CREATE UNIQUE INDEX ' : 'CREATE INDEX ';
     }
 
     private function definition(string $table, string $name, string $columns): string
@@ -127,7 +179,7 @@ final readonly class DbalTypeIndexes implements TypeIndexes
      */
     private function freeName(string $table, string $name, array $present): string
     {
-        for ($number = 1; !TypeTableNames::isOfALookup($name) && isset($present[$name = TypeTableNames::index($table, $number)]); ++$number);
+        for ($number = 1; !TypeTableNames::isNamedAfterItsFields($name) && isset($present[$name = TypeTableNames::index($table, $number)]); ++$number);
 
         return $name;
     }

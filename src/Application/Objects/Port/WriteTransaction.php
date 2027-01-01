@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Objects\Port;
 
+use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Domain\Types\TypeName;
 
@@ -23,6 +24,7 @@ interface WriteTransaction
      * @return T
      *
      * @throws WriteInterrupted
+     * @throws ValueTaken when it would give two objects a value that only one can have
      */
     public function run(callable $work, ?TypeName $type = null): mixed;
 }

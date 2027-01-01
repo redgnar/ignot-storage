@@ -10,6 +10,7 @@ use App\Domain\Types\Lookup;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeName;
+use App\Domain\Types\UniqueFields;
 
 final class TypeTableNames
 {
@@ -95,9 +96,35 @@ final class TypeTableNames
     /** Named after its fields, so that a change of the other lookups leaves it alone. */
     public static function lookup(string $table, Lookup $lookup): string
     {
-        $names = array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($lookup->fields(), false));
+        return self::afterFields('lk', $lookup->fields(), $table);
+    }
 
-        return \sprintf('lk%s_%s', hash('xxh64', implode(',', $names)), $table);
+    public static function unique(string $table, UniqueFields $fields): string
+    {
+        return self::afterFields('uq', $fields, $table);
+    }
+
+    /** @param iterable<FieldName> $fields */
+    private static function afterFields(string $kind, iterable $fields, string $table): string
+    {
+        $names = [];
+
+        foreach ($fields as $name) {
+            $names[] = $name->value;
+        }
+
+        return \sprintf('%s%s_%s', $kind, hash('xxh64', implode(',', $names)), $table);
+    }
+
+    public static function isUnique(string $index): bool
+    {
+        return str_starts_with($index, 'uq');
+    }
+
+    /** One that is not has a number, which may be that of another field. */
+    public static function isNamedAfterItsFields(string $index): bool
+    {
+        return self::isOfALookup($index) || self::isUnique($index);
     }
 
     public static function isOfALookup(string $index): bool
@@ -105,10 +132,10 @@ final class TypeTableNames
         return str_starts_with($index, 'lk');
     }
 
-    /** Of a field, a lookup or the store itself, and not the primary key. */
+    /** Of a field, a lookup, unique fields or the store itself, and not the primary key. */
     public static function isAnIndex(string $name): bool
     {
-        return preg_match('/^(ix\d+|lk[0-9a-f]+)_/', $name) === 1;
+        return preg_match('/^(ix\d+|(lk|uq)[0-9a-f]+)_/', $name) === 1;
     }
 
     public static function foreignKey(string $table): string

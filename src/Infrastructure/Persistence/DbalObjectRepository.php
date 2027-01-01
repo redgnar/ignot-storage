@@ -31,6 +31,7 @@ use App\Domain\Types\Value\ReferenceValue;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\TableNotFoundException;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
@@ -186,7 +187,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
     private function insertContent(Type $type, DataObject $object): void
     {
         foreach (self::rowsOf($type, $object) as $table => $rows) {
-            $this->rows->insert($table, ...$rows);
+            self::orValuesMet(fn() => $this->rows->insert($table, ...$rows), $type, $object);
         }
     }
 
@@ -199,7 +200,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
         $row = array_filter($all[$data][0], static fn(string $name): bool => $name !== 'id' && $changed->has(new FieldName($name)), \ARRAY_FILTER_USE_KEY);
 
         if ($row !== []) {
-            $this->updateRow($data, $row, ['id' => $id]);
+            self::orValuesMet(fn() => $this->updateRow($data, $row, ['id' => $id]), $type, $object);
         }
 
         foreach ($type->definition->fields as $field) {
@@ -215,6 +216,20 @@ final readonly class DbalObjectRepository implements ObjectRepository
                 $this->connection->delete($table, ['parent_id' => $id]);
                 $this->rows->insert($table, ...$all[$table]);
             }
+        }
+    }
+
+    /**
+     * The id alone cannot be there already, because the row of the registry was written before.
+     *
+     * @param \Closure(): void $write
+     */
+    private static function orValuesMet(\Closure $write, Type $type, DataObject $object): void
+    {
+        try {
+            $write();
+        } catch (UniqueConstraintViolationException $exception) {
+            throw $object->content === null ? $exception : new ValuesMet($type, $object->id, $object->content);
         }
     }
 
