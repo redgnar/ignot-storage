@@ -15,10 +15,10 @@
         </div>
     {% endif %}
     <dl>
-        <dt>Unit</dt><dd>{{ units[from]|trim('– ', 'left') }}</dd>
+        <dt>Unit</dt><dd>{{ unit_names[from] }}</dd>
         {% if former_contact %}<dt>Contact</dt><dd>{{ former_contact }}</dd>{% endif %}
         {% for id, count in contracts %}
-            <dt>Contracts of {{ units[id]|trim('– ', 'left') }}</dt><dd>{{ count }}, {{ id == from ? 'which go along' : 'which stay there' }}</dd>
+            <dt>Contracts of {{ unit_names[id] }}</dt><dd>{{ count }}, {{ id == from ? 'which go along' : 'which stay there' }}</dd>
         {% else %}
             <dt>Contracts</dt><dd>none</dd>
         {% endfor %}

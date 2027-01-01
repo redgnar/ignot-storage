@@ -33,6 +33,16 @@ final readonly class UnitTree
     }
 
     /**
+     * @param array<string, string> $choices
+     *
+     * @return array<string, string> without the dashes
+     */
+    public static function names(array $choices): array
+    {
+        return array_map(static fn(string $name): string => preg_replace('/^(– )+/u', '', $name) ?? $name, $choices);
+    }
+
+    /**
      * @param array<string, list<StoredObject>> $below by the id of the unit above
      *
      * @return array<string, string>

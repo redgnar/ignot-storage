@@ -25,11 +25,13 @@ final readonly class HandoverPage
     public function show(StoredObject $counterparty, string $unit = '', string $contact = '', array $reasons = [], ?int $moved = null, int $status = Response::HTTP_OK): Response
     {
         $former = $counterparty->text('contact');
+        $units = $this->units->choices();
 
         return new Response($this->twig->render('handover.html.twig', [
             'counterparty' => $counterparty,
             'name' => Names::name(ObjectType::Counterparty, $counterparty->content),
-            'units' => $this->units->choices(),
+            'units' => $units,
+            'unit_names' => UnitTree::names($units),
             'employees' => $this->choices->employees(),
             'former_contact' => $this->names->of(ObjectType::Employee, [$former])[$former] ?? '',
             'contracts' => $this->contracts($counterparty->id),
