@@ -9,6 +9,7 @@ use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\ObjectReferenced;
 use App\Application\Objects\Exception\TypeNotErasable;
 use App\Application\Objects\Exception\WriteInterrupted;
+use App\Application\Objects\Port\FormerOwnerReader;
 use App\Application\Objects\Port\ReferrerReader;
 use App\Application\Objects\Port\WriteTransaction;
 use App\Application\Types\Exception\TypeNotFound;
@@ -26,6 +27,7 @@ use App\Domain\Objects\ObjectRepository;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Field\OnDelete;
+use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 use Psr\Clock\ClockInterface;
 
@@ -36,6 +38,7 @@ final readonly class DeleteObject
         private WriteTransaction $transaction,
         private ObjectRepository $objects,
         private ReferrerReader $referrers,
+        private FormerOwnerReader $formerOwners,
         private FileRepository $files,
         private ClockInterface $clock,
     ) {}
@@ -89,43 +92,55 @@ final readonly class DeleteObject
 
     private function addDependents(Deletion $deletion, TypeName $ownerType, ObjectIds $owners, bool $erase, Authorship $authorship): void
     {
+        $limit = Deletion::MAX_OBJECTS + 1;
+
         foreach ($this->referrers->heldFields($ownerType) as $field) {
-            if ($field->onDelete !== OnDelete::Cascade) {
+            if ($field->onDelete === OnDelete::Cascade) {
+                $this->addOfType($deletion, $field->type, fn(): ObjectIds => $this->referrers->dependents($field, $owners, $erase, $limit), $erase, $authorship);
+            }
+        }
+
+        foreach ($erase ? $this->formerOwners->heldTypes($ownerType, $owners) : [] as $name) {
+            $type = ($this->getType)($name);
+            $this->addOfType($deletion, $type, fn(): ObjectIds => $this->formerOwners->dependents($type, $ownerType, $owners, $limit), $erase, $authorship);
+        }
+    }
+
+    /** @param \Closure(): ObjectIds $find what depends on the owners at the moment */
+    private function addOfType(Deletion $deletion, Type $type, \Closure $find, bool $erase, Authorship $authorship): void
+    {
+        $name = $type->definition->name;
+        $added = [];
+        $dependents = $find();
+
+        if (\count($dependents) > 0) {
+            $type->refuseWhileMigrating();
+        }
+
+        // One by one they would take long enough for a deadlock with those that write them.
+        $this->objects->lock($type, $dependents, true);
+        // Until it was locked, one could still get another owner.
+        $locked = $find();
+
+        foreach ($dependents as $id) {
+            if (!$locked->has($id) || $deletion->deletes($name, $id)) {
                 continue;
             }
 
-            $added = [];
-            $dependents = $this->referrers->dependents($field, $owners, $erase, Deletion::MAX_OBJECTS + 1);
+            $dependent = $this->objects->find($type, $id) ?? throw new \LogicException('A locked object is there.');
 
-            if (\count($dependents) > 0) {
-                $field->type->refuseWhileMigrating();
+            if ($dependent->content !== null) {
+                $deletion->weigh($dependent->content);
             }
 
-            // One by one they would take long enough for a deadlock with those that write them.
-            $this->objects->lock($field->type, $dependents, true);
-            // Until it was locked, one could still get another owner.
-            $locked = $this->referrers->dependents($field, $owners, $erase, Deletion::MAX_OBJECTS + 1);
-
-            foreach ($dependents as $id) {
-                if (!$locked->has($id) || $deletion->deletes($field->type->definition->name, $id)) {
-                    continue;
-                }
-
-                $dependent = $this->objects->find($field->type, $id) ?? throw new \LogicException('A locked object is there.');
-
-                if ($dependent->content !== null) {
-                    $deletion->weigh($dependent->content);
-                }
-
-                if (self::remove($dependent, $erase, $authorship)) {
-                    $deletion->delete($field->type, $dependent);
-                    $added[] = $id;
-                }
+            if (self::remove($dependent, $erase, $authorship)) {
+                $deletion->delete($type, $dependent);
+                $added[] = $id;
             }
+        }
 
-            if ($added !== []) {
-                $this->addDependents($deletion, $field->type->definition->name, new ObjectIds(...$added), $erase, $authorship);
-            }
+        if ($added !== []) {
+            $this->addDependents($deletion, $name, new ObjectIds(...$added), $erase, $authorship);
         }
     }
 

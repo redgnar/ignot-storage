@@ -36,6 +36,7 @@ use App\Tests\Application\Files\Fake\InMemoryStorage;
 use App\Tests\Application\Files\Fake\PathInspector;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
+use App\Tests\Application\Objects\Fake\NoFormerOwners;
 use App\Tests\Application\Types\Fake\InMemoryCatalogue;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
 use App\Tests\Domain\Types\DefinitionTestCase;
@@ -454,7 +455,7 @@ final class FilesGoingAwayTest extends DefinitionTestCase
 
     private function delete(string $type, bool $erase): void
     {
-        new DeleteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects, $this->files, $this->clock)(new TypeName($type), new ObjectId(self::id(1)), $erase, new CallerIdentity('anna'));
+        new DeleteObject(new GetType($this->types), new ImmediateTransaction(), $this->objects, $this->objects, new NoFormerOwners(), $this->files, $this->clock)(new TypeName($type), new ObjectId(self::id(1)), $erase, new CallerIdentity('anna'));
     }
 
     private function type(string $name): Type

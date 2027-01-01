@@ -96,6 +96,15 @@ final readonly class TypeSchema
             $table->addColumn('content', 'text');
             $table->setPrimaryKey(['object_id', 'rev']);
             self::addReference($table, $objects);
+
+            $owners = TypeTableNames::owners($definition->name);
+            $table = $schema->createTable($owners);
+            $table->addColumn('object_id', 'guid');
+            $table->addColumn('owner_type', 'string', ['length' => TypeName::MAX_LENGTH]);
+            $table->addColumn('owner_id', 'guid');
+            $table->setPrimaryKey(['object_id']);
+            $table->addIndex(['owner_id', 'object_id'], TypeTableNames::index($owners, 1));
+            self::addReference($table, $objects);
         }
 
         if ($keepsFiles || $definition->fields->haveFiles()) {
@@ -153,7 +162,7 @@ final readonly class TypeSchema
         // A creation that was interrupted may have been one of another definition.
         $parts = array_filter($all, static fn(string $table): bool => str_starts_with($table, $data . '_'));
 
-        return array_values(array_intersect([...$parts, $data, TypeTableNames::files($type), TypeTableNames::changes($type), TypeTableNames::migrated($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)], $all));
+        return array_values(array_intersect([...$parts, $data, TypeTableNames::files($type), TypeTableNames::changes($type), TypeTableNames::migrated($type), TypeTableNames::owners($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)], $all));
     }
 
     /** @return array<string, string> the tables with the content of every other version, none before those that point at it, and the column with the id of the object */

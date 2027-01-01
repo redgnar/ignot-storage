@@ -116,6 +116,7 @@ final readonly class DbalObjectRepository implements ObjectRepository
     private function bringBack(Type $type, DataObject $object): void
     {
         $this->updateRegistry($type, $object);
+        $this->forgetOwner($type, $object);
         $this->insertContent($type, $object);
     }
 
@@ -144,6 +145,8 @@ final readonly class DbalObjectRepository implements ObjectRepository
             $this->connection->delete(TypeTableNames::migrated($type->definition->name), ['object_id' => $object->id->value]);
         }
 
+        $this->forgetOwner($type, $object);
+
         try {
             foreach (new TypeSchema($this->connection)->ofOtherVersions($type->definition->name, $type->version->major) as $table => $key) {
                 $this->connection->delete($table, [$key => $object->id->value]);
@@ -155,6 +158,13 @@ final readonly class DbalObjectRepository implements ObjectRepository
 
         if ($this->connection->createSchemaManager()->tableExists(TypeTableNames::rejected($type->definition->name))) {
             $this->connection->delete(TypeTableNames::rejected($type->definition->name), ['object_id' => $object->id->value]);
+        }
+    }
+
+    private function forgetOwner(Type $type, DataObject $object): void
+    {
+        if (TypeTableNames::hasMigrated($type->definition, $type->version->major)) {
+            $this->connection->delete(TypeTableNames::owners($type->definition->name), ['object_id' => $object->id->value]);
         }
     }
 

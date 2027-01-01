@@ -213,6 +213,86 @@ final class MigratedObjectsTest extends ObjectsConformanceTestCase
         self::assertSame([self::id(2)], $this->connection->fetchFirstColumn('SELECT DISTINCT object_id FROM data_contract_revisions WHERE content IS NOT NULL'));
     }
 
+    /** The version that deleted them is the last one that knows a field for their owner. */
+    public function testWhatDependedOnAnErasedObjectIsErasedWhenItsTypeDependsOnNothingAnyMore(): void
+    {
+        // GIVEN
+        $this->define('unit', [self::TITLE], versioned: true, erasable: true);
+        $unit = ['name' => 'unit', 'kind' => 'reference', 'to' => 'unit'];
+        $this->define('contract', [['on_delete' => 'cascade', 'required' => true] + $unit], versioned: true, erasable: true);
+        $contract = ['name' => 'contract', 'kind' => 'reference', 'to' => 'contract', 'on_delete' => 'cascade', 'required' => true];
+        $this->define('contract_note', [self::TITLE, $contract], versioned: true, erasable: true);
+
+        foreach ([1 => 1, 2 => 2, 3 => 1] as $number => $owner) {
+            $this->write($this->connection, 'unit', $number, '{}');
+            $this->write($this->connection, 'contract', $number, \sprintf('{"unit":"%s"}', self::id($owner)));
+            $this->write($this->connection, 'contract_note', $number, \sprintf('{"title":"a","contract":"%s"}', self::id($number)));
+        }
+
+        $this->delete($this->connection, 'unit', 1);
+
+        foreach ([['on_delete' => 'refuse', 'required' => true], ['on_delete' => 'clear']] as $change) {
+            $this->startOf($change + $unit, [['cast' => ['field' => 'unit']]]);
+            new Migrator($this->connection)->run();
+        }
+
+        new Migrator($this->connection, new MockClock('2027-02-01'))->run();
+        // One that came back depends on nobody, also when it is deleted again.
+        $this->restore('unit', 1, 1, 'anna', '15:00:00');
+        $this->restore('contract', 3, 1, 'anna', '15:00:00');
+        $this->delete($this->connection, 'contract', 3);
+
+        // WHEN
+        $this->delete($this->connection, 'unit', 1, erase: true);
+
+        // THEN
+        $left = fn(string $type): array => array_map(static fn(mixed $id): int => (int) substr(\is_string($id) ? $id : '', -12), $this->connection->fetchFirstColumn(\sprintf('SELECT DISTINCT object_id FROM data_%s_revisions WHERE content IS NOT NULL ORDER BY object_id', $type)));
+        self::assertSame([[2, 3], [2, 3]], [$left('contract'), $left('contract_note')]);
+        self::assertSame('{"unit":"' . self::id(2) . '"}', $this->contentOf('contract', 2));
+    }
+
+    /** Abandoned or not, a migration does not make an object depend on what it did not depend on at its last deletion. */
+    public function testAnOwnerFromBeforeAnAbandonedMigrationIsNoOwnerAnyMore(): void
+    {
+        // GIVEN
+        $this->define('unit', [self::TITLE], versioned: true, erasable: true);
+        $unit = ['name' => 'unit', 'kind' => 'reference', 'to' => 'unit', 'required' => true];
+        $this->define('contract', [['on_delete' => 'cascade'] + $unit], versioned: true, erasable: true);
+        $this->write($this->connection, 'unit', 1, '{}');
+        $this->write($this->connection, 'unit', 2, '{}');
+        $this->write($this->connection, 'contract', 1, \sprintf('{"unit":"%s"}', self::id(1)));
+        $this->delete($this->connection, 'contract', 1);
+        $migrator = new Migrator($this->connection);
+        $start = fn(): MigrationId => $this->startOf(['on_delete' => 'refuse'] + $unit, [['cast' => ['field' => 'unit']]]);
+        $id = $start();
+
+        foreach ($migrator->steps() as $progress) {
+            if ($progress->migration->state === MigrationState::Completing) {
+                break;
+            }
+        }
+
+        $migrator->abandon('contract', $id);
+        $this->restore('contract', 1, 1, 'anna', '15:00:00');
+        $this->write($this->connection, 'contract', 1, \sprintf('{"unit":"%s"}', self::id(2)));
+        $this->delete($this->connection, 'contract', 1);
+        $content = fn(): mixed => $this->connection->fetchOne('SELECT COUNT(*) FROM data_contract_revisions WHERE content IS NOT NULL');
+
+        // WHEN
+        $start();
+        $migrator->run();
+        $this->delete($this->connection, 'unit', 1, erase: true);
+
+        // THEN
+        self::assertEquals(3, $content());
+
+        // WHEN
+        $this->delete($this->connection, 'unit', 2, erase: true);
+
+        // THEN
+        self::assertEquals(0, $content());
+    }
+
     /** Of every version, also when it was deleted before the switch. */
     public function testNothingIsLeftOfAnErasedObjectInTheFormerTables(): void
     {

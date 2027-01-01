@@ -42,6 +42,7 @@ use App\Infrastructure\Persistence\DbalChangeReader;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
 use App\Infrastructure\Persistence\DbalFileReader;
 use App\Infrastructure\Persistence\DbalFileRepository;
+use App\Infrastructure\Persistence\DbalFormerOwnerReader;
 use App\Infrastructure\Persistence\DbalGrowingTables;
 use App\Infrastructure\Persistence\DbalMigrationRepository;
 use App\Infrastructure\Persistence\DbalObjectReader;
@@ -123,7 +124,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     {
         $names = array_map(static fn(OptionallyQualifiedName $name): string => $name->getUnqualifiedName()->getValue(), $this->connection->createSchemaManager()->introspectTableNames());
 
-        foreach (['v\d+_.+', 'v\d+', 'files', 'changes', 'migrated', 'revisions', 'rejected', 'objects'] as $kind) {
+        foreach (['v\d+_.+', 'v\d+', 'files', 'changes', 'migrated', 'owners', 'revisions', 'rejected', 'objects'] as $kind) {
             foreach (array_filter($names, static fn(string $name): bool => preg_match(\sprintf('/^data_%s_%s$/D', $type->value, $kind), $name) === 1) as $table) {
                 $this->connection->executeStatement('DROP TABLE ' . $table);
             }
@@ -278,6 +279,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             new DbalWriteTransaction($connection, 1),
             $objects ?? self::repository($connection),
             new DbalReferrerReader($connection, $types),
+            new DbalFormerOwnerReader($connection, $types),
             new DbalFileRepository($connection),
             self::clock('14:00:00', $meanwhile),
         )(new TypeName($type), new ObjectId(self::id($number)), $erase, new CallerIdentity('jan'))->value;

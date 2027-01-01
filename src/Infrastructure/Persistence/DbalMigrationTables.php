@@ -66,10 +66,15 @@ final readonly class DbalMigrationTables implements MigrationTables
     {
         $objects = TypeTableNames::objects($new->name);
         [$before, $after] = [$type->definition->fields->owner(), $new->fields->owner()];
+        $isSameOwner = $before !== null && $after !== null && $before->to->value === $after->to->value;
 
         // The content of a deleted object is gone, so only the registry still knows what it depended on.
-        if ($before !== null && $after !== null && $before->to->value === $after->to->value) {
+        if ($isSameOwner) {
             $this->connection->executeStatement(\sprintf('UPDATE %s SET %s = %s WHERE deleted', $objects, TypeTableNames::owner($to), TypeTableNames::owner($type->version->major)));
+        }
+
+        if ($before !== null && $type->definition->versioned && TypeTableNames::hasMigrated($new, $to)) {
+            $this->keepOwners($type, $before->to, $isSameOwner);
         }
 
         if ($new->versioned && !$type->definition->versioned) {
@@ -79,6 +84,20 @@ final readonly class DbalMigrationTables implements MigrationTables
                 $to->value,
                 $objects,
             ));
+        }
+    }
+
+    private function keepOwners(Type $type, TypeName $ownerType, bool $isSameOwner): void
+    {
+        [$owners, $objects, $owner] = [TypeTableNames::owners($type->definition->name), TypeTableNames::objects($type->definition->name), TypeTableNames::owner($type->version->major)];
+        // An abandoned migration may have left others.
+        $this->connection->executeStatement(\sprintf('DELETE FROM %s WHERE object_id IN (SELECT id FROM %s WHERE %s IS NOT NULL)', $owners, $objects, $owner));
+
+        if (!$isSameOwner) {
+            $this->connection->executeStatement(
+                \sprintf('INSERT INTO %1$s (object_id, owner_type, owner_id) SELECT id, ?, %3$s FROM %2$s WHERE deleted AND NOT erased AND %3$s IS NOT NULL', $owners, $objects, $owner),
+                [$ownerType->value],
+            );
         }
     }
 
@@ -171,7 +190,7 @@ final readonly class DbalMigrationTables implements MigrationTables
             ...$this->dataTables($name, $major),
             // The new version alone has them, so they are empty or hold what was made for it.
             ...$type->definition->versioned ? [] : [TypeTableNames::revisions($name)],
-            ...TypeTableNames::hasMigrated($type->definition, $type->version->major) ? [] : [TypeTableNames::migrated($name)],
+            ...TypeTableNames::hasMigrated($type->definition, $type->version->major) ? [] : [TypeTableNames::migrated($name), TypeTableNames::owners($name)],
             ...$type->keepsFiles() ? [] : [TypeTableNames::files($name)],
         ];
 

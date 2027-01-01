@@ -17,7 +17,7 @@ final class TypeTableNames
     public const string POSITION = '_position';
 
     /** What the tables of all versions of a type end with. */
-    public const array SHARED = ['objects', 'changes', 'revisions', 'migrated', 'files', 'rejected'];
+    public const array SHARED = ['objects', 'changes', 'revisions', 'migrated', 'owners', 'files', 'rejected'];
 
     /** One row for each object, whatever version its type is in. */
     public static function objects(TypeName $type): string
@@ -39,6 +39,12 @@ final class TypeTableNames
     public static function migrated(TypeName $type): string
     {
         return \sprintf('data_%s_migrated', $type->value);
+    }
+
+    /** What the deleted objects depended on, when the active version has no field for it. It is there together with the one above. */
+    public static function owners(TypeName $type): string
+    {
+        return \sprintf('data_%s_owners', $type->value);
     }
 
     public static function hasMigrated(TypeDefinition $definition, MajorVersion $major): bool
