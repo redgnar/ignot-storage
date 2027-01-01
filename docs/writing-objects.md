@@ -72,7 +72,7 @@ How they are read: [`reading-objects.md`](reading-objects.md#revisions).
   that points only at itself can be deleted.
 - **Everything happens, or nothing.** Each object that is deleted or loses a reference has a change of its own, made by whoever deletes. A deletion is refused with `409` when
   it would change more than 1000 objects, or when those it changes besides the deleted one have more than 100 000 values together. An erasure counts what was deleted with the object before, so an owner of more than 1000 has to wait until
-  enough of them are erased one by one. The [changes](reading-objects.md#what-changed-since) of their type name them.
+  enough of them are erased one by one. It finds them also when a [migration](type-definition.md#migrating-a-type) has since changed what their type depends on. The [changes](reading-objects.md#what-changed-since) of their type name them.
 - **A structure or an entry of a list that is left without any value goes with the reference**, so the entries after it move up.
 - `GET /objects/{type}/{id}/referrers` names what points at an object, field by field, with the `on_delete` of each and the first 10 `ids`.
 - **A deletion is a change like any other**, with a revision number, and in a versioned type a revision, one without content.

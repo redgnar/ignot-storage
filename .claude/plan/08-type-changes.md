@@ -223,3 +223,19 @@ Measured with a copy of a register of 1 499 550 contracts, with six readers of t
   With MariaDB it was 7 times, while objects were copied and while indexes and one foreign key were built, not at the switch. Nobody could read or write only while the server was down, and each contract was as expected afterwards.
 - **Every contract was compared**, with its registry, its revisions and its changes, by a program that reads the tables itself and shares nothing with the service, and a thousand once more through the service.
 - The change in place took 15 seconds with its dry run, and the longest read meanwhile 1.3 seconds.
+
+### The reviews of the whole stage
+
+Three reviewers read all of it. No run had lost or changed a live object. What they found, and what became of it:
+
+- **Erasing an object left the content of what had been deleted with it**, when a migration had since made the type depend on something else or on nothing. The registry has a column for the owner only while the type has a field for it. Each migrated type with revisions now keeps the former owners of its deleted objects in `data_…_owners`, until they are erased or brought back.
+- **A mask can show more without being changed.** It leaves the year of a date and the end of a text, so a date that becomes a text shows something new under the same `mask`. What the masks leave is compared now, and the answer says it in words.
+- **A dry run of the example made the change that needs no migration.** It would even have defined a type that was not there.
+- **An option that the comparison of two definitions does not know** was accepted as no difference, and the stored definition replaced under the same version. That is an error of the program now, and so is a kind of field that the formulas do not know.
+- **A blocked migration was seen only by who asked for it**, while nobody could write to the type. `app:types:check` names it and ends with `1`.
+- **A structure could not become required with a value for those without it**: `cast` was demanded and `set` refused. A `set` into one of its fields is a step for it now.
+- **A file of an older revision was `404`** when a newer one had the same id in another field. Every revision with the id is looked at.
+- **Who restored a deleted object was told to write it**, which is answered `410`.
+- **Five guards had no test**: the last look for deleted targets, the cursor of a list in the order of a field, another type that was changed meanwhile, an upload that began before the migration, and the tables that the next migration already fills. Each test was seen failing without its guard.
+
+Left as it is, and said in the documentation: what a profile begins to show is said only once, an old copy of a definition undoes newer changes, and an object deleted before a field gets another name cannot be brought back. Two ways out are candidates in the [roadmap](00-roadmap.md#wished-for-by-the-owner).

@@ -271,6 +271,8 @@ Content-Type: application/json
 - **What was written before has no value in a new field**, and shows `null`, or `[]` for a list. So do its revisions.
 - **A text without a `max_length`, or with one too long to be filtered by, needs a shorter one first**, so it cannot become `filterable` in place.
 - **The answer is `204`, or `200` with the [access profiles](access.md#when-a-type-changes) that do not fit the type any more or show more of it.** The change is made in both cases.
+  What a profile begins to show is said only by this first answer. Sending the same again does not repeat it, so when the answer got lost, look at the profiles.
+- **A definition replaces the whole one.** Who sends a copy from before somebody else's change undoes that change, or is refused when that needs a migration. Read the type first.
 - Each change is a minor version, such as `1.1` after `1.0`. Other lookups alone are none. A revision is always read by the definition it was written with.
 - **It takes longer the more objects there are** when a field becomes `filterable`, a structure is added, or a text gets longer that is `filterable`. Objects are read and written meanwhile, by the former definition until the end.
 - **Sending the same again is always safe**, and finishes what was interrupted. `503` says that somebody is changing a type at the moment, or that something long is running on its objects. Send it again later.
@@ -327,7 +329,7 @@ A field of a structure or a list is written with a dot, such as `address.city`.
 | a new field that is required | `set`, or `rename` or `move` from another one. A new list or file cannot be required, because no step gives it a value |
 | a new structure that is required, or that a step gives something to | each required field in it needs a value |
 | another kind | `cast`, when the [kind can become the other](#kinds-that-become-others). If not, give the field another name, compute it with `set`, and `remove` the former one |
-| `required` added, narrower limits, options or media types that go | `cast` or `set`. For an object without a value, or one with a removed option, only `set` can give another one |
+| `required` added, narrower limits, options or media types that go | `cast` or `set`. For an object without a value, or one with a removed option, only `set` can give another one. An object without a structure that becomes required gets one from a `set` into a field of it |
 | another `precision` or `scale` | `cast`, or `set` with `round` |
 | another `on_delete` | `cast` or `set` |
 | another `to` of a reference | refused. Add a field for the other type |
@@ -467,6 +469,7 @@ The answer is `202`, with the `id` of the migration and its address in `Location
 - **`emptied` says what is lost**, as in a dry run, and is counted while objects are copied. Look at it before the switch, or in the dry run, because afterwards there is no way back but another migration.
 - **It changes the content of an object and nothing else about it.** Its revision, who wrote it and when stay, and nothing new is in `/changes`. Whoever keeps copies sees the new `version` of the type.
 - **Older revisions stay as they were written**, and are shown by the definition of their time. One that does not fit the new definition cannot be restored: the answer names every finding, and the way out is to read it, to change what is named, and to write it.
+  A deleted object has no such way out: one that was deleted before a field gets another name cannot be brought back afterwards. Restore first what may still be needed.
 - **What the migration made of an object can be restored too.** The first change afterwards keeps it beside the newest revision, under the same number: [`content=migrated`](reading-objects.md#revisions).
 - **A list goes on across the switch** in the order of the ids. A `cursor` in the order of a field is refused with `400`, because the field can have other values.
 - **`versioned` switched on begins with the present content** of each object as its first revision. `audited` begins with the first change after the switch.

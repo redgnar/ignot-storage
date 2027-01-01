@@ -89,6 +89,8 @@ names the implementation of a port.
 
 #### In this order
 
+Before the first `PUT /types/{name}` and the first migration, **every server and the command run a version that knows both**. A server of an earlier one goes on writing while objects are copied, and those writes are lost.
+
 1. **Room**: as much free space as the tables `data_book_v1…` of the version have, and what the database needs for its log. The objects are there twice for a week; the registry, the revisions and the changes are not. `app:types:check` finds no difference.
 2. **The program that migrates runs**: `app:migrations:run`, from cron every minute or with `--watch`, as the database user of the service. Without it a migration stays `waiting`, and its type cannot be written.
 3. **A dry run.** It looks at the first 10 000 objects at most, so later ones can still be in the way. Look at `emptied`, at the findings, and at `profiles`: what they close stays closed until each of them is saved again after the switch.
@@ -143,6 +145,7 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
 - `make up` starts a new worker for each request, so that changed code is seen at once. That is slow, and for
   development only.
 - With `APP_ENV=prod`, clear and warm up `var/cache` with every release: nothing notices that the code has changed.
+- **After the first `PUT /types/{name}` or migration there is no going back to a version without them**: it does not know the tables and columns of a later version of a type. Only a backup from before helps.
 - `GET /health` says that a worker answers, and nothing about the database. **It waits for a free worker like any other
   request**, so a probe needs a timeout well above the five seconds a list may take, and at the management door above the ten of a [dry run](type-definition.md#what-a-dry-run-says).
 - **There is no access log.** It would have whole addresses, with the values in filters and with [tokens for a file](access.md#for-one-file). Whoever sets `logs.channels.http.level` to `info`, or logs in

@@ -310,6 +310,11 @@ Outlines, not commitments. Each gets a plan of its own when it starts.
   - The address of the object itself can answer `304` as long as its version is the one the caller has. An answer with opened references also depends on their versions.
   - An answer also depends on the profile and its values, so it may be shared only among tokens that have both in common.
 
+Candidates that the reviews of stage 5 left, none of them chosen:
+
+- **Bringing a deleted object back with corrected content.** When its last revision does not fit the type any more, it cannot be restored, and a write is answered `410`.
+- **A version condition for types and profiles**, as `Expected-Revision` is one for objects: a `PUT` of an old copy undoes what somebody else changed.
+
 ## Deliberately left out of stage 1
 
 - **Deleting an object.** Its rules are about references, so it arrives with them in stage 3.
