@@ -122,3 +122,16 @@ One pull request for the whole stage.
 - **The two orders `["a", "b"]` and `["b", "a"]` are the same rule**, and both in one definition are refused.
 - **Measured with a million objects** (`MillionUniqueTest`, on a shared development machine): one field becomes unique in 1.3 to 1.8 s on all three databases, two fields together in 2 to 3 s, and in 17 s on MariaDB. A change refused for its duplicates takes up to 2 s.
   A portion of a migration's duplicates takes up to 2 s, and 12 to 28 s on MariaDB. Each portion groups the whole table again, so a migration with hundreds of thousands of them is slow there; one without any pays once.
+
+### Block 4
+
+- **`searchable` has nothing to do with `filterable`.** A text can be one without the other, because a search needs no index.
+- **At most 32 searchable fields** in the type, and in each structure and list. MariaDB keeps up to 40 bytes of each column on the page of the row: with 100 fields and a folded column for each, a row of short texts does not fit. 90 did. 32 is the number of filterable fields too.
+- **The column is `_folded_` and the name of the field**, a text without a limit, because folding can make a text longer. No name of a field begins with `_`.
+- **Only the accents of Latin, Greek and Cyrillic go.** Marks of other scripts make other letters, so they stay. By the same rule `й` is `и`, which a Russian reader may not expect. Every `i` is one, with or without its dot.
+- **PHP takes accents apart only with an extension the image does not have**, so the library that was there already as a dependency of another one is named in `composer.json`.
+- **`given.…` cannot stand after `contains`** in the filter of a profile. The value of a parameter is compared by what the field can have, and a part of a text is no such value.
+- **The column is filled in three steps**: for the objects that are there, beside the writers; for what they wrote meanwhile, in rounds, while more than 500 changes are left; and for the rest inside the switch, while nobody writes. Without the last one a test finds objects that have no folded text, or an old one.
+- **Switched off, the column goes after the switch.** A list that began before it can meet that, and is answered with `503`.
+- **When the rules change, nothing finds the stale texts.** A release has to say it, and switching `searchable` off and on again repairs them. `app:types:check` compares no content, and a version of the rules for each type would have to be kept and migrated for something that may never happen. `FoldedTextTest` fails when a rule changes.
+- **Every conformance test ends with a look at all folded columns**, so a write that forgets one fails wherever it is tested.
