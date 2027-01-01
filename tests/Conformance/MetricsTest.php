@@ -138,6 +138,32 @@ final class MetricsTest extends ObjectsConformanceTestCase
         self::assertGreaterThan(0.9, $measured->secondsAtLocks);
     }
 
+    /** What every write of a type waits for, however its SQL is written. */
+    public function testWaitingForTheWritesOfOtherObjectsIsMeasured(): void
+    {
+        // GIVEN
+        $type = $this->define('ticket', [['name' => 'title', 'kind' => 'text', 'max_length' => 50]]);
+        $measures = new RequestMeasures();
+        $other = DriverManager::getConnection($this->connection->getParams(), new Configuration()->setMiddlewares([new MeasuringMiddleware($measures)]));
+        $this->connection->beginTransaction();
+        $this->connection->executeStatement('UPDATE types SET last_change = last_change WHERE id = ?', [$type->id->value]);
+        $measures->begin();
+
+        // WHEN
+        try {
+            $this->write($other, 'ticket', 1, '{"title": "a"}');
+            self::fail('Somebody else has the lock.');
+        } catch (WriteInterrupted) {
+            $measures->write(0, true);
+        } finally {
+            $this->connection->rollBack();
+            $other->close();
+        }
+
+        // THEN
+        self::assertGreaterThan(0.9, $measures->finish(RouteName::none(), null, 503)->write->secondsAtLocks ?? 0);
+    }
+
     public function testTheUpkeepShowsMigrationsAndFiles(): void
     {
         // GIVEN

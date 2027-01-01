@@ -12,8 +12,8 @@ use Doctrine\DBAL\Driver\Statement;
 
 final class MeasuredConnection extends AbstractConnectionMiddleware
 {
-    /** The last one is how SQLite takes its only lock: an UPDATE of no rows. */
-    private const string LOCKING = '/ FOR (NO KEY UPDATE|UPDATE|KEY SHARE|SHARE)| LOCK IN SHARE MODE|pg_advisory_xact_lock| WHERE 1 = 0/';
+    /** The row of a type is what its writes wait for, on SQLite too, which takes its only lock there. */
+    private const string LOCKING = '/ FOR (NO KEY UPDATE|UPDATE|KEY SHARE|SHARE)| LOCK IN SHARE MODE|pg_advisory_xact_lock|^UPDATE types /';
 
     public function __construct(Connection $connection, private readonly RequestMeasures $measures, private readonly bool $findsRowsLate)
     {

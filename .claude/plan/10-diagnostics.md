@@ -99,6 +99,11 @@ What it costs, on PostgreSQL with one worker, 2000 rounds of two requests in tur
   Sending takes about 80 of them, and most of the rest is counting queries. Measuring every row of a result would add about a quarter, so only SQLite does it, which finds them while they are fetched.
 - So **block 2 has little room left on writes**. It should take its numbers from `RequestMeasures` and not measure again.
 
+Found by the review, and by measuring the running store:
+
+- **The lock that writes of one type wait for most was missing**: the row of the type, which numbers the changes and is held until the commit. Twelve writers at once had waited about 15.6 seconds, and the metric said 1.03.
+  Statements are recognised by their text, so a test holds that row and lets a write run into it: it fails when somebody words the statement differently.
+
 Left for the blocks after it:
 
 - `RequestMeasures` has the route, the type, the time and the share of the database of every request, which is what the log of slow requests needs. The shape of a list has to be added to it.

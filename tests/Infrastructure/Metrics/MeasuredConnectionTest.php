@@ -67,6 +67,8 @@ final class MeasuredConnectionTest extends TestCase
     #[TestWith(['SELECT id FROM a WHERE id = 1 LOCK IN SHARE MODE', true])]
     #[TestWith(['SELECT pg_advisory_xact_lock_shared(1, hashtext(?))', true])]
     #[TestWith(['UPDATE types SET id = id WHERE 1 = 0', true])]
+    #[TestWith(['UPDATE types SET last_change = last_change + 1 WHERE id = ?', true])]
+    #[TestWith(['UPDATE data_a_objects SET rev = 2 WHERE id = ?', false])]
     #[TestWith(['SELECT id FROM a WHERE id = 1', false])]
     #[TestWith(["SET LOCAL lock_timeout = '5s'", false])]
     public function testItKnowsWhatAsksForALock(string $sql, bool $asks): void
