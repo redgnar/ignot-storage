@@ -87,7 +87,7 @@ final class MillionSearchedTest extends ObjectsConformanceTestCase
 
         $id = \sprintf('CAST(%s AS %s)', $platform->getConcatExpression("'0195c1a2-7b3e-7f10-9c44-'", 'CAST(100000000000 + n AS CHAR(12))'), $platform->getGuidTypeDeclarationSQL([]));
         // Some 30 characters, in another order than the ids.
-        $text = $platform->getConcatExpression("'Händler Łąka '", 'CAST(1000000 + n * 7919 % 1000003 AS CHAR(7))', "' & Söhne'");
+        $text = $platform->getConcatExpression("'Händler Łąka '", 'CAST(1000000 + n * 2003 % 1000003 AS CHAR(7))', "' & Söhne'");
         $numbers = \sprintf('WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < %d)', self::OBJECTS);
         $tables = [
             'data_contract_objects (id, rev, created_at, created_by, updated_at, updated_by)' => "$id, 1, '2026-12-29 11:00:00', 'somebody', '2026-12-29 11:00:00', 'somebody'",
