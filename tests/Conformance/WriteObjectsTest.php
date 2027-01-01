@@ -185,6 +185,8 @@ final class WriteObjectsTest extends ObjectsConformanceTestCase
         // GIVEN
         $numbers = range(1, 20);
         $types = ['unit', 'contract', 'desk', 'note'];
+        // Whoever still has to create what somebody else already locks can meet them in the other order, and is tried again.
+        $this->writeTogether($this->connection, self::all($types, $numbers, 1));
         $this->server = new RunningServer('http.pool.num_workers=8');
         $before = $this->deadlocks();
         $statuses = [];
