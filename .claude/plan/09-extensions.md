@@ -1,8 +1,8 @@
 # 09 — extensions: unique values, search, many writes at once, fuller restoring
 
-**Status: proposed.** Requirements: [`docs/prd.md`](../../docs/prd.md), stage 6: "chosen by what real use has asked for". How a block is executed is in `CLAUDE.md`, "Executing a plan".
+**Status: approved on 2027-01-01.** Requirements: [`docs/prd.md`](../../docs/prd.md), stage 6: "chosen by what real use has asked for". How a block is executed is in `CLAUDE.md`, "Executing a plan".
 
-**The scope is a proposal of the agent.** The owner was asked what to build, left the question open and said to go on. These four are what the example application could not do properly. Anything can be taken out: only block 3 uses something from another one, block 2.
+**The scope was proposed by the agent and approved by the owner as it stands.** These four are what the example application could not do properly.
 
 Done when the example gives no contract a number another one has, hands a counterparty over in one step, finds a name by a part of it, and brings a deleted counterparty back with everything that was deleted with it.
 
@@ -74,7 +74,7 @@ name contains 'kowal' and status == 'active'
 
   A trigram index brought PostgreSQL to 3 ms, for 151 MB and 17 seconds of building. MariaDB has none, and a table of our own would hold some 30 rows for each text. That is not worth it at this size. Far above it, or when the table does not fit into memory, the limit of five seconds answers `503`.
 
-## Decided here, unless the owner objects
+## Decided here
 
 - **A taken value is `409` and not `422`**: the document is right, and only the state of the store is in its way.
 - **Upgrading needs nothing from the operator but the usual migration of the database.** Types without the new options are read and written as before.
