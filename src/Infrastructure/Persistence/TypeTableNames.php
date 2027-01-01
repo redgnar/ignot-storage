@@ -20,7 +20,7 @@ final class TypeTableNames
     public const string POSITION = '_position';
 
     /** What the tables of all versions of a type end with. */
-    public const array SHARED = ['objects', 'changes', 'revisions', 'migrated', 'owners', 'files', 'rejected'];
+    public const array SHARED = ['objects', 'changes', 'revisions', 'migrated', 'owners', 'files', 'rejected', 'deletions'];
 
     /** One row for each object, whatever version its type is in. */
     public static function objects(TypeName $type): string
@@ -54,6 +54,12 @@ final class TypeTableNames
     public static function owners(TypeName $type): string
     {
         return \sprintf('data_%s_owners', $type->value);
+    }
+
+    /** What each deletion changed: the objects that went, and those that lost a reference. */
+    public static function deletions(TypeName $type): string
+    {
+        return \sprintf('data_%s_deletions', $type->value);
     }
 
     public static function hasOwners(MajorVersion $major): bool

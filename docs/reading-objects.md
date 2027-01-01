@@ -145,7 +145,7 @@ For a `versioned` type, the content after each change is a [revision](writing-ob
 
 - The numbers have no gaps, and the newest revision is the current state, as it was written: a migration changes the object and none of its revisions.
 - **It has the fields the type had when it was written**, by their names of then, also after a [migration](type-definition.md#migrating-a-type), and `select` takes those names. A field that was added in place later is `null`.
-- `restored_from` is the revision whose content was restored, and `null` for any other change.
+- `restored_from` is the revision whose content was restored, and `null` for any other change, also for one that brought the object back with [another content](writing-objects.md#writing-a-deleted-object-again).
 - **A revision can be without content**, `"content": null`: it is a deletion, or the object was erased. In the list `has_content` says so.
 - **`has_migrated` says that the revision has a second content**: what a [migration](type-definition.md#migrating-a-type) of the type made of the first, kept since somebody changed the object afterwards. `?content=migrated` gives it, and `404` when there is none.
 - The revisions of a deleted object can still be read, unless the profile has a filter on the type.

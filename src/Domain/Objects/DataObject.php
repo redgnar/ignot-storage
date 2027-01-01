@@ -42,13 +42,22 @@ final class DataObject
     /**
      * The same content changes nothing, whatever revision was expected: a write may be sent again.
      *
+     * @param bool $restore whether it may bring a deleted object back. An erased one it never does
+     *
      * @throws ObjectIsDeleted
      * @throws UnexpectedRevision
      */
-    public function change(ObjectContent $content, Authorship $authorship, ?ExpectedRevision $expected = null): void
+    public function change(ObjectContent $content, Authorship $authorship, ?ExpectedRevision $expected = null, bool $restore = false): void
     {
         if ($this->content === null) {
-            throw ObjectIsDeleted::of($this->id);
+            if (!$restore || $this->erased) {
+                throw ObjectIsDeleted::of($this->id);
+            }
+
+            $expected?->check($this->revision);
+            $this->events[] = new ObjectRestored($authorship, $this->replaceContent($content, $authorship), null, true);
+
+            return;
         }
 
         if ($this->content->equals($content)) {

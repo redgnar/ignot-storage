@@ -20,6 +20,7 @@ use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\MinorVersion;
+use App\Domain\Types\Type;
 use App\Domain\Types\TypeRepository;
 use App\Domain\Types\TypeVersion;
 use Doctrine\DBAL\Connection;
@@ -70,6 +71,14 @@ final readonly class DbalRevisionReader implements RevisionReader
             RegistryRow::authorship($row['created_by'], $row['created_at']),
             self::number($row['restored_rev']),
         ), $major, $seen, $row['migrated_rev'] !== null);
+    }
+
+    public function lastDeletion(Type $type, ObjectId $id): ?RevisionNumber
+    {
+        /** @var int|numeric-string|null $number */
+        $number = $this->connection->fetchOne(\sprintf('SELECT MAX(rev) FROM %s WHERE object_id = ? AND content IS NULL', TypeTableNames::revisions($type->definition->name)), [$id->value]);
+
+        return self::number($number);
     }
 
     public function list(VisibleType $type, ObjectId $id, PageSize $size, ?RevisionNumber $before): RevisionSummaries

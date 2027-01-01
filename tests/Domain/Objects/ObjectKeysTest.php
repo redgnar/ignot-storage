@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Domain\Objects;
 
+use App\Domain\Objects\ObjectContent;
+use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectKey;
 use App\Domain\Objects\ObjectKeys;
+use App\Domain\Types\Field\Fields;
+use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use PHPUnit\Framework\TestCase;
 
@@ -39,6 +43,23 @@ final class ObjectKeysTest extends TestCase
         self::assertSame(['unit 1'], self::listed($keys->without(self::keys('unit 2', 'contract 1', 'note 1'))));
         self::assertSame(['note 1', 'note 2'], self::listed(ObjectKeys::ofType(new TypeName('note'), new ObjectIds(self::id(2), self::id(1)))));
         self::assertCount(3, new ObjectIds(self::id(1), self::id(2))->with(new ObjectIds(self::id(2), self::id(3))));
+    }
+
+    public function testTheOwnerIsWhatACascadingReferencePointsAt(): void
+    {
+        // GIVEN
+        $field = static fn(string $name, string $rule): array => ['name' => $name, 'kind' => 'reference', 'to' => 'unit', 'on_delete' => $rule, 'required' => $rule === 'cascade', 'classification' => 'public', 'description' => 'A field.'];
+        $fields = static fn(array ...$fields): Fields => new TypeDefinitionParser()->parse(json_encode(['name' => 'contract', 'description' => 'A type.', 'fields' => $fields], \JSON_THROW_ON_ERROR))->fields;
+        $content = static fn(Fields $fields, string $json): ObjectContent => ObjectContentParser::parse($fields, $json);
+        $owned = $fields($field('other', 'clear'), $field('unit', 'cascade'));
+        $free = $fields($field('other', 'clear'));
+
+        // WHEN
+        $owner = ObjectKey::ownerIn($owned, $content($owned, \sprintf('{"other": "%s", "unit": "%s"}', self::id(1)->value, self::id(2)->value)));
+
+        // THEN
+        self::assertEquals(new ObjectKey(new TypeName('unit'), self::id(2)), $owner);
+        self::assertNull(ObjectKey::ownerIn($free, $content($free, \sprintf('{"other": "%s"}', self::id(1)->value))));
     }
 
     private static function keys(string ...$keys): ObjectKeys

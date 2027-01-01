@@ -164,3 +164,20 @@ One pull request for the whole stage.
   Only the counters hold up the whole type, and they are taken at the end.
 - **Whoever writes one of the objects of the request waits to its end**, and gets a `503` after 5 seconds. So does a definition that is to change. That happens with objects of about 100 values, not with small ones.
 - **A worker with 256 MB took 4 MiB with 1000 objects of 92 entries each**, twice in a row, and deleted them all.
+
+### Block 3
+
+- **The same deletion is that of one named object.** A request can delete several, and each has its own, with what it takes along. What is named itself never belongs to another one, also when that would have taken it along. An object that loses references to both belongs to both.
+- **It is always the last deletion of the object**, whether the object is still deleted or not. So whoever restored it alone can ask for the rest afterwards, and sending the request again changes nothing.
+- **Only what is below the object comes back.** An object in the middle does not bring back what it depends on, or what else went with that.
+- **The answer is `200` with a body, no longer `204`**: there was no place to name anything.
+- **What cannot come back and what is in the way are two things.** Erased, changed since, never kept: left out and named, with all that depends on it. A content that does not fit, a target that is not there, a value that is taken: nothing is restored.
+  Types without revisions are in the first group, or one of them would block the whole restoring for good.
+- **A deletion that is not known refuses `with=deleted`.** The object alone would be a part that looks like the whole. Without the parameter it is restored, and the answer says that it is not known.
+- **It is known when the last deletion that is remembered is the last revision without content.** So types from before the upgrade need nothing but the database migration, and an object deleted before it is told from one that took nothing along.
+- **Nothing is removed by an erasure.** What is remembered are ids, revision numbers and names of types. The registry and the changes keep the first two as well, and without them the answer could not say that something was erased.
+- **A migration must not be undone by a reference that comes back.** The former content is from before the migration. It is taken only when it is the present one but for the references, otherwise the object counts as changed.
+- **The contents have a limit of their own, 16 MiB together.** Unlike in a deletion they are all in the memory, and 1000 objects of 4 MiB would fit the other two limits.
+- **Two cleared references of one object come back in the reverse order only**, the last deletion first. The plan asked for an object that was not changed since, and the second deletion is a change.
+- **The group is computed before the locks**, because it says what to lock, and each revision is compared after them. When one is another, the answer is `503`: try again.
+- **`?restore=true` for an object that is not deleted is an ordinary write.** A refusal would have made the second of two identical requests fail.

@@ -4,32 +4,29 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
-use App\Application\Access\VisibleType;
+use App\Application\Objects\Exception\DeletionNotKnown;
 use App\Application\Objects\Exception\ObjectNotFound;
+use App\Application\Objects\Exception\RestoringRefused;
+use App\Application\Objects\Exception\RestoringTooLarge;
 use App\Application\Objects\Exception\RevisionNotFound;
 use App\Application\Objects\Exception\RevisionNotRestorable;
 use App\Application\Objects\Exception\TypeNotVersioned;
 use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Exception\WriteInterrupted;
-use App\Application\Objects\Port\RevisionReader;
 use App\Application\Objects\Port\WriteTransaction;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Domain\Objects\Authorship;
 use App\Domain\Objects\CallerIdentity;
-use App\Domain\Objects\Exception\ObjectNotValid;
 use App\Domain\Objects\Exception\RevisionWithoutContent;
 use App\Domain\Objects\Exception\UnexpectedRevision;
 use App\Domain\Objects\ExpectedRevision;
-use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectKey;
 use App\Domain\Objects\ObjectRepository;
-use App\Domain\Objects\ObjectRevision;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
-use App\Domain\Types\TypeRepository;
-use Ingot\Error\ErrorReport;
 use Psr\Clock\ClockInterface;
 
 final readonly class RestoreRevision
@@ -38,16 +35,17 @@ final readonly class RestoreRevision
         private GetVersionedType $getType,
         private WriteTransaction $transaction,
         private ObjectRepository $objects,
-        private RevisionReader $revisions,
-        private TypeRepository $types,
+        private FitRevision $fitRevision,
         private SaveObject $saveObject,
+        private RestoreTogether $restoreTogether,
+        private LookBackAtDeletion $lookBack,
         private ClockInterface $clock,
     ) {}
 
     /**
      * Repeating it changes nothing.
      *
-     * @return RevisionNumber the one the object is at afterwards
+     * @param bool $withDeleted whether what its last deletion did to others is undone too
      *
      * @throws TypeNotFound
      * @throws TypeNotVersioned
@@ -59,91 +57,66 @@ final readonly class RestoreRevision
      * @throws UnexpectedRevision
      * @throws ValueTaken
      * @throws WriteInterrupted
+     * @throws DeletionNotKnown
+     * @throws RestoringRefused
+     * @throws RestoringTooLarge
      */
-    public function __invoke(TypeName $typeName, ObjectId $id, RevisionNumber $number, CallerIdentity $caller, ?ExpectedRevision $expected): RevisionNumber
+    public function __invoke(TypeName $typeName, ObjectId $id, RevisionNumber $number, CallerIdentity $caller, ?ExpectedRevision $expected, bool $withDeleted = false): RestoredObject
     {
-        return $this->transaction->run(function () use ($typeName, $id, $number, $caller, $expected): RevisionNumber {
+        return $withDeleted ? $this->together($typeName, $id, $number, $caller, $expected) : $this->transaction->run(function () use ($typeName, $id, $number, $caller, $expected): RestoredObject {
             $type = ($this->getType)($typeName);
             $type->refuseWhileMigrating();
-            $object = $this->objects->find($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
-            $everything = VisibleType::everything($type);
-            $written = $this->revisions->find($everything, $id, $number) ?? throw RevisionNotFound::of($id, $number);
-            $migrated = $written->hasMigrated ? $this->revisions->find($everything, $id, $number, RevisionContent::Migrated) : null;
-            $before = $object->revision;
-            $isDeleted = $object->content === null;
 
-            // It holds that already, though a migration may have made something else of it than what was written.
-            if ($object->content !== null && $before->value === $number->value) {
-                return $before;
-            }
-
-            $object->restore($this->fitting($type, $written, $migrated, $isDeleted), new Authorship($caller, $this->clock->now()), $expected);
-
-            if ($object->revision === $before) {
-                return $before;
-            }
-
-            $findings = ($this->saveObject)($type, $object);
-
-            if (!$findings->isEmpty()) {
-                throw RevisionNotRestorable::for($number, $findings, $isDeleted);
-            }
-
-            return $object->revision;
+            return new RestoredObject($this->alone($type, $id, $number, $caller, $expected), $this->left($type, $id));
         }, $typeName);
     }
 
-    /**
-     * What a migration made of it for the present version, or else what was written, or else what the migration made of it.
-     *
-     * @throws RevisionNotRestorable
-     */
-    private function fitting(Type $type, SeenRevision $written, ?SeenRevision $migrated, bool $isDeleted): ObjectRevision
+    private function together(TypeName $typeName, ObjectId $id, RevisionNumber $number, CallerIdentity $caller, ?ExpectedRevision $expected): RestoredObject
     {
-        if ($migrated === null) {
-            return $this->now($type, $written, $isDeleted);
-        }
-
-        if ($migrated->major->value === $type->version->major->value) {
-            return $this->now($type, $migrated, $isDeleted);
-        }
+        $types = $this->restoreTogether->types(($this->getType)($typeName), $id);
 
         try {
-            return $this->now($type, $written, $isDeleted);
-        } catch (RevisionNotRestorable $refusal) {
-            try {
-                return $this->now($type, $migrated, $isDeleted);
-            } catch (RevisionNotRestorable) {
-                throw $refusal;
-            }
+            return $this->transaction->run(function () use ($typeName, $id, $number, $types, $caller, $expected): RestoredObject {
+                $type = ($this->getType)($typeName);
+                $type->refuseWhileMigrating();
+
+                return ($this->restoreTogether)($type, $id, $number, $types, new Authorship($caller, $this->clock->now()), $expected);
+            }, ...$types);
+        } catch (ValueTaken $refusal) {
+            throw RestoreTogether::taken($refusal->by, $refusal->values);
         }
     }
 
-    /**
-     * Another version of the type may have written it. What is not in the definition any more is refused as in any write.
-     *
-     * @throws RevisionNotRestorable
-     */
-    private function now(Type $type, SeenRevision $seen, bool $isDeleted): ObjectRevision
+    private function alone(Type $type, ObjectId $id, RevisionNumber $number, CallerIdentity $caller, ?ExpectedRevision $expected): RevisionNumber
     {
-        $revision = $seen->revision;
+        $object = $this->objects->find($type, $id) ?? throw ObjectNotFound::of($type->definition->name, $id);
+        $before = $object->revision;
+        $isDeleted = $object->content === null;
 
-        if ($revision->content === null) {
-            return $revision;
+        // It holds that already, though a migration may have made something else of it than what was written.
+        if (!$isDeleted && $before->value === $number->value) {
+            return $before;
         }
 
-        $others = $seen->major->value === $type->version->major->value
-            ? ErrorReport::of()
-            : OtherFields::in($revision->content, $this->types->history($type)->successionFrom($seen->major), $type->definition->fields);
+        $object->restore(($this->fitRevision)($type, $id, $number, $isDeleted), new Authorship($caller, $this->clock->now()), $expected);
 
+        if ($object->revision === $before) {
+            return $before;
+        }
+
+        $findings = ($this->saveObject)($type, $object);
+
+        return $findings->isEmpty() ? $object->revision : throw RevisionNotRestorable::for($number, $findings, $isDeleted);
+    }
+
+    private function left(Type $type, ObjectId $id): LeftObjects
+    {
         try {
-            $content = ObjectContentParser::parse($type->definition->fields, $revision->content->toJson());
-        } catch (ObjectNotValid $refusal) {
-            throw RevisionNotRestorable::for($revision->number, ErrorReport::of(...$others->errors, ...$refusal->findings->errors), $isDeleted);
+            $deletion = $this->lookBack->last($type, $id);
+        } catch (DeletionNotKnown) {
+            return new LeftObjects(new LeftObject(null, LeftReason::NotKnown));
         }
 
-        return $others->isEmpty()
-            ? new ObjectRevision($revision->number, $content, $revision->authorship, $revision->restoredFrom)
-            : throw RevisionNotRestorable::for($revision->number, $others, $isDeleted);
+        return $deletion === null ? new LeftObjects() : ($this->lookBack)(new ObjectKey($type->definition->name, $id), $deletion)->asLeft();
     }
 }

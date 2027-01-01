@@ -120,6 +120,7 @@ final readonly class WriteObjects
         self::refuse($findings);
         $this->deleteTogether->removeFiles($deletion, false, $authorship);
         $this->saveObjects->save($checked, $inOrder);
+        $this->deleteTogether->remember($deletion);
 
         return new WrittenObjects(...array_map(
             static fn(ChangedObject $one): WrittenObject => new WrittenObject(new ObjectKey($one->type->definition->name, $one->id), ($one->object() ?? throw new \LogicException('It was just written.'))->revision),

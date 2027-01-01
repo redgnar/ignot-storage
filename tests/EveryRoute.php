@@ -65,7 +65,7 @@ final readonly class EveryRoute
             // Everything that is in the way, as for a deletion alone.
             ['address' => '/writes', 'body' => '{"writes":[{"delete":{"type":"unit","id":"' . self::ONE . '"}}]}', 'status' => 409, 'answer' => '%s"errors":[{"pointer":"\/writes\/0\/delete\/id","type":"ghost","field":"unit","ids":["' . self::ONE . '"],%s'],
         ],
-        'POST restore_revision' => [['address' => self::NOTE . '/revisions/2/restore', 'body' => '', 'status' => 204, 'answer' => '']],
+        'POST restore_revision' => [['address' => self::NOTE . '/revisions/2/restore', 'body' => '', 'status' => 200, 'answer' => '{"not_restored":[]}']],
         'DELETE delete_object' => [
             ['address' => '/objects/unit/' . self::NEW, 'status' => 204, 'answer' => ''],
             // Everything that is in the way, because only an application that is trusted gets here.

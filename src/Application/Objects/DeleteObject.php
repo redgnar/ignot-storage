@@ -83,6 +83,11 @@ final readonly class DeleteObject
             $this->deleteTogether->removeFiles($deletion, $erase, $authorship);
             $this->objects->saveAll($this->deleteTogether->changed($deletion, $authorship));
 
+            // What is erased never comes back.
+            if (!$erase) {
+                $this->deleteTogether->remember($deletion);
+            }
+
             return $object->revision;
         }, $typeName);
     }

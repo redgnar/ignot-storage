@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Objects;
 
 use App\Application\Objects\Exception\DeletionTooLarge;
+use App\Application\Objects\Port\DeletionMemory;
 use App\Application\Objects\Port\FormerOwnerReader;
 use App\Application\Objects\Port\ReferrerReader;
 use App\Application\Types\GetType;
@@ -16,7 +17,9 @@ use App\Domain\Objects\ClearedReferences;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
+use App\Domain\Objects\ObjectKey;
 use App\Domain\Objects\ObjectKeys;
+use App\Domain\Objects\ObjectReferences;
 use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Field\OnDelete;
@@ -33,6 +36,7 @@ final readonly class DeleteTogether
         private FormerOwnerReader $formerOwners,
         private FileRepository $files,
         private LockObjects $lockObjects,
+        private DeletionMemory $memory,
     ) {}
 
     /** @see Deletion::__construct() */
@@ -157,12 +161,20 @@ final readonly class DeleteTogether
         return new ChangedObjects(...$changed);
     }
 
+    /** After everything is saved, because only then it is known who lost a reference to what. */
+    public function remember(Deletion $deletion): void
+    {
+        $this->memory->remember($deletion->changes($this->memory->nextId(...)));
+    }
+
     private function cleared(Deletion $deletion, Type $type, ObjectId $id, ObjectKeys $gone, Authorship $authorship): DataObject
     {
         $object = $this->objects->find($type, $id);
         $content = $object->content ?? throw new \LogicException('A locked object is there.');
         $deletion->weigh($content);
         $object->change(ClearedReferences::in($type->definition->fields, $content, $gone), $authorship);
+        $targets = ObjectReferences::in($type->definition->fields, $content)->targets();
+        $deletion->lose(new ObjectKey($type->definition->name, $id), $object->revision, $targets->without($targets->without($gone)));
 
         return $object;
     }
@@ -171,12 +183,15 @@ final readonly class DeleteTogether
     {
         $dependent = $this->objects->find($type, $id) ?? throw new \LogicException('A locked object is there.');
 
+        $owner = null;
+
         if ($dependent->content !== null) {
             $deletion->weigh($dependent->content);
+            $owner = ObjectKey::ownerIn($type->definition->fields, $dependent->content);
         }
 
         $erase ? $dependent->erase($authorship) : $dependent->delete($authorship);
-        $deletion->delete($type, $dependent);
+        $deletion->delete($type, $dependent, $owner);
     }
 
     /**

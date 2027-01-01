@@ -11,6 +11,7 @@ use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\ObjectIds;
 use App\Domain\Objects\ObjectKey;
 use App\Domain\Objects\ObjectKeys;
+use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 
@@ -33,6 +34,12 @@ final class Deletion
     /** @var array<string, array<string, ObjectId>> by type and id, without the content, which could be too much together */
     private array $cleared = [];
 
+    /** @var array<string, array<string, ObjectKey>> what each of them was deleted with, by type and id */
+    private array $owners = [];
+
+    /** @var list<array{ObjectKey, RevisionNumber, ObjectKeys}> who lost references, and to what */
+    private array $losers = [];
+
     /**
      * @param HeldFields $fields of one transaction, like the deletion itself
      * @param ObjectId|null $of null when several are deleted
@@ -48,9 +55,15 @@ final class Deletion
         }
     }
 
-    public function delete(Type $type, DataObject $object): void
+    /** @param ObjectKey|null $owner the one it goes with, null when it was named */
+    public function delete(Type $type, DataObject $object, ?ObjectKey $owner = null): void
     {
         $name = $type->definition->name->value;
+
+        if ($owner !== null) {
+            $this->owners[$name][$object->id->value] = $owner;
+        }
+
         $this->types[$name] = $type;
         $this->deleted[$name][$object->id->value] = $object;
     }
@@ -60,6 +73,56 @@ final class Deletion
         $name = $type->definition->name->value;
         $this->types[$name] = $type;
         $this->cleared[$name][$id->value] = $id;
+    }
+
+    /**
+     * @param RevisionNumber $revision the one it is at without them
+     * @param ObjectKeys $targets what it does not point at any more
+     */
+    public function lose(ObjectKey $key, RevisionNumber $revision, ObjectKeys $targets): void
+    {
+        $this->losers[] = [$key, $revision, $targets];
+    }
+
+    /**
+     * Each object that was named is a deletion of its own, with what went or changed because of it.
+     *
+     * @param \Closure(): DeletionId $nextId
+     */
+    public function changes(\Closure $nextId): DeletionChanges
+    {
+        $ids = $changes = [];
+        $of = function (ObjectKey $key) use (&$ids, $nextId): DeletionId {
+            while (isset($this->owners[$key->type->value][$key->id->value])) {
+                $key = $this->owners[$key->type->value][$key->id->value];
+            }
+
+            return $ids[$key->type->value][$key->id->value] ??= $nextId();
+        };
+
+        foreach ($this->deleted as $name => $objects) {
+            foreach ($objects as $object) {
+                $key = new ObjectKey($this->types[$name]->definition->name, $object->id);
+                $changes[] = new DeletionChange($of($key), $key, $object->revision, true, $this->owners[$name][$object->id->value] ?? null);
+            }
+        }
+
+        foreach ($this->losers as [$loser, $revision, $targets]) {
+            $deletions = [];
+
+            foreach ($targets->types() as $target) {
+                foreach ($targets->idsOf($target) as $id) {
+                    $deletion = $of(new ObjectKey($target, $id));
+                    $deletions[$deletion->value] = $deletion;
+                }
+            }
+
+            foreach ($deletions as $deletion) {
+                $changes[] = new DeletionChange($deletion, $loser, $revision, false);
+            }
+        }
+
+        return new DeletionChanges(...$changes);
     }
 
     /** @throws DeletionTooLarge */

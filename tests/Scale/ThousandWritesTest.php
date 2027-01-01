@@ -56,6 +56,7 @@ final class ThousandWritesTest extends ObjectsConformanceTestCase
             'delete' => $gone('contract', ...$numbers),
             'create again' => strtr($all(1, 2, 100, 999), ['"id": "0195c1a2-7b3e-7f10-9c44-0' => '"id": "0195c1a2-7b3e-7f10-9c44-1']),
             'delete one that takes 999 along' => $gone('unit', 1),
+            'restore it with them' => '',
             'units with tickets' => $units(1001, 1500),
             'more of them' => $units(1501, 2000),
             'delete units that are kept' => $gone('unit', ...range(1001, 2000)),
@@ -67,7 +68,7 @@ final class ThousandWritesTest extends ObjectsConformanceTestCase
             self::assertLessThanOrEqual(WriteObjectsRequestResolver::MAX_BYTES, \strlen($body));
             $start = microtime(true);
             $singles = [];
-            $statuses = $this->server->writeAtOnce([['/writes', $body, 'POST']], function () use ($start, &$singles): void {
+            $statuses = $this->server->writeAtOnce([[$body === '' ? '/objects/unit/' . self::id(1) . '/revisions/1/restore?with=deleted' : '/writes', $body, 'POST']], function () use ($start, &$singles): void {
                 // Not before the request is there as a whole.
                 if (microtime(true) - $start > 0.15) {
                     $begin = microtime(true);

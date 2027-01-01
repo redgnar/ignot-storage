@@ -12,16 +12,20 @@ use App\Application\Objects\CheckReferences;
 use App\Application\Objects\CheckValues;
 use App\Application\Objects\DeleteObject;
 use App\Application\Objects\DeleteTogether;
+use App\Application\Objects\FitRevision;
 use App\Application\Objects\GetVersionedType;
 use App\Application\Objects\ListObjects;
 use App\Application\Objects\LockingOrder;
 use App\Application\Objects\LockObjects;
+use App\Application\Objects\LookBackAtDeletion;
 use App\Application\Objects\ObjectDocument;
 use App\Application\Objects\Port\ObjectReader;
 use App\Application\Objects\Port\ReferenceTargets;
 use App\Application\Objects\Port\ValueHolders;
 use App\Application\Objects\ReadSelection;
+use App\Application\Objects\RestoredObject;
 use App\Application\Objects\RestoreRevision;
+use App\Application\Objects\RestoreTogether;
 use App\Application\Objects\SaveObject;
 use App\Application\Objects\SaveObjects;
 use App\Application\Objects\Selection\SelectionParser;
@@ -52,6 +56,7 @@ use App\Domain\Types\TypeName;
 use App\Domain\Types\UniqueFields;
 use App\Infrastructure\Persistence\DbalChangeReader;
 use App\Infrastructure\Persistence\DbalDefinitionLock;
+use App\Infrastructure\Persistence\DbalDeletionMemory;
 use App\Infrastructure\Persistence\DbalFileReader;
 use App\Infrastructure\Persistence\DbalFileRepository;
 use App\Infrastructure\Persistence\DbalFormerOwnerReader;
@@ -160,7 +165,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     {
         $names = array_map(static fn(OptionallyQualifiedName $name): string => $name->getUnqualifiedName()->getValue(), $this->connection->createSchemaManager()->introspectTableNames());
 
-        foreach (['v\d+_.+', 'v\d+', 'files', 'changes', 'migrated', 'owners', 'revisions', 'rejected', 'objects'] as $kind) {
+        foreach (['v\d+_.+', 'v\d+', 'deletions', 'files', 'changes', 'migrated', 'owners', 'revisions', 'rejected', 'objects'] as $kind) {
             foreach (array_filter($names, static fn(string $name): bool => preg_match(\sprintf('/^data_%s_%s$/D', $type->value, $kind), $name) === 1) as $table) {
                 $this->connection->executeStatement('DROP TABLE ' . $table);
             }
@@ -296,7 +301,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     }
 
     /** @param (callable(): void)|null $meanwhile what happens after the write found what is stored */
-    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, ?int $expected = null, ?ReferenceTargets $targets = null, ?ValueHolders $holders = null): bool
+    protected function write(Connection $connection, string $type, int $number, string $json, string $caller = 'somebody', string $time = '12:00:00', ?callable $meanwhile = null, ?int $expected = null, ?ReferenceTargets $targets = null, ?ValueHolders $holders = null, bool $restore = false): bool
     {
         return new WriteObject(
             new GetType(new DbalTypeRepository($connection, new TypeDefinitionParser())),
@@ -304,7 +309,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             self::repository($connection),
             self::saveObject($connection, $targets, $holders),
             self::clock($time, $meanwhile),
-        )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $expected === null ? null : new ExpectedRevision($expected))->created;
+        )(new TypeName($type), new ObjectId(self::id($number)), new ObjectDocument($json), new CallerIdentity($caller), $expected === null ? null : new ExpectedRevision($expected), $restore)->created;
     }
 
     /** @param (callable(): void)|null $meanwhile what happens after the object was found */
@@ -324,15 +329,30 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
     /** @return int the revision the object is at afterwards */
     protected function restore(string $type, int $number, int $revision, string $caller, string $time): int
     {
-        return new RestoreRevision(
-            new GetVersionedType(new GetType(new DbalTypeRepository($this->connection, new TypeDefinitionParser()))),
-            new DbalWriteTransaction($this->connection, 1),
-            self::repository($this->connection),
-            new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), new DbalTypeRepository($this->connection, new TypeDefinitionParser())),
-            new DbalTypeRepository($this->connection, new TypeDefinitionParser()),
-            self::saveObject($this->connection),
-            new MockClock('2026-12-29 ' . $time . ' +01:00'),
-        )(new TypeName($type), new ObjectId(self::id($number)), new RevisionNumber($revision), new CallerIdentity($caller), null)->value;
+        return $this->restoring($type, $number, $revision, $caller, $time)->revision->value;
+    }
+
+    /** @param (callable(): void)|null $meanwhile what happens after the deletion was looked back at, and before the objects are locked */
+    protected function restoring(string $type, int $number, int $revision, string $caller = 'somebody', string $time = '16:00:00', bool $withDeleted = false, ?callable $meanwhile = null): RestoredObject
+    {
+        $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
+        $getType = new GetType($types);
+        $revisions = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), $types);
+        $memory = new DbalDeletionMemory($this->connection, $types);
+        $lookBack = new LookBackAtDeletion($getType, $meanwhile === null ? $memory : new HookedMemory($memory, $meanwhile(...)), $revisions);
+        $fit = new FitRevision($revisions, $types);
+        $objects = self::repository($this->connection);
+        $locks = new LockObjects($getType, $objects, new DbalReferenceTargets($this->connection), new LockingOrder(new DbalTypeLinkReader($this->connection)));
+        $together = new RestoreTogether($getType, $lookBack, $fit, $locks, $objects, self::saveObjects($this->connection), new CheckValues(new DbalValueHolders($this->connection)));
+
+        return new RestoreRevision(new GetVersionedType($getType), new DbalWriteTransaction($this->connection, 1), $objects, $fit, self::saveObject($this->connection), $together, $lookBack, new MockClock('2026-12-29 ' . $time . ' +01:00'))(
+            new TypeName($type),
+            new ObjectId(self::id($number)),
+            new RevisionNumber($revision),
+            new CallerIdentity($caller),
+            null,
+            $withDeleted,
+        );
     }
 
     protected function fileReader(): DbalFileReader
@@ -450,7 +470,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
         $objects ??= self::repository($connection);
         $locks = new LockObjects($getType, $objects, new DbalReferenceTargets($connection), new LockingOrder(new DbalTypeLinkReader($connection)));
 
-        return new DeleteTogether($getType, $objects, new DbalReferrerReader($connection, $types), new DbalFormerOwnerReader($connection), new DbalFileRepository($connection), $locks);
+        return new DeleteTogether($getType, $objects, new DbalReferrerReader($connection, $types), new DbalFormerOwnerReader($connection), new DbalFileRepository($connection), $locks, new DbalDeletionMemory($connection, $types));
     }
 
     /** @param (callable(): void)|null $meanwhile what happens after the objects were locked, and before they are read */

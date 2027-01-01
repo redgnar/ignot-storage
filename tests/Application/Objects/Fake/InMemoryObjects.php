@@ -168,7 +168,7 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
     {
         $getType = new GetType($types);
 
-        return new DeleteTogether($getType, $this, $this, new NoFormerOwners(), $files, new LockObjects($getType, $this, $this, new LockingOrder($this)));
+        return new DeleteTogether($getType, $this, $this, new NoFormerOwners(), $files, new LockObjects($getType, $this, $this, new LockingOrder($this)), new ForgottenDeletions());
     }
 
     public function links(): TypeLinks

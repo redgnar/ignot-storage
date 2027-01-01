@@ -83,6 +83,19 @@ final readonly class TypeSchema
         $table->addIndex(['object_id', 'seq'], TypeTableNames::index($changes, 1));
         self::addReference($table, $objects);
 
+        $deletions = TypeTableNames::deletions($definition->name);
+        $table = $schema->createTable($deletions);
+        $table->addColumn('object_id', 'guid');
+        $table->addColumn('rev', 'integer');
+        $table->addColumn('deletion_id', 'guid');
+        $table->addColumn('owner_type', 'string', ['length' => TypeName::MAX_LENGTH, 'notnull' => false]);
+        $table->addColumn('owner_id', 'guid', ['notnull' => false]);
+        // Of all objects that the deletion changed. Who only lost a reference has none here.
+        $table->addColumn('types', 'text', ['notnull' => false]);
+        $table->setPrimaryKey(['object_id', 'rev', 'deletion_id']);
+        $table->addIndex(['deletion_id', 'object_id'], TypeTableNames::index($deletions, 1));
+        self::addReference($table, $objects);
+
         if ($definition->versioned) {
             self::addRevisions($schema, TypeTableNames::revisions($definition->name), $objects);
         }
@@ -170,7 +183,7 @@ final readonly class TypeSchema
         // A creation that was interrupted may have been one of another definition.
         $parts = array_filter($all, static fn(string $table): bool => str_starts_with($table, $data . '_'));
 
-        return array_values(array_intersect([...$parts, $data, TypeTableNames::files($type), TypeTableNames::changes($type), TypeTableNames::migrated($type), TypeTableNames::owners($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)], $all));
+        return array_values(array_intersect([...$parts, $data, TypeTableNames::files($type), TypeTableNames::changes($type), TypeTableNames::deletions($type), TypeTableNames::migrated($type), TypeTableNames::owners($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)], $all));
     }
 
     /** @return array<string, string> the tables with the content of every other version, none before those that point at it, and the column with the id of the object */
