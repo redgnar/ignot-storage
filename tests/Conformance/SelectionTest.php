@@ -71,9 +71,9 @@ final class SelectionTest extends ObjectsConformanceTestCase
         $page = $this->page('order', 'customer{name,tags,address{city}},items{for{name,seat}}', 3, self::reader($connection));
 
         // THEN
-        // The orders, their items, the customers on one level, their tags, the ids of the addresses and the addresses. And the
+        // The ids of the orders, the orders, their items, the customers on one level, their tags, the ids of the addresses and the addresses. And the
         // length of the texts of the customers, of their tags and of the addresses.
-        self::assertSame(9, $connection->reads);
+        self::assertSame(10, $connection->reads);
         $connection->close();
         $found = [];
 
