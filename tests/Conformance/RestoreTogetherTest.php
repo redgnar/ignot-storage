@@ -104,6 +104,8 @@ final class RestoreTogetherTest extends ObjectsConformanceTestCase
         $this->put('address', 14, '{"owner":"1","name":"d"}');
         $this->put('note', 22, '{"address":"12"}');
         $this->put('note', 23, '{"address":"13"}');
+        $this->put('order', 41, '{"delivery":{"to":"11"}}');
+        $this->put('order', 42, '{"payer":"1","delivery":{"to":"11"}}');
         $this->delete($this->connection, 'customer', 1);
         $this->delete($this->connection, 'address', 11, erase: true);
         $this->restoring('customer', 1, 1);
@@ -117,7 +119,8 @@ final class RestoreTogetherTest extends ObjectsConformanceTestCase
         $restored = $this->bringBack('customer', 1, 1);
 
         // THEN
-        self::assertSame(['address 11 erased', 'address 13 changed_since', 'note 21 erased', 'note 23 without_owner'], self::left($restored));
+        self::assertSame(['address 11 erased', 'address 13 changed_since', 'note 21 erased', 'note 23 without_owner', 'order 41 target_not_back', 'order 42 target_not_back'], self::left($restored));
+        self::assertSame(self::json('{"payer":"1"}'), $this->contentOf('order', 42));
         self::assertNotNull($this->contentOf('note', 22));
         self::assertSame('new', $this->nameOf('address', 14));
         self::assertNull($this->contentOf('address', 13));

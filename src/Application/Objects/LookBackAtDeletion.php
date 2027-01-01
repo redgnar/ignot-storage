@@ -131,13 +131,17 @@ final readonly class LookBackAtDeletion
             if ($one->isUntouched()) {
                 $targets = self::both($lost, $there);
 
+                if (\count($targets) > 0 && $this->isMigrated($type, $one)) {
+                    $left[] = new LeftObject($key, LeftReason::ChangedSince);
+
+                    continue;
+                }
+
+                if (\count($targets) < \count($lost)) {
+                    $left[] = new LeftObject($key, LeftReason::TargetNotBack);
+                }
+
                 if (\count($targets) > 0) {
-                    if ($this->isMigrated($type, $one)) {
-                        $left[] = new LeftObject($key, LeftReason::ChangedSince);
-
-                        continue;
-                    }
-
                     $references[] = new LostReferences($one, $targets);
                 }
             } elseif (\count($lost->without($this->targets($type, $key->id, $one->now))) > 0) {

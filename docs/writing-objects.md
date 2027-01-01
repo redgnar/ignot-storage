@@ -87,8 +87,9 @@ A [deletion](#deleting) can take other objects along and clear references. A res
 | `restore.reference_not_asked` | lost a reference; `with=deleted` sets it again |
 | `restore.erased` | were erased |
 | `restore.changed_since` | were changed, migrated or deleted again after the deletion, and are left as they are |
-| `restore.nothing_kept` | are of a type that is not `versioned` |
+| `restore.nothing_kept` | are of a type that is not `versioned`: they are deleted, or it is not known which references they lost |
 | `restore.without_owner` | depend on one that did not come back |
+| `restore.target_not_back` | lost a reference to one that did not come back |
 | `restore.not_known` | there is neither a `type` nor `ids`: the object was deleted by a version of the store that did not keep this |
 
 - **All of it comes back, or nothing.** What is in the table above is left out and named. Anything else in the way is `409`, and each of its `errors` names the `type` and the `id` of the object and points into its former content: it does not fit the type any more, points at an object that is not there, or has a unique value that the object in `ids` has now.
