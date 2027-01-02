@@ -19,4 +19,5 @@ The first release.
 - A filter can name the `id` of objects, [in a list](docs/reading-objects.md#filters) and [in a profile](docs/access.md#profiles).
 - `last` of `/changes` says [in which version of the type and in which store](docs/reading-objects.md#what-changed-since) it is true. After a migration, and after `app:changes:restart`, a follower is told to begin again. What followers keep today goes on being taken.
 - **[`/changes`](docs/reading-objects.md#what-changed-since) is at the public door too**, brings the objects along with `select`, and names every type with something new.
+- `GET /types/{name}/schema`: what an object looks like for who reads, as a [JSON Schema](docs/reading-objects.md#the-schema-of-a-type).
 - A page on [installing, upgrading and bringing a copy back](docs/installing.md).

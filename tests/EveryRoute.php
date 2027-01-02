@@ -18,6 +18,7 @@ final readonly class EveryRoute
     public const array READING = [
         'GET search_types' => ['/types', '/types?limit=1', '/types?search=note', '/types?search=ghost', '/types?search=secret', '/types?cursor=ghost'],
         'GET get_type' => ['/types/unit', '/types/note', '/types/ghost'],
+        'GET get_schema' => ['/types/unit/schema', '/types/note/schema', '/types/ghost/schema'],
         'GET list_objects' => [
             '/objects/note', '/objects/note?limit=1', '/objects/note?limit=1&sort=-number', '/objects/note?select=*,unit{*}', '/objects/note?filter=number<2', '/objects/note?select=secret_text',
             '/objects/note?sort=secret_text', '/objects/note?sort=born_on', '/objects/note?filter=secret_text!=null', '/objects/note?filter=secret_list==1', "/objects/note?filter=born_on>'1971-05-05'",

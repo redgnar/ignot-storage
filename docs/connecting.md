@@ -89,7 +89,12 @@ The query has to be percent-encoded. What can be asked for: [`reading-objects.md
 
 1. Your server knows who is signed in. It asks the management door for a token for that person, and gives it to the page.
 2. The page reads through `/store/…`, and asks your server for another token when it gets `401`.
-3. `GET /types/inspection` says what this profile sees, the options of each choice included. Build columns and filters from it.
+3. `GET /types/inspection` says what this profile sees, the options of each choice included. Build columns and filters from it. What an answer looks like is there as a [JSON Schema](reading-objects.md#the-schema-of-a-type), for a generator of code:
+
+```http
+GET /types/inspection/schema
+Authorization: Bearer {token of reads_everything}
+```
 
 - `next` is the `cursor` of the next page. **Nothing says how many objects there are**, so offer "more" and no page numbers.
 - A link to a file takes a [token for that one file](access.md#for-one-file).

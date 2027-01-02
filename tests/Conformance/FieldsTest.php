@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Conformance;
 
 use App\Tests\StoredAccess;
+use Opis\JsonSchema\Errors\ErrorFormatter;
+use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -260,6 +262,52 @@ final class FieldsTest extends ObjectsConformanceTestCase
         self::assertSame($visibility === 'hide' ? '{"number":1}' : '{"number":1,"of_unit":null}', json_encode($this->document($token, '/objects/annex/' . self::id(1))['content'], \JSON_THROW_ON_ERROR));
     }
 
+    #[DataProvider('describedPlaces')]
+    public function testAnObjectFitsTheSchemaItsReaderGets(string $place, string $visibility): void
+    {
+        // GIVEN
+        $this->plant($place);
+        $this->write($this->connection, 'paper', 3, \sprintf('{"number": 4%s}', match ($place) {
+            'object' => ', "secret_text": "short"',
+            'structure' => ', "seat": {"secret_text": "short"}',
+            'entry' => ', "parts": [{"secret_text": "short"}, {"level": 1}]',
+            default => '',
+        }));
+        $token = $this->readerOf($place, $visibility, false);
+
+        // WHEN
+        $schema = self::closed($this->ask($token, '/types/paper/schema')['body']);
+        /** @var \stdClass&object{objects: list<\stdClass&object{content: \stdClass}>} $answer */
+        $answer = json_decode($this->ask($token, '/objects/paper')['body'], flags: \JSON_THROW_ON_ERROR);
+
+        // THEN
+        self::assertCount(3, $answer->objects);
+
+        foreach ($answer->objects as $object) {
+            $error = new Validator()->validate($object->content, $schema)->error();
+            self::assertNull($error, $error === null ? '' : json_encode([new ErrorFormatter()->format($error), $object->content], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE));
+        }
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function describedPlaces(): iterable
+    {
+        foreach (['object', 'structure', 'entry', 'list', 'whole'] as $place) {
+            foreach (['show', 'mask', 'hide'] as $visibility) {
+                yield $place . ', ' . $visibility => [$place, $visibility];
+            }
+        }
+    }
+
+    /** The same schema, which a member it does not name does not fit. */
+    private static function closed(string $schema): \stdClass
+    {
+        $closed = json_decode(str_replace('"type":"object"', '"type":"object","additionalProperties":false', strtr($schema, ['["object","null"]' => '["object","null"],"additionalProperties":false'])), flags: \JSON_THROW_ON_ERROR);
+        self::assertInstanceOf(\stdClass::class, $closed);
+
+        return $closed;
+    }
+
     private function plant(string $place, bool $withObjects = true): void
     {
         $this->define('unit', [['name' => 'name', 'kind' => 'text']]);
@@ -374,7 +422,7 @@ final class FieldsTest extends ObjectsConformanceTestCase
         $object = '/objects/paper/' . self::id(1);
 
         return [
-            '/types/paper', '/types?search=secret', '/objects/paper', '/objects/paper?select=*', '/objects/paper?limit=1&sort=-number', '/objects/paper?filter=number%3E1', $object, $object . '?select=*', $object . '?select=number',
+            '/types/paper', '/types/paper/schema', '/types?search=secret', '/objects/paper', '/objects/paper?select=*', '/objects/paper?limit=1&sort=-number', '/objects/paper?filter=number%3E1', $object, $object . '?select=*', $object . '?select=number',
             $object . '/revisions', $object . '/revisions/1', $object . '/revisions/2', $object . '/revisions/2?select=*', $object . '/audit', $object . '/referrers', '/files/paper/' . self::FILE, '/changes/paper',
             '/objects/holder/' . self::id(1) . '?select=to_paper{*}', '/objects/holder?select=to_paper{*}',
         ];

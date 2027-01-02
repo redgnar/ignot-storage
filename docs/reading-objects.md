@@ -167,6 +167,29 @@ For a `versioned` type, the content after each change is a [revision](writing-ob
 - **`has_migrated` says that the revision has a second content**: what a [migration](type-definition.md#migrating-a-type) of the type made of the first, kept since somebody changed the object afterwards. `?content=migrated` gives it, and `404` when there is none.
 - The revisions of a deleted object can still be read, unless the profile has a filter on the type.
 
+## The schema of a type
+
+`GET /types/{name}/schema` answers with a [JSON Schema](https://json-schema.org/draft/2020-12) of the `content` of an object **as this reader gets it** without a `select`, for whoever generates code or builds columns from it:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "contract",
+  "description": "A contract of a unit with a counterparty.",
+  "type": "object",
+  "properties": {
+    "number": {"type": "string", "maxLength": 20, "description": "The number of the contract."},
+    "starts_on": {"type": ["string", "null"], "format": "date", "description": "The first day."}
+  },
+  "required": ["number", "starts_on"]
+}
+```
+
+- **`required` says that the member is there**, and `null` among the types that it can be empty. An entry of a list leaves out what is empty, so there `required` names what always has a value.
+- A [hidden](access.md#hidden-fields) field is missing. A [masked](access.md#masked-fields) one has the schema of what the mask leaves.
+- The schema can change with the type and with the profile.
+- **It describes answers only.** What a write needs, what can be filtered by, where a reference points and the limits of dates are in `GET /types/{name}`.
+
 ## Files
 
 `GET /files/{type}/{id}` gives back the bytes of a file, as a whole, with its media type and its name. [`select`](#what-to-show) says what is known about it without them.
