@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Application\Access;
 
 use App\Application\Access\Reader;
+use App\Application\Definitions\DefinedNames;
+use App\Application\Definitions\GetDefinitions;
+use App\Application\Definitions\OrderTypes;
+use App\Application\Definitions\PlanDefinitions;
 use App\Application\Files\CheckFiles;
 use App\Application\Files\Port\FileReader;
 use App\Application\Migrations\AdvanceMigration;
@@ -30,10 +34,10 @@ use PHPUnit\Framework\TestCase;
 
 final class EveryReadingUseCaseTest extends TestCase
 {
-    private const array READING = [AuditReader::class, ChangeReader::class, FailedObjectStore::class, FileReader::class, ObjectReader::class, ObjectRegistry::class, PointingFieldReader::class, RevisionReader::class, TypeCatalogue::class];
+    private const array READING = [AuditReader::class, ChangeReader::class, DefinedNames::class, FailedObjectStore::class, FileReader::class, ObjectReader::class, ObjectRegistry::class, PointingFieldReader::class, RevisionReader::class, TypeCatalogue::class];
 
-    /** Writes and migrations, the upkeep, and the second half of reading, which gets its types from the first. */
-    private const array EXEMPT = [ActiveTypes::class, AdvanceMigration::class, ChangeType::class, CheckFiles::class, CopyObjects::class, DeleteObject::class, FitRevision::class, LookBackAtDeletion::class, LostTargets::class, ReadSelection::class, SwitchVersion::class, TryMigration::class];
+    /** Writes and migrations, the upkeep, the definitions as a whole at the management door, and the second half of reading, which gets its types from the first. */
+    private const array EXEMPT = [ActiveTypes::class, AdvanceMigration::class, ChangeType::class, CheckFiles::class, CopyObjects::class, DeleteObject::class, FitRevision::class, GetDefinitions::class, LookBackAtDeletion::class, LostTargets::class, OrderTypes::class, PlanDefinitions::class, ReadSelection::class, SwitchVersion::class, TryMigration::class];
 
     public function testAUseCaseThatReadsIsToldWhoReads(): void
     {
