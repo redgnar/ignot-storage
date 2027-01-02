@@ -208,14 +208,24 @@ One pull request for the whole stage.
 
   | What is looked for, and the order | PostgreSQL | MariaDB | SQLite |
   |---|---|---|---|
-  | one or nobody has it, by `id` | 0.1 s | 0.5 s | 0.3 s |
-  | the same by another field | 0.1 s | 3 s | 2 s |
-  | a hundred have it, by `id`, by another field | 0.1, 0.1 s | 0.3, 1.7 s | 0.2, 1 s |
-  | everybody has it, any order | 0.01 s | 0.01 s | 0.02 s |
-  | one or nobody has it in a structure, by `id`, by another field | 0.1, 0.1 s | 2.5, 6 s | 1, 4 to 6 s |
-  | one or nobody has it in a list, any order | 0.1 s | 0.5 s | 0.2 s |
-  | everybody has it in a list, by `id`, by another field | 0.01, 0.01 s | 0.01, 11 s | 0.3, 3 s |
+  | one or nobody has it, by `id` | 0.06 s | 0.5 s | 0.2 s |
+  | the same by another field | 0.06 s | 2.5 s | 1.1 s |
+  | a hundred have it, by `id`, by another field | 0.06, 0.06 s | 0.3, 1.3 s | 0.1, 0.6 s |
+  | everybody has it, any order | 0.01 s | 0.01 s | 0.01 s |
+  | one or nobody has it in a structure, by `id`, by another field | 0.06, 0.06 s | 2.2, 3 s | 0.6, 3.1 s |
+  | one or nobody has it in a list, any order | 0.06 s | 0.5 s | 0.1 to 0.2 s |
+  | everybody has it in a list, by `id`, by another field | 0.01, 0.01 s | 0.01, 10 s | 0.3, 1.4 s |
+  | one has it in either of two places, by `id`, by another field | 0.3, 0.3 s | 2.9, 6 s | 0.7, 6 s |
 
-  **So on MariaDB two kinds of a search end with `503` at that size**: a rare text in a structure, and a frequent one in a list, both in the order of another field. In the order of `id` every search fits into the five seconds.
+  **So on MariaDB two kinds of a search end with `503` at that size**, both in the order of another field: a frequent text in a list, and a rare one in either of two places (`name contains … or address.city contains …`, 6 s). In the order of `id` every search fits into the five seconds.
 - **The structures of an object are read before its registry row.** The other way round MariaDB took 5 s by `id` and 15 s by another field for a text in a structure. To look for it in the structure alone, as in a list, is undone by MariaDB, and forcing it makes a frequent text slow instead.
 - **Three fields of a million objects become searchable together in about 110 s** on PostgreSQL and MariaDB, and in 45 to 75 s on SQLite, where nobody writes meanwhile.
+
+### Putting the blocks together
+
+- **The blocks write through one place** (`ObjectRows`), so many writes at once and a restoring fold their texts without a line of their own. The look at all folded columns after each conformance test did not see it, because the new tests had no searchable field. With every text of those tests made searchable, once and by hand, all of them still passed. `SearchUniqueAndRestoringTest` keeps what matters.
+- **What comes back follows the definition of now**: it is found by a field that became searchable since, and a value that is to be unique since and that somebody else has refuses the whole group.
+- **A page is read in two steps now: the ids, then the objects.** MariaDB looked up each object while it searched and sorted. A rare text in a structure, in the order of another field, took 6 s and takes less than 3. Ordinary lists take as long as before where that was a few milliseconds, and a third less where many objects are sorted: a tag that nine hundred thousand have, by another field, 3.4 s instead of 5.9.
+- **The registry stays in the query for the ids**, though nothing is read from it. Without it MariaDB begins with the objects and not with the entries: a frequent text in a list, in the order of another field, came within 0.01 s instead of 12, but a rare one took 3 to 5 s instead of 0.5. `EXISTS` in place of `IN` did the same. Most searches are for something rare, so neither was taken.
+- **Left out: to look first whether a text in a list is frequent.** Up to 1000 matches are found within 0.6 s, and with that the right way is known. It costs every search that time, also one that another condition has made small already, and about 50 lines.
+
