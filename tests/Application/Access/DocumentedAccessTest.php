@@ -27,7 +27,7 @@ final class DocumentedAccessTest extends AccessTestCase
     public function testTheDocumentedProfileAndTokensAreAccepted(): void
     {
         // GIVEN
-        [$profile, $writing, $token, $forAFile] = self::examples();
+        [$profile, $token, $forAFile, $writing] = self::examples();
 
         // WHEN
         $new = $this->save('unit_worker', $profile);
