@@ -131,3 +131,14 @@ command last; the store then has to keep who owns a definition, and every urgent
 - **Guessing steps**, also as a draft to be corrected: a wrong one looks as good as a right one.
 - Issuers of [plan 17](17-tokens-from-an-issuer.md): they differ from one installation to the next, and a directory is shared by them.
 - A variable inside a file, so that two stores can differ: that is two directories.
+
+## What the building corrected
+
+### Block 1
+
+- **"Means the same" is asked of the model and not of the text**: a type is compared as a definition, so the order of its fields counts, and a profile without the order of its members, because nothing depends on that.
+- **A page ends after 1 MiB of definitions too.** Names alone would let a page of 100 types at their limit of 512 KiB be 50 MiB.
+- **A file the export would have to write over is never written when it cannot be read**, and then nothing is. The former text could be the work of somebody.
+- **Lookups of a file whose fields the store does not have any more are dropped and named.** Kept, they would make the file one that no store accepts.
+- **A store newer than the command is a refusal that says so.** The command reads each type by its own model, and would leave out what it does not know.
+- The documentation is a file of its own, `docs/definitions.md`: it is neither about describing a type nor about running the store.

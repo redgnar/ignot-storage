@@ -60,6 +60,7 @@ curl -G http://localhost:8000/objects/book -H "Authorization: Bearer $TOKEN" --d
 
 - **How to connect an application**, by tasks: [`docs/connecting.md`](docs/connecting.md).
 - How a type is described: [`docs/type-definition.md`](docs/type-definition.md).
+- How types and profiles are kept as files: [`docs/definitions.md`](docs/definitions.md).
 - How an object is written: [`docs/writing-objects.md`](docs/writing-objects.md).
 - How objects are read and listed: [`docs/reading-objects.md`](docs/reading-objects.md).
 - Who sees what, profiles and access tokens: [`docs/access.md`](docs/access.md).

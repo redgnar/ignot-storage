@@ -7,10 +7,12 @@ namespace App\Domain\Access\Document;
 use App\Domain\Access\CheckedVersions;
 use App\Domain\Access\ClassificationRule;
 use App\Domain\Access\FieldRule;
+use App\Domain\Access\ParameterName;
 use App\Domain\Access\ParameterNames;
 use App\Domain\Access\Profile;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\TypeRules;
+use App\Domain\Access\Visibility;
 use App\Domain\Types\Description;
 use Ingot\Attribute\Constraints;
 
@@ -45,6 +47,12 @@ final readonly class ProfileDocument
         return new self($profile->description, $types, [...$profile->parameters]);
     }
 
+    /** Whatever the order of its members is. */
+    public function saysTheSameAs(self $other): bool
+    {
+        return $this->sorted() === $other->sorted();
+    }
+
     /** Refuses the first thing wrong. */
     public function named(ProfileName $name, CheckedVersions $checked = new CheckedVersions()): Profile
     {
@@ -55,5 +63,22 @@ final readonly class ProfileDocument
         }
 
         return new Profile($name, $this->description, new ParameterNames(...$this->parameters), new TypeRules(...$rules));
+    }
+
+    /** @return array{string, list<string>, array<array-key, array{string|null, array<array-key, Visibility>, array<array-key, Visibility>}>} */
+    private function sorted(): array
+    {
+        $parameters = array_map(static fn(ParameterName $one): string => $one->value, $this->parameters);
+        sort($parameters);
+        $types = array_map(static function (TypeRuleDocument $rule): array {
+            [$classifications, $fields] = [$rule->classifications, $rule->fields];
+            ksort($classifications);
+            ksort($fields);
+
+            return [$rule->filter?->expression, $classifications, $fields];
+        }, $this->types);
+        ksort($types);
+
+        return [$this->description->value, $parameters, $types];
     }
 }

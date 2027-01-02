@@ -3,6 +3,8 @@ parameters:
     env(DOOR): ''
     env(TRUSTED_CALLERS): ''
     env(APPLICATION_KEYS): ''
+    # The one the commands for definitions send to the store they talk to.
+    env(APPLICATION_KEY): ''
     # RoadRunner sets it for its workers. Without it nothing is measured.
     env(RR_RPC): ''
     slow_request_seconds: 1
@@ -76,6 +78,11 @@ services:
     App\Application\Access\Port\TrustedCallers:
         factory: ['App\Infrastructure\Access\TrustedCallersFactory', create]
         arguments: ['%env(TRUSTED_CALLERS)%', '%env(APPLICATION_KEYS)%']
+
+    App\Application\Definitions\Port\DefinitionDirectories: '@App\Infrastructure\Definitions\LocalDefinitionDirectories'
+    App\Application\Definitions\Port\RemoteStores: '@App\Infrastructure\Definitions\HttpRemoteStores'
+    App\Infrastructure\Definitions\HttpRemoteStores:
+        arguments: ['%env(APPLICATION_KEY)%']
 
     App\Application\Diagnostics\Port\CommandRuns: '@App\Infrastructure\Diagnostics\DbalCommandRuns'
     App\Application\Diagnostics\Port\ListCounts: '@App\Infrastructure\Diagnostics\DbalListCounts'
