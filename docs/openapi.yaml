@@ -735,7 +735,7 @@ paths:
           application: []
     put:
       summary: 'Creates an object, or replaces its content.'
-      description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards. It is 409 when another object has a value that only one can have. With "restore=true" it also brings back a deleted object of a versioned type, unless it was erased.'
+      description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards. It is 409 when another object has a value that only one can have. With "restore=true" it also brings back a deleted object of a versioned type, unless it was erased. With an access token only what its profile allows can be written, and what is not seen stays as it is.'
       operationId: put_write_object
       parameters:
         -
@@ -749,8 +749,7 @@ paths:
         -
           name: Caller-Identity
           in: header
-          description: 'Who writes. It is kept with the object. With a key of its own, an application gives its name, or its name, a "/" and more.'
-          required: true
+          description: 'Who writes. It is kept with the object, and has to be there unless an access token says it. With a key of its own, an application gives its name, or its name, a "/" and more.'
           schema:
             type: string
             maxLength: 200
@@ -817,6 +816,10 @@ paths:
                 type: integer
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
         '409':
@@ -833,6 +836,15 @@ paths:
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
+      security:
+        - {}
+        -
+          application: []
+        -
+          token: []
+        -
+          token: []
+          application: []
     delete:
       summary: 'Deletes an object.'
       description: 'It can be sent again, and changes nothing then. What points at it keeps it, loses the reference or is deleted too, as each reference field says. An object of a versioned type can be brought back by restoring one of its revisions, unless it is deleted with "erase", which removes their content too and is for types that are "erasable".'
@@ -3583,7 +3595,7 @@ components:
       in: header
     token:
       type: http
-      description: 'An access token. Everything that shows a type, an object or a file needs one.'
+      description: 'An access token. Everything that shows a type, an object or a file needs one. A write that does not name it here is refused with 403 when it has one.'
       scheme: bearer
 security:
   - {}

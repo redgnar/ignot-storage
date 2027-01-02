@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Objects;
 
+use App\Application\Access\Reader;
 use App\Application\Files\FileUpload;
 use App\Application\Files\LocalFile;
 use App\Domain\Files\FileId;
@@ -88,6 +89,18 @@ final class WriteRequestReader
 
             return $identity;
         });
+    }
+
+    /** @param Reader|null $reader null without a token */
+    public function writer(?Reader $reader): CallerIdentity|Reader|null
+    {
+        if ($reader !== null && $this->request->headers->has(self::CALLER)) {
+            $this->errors[] = ['header' => self::CALLER, 'code' => 'header.not_valid', 'message' => 'An access token says who writes. Leave the header out.'];
+
+            return null;
+        }
+
+        return $reader ?? $this->caller();
     }
 
     /** @return ExpectedRevision|null null when there is none, and when it is not valid */

@@ -51,9 +51,11 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
             }
         }
 
-        foreach (EveryRoute::WITHOUT_A_TOKEN as $name => $requests) {
-            foreach ($requests as $request) {
-                self::assertRouteOf($name, $request['address']);
+        foreach ([EveryRoute::WRITING_WITH_A_TOKEN, EveryRoute::WITHOUT_A_TOKEN] as $some) {
+            foreach ($some as $name => $requests) {
+                foreach ($requests as $request) {
+                    self::assertRouteOf($name, $request['address']);
+                }
             }
         }
     }
@@ -213,7 +215,26 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
             }
         }
 
+        self::at(Door::Management);
+        $token = $this->writingToken();
+
+        foreach (EveryRoute::WRITING_WITH_A_TOKEN as $name => $requests) {
+            foreach ($requests as $number => $request) {
+                $method = explode(' ', $name)[0];
+                $answer = $this->ask($method, $request['address'], $request['body'], 'Bearer ' . $token, null);
+                self::assertSame($request['status'], $answer['status'], $request['body'] . $answer['body']);
+                $answers[\sprintf('%d %s %s %s', $number, $method, $request['address'], $request['body'])] = $answer;
+            }
+        }
+
         return $answers;
+    }
+
+    private function writingToken(): string
+    {
+        $rule = ['classifications' => ['public' => 'write', 'pii' => 'mask']];
+
+        return StoredAccess::in(self::getContainer())->token('writer', ['unit' => $rule, 'note' => $rule + ['filter' => 'number > 0', 'may' => ['change' => (object) []]]]);
     }
 
     /** @return string of a profile for which the planted things are hidden */
@@ -243,9 +264,9 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
     }
 
     /** @return array{status: int, headers: array<mixed>, body: string} with nothing that depends on the time */
-    private function ask(string $method, string $address, ?string $body = null, ?string $authorization = null): array
+    private function ask(string $method, string $address, ?string $body = null, ?string $authorization = null, ?string $caller = 'anna'): array
     {
-        $server = ['HTTP_CALLER_IDENTITY' => 'anna', 'CONTENT_TYPE' => 'application/json'];
+        $server = ($caller === null ? [] : ['HTTP_CALLER_IDENTITY' => $caller]) + ['CONTENT_TYPE' => 'application/json'];
         $files = [];
         $path = null;
 

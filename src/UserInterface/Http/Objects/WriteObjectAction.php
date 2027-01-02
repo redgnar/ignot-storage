@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Objects;
 
+use App\Application\Access\Exception\WriteNotAllowed;
+use App\Application\Access\Reader;
 use App\Application\Objects\WriteObject;
+use App\Application\Objects\WriteSeenObject;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\Access\ReaderResolver;
 use App\UserInterface\Http\Door\Door;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -20,19 +24,19 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 #[AsController]
 final readonly class WriteObjectAction
 {
-    public function __construct(private WriteObject $writeObject, private UrlGeneratorInterface $urls) {}
+    public function __construct(private WriteObject $writeObject, private WriteSeenObject $writeSeenObject, private UrlGeneratorInterface $urls) {}
 
     #[Route('/objects/{type}/{id}', name: 'write_object', requirements: ['type' => TypeName::PATTERN], defaults: Door::MANAGEMENT_ONLY, methods: ['PUT'])]
     #[OA\Put(
         summary: 'Creates an object, or replaces its content.',
-        description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards. It is 409 when another object has a value that only one can have. With "restore=true" it also brings back a deleted object of a versioned type, unless it was erased.',
+        description: 'The same content can be sent again, and changes nothing. A field that is left out has no value afterwards. It is 409 when another object has a value that only one can have. With "restore=true" it also brings back a deleted object of a versioned type, unless it was erased. With an access token only what its profile allows can be written, and what is not seen stays as it is.',
+        security: [[], ['application' => []], ...ReaderResolver::SECURITY],
     )]
     #[OA\Parameter(name: 'id', in: 'path', required: true, description: 'A UUID of version 7, chosen by the caller.', schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Parameter(
         name: WriteRequestReader::CALLER,
         in: 'header',
-        required: true,
-        description: 'Who writes. It is kept with the object. ' . WriteRequestReader::OF_THE_APPLICATION,
+        description: 'Who writes. It is kept with the object, and has to be there unless an access token says it. ' . WriteRequestReader::OF_THE_APPLICATION,
         schema: new OA\Schema(type: 'string', maxLength: CallerIdentity::MAX_LENGTH, minLength: 1),
     )]
     #[OA\Parameter(
@@ -53,6 +57,8 @@ final readonly class WriteObjectAction
     )]
     #[OA\Response(response: 204, description: 'The object existed, and has the content that was sent.', headers: [new OA\Header(header: 'Object-Revision', description: 'The revision the object is at.', schema: new OA\Schema(type: 'integer'))])]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 401, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 403, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 409, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 410, ref: '#/components/responses/Problem')]
@@ -62,12 +68,19 @@ final readonly class WriteObjectAction
     #[OA\Response(response: 422, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
     public function __invoke(
-        TypeName $type,
         WriteObjectRequest $request,
+        TypeName $type,
         #[MapQueryString(serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         WriteObjectQuery $query = new WriteObjectQuery(),
     ): Response {
-        $written = ($this->writeObject)($type, $request->id, $request->document, $request->caller, $request->expected, $query->restores());
+        if ($request->writer instanceof Reader) {
+            $written = $query->restores()
+                ? throw WriteNotAllowed::byAnyone($request->writer->profile)
+                : ($this->writeSeenObject)($type, $request->id, $request->document, $request->writer, $request->expected);
+        } else {
+            $written = ($this->writeObject)($type, $request->id, $request->document, $request->writer, $request->expected, $query->restores());
+        }
+
         $revision = ['Object-Revision' => (string) $written->revision->value];
 
         if (!$written->created) {

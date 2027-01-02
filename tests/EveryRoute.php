@@ -40,6 +40,26 @@ final readonly class EveryRoute
     ];
 
     /**
+     * The writes that take a token, asked one after the other where changing is allowed and creating is not. All others refuse one.
+     *
+     * @var array<string, list<array{address: string, body: string, status: int}>>
+     */
+    public const array WRITING_WITH_A_TOKEN = [
+        'PUT write_object' => [
+            ['address' => self::NOTE, 'body' => '{"number":8,"unit":"' . self::ONE . '","scan":"' . self::SCAN . '","born_on":"1971"}', 'status' => 204],
+            ['address' => self::NOTE, 'body' => '{"number":9,"unit":"' . self::ONE . '"}', 'status' => 204],
+            ['address' => self::NOTE, 'body' => '{"number":9,"secret_text":"x","secret_unit":null,"nothing":1}', 'status' => 422],
+            ['address' => self::NOTE, 'body' => '{"number":9,"scan":"' . self::SECRET_FILE . '"}', 'status' => 422],
+            ['address' => self::NOTE, 'body' => '{"number":9,"scan":"' . self::FILE_OF_HIDDEN . '"}', 'status' => 422],
+            ['address' => self::NOTE, 'body' => '{"number":0}', 'status' => 422],
+            ['address' => self::HIDDEN, 'body' => '{"number":9}', 'status' => 404],
+            ['address' => self::DELETED, 'body' => '{"number":9}', 'status' => 404],
+            ['address' => self::UNIT, 'body' => '{"name":"b"}', 'status' => 403],
+            ['address' => self::GHOST, 'body' => '{"number":9}', 'status' => 404],
+        ],
+    ];
+
+    /**
      * What the others answer, in the order in which they can be asked one after the other. An answer names what was sent to it
      * and nothing else, except where something is refused because of what is stored.
      *
@@ -49,7 +69,7 @@ final readonly class EveryRoute
         'GET health' => [['address' => '/health', 'status' => 200, 'answer' => '{"status":"ok"}']],
         'PUT save_profile' => [['address' => '/profiles/clerk', 'body' => self::PROFILE, 'status' => 201, 'answer' => '{"name":"clerk"}'], ['address' => '/profiles/clerk', 'body' => self::PROFILE, 'status' => 204, 'answer' => '']],
         'GET get_profile' => [['address' => '/profiles/clerk', 'status' => 200, 'answer' => self::PROFILE]],
-        'GET list_profiles' => [['address' => '/profiles', 'status' => 200, 'answer' => '{"profiles":[{"name":"clerk","description":"Reads."}],"next":null}']],
+        'GET list_profiles' => [['address' => '/profiles', 'status' => 200, 'answer' => '{"profiles":[{"name":"clerk","description":"Reads.","changed_by":"anna","changed_at":"%s"}],"next":null}']],
         // Whoever gets here can save a profile that shows every type.
         'GET get_definitions' => [
             ['address' => '/definitions?limit=1', 'status' => 200, 'answer' => '{"types":[{"name":"ghost",%s}],"profiles":[],"next":"types/ghost"}'],

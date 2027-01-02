@@ -159,6 +159,11 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         return $object === null ? ObjectPresence::Never : ($object->content === null ? ObjectPresence::Deleted : ObjectPresence::There);
     }
 
+    public function visible(VisibleType $type, ObjectIds $ids): ObjectIds
+    {
+        return new ObjectIds(...array_filter(iterator_to_array($ids, false), fn(ObjectId $id): bool => $this->presence($type, $id) === ObjectPresence::There));
+    }
+
     public function saving(InMemoryFiles $files = new InMemoryFiles()): SaveObject
     {
         return new SaveObject($this->savingMany($files), $this);

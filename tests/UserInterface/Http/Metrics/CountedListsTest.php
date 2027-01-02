@@ -190,7 +190,9 @@ final class CountedListsTest extends ApiTestCase
 
             public function log($level, string|\Stringable $message, array $context = []): void
             {
-                $this->lines->append($message . json_encode(array_keys($context)));
+                if (!str_starts_with((string) $message, 'Definitions: ')) {
+                    $this->lines->append($message . json_encode(array_keys($context)));
+                }
             }
         });
 

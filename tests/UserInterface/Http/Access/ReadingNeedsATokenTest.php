@@ -103,6 +103,38 @@ final class ReadingNeedsATokenTest extends WebTestCase
         self::assertGreaterThan(8, \count($walked));
     }
 
+    /** Otherwise it would be done with every right of an application. */
+    public function testATokenIsNeverPassedOverByAWrite(): void
+    {
+        // GIVEN
+        $_ENV['DOOR'] = Door::Management->value;
+        $client = self::createClient();
+        $client->disableReboot();
+        self::migrate();
+        $valid = StoredAccess::in(self::getContainer())->token('reader', ['order' => []]);
+        $walked = [];
+
+        foreach (self::routes() as $name => [$method, $route]) {
+            if (isset(EveryRoute::READING[$name]) || $method === 'GET' || $name === 'DELETE withdraw_access_token') {
+                continue;
+            }
+
+            $walked[] = $name;
+            $path = self::address($route);
+
+            // THEN
+            self::assertSame(401, self::ask($client, $method, $path, 'Bearer x')->getStatusCode(), $name);
+            self::assertSame(401, self::ask($client, $method, $path . '?access_token=' . $valid)->getStatusCode(), $name);
+            self::assertSame(401, self::ask($client, $method, $path . '?access_token=' . $valid, 'Bearer ' . $valid)->getStatusCode(), $name);
+
+            if (!isset(EveryRoute::WRITING_WITH_A_TOKEN[$name])) {
+                self::assertSame(403, self::ask($client, $method, $path, 'Bearer ' . $valid)->getStatusCode(), $name);
+            }
+        }
+
+        self::assertGreaterThan(10, \count($walked));
+    }
+
     /** So neither a reading route that is called something else in EveryRoute, nor one that forgets who reads, gets through. */
     public function testWhoeverReadsIsToldWhoReadsAndNobodyElseIs(): void
     {

@@ -6,6 +6,7 @@ namespace App\UserInterface\Http\Objects;
 
 use App\Application\Objects\ObjectDocument;
 use App\Domain\Types\Exception\ValueNotValid;
+use App\UserInterface\Http\Access\ReaderResolver;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Controller\ValueResolverInterface;
@@ -15,6 +16,8 @@ use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
 
 final readonly class WriteObjectRequestResolver implements ValueResolverInterface
 {
+    public function __construct(private ReaderResolver $readers) {}
+
     /** @return iterable<WriteObjectRequest> */
     public function resolve(Request $request, ArgumentMetadata $argument): iterable
     {
@@ -22,17 +25,20 @@ final readonly class WriteObjectRequestResolver implements ValueResolverInterfac
             return [];
         }
 
+        // Nothing is judged before the token.
+        $reader = $this->readers->readerIfAny($request);
+
         if ($request->getContentTypeFormat() !== 'json') {
             throw new UnsupportedMediaTypeHttpException('An object is sent as application/json.');
         }
 
         $document = self::document($request);
         $read = new WriteRequestReader($request);
-        [$id, $caller, $expected] = [$read->id(), $read->caller(), $read->expectedRevision()];
+        [$id, $writer, $expected] = [$read->id(), $read->writer($reader), $read->expectedRevision()];
 
-        return $id === null || $caller === null || $read->isRefused()
+        return $id === null || $writer === null || $read->isRefused()
             ? throw $read->refusal()
-            : [new WriteObjectRequest($id, $caller, $document, $expected)];
+            : [new WriteObjectRequest($id, $writer, $document, $expected)];
     }
 
     private static function document(Request $request): ObjectDocument

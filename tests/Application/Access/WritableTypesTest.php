@@ -60,19 +60,19 @@ final class WritableTypesTest extends AccessTestCase
         $type = $this->find(['filter' => 'number > 1', 'classifications' => ['public' => 'write'], 'may' => ['change' => ['filter' => 'number < 9'], 'delete' => (object) []]]);
 
         // THEN
-        self::assertInstanceOf(EveryFilter::class, $type->condition(WriteAction::Change));
-        self::assertSame($type->visible->rows, $type->condition(WriteAction::Delete));
+        self::assertInstanceOf(EveryFilter::class, $type->reachedBy(WriteAction::Change)->rows);
+        self::assertSame($type->visible->rows, $type->reachedBy(WriteAction::Delete)->rows);
 
         // THEN
         $this->expectException(\LogicException::class);
 
         // WHEN
-        $type->condition(WriteAction::Create);
+        $type->reachedBy(WriteAction::Create);
     }
 
     public function testWithoutAnyFilterEveryObjectMeetsTheCondition(): void
     {
-        self::assertNull($this->find(['classifications' => ['public' => 'write'], 'may' => ['change' => (object) []]])->condition(WriteAction::Change));
+        self::assertNull($this->find(['classifications' => ['public' => 'write'], 'may' => ['change' => (object) []]])->reachedBy(WriteAction::Change)->rows);
     }
 
     public function testATypeWithoutARuleIsNotThere(): void

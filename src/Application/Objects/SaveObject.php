@@ -18,16 +18,24 @@ final readonly class SaveObject
     public function __construct(private SaveObjects $saveObjects, private ValueHolders $holders) {}
 
     /**
+     * @param (\Closure(ErrorReport): ErrorReport)|null $judge has the last word about what was found
+     *
      * @return ErrorReport what its content names and cannot have; then nothing was written
      *
      * @throws ValueTaken
      */
-    public function __invoke(Type $type, DataObject $object): ErrorReport
+    public function __invoke(Type $type, DataObject $object, ?\Closure $judge = null): ErrorReport
     {
         $written = new ChangedObjects(ChangedObject::of($type, $object));
         $checked = $this->saveObjects->check($written);
 
-        if ($checked->findings->areNone()) {
+        $findings = $checked->findings->of($type->definition->name, $object->id);
+
+        if ($judge !== null) {
+            $findings = $judge($findings);
+        }
+
+        if ($findings->isEmpty()) {
             $taken = TakenValues::find($this->holders, $type, $object->id, $object->content ?? throw new \LogicException('A deletion is not saved here.'), UniqueChecks::of($type->definition));
 
             if (\count($taken) > 0) {
@@ -37,6 +45,6 @@ final readonly class SaveObject
             $this->saveObjects->save($checked, $written);
         }
 
-        return $checked->findings->of($type->definition->name, $object->id);
+        return $findings;
     }
 }

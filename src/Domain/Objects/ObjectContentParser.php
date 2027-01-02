@@ -38,6 +38,12 @@ final class ObjectContentParser
     /** @throws ObjectNotValid with everything that is wrong */
     public static function parse(Fields $fields, string $json): ObjectContent
     {
+        return self::read($fields, self::document($json));
+    }
+
+    /** @throws ObjectNotValid when it has too many values, or is no JSON */
+    public static function document(string $json): JsonNode
+    {
         if (self::countValues($json) > ObjectContent::MAX_VALUES) {
             throw new ObjectNotValid(ErrorReport::of(
                 new MappingError(JsonPointer::root(), 'object.too_many_values', \sprintf('A document has at most %d values.', ObjectContent::MAX_VALUES)),
@@ -45,12 +51,10 @@ final class ObjectContentParser
         }
 
         try {
-            $document = JsonNode::of(Source::json($json));
+            return JsonNode::of(Source::json($json));
         } catch (MappingFailed $refusal) {
             throw new ObjectNotValid($refusal->report());
         }
-
-        return self::read($fields, $document);
     }
 
     /**

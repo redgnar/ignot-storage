@@ -92,9 +92,14 @@ final readonly class Fields implements \Countable, \IteratorAggregate
     /** The one of this name, when objects can be found by its value. */
     public function filterable(FieldName $name): ?SimpleField
     {
-        $field = array_find($this->fields, static fn(Field $field): bool => $field->name->value === $name->value);
+        $field = $this->named($name);
 
         return $field instanceof SimpleField && $field->filterable ? $field : null;
+    }
+
+    public function named(FieldName $name): ?Field
+    {
+        return array_find($this->fields, static fn(Field $field): bool => $field->name->value === $name->value);
     }
 
     /** What the objects depend on: they are deleted with the object it points at. */

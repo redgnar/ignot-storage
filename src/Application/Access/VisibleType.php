@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Access;
 
+use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Types\TypeNames;
 use App\Domain\Access\PastRule;
@@ -73,6 +74,16 @@ final readonly class VisibleType
     public function withFieldsOf(Fields $seen): self
     {
         return clone($this, ['type' => $this->type->showing($seen)]);
+    }
+
+    /** The same view of fewer objects. */
+    public function narrowedBy(?ObjectFilter $condition): self
+    {
+        return match (true) {
+            $condition === null => $this,
+            $this->rows === null => clone($this, ['rows' => $condition, 'isWhole' => false]),
+            default => clone($this, ['rows' => new EveryFilter($this->rows, $condition), 'isWhole' => false]),
+        };
     }
 
     public function knows(TypeName $type): bool

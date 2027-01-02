@@ -17,5 +17,6 @@ enum RefusalReason: string
     case TokenForOneFile = 'the token is for one file';
     case TypeNotReadable = 'the profile shows nothing of the type, or does not fit it';
     case ChangesNotReadable = 'changes are asked for with a filter in the profile';
+    case WriteNotAllowed = 'the profile does not allow the write';
     case UnknownApplication = 'no known application key';
 }
