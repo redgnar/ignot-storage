@@ -1,6 +1,6 @@
 # 14 — installing: an image, a release, and what has to be done
 
-**Status: approved on 2027-01-02.** Package E of the [review](11-architecture-review.md), chosen by the owner. How a block is executed is in `CLAUDE.md`, "Executing a plan".
+**Status: approved and built on 2027-01-02.** What the building changed is [at the end](#what-the-building-corrected). Package E of the [review](11-architecture-review.md), chosen by the owner. How a block is executed is in `CLAUDE.md`, "Executing a plan".
 
 Done when somebody who has only the image and one page starts both doors with a database of their own, schedules the commands, brings in the next version without stopping readers, and sees from `app:diagnose` that nothing is missing.
 
@@ -108,3 +108,32 @@ A test holds the settings and commands on the page to those the code knows, as `
 - **Files for one way of running containers.** They would be ours to keep right for clusters nobody here runs. The page names what such a file has to say: two doors, one command that stays, the scheduled ones, two addresses for the health.
 - **PostgreSQL or a proxy in the image**, and a proxy's configuration. The page says what the proxy has to do: TLS, limits for requests and connections, whole answers taken from the store, and no query in its log.
 - Packages for operating systems, signed images, several architectures: when somebody asks.
+
+## What the building corrected
+
+**Health**, with RoadRunner 3.5.1:
+
+- Both addresses do what the table says: with four workers held, `/health` was `200` and `/ready` `503`, and a worker that was killed was replaced while `/health` stayed `200`. Each answered within some milliseconds. `HealthTest` holds it, with workers that are stopped by a signal.
+- **While it stops, `/health` stays `200`** and only `/ready` turns to `503`, so nobody kills a server that is finishing its work. New requests are refused at once, and a held one was answered after 50 s. So the page says to take a server out of the proxy first, and to give `docker stop` more than its 10 seconds.
+- **When no worker can be started any more, RoadRunner ends** with `1`. So `/health` hardly ever fails by itself: what restarts the container matters as much as the probe.
+
+**The image** has 276 MB, of which 84 are RoadRunner and 50 the application with its dependencies.
+
+- **`bin/console cache:clear` needs a `DATABASE_URL`**, because what notes the run of a command gets a connection before every command. The build names one that leads nowhere, for that line only.
+- **Composer unpacks directories that everybody can write to.** The check found them, and they lose that right.
+- **A door without `DATABASE_URL` starts**, and RoadRunner calls it ready. It answers everything with `500`, also `GET /health`, and its log names the variable. So the page has whoever installs it ask `GET /health` once.
+- **The check runs with a file system nobody can write to**, but for `/files` and `/tmp`.
+- **"`app:diagnose` with nothing missing" proved nothing**: in a new store nothing is overdue. The check makes its type three days old, sees four commands missed, runs all of them, and only then expects that there is nothing to do.
+- **No job of its own.** The image takes 46 s to build from nothing, with the images under it at hand, and the check 16 s.
+
+**The page**
+
+- Its commands were run as they are written, with other ports and names. Bringing a copy back and erasing again was done once with a database of two erasable types, and each of `204`, `404` and both reasons for `409` came as the plan says.
+- **An access token that was ended early opens the store again after a copy is brought back.** The plan forgot it, and the page has a step for it. Profiles are those of the copy too.
+- The page does not name a command that gives the changes a mark, because there is none yet. It says to tell every follower to start again.
+- No document named the versions of the databases. The page names those the tests run against, and a test compares them.
+
+**Releases**
+
+- `release.yml` calls `ci.yml` instead of repeating its jobs, so both supported versions of PHP have to pass. It was checked with `actionlint`, and **has never run**: it takes a tag.
+- "Next" in `CHANGELOG.md` is the first release. Its number is the owner's: `docs/openapi.yaml` says `0.1.0`, and nothing was released under that.
