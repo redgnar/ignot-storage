@@ -89,6 +89,7 @@ for door in management public; do
     await "The $door door" health $door ready
     health $door health || fail 'It is not alive' $name-$door
     request 200 $door GET /health
+    docker exec $name-$door sh -c 'bin/console app:files:check && test -w /files/storage' > /dev/null || fail 'Its settings are wrong' $name-$door
 done
 
 echo 'A type, an object with a file, a profile and a token'
@@ -116,7 +117,7 @@ echo 'Every command, which app:diagnose misses before'
 # A new store misses nothing yet.
 docker exec $name-database psql --quiet -U app -d storage -c "UPDATE types SET created_at = created_at - interval '3 days'"
 if console app:diagnose > "$answer" 2>&1; then fail "No command is missed: $(cat "$answer")"; fi
-for command in app:tables:refresh app:types:check app:files:purge app:files:check; do
+for command in app:tables:refresh app:types:check app:files:purge; do
     grep -q "$command" "$answer" || fail "$command is not missed: $(cat "$answer")"
 done
 for command in $(console list app --raw | cut -d ' ' -f 1); do

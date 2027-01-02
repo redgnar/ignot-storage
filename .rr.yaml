@@ -26,6 +26,10 @@ service:
     remain_after_exit: true
     restart_sec: 30
 
+# A stop waits for the requests that are being answered anyway. After this time it would end with an error.
+endure:
+  grace_period: 600s
+
 # Answered by RoadRunner itself, also while every worker is busy.
 status:
   address: ${HEALTH_ADDRESS:-127.0.0.1:2114}

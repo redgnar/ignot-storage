@@ -17,7 +17,7 @@ All of them are environment variables. The image has no `.env`.
 
 | Setting | What it says | Without it |
 |---|---|---|
-| `DATABASE_URL` | `postgresql://user:password@host:5432/name?charset=utf8`, `mysql://user:password@host:3306/name?charset=utf8mb4` for MariaDB, or `sqlite:////directory/store.db` | every command ends with an error. A door starts, and answers everything with `500` |
+| `DATABASE_URL` | `postgresql://user:password@host:5432/name?charset=utf8`, `mysql://user:password@host:3306/name?charset=utf8mb4` for MariaDB, or `sqlite:////files/store.db`. The user and the password are URL-encoded: `p@ss` is `p%40ss` | every command ends with an error. A door starts, and answers everything with `500` |
 | `FILE_STORAGE_URL` | `file:///files/storage`, or `s3://key:secret@bucket?region=eu-central-1`. The key and the secret are URL-encoded, and `&endpoint=https://…` is for a server that is not of AWS | everything works but files |
 | `DOOR` | `public`, which only reads, or `management` | `public` |
 | `TRUSTED_CALLERS` | `key`, or `network` to believe everybody who reaches the management door | the management door does not start |
@@ -39,7 +39,7 @@ FILE_STORAGE_URL=file:///files/storage
 Create the tables first. No door does it, because two that start at once would both try.
 
 ```sh
-docker run --rm --env-file storage.env ignot-storage:local bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+docker run --rm --env-file storage.env --volume storage-files:/files ignot-storage:local bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 ```
 
 Then the two doors, each on an address that only those reach who should, and the command that migrates objects:
@@ -53,8 +53,16 @@ docker run --detach --restart unless-stopped --name storage-migrations --env-fil
   ignot-storage:local bin/console app:migrations:run --watch
 ```
 
-- **Ask each door for `GET /health` once.** `200` says that the application starts with its settings. RoadRunner alone cannot tell.
-- Everything runs as the user 10001, and writes to `/files` and `/tmp` only. A directory of the machine that is mounted there has to belong to that user.
+**Then ask each door whether its settings are right.** `GET /health` is `200` also with a wrong password of the database and with files it cannot keep: it only says that the application starts. This asks both, with what the door itself was given:
+
+```sh
+docker exec storage-public sh -c 'bin/console app:files:check && test -w /files/storage'
+docker exec storage-management sh -c 'bin/console app:files:check && test -w /files/storage'
+```
+
+- It ends with `0` when the database answers, its tables are there, and the files can be read and written. Otherwise it names what is wrong, or says nothing when only the writing is refused.
+- With S3 leave `test -w` out. That a key may not write is then seen at the first upload.
+- Everything runs as the user 10001, and writes to `/files` and `/tmp` only. A volume of Docker belongs to it by itself. A directory of the machine, `--volume /srv/storage:/files`, has to be given to it first: `sudo install -d -o 10001 -g 10001 /srv/storage`.
 - **The probes** are [two addresses at another port](architecture.md#alive-and-ready): `/health?plugin=http` for restarting, `/ready?plugin=http` for sending requests. Whatever asks from outside the container needs `HEALTH_ADDRESS=0.0.0.0:2114`, in a network that only it reaches.
 - **Without containers, two doors on one machine need four different addresses**, and nothing says so when they have not: RoadRunner lets both listen at the same one, and each request goes to either. At the same port, **the public address would be answered by the management door** now and then.
   So start one of them with another `METRICS_ADDRESS`, `HEALTH_ADDRESS` and `RPC_ADDRESS`, and with `rr serve -o http.address=127.0.0.1:8001`. `ss -ltn` has to show each address once.
@@ -93,7 +101,7 @@ One order, for one server and for several:
 
 - **A server of the release before goes on working between steps 4 and 5**, because the tables only get more.
 - **A server that stops refuses new requests at once**, and answers those it has. So take it out of the proxy first, or let the proxy try another one. With a single server there is a gap of some seconds.
-- **Give it time**: `docker stop --timeout 600 storage-management`. Docker kills after 10 seconds otherwise, and a change of a type can take minutes.
+- **Give it time**: `docker stop --timeout 600 storage-management`. Docker kills after 10 seconds otherwise, and a change of a type can take minutes. A stop that takes longer than these 10 minutes, `endure.grace_period` in `.rr.yaml`, ends with `1`.
 - **The way back is the former image**, without step 7. After step 7 it is the copy.
 
 ## Making a copy
@@ -113,10 +121,11 @@ What is erased later stays in the copy. So keep a list, outside everything that 
 2. Bring the database back, and the files of the same copy.
 3. Bring the tables up to date, when the image is newer than the copy.
 4. Start the management door, for nobody but you, and `app:migrations:run --watch`.
-5. **Erase again what the list has**, each with the key of an application:
+5. **Erase again what the list has**, each with the key of an application and the name of whoever does it:
 
-   ```
-   DELETE /objects/customer/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11?erase=true
+   ```sh
+   curl -i -X DELETE 'http://127.0.0.1:8001/objects/customer/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11?erase=true' \
+     -H "Application-Key: $KEY" -H 'Caller-Identity: me'
    ```
 
    `204` is done, also the second time, and `404` is an object the copy does not have. **`409` needs a person**: in the copy something still points at the object, its type is not `erasable` there, or it is being migrated.

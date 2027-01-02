@@ -123,7 +123,7 @@ A test holds the settings and commands on the page to those the code knows, as `
 - **Composer unpacks directories that everybody can write to.** The check found them, and they lose that right.
 - **A door without `DATABASE_URL` starts**, and RoadRunner calls it ready. It answers everything with `500`, also `GET /health`, and its log names the variable. So the page has whoever installs it ask `GET /health` once.
 - **The check runs with a file system nobody can write to**, but for `/files` and `/tmp`.
-- **"`app:diagnose` with nothing missing" proved nothing**: in a new store nothing is overdue. The check makes its type three days old, sees four commands missed, runs all of them, and only then expects that there is nothing to do.
+- **"`app:diagnose` with nothing missing" proved nothing**: in a new store nothing is overdue. The check makes its type three days old, sees three commands missed, runs all there are, and only then expects that there is nothing to do.
 - **No job of its own.** The image takes 46 s to build from nothing, with the images under it at hand, and the check 16 s.
 
 **The page**
@@ -133,6 +133,13 @@ A test holds the settings and commands on the page to those the code knows, as `
 - The page does not name a command that gives the changes a mark, because there is none yet. It says to tell every follower to start again.
 - **Two servers at one address are not refused.** The plan only said that both doors would want the same ports. RoadRunner 3.5.1 lets both listen, on Linux and for the same user, and says nothing: with a public and a management door at port 8000, 12 of 20 requests were answered by the management door. The page and the changelog warn of it. Whether the store should refuse it is open.
 - No document named the versions of the databases. The page names those the tests run against, and a test compares them.
+
+Found by the first review:
+
+- **A password with two encoded characters broke the connection**, because Symfony took what is between two `%` for a parameter.
+- **`GET /health` is `200` with a wrong password and with files that cannot be kept.** `app:files:check`, run in the door itself, finds all of it but a directory that is only readable, so no new command was needed.
+- A stop of more than 30 s ended with `1`, though the held request was answered. RoadRunner's limit is now the 10 minutes the page gives Docker.
+- A version that is published is not published again, and a registry that cannot be asked stops the workflow too.
 
 **Releases**
 
