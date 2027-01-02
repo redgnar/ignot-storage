@@ -14,9 +14,12 @@ use App\Domain\Objects\ObjectContentParser;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\UniqueFields;
+use App\Infrastructure\Persistence\DbalValueHolders;
 use App\Infrastructure\Persistence\TypeTableNames;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DeadlockException;
+use Doctrine\DBAL\Exception\LockWaitTimeoutException;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 
 /** Several objects in one request, of which some want what others have. */
@@ -144,6 +147,36 @@ final class WriteUniqueValuesTest extends ObjectsConformanceTestCase
         foreach ($refusal->findings as $finding) {
             self::assertStringContainsString('because of a change of the type that is not finished', $finding->message);
         }
+    }
+
+    /** MariaDB does not list a table at the moment an ALTER TABLE ends. */
+    public function testNobodyChangesATableWhoseIndexesAWriteHasLookedAt(): void
+    {
+        // GIVEN
+        $other = $this->otherConnection();
+        $isMariaDb = $this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform;
+        $contract = $this->type('contract');
+
+        // WHEN
+        $isChanged = $this->connection->transactional(function () use ($other, $isMariaDb, $contract): bool {
+            self::assertCount(2, new DbalValueHolders($this->connection)->checks($contract));
+
+            if (!$isMariaDb) {
+                return false;
+            }
+
+            try {
+                $other->executeStatement('SET lock_wait_timeout = 1');
+                $other->executeStatement('ALTER TABLE data_contract_v1 ADD COLUMN new INTEGER');
+
+                return true;
+            } catch (LockWaitTimeoutException) {
+                return false;
+            }
+        });
+
+        // THEN
+        self::assertFalse($isChanged);
     }
 
     public function testAValueThatIsTakenMeanwhileIsNamedAtItsPlaceToo(): void
