@@ -108,6 +108,9 @@ final class MigrationDocumentsTest extends MigrationTestCase
     /** @return iterable<string, array{string, array<string, string>}> */
     public static function refused(): iterable
     {
+        yield 'a number beyond what can be kept' => ['{"definition":{"name":"contract","description":"A.","fields":[{"name":"a","kind":"integer","min":1e400}]},"steps":[]}', [
+            '/definition definition.number_too_large' => 'A number in it is too large to be kept.',
+        ]];
         $one = 'A step is an object with one member: "rename", "move", "set", "cast" or "remove".';
 
         yield 'steps that are none, or two' => [self::sent('[{},{"remove":{"field":"a"}},{"remove":{"field":"a"},"cast":{"field":"b"}}]'), ['/steps/0 migration.not_one_step' => $one, '/steps/2 migration.not_one_step' => $one]];
