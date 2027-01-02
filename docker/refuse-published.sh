@@ -8,7 +8,7 @@ if answer=$(docker manifest inspect "$1" 2>&1); then
 fi
 
 case $answer in
-    *'manifest unknown'* | *'no such manifest'*) echo "$1 is not published yet" ;;
+    *'manifest unknown'* | *'no such manifest'* | *'name unknown'*) echo "$1 is not published yet" ;;
     *)
         echo "It is not known whether $1 is published: $answer" >&2
         exit 1
