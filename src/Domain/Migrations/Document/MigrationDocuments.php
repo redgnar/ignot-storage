@@ -54,8 +54,6 @@ final readonly class MigrationDocuments
                 $definition = $this->definition($sent->definition);
             } catch (DefinitionNotValid $refusal) {
                 $findings = self::within('definition', $refusal->findings);
-            } catch (\JsonException) {
-                $findings = ErrorReport::of(new MappingError(self::at('definition'), 'definition.number_too_large', 'A number in it is too large to be kept.'));
             }
 
             unset($sent->definition);
@@ -103,7 +101,11 @@ final readonly class MigrationDocuments
     /** @throws DefinitionNotValid */
     private function definition(mixed $sent): TypeDefinition
     {
-        return $this->definitions->parse(json_encode($sent, \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION));
+        try {
+            return $this->definitions->parse(json_encode($sent, \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION));
+        } catch (\JsonException) {
+            throw new DefinitionNotValid(ErrorReport::of(new MappingError(JsonPointer::root(), 'definition.number_too_large', 'A number in it is too large to be kept.')));
+        }
     }
 
     private static function check(StepsDocument $document): ErrorReport

@@ -16,7 +16,7 @@ final class DocumentedAccessTest extends AccessTestCase
         parent::setUp();
 
         foreach (['unit', 'employee', 'contract_category', 'counterparty', 'contract'] as $number => $type) {
-            $definition = json_decode(self::read(\sprintf('examples/contract-register/types/%02d-%s.json', $type === 'contract' ? 6 : $number + 1, $type)), true, flags: \JSON_THROW_ON_ERROR);
+            $definition = json_decode(self::read(\sprintf('examples/contract-register/definitions/types/%s.json', $type)), true, flags: \JSON_THROW_ON_ERROR);
             self::assertIsArray($definition);
             self::assertIsArray($definition['fields']);
             $definition['fields'][] = ['name' => 'scan', 'kind' => 'file', 'classification' => 'internal', 'description' => 'A scan.'];
