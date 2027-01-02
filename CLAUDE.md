@@ -164,8 +164,8 @@ Every tool runs through a make target, inside the pinned Docker image — never 
 phpstan, composer or `bin/console` directly, and never on the host. If an isolated run has no
 target, add one rather than reaching for a raw command. `make ci` covers code style, static
 analysis, layer boundaries, every suite, mutation testing over the domain, and the dependency
-audit. **The pipeline only calls make targets**: `make ci` on the lowest supported PHP, and
-`make check` (the same without the coding standard and mutation testing) on the next one. A gate that is not in `make ci`
+audit. **The pipeline only calls make targets**: everything in `make ci` on the lowest supported PHP,
+split into two jobs, and `make check` (the same without the coding standard and mutation testing) on the next one. A gate that is not in `make ci`
 does not exist.
 
 PHPStan: level `max` with strict rules, no baseline, no `@phpstan-ignore` unless truly unavoidable
