@@ -64,6 +64,24 @@ final class IssuerTest extends TestCase
         self::assertSame(['north', 3, 'anna'], [$issuer->name->value, $issuer->revision->value, $issuer->changed->by->value]);
     }
 
+    public function testADescriptionIsWrittenInItsOwnLetters(): void
+    {
+        self::assertStringContainsString('"Żuraw"', new AccessDocuments()->writeIssuer(self::issuer(self::document(['description' => 'Żuraw', 'longest_life' => 1]))));
+        self::assertSame('The issuer is not valid: 0 finding(s).', new IssuerNotValid(ErrorReport::none())->getMessage());
+    }
+
+    public function testWhatAnIssuerHasIsAListWhateverItWasMadeOf(): void
+    {
+        // GIVEN
+        $source = new ValueSource(new ParameterName('unit'), new ClaimName('unit_id'));
+        $key = new IssuerKey(new KeyId('a'), KeyAlgorithm::Es256, new PublicKey("-----BEGIN PUBLIC KEY-----\nTESTKEY=\n-----END PUBLIC KEY-----"));
+
+        foreach ([new IssuedProfiles(a: new ProfileName('reader')), new IssuerKeys(a: $key), new ValueSources(a: $source)] as $list) {
+            // THEN
+            self::assertSame([0], array_keys(iterator_to_array($list)));
+        }
+    }
+
     public function testWhatIsLeftOutIsTheUsual(): void
     {
         // WHEN
