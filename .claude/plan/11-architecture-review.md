@@ -53,7 +53,11 @@ There is no image with the application in it, no release and no page on installi
 
 - **A rename that readers survive.** Today add the new field, let writers fill both, and remove the old one later. Two names for a while would do it in one step.
 - **Writing only some fields.** A writer that does not know a new field empties it.
-- **Taking a type away**, a count with a limit, rules between fields.
+- **Taking a type away**, a count with a limit.
+- **Rules between the fields of one object**, such as an end after a beginning, each with a message of its own. Plan 16.
+- **Tokens signed by a registered issuer**, so that nobody has to ask the management door for one. Plan 17.
+- **A directory of types and profiles, applied as a whole**: first a plan of what would change, and never a removal. Plan 15.
+- **Tools for agents**, outside the store, on the API there is. Plan 18.
 
 ## Looked at and left alone
 

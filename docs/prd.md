@@ -53,7 +53,7 @@ This is a personal component built by one person. It is written in PHP on Symfon
 | A custom storage engine and a custom query language | the store uses the database engine |
 | Several active versions of one type at once | one version is active; a migration copies the data right away |
 | Public links that redirect to file storage | a possible extension, not in the first stages |
-| A graphical interface | the service is backend only |
+| A graphical interface | the store is a component of a larger system, as an object storage is. A panel for managing it may come later as an application of its own that uses the same API, and not now |
 | Multi-tenancy and switching between databases | one installation has one database connection; another tenant is another installation |
 
 ## Users and use cases
