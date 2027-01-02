@@ -106,9 +106,16 @@ final readonly class DbalListStatistics implements ListStatistics
             return;
         }
 
-        $this->briefly(function () use ($gone, $full, $now): void {
+        // Read before, because a DELETE that reads types locks their rows on MariaDB, and writes of objects wait for them.
+        /** @var list<array{type_id: string, major: int|numeric-string}> $former */
+        $former = $this->connection->fetchAllAssociative('SELECT c.type_id, c.major FROM list_counts c JOIN types t ON t.id = c.type_id WHERE c.major < t.active_major ORDER BY c.type_id, c.major');
+
+        $this->briefly(function () use ($gone, $former, $full, $now): void {
             // In the order of add().
-            $this->connection->executeStatement('DELETE FROM list_counts WHERE major < (SELECT t.active_major FROM types t WHERE t.id = type_id)');
+            foreach ($former as $one) {
+                $this->connection->delete('list_counts', $one);
+            }
+
             $this->connection->executeStatement('UPDATE list_counts SET left_out_at = ? WHERE type_id IN (?)', [self::moment($now), $full], [1 => ArrayParameterType::STRING]);
 
             foreach ($gone as $one) {

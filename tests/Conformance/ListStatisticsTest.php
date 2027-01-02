@@ -24,6 +24,7 @@ use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use App\Tests\Application\Diagnostics\CountedLists;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Symfony\Component\Process\Process;
 
 /** What workers count together, on every database. */
@@ -136,6 +137,31 @@ final class ListStatisticsTest extends ObjectsConformanceTestCase
         // THEN
         self::assertEquals([2], array_column($this->rows(), 'major'));
         self::assertEquals([[2, '2027-02-01 10:00:00']], $this->connection->fetchAllNumeric('SELECT major, since FROM list_counts'));
+    }
+
+    public function testItTidiesWhileSomebodyWritesObjectsOfTheType(): void
+    {
+        // GIVEN
+        $type = $this->define('contract', [['name' => 'unit', 'kind' => 'integer', 'filterable' => true]]);
+        $statistics = new DbalListStatistics($this->connection);
+        $statistics->add(new ListTallies($this->tally('n1 == 1', type: $type->id)), new ListTallies());
+        $this->connection->executeStatement('UPDATE types SET active_major = 2');
+        $other = $this->otherConnection();
+
+        // SQLite has one lock for everything.
+        if (!$this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            $other->beginTransaction();
+            $other->executeStatement('UPDATE types SET last_change = last_change + 1');
+        }
+
+        // WHEN
+        $statistics->tidy(new \DateTimeImmutable('2027-01-01 11:00:00'), 30, 200);
+        $other->close();
+        $this->connection->executeStatement('UPDATE types SET active_major = 1');
+
+        // THEN
+        self::assertSame([], $this->rows());
+        self::assertSame([], $this->connection->fetchFirstColumn('SELECT major FROM list_counts'));
     }
 
     public function testItGivesWayToAWriterAndLeavesTheConnectionAsItWas(): void
