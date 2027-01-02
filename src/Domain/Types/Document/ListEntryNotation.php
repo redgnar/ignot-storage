@@ -11,7 +11,7 @@ final class ListEntryNotation
     private const string NAME = 'value';
 
     /** Members a field has, and an entry has not. */
-    public const array LEFT_OUT = ['name', 'classification', 'description', 'required'];
+    public const array LEFT_OUT = ['name', 'classification', 'description', 'required', 'deprecated'];
 
     /** @param \stdClass $definition whose shape was checked */
     public static function complete(\stdClass $definition): void

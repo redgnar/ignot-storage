@@ -30,6 +30,9 @@ abstract class Field
     /** @var array<string, class-string<self>> */
     public const array KINDS = self::SIMPLE_KINDS + self::PARTS;
 
+    /** What to use instead, when it is going away. */
+    public protected(set) ?Description $deprecated = null;
+
     public function __construct(
         public readonly FieldName $name,
         public readonly Classification $classification,

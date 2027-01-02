@@ -62,6 +62,17 @@ final class VisibleSchemaTest extends TestCase
         self::assertStringContainsString('{"type":["string","null"],"pattern":"^[0-9]{4}$"', self::schemaOf('date', '', false, static fn(Field $field): Field => new MaskedField($field)));
     }
 
+    public function testAFieldThatIsGoingAwaySaysSoAlsoBehindAMask(): void
+    {
+        // GIVEN
+        $deprecated = '"deprecated": "Use b."';
+
+        // THEN
+        foreach ([null, static fn(Field $field): Field => new MaskedField($field)] as $seen) {
+            self::assertStringEndsWith('"description":"A field. Deprecated: Use b.","deprecated":true}', self::schemaOf('integer', $deprecated, true, $seen));
+        }
+    }
+
     public function testAListIsNeverNull(): void
     {
         self::assertStringContainsString('{"type":"array","items":{"type":"boolean"},"maxItems":3,', self::schemaOf('list', self::KINDS['list'][0], false));

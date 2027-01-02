@@ -19,6 +19,7 @@ final class MaskedField extends Field
     public function __construct(public readonly Field $field, private readonly ?MaskedPart $part = null)
     {
         parent::__construct($field->name, $field->classification, $field->description, $field->required);
+        $this->deprecated = $field->deprecated;
     }
 
     public function shows(): MaskedPart

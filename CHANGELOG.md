@@ -20,4 +20,5 @@ The first release.
 - `last` of `/changes` says [in which version of the type and in which store](docs/reading-objects.md#what-changed-since) it is true. After a migration, and after `app:changes:restart`, a follower is told to begin again. What followers keep today goes on being taken.
 - **[`/changes`](docs/reading-objects.md#what-changed-since) is at the public door too**, brings the objects along with `select`, and names every type with something new.
 - `GET /types/{name}/schema`: what an object looks like for who reads, as a [JSON Schema](docs/reading-objects.md#the-schema-of-a-type).
+- A field can say that it is [`deprecated`](docs/type-definition.md#every-field), and what to use instead.
 - A page on [installing, upgrading and bringing a copy back](docs/installing.md).

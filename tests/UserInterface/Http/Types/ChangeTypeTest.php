@@ -29,6 +29,25 @@ final class ChangeTypeTest extends ApiTestCase
         self::assertEquals(['version' => '1.1', 'definition' => json_decode($new, true)], self::json($this->send('GET', '/types/contract')));
     }
 
+    public function testAFieldIsSaidToGoAwayAndNothingElseChanges(): void
+    {
+        // GIVEN
+        $this->send('POST', '/types', self::definition());
+        $this->send('PUT', self::OBJECT, '{"title":"old"}', caller: 'jan');
+        $before = $this->send('GET', self::OBJECT)->getContent();
+        $new = self::definition(['deprecated' => 'Use headline.']);
+
+        // WHEN
+        $changed = $this->send('PUT', '/types/contract', $new);
+
+        // THEN
+        self::assertSame(204, $changed->getStatusCode());
+        self::assertEquals(['version' => '1.1', 'definition' => json_decode($new, true)], self::json($this->send('GET', '/types/contract')));
+        self::assertStringContainsString('"description":"A field. Deprecated: Use headline.","deprecated":true', (string) $this->send('GET', '/types/contract/schema')->getContent());
+        self::assertSame($before, $this->send('GET', self::OBJECT)->getContent());
+        self::assertSame(204, $this->send('PUT', self::OBJECT, '{"title":"new"}', caller: 'jan')->getStatusCode());
+    }
+
     public function testWhatWasWrittenBeforeShowsNewFieldsWithoutAValue(): void
     {
         // GIVEN

@@ -1683,6 +1683,12 @@ components:
           $ref: '#/components/schemas/TextMinLength'
         searchable:
           type: boolean
+        deprecated:
+          anyOf:
+            -
+              $ref: '#/components/schemas/Description'
+            -
+              type: 'null'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
@@ -1736,6 +1742,12 @@ components:
               $ref: '#/components/schemas/IntegerValue'
             -
               type: 'null'
+        deprecated:
+          anyOf:
+            -
+              $ref: '#/components/schemas/Description'
+            -
+              type: 'null'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
@@ -1779,6 +1791,12 @@ components:
           anyOf:
             -
               $ref: '#/components/schemas/DecimalLimit'
+            -
+              type: 'null'
+        deprecated:
+          anyOf:
+            -
+              $ref: '#/components/schemas/Description'
             -
               type: 'null'
         masked:
@@ -1828,6 +1846,12 @@ components:
               $ref: '#/components/schemas/DateValue'
             -
               type: 'null'
+        deprecated:
+          anyOf:
+            -
+              $ref: '#/components/schemas/Description'
+            -
+              type: 'null'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
@@ -1867,6 +1891,12 @@ components:
               $ref: '#/components/schemas/DateTimeValue'
             -
               type: 'null'
+        deprecated:
+          anyOf:
+            -
+              $ref: '#/components/schemas/Description'
+            -
+              type: 'null'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
@@ -1894,6 +1924,12 @@ components:
           type: boolean
         filterable:
           type: boolean
+        deprecated:
+          anyOf:
+            -
+              $ref: '#/components/schemas/Description'
+            -
+              type: 'null'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
@@ -1922,6 +1958,12 @@ components:
           type: boolean
         options:
           $ref: '#/components/schemas/ChoiceOptions'
+        deprecated:
+          anyOf:
+            -
+              $ref: '#/components/schemas/Description'
+            -
+              type: 'null'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
@@ -1955,6 +1997,12 @@ components:
           type: boolean
         filterable:
           type: boolean
+        deprecated:
+          anyOf:
+            -
+              $ref: '#/components/schemas/Description'
+            -
+              type: 'null'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
@@ -1988,6 +2036,12 @@ components:
             - refuse
             - clear
             - cascade
+        deprecated:
+          anyOf:
+            -
+              $ref: '#/components/schemas/Description'
+            -
+              type: 'null'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
@@ -2017,6 +2071,12 @@ components:
           $ref: '#/components/schemas/MediaTypes'
         max_size:
           $ref: '#/components/schemas/FileMaxSize'
+        deprecated:
+          anyOf:
+            -
+              $ref: '#/components/schemas/Description'
+            -
+              type: 'null'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
@@ -2057,6 +2117,12 @@ components:
           $ref: '#/components/schemas/SimpleFields'
         required:
           type: boolean
+        deprecated:
+          anyOf:
+            -
+              $ref: '#/components/schemas/Description'
+            -
+              type: 'null'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
@@ -2085,6 +2151,12 @@ components:
           type: boolean
         max_items:
           $ref: '#/components/schemas/MaxItems'
+        deprecated:
+          anyOf:
+            -
+              $ref: '#/components/schemas/Description'
+            -
+              type: 'null'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean

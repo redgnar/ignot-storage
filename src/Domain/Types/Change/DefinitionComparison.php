@@ -110,6 +110,7 @@ final class DefinitionComparison
     {
         $this->differ($former->classification->value, $new->classification->value, DifferenceKind::Classification, $at->append('classification'), $path);
         $this->differ($former->description->value, $new->description->value, DifferenceKind::Description, $at->append('description'), $path);
+        $this->differ($former->deprecated?->value, $new->deprecated?->value, DifferenceKind::Description, $at->append('deprecated'), $path);
         $this->differ($former->required, $new->required, $new->required ? DifferenceKind::Required : DifferenceKind::Optional, $at->append('required'), $path);
         $this->kind($former, $new, $at, $path);
     }

@@ -55,6 +55,7 @@ final class ListFieldTest extends DefinitionTestCase
             '/fields/4/filterable schema.additionalProperties',
             '/fields/4/of/name schema.additionalProperties',
             '/fields/4/of/required schema.additionalProperties',
+            '/fields/4/of/deprecated schema.additionalProperties',
             '/fields/4/of/min schema.anyOf',
             '/fields/5/of/fields/0/kind definition.unknown_kind',
             '/fields/5/of/fields/1/name schema.pattern',
@@ -64,7 +65,7 @@ final class ListFieldTest extends DefinitionTestCase
             self::list(1),
             self::list([]),
             self::list(['kind' => 'list', 'of' => ['kind' => 'text']]),
-            self::list(['kind' => 'integer', 'name' => 'x', 'required' => true, 'min' => 'x'], ['max_items' => 1001, 'filterable' => true]),
+            self::list(['kind' => 'integer', 'name' => 'x', 'required' => true, 'deprecated' => 'Use b.', 'min' => 'x'], ['max_items' => 1001, 'filterable' => true]),
             self::list(['kind' => 'structure', 'fields' => [self::list(['kind' => 'text']), self::field(['name' => 'X'])]]),
             self::list(['kind' => 'structure']),
         ]]));

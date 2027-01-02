@@ -187,6 +187,7 @@ For a `versioned` type, the content after each change is a [revision](writing-ob
 
 - **`required` says that the member is there**, and `null` among the types that it can be empty. An entry of a list leaves out what is empty, so there `required` names what always has a value.
 - A [hidden](access.md#hidden-fields) field is missing. A [masked](access.md#masked-fields) one has the schema of what the mask leaves.
+- A field that is [going away](type-definition.md#every-field) is `deprecated`, and what to use instead is behind its description.
 - The schema can change with the type and with the profile.
 - **It describes answers only.** What a write needs, what can be filtered by, where a reference points and the limits of dates are in `GET /types/{name}`.
 

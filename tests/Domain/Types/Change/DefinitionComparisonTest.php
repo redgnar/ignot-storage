@@ -52,6 +52,7 @@ final class DefinitionComparisonTest extends DefinitionTestCase
 
             yield "$kind classification" => [$field, ['classification' => 'pii'] + $field, $at('Classification', 'classification')];
             yield "$kind description" => [$field, ['description' => 'Something else.'] + $field, $at('Description', 'description')];
+            yield "$kind deprecated" => [$field, ['deprecated' => 'Use b.'] + $field, $at('Description', 'deprecated')];
             yield "$kind required" => [$field, ['required' => true] + $field, $at('Required', 'required')];
             yield "$kind required, not any more" => [['required' => true] + $field, $field, $at('Optional', 'required')];
 
@@ -105,6 +106,7 @@ final class DefinitionComparisonTest extends DefinitionTestCase
 
         $structure = static fn(array ...$fields): array => ['kind' => 'structure', 'fields' => $fields];
         yield 'structure classification' => [$structure(self::CITY), ['classification' => 'pii'] + $structure(self::CITY), $at('Classification', 'classification')];
+        yield 'structure deprecated' => [$structure(self::CITY), ['deprecated' => 'Use b.'] + $structure(self::CITY), $at('Description', 'deprecated')];
         yield 'structure description' => [$structure(self::CITY), ['description' => 'Other.'] + $structure(self::CITY), $at('Description', 'description')];
         yield 'structure required' => [$structure(self::CITY), ['required' => true] + $structure(self::CITY), $at('Required', 'required')];
         yield 'structure another kind' => [$structure(self::CITY), ['kind' => 'integer'], $at('Kind', 'kind')];
@@ -117,6 +119,7 @@ final class DefinitionComparisonTest extends DefinitionTestCase
         $list = static fn(array $of): array => ['kind' => 'list', 'of' => $of];
         $entry = static fn(array ...$fields): array => $list(['kind' => 'structure', 'fields' => $fields]);
         yield 'list classification' => [$list(['kind' => 'integer']), ['classification' => 'pii'] + $list(['kind' => 'integer']), $at('Classification', 'classification')];
+        yield 'list deprecated' => [$list(['kind' => 'integer']), ['deprecated' => 'Use b.'] + $list(['kind' => 'integer']), $at('Description', 'deprecated')];
         yield 'list description' => [$list(['kind' => 'integer']), ['description' => 'Other.'] + $list(['kind' => 'integer']), $at('Description', 'description')];
         yield 'list required' => [['required' => true] + $list(['kind' => 'integer']), $list(['kind' => 'integer']), $at('Optional', 'required')];
         yield from self::limits('list', 'max_items', 10, 11, highest: true, others: $list(['kind' => 'integer']));

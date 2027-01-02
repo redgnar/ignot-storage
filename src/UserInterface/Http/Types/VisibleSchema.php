@@ -73,10 +73,12 @@ final readonly class VisibleSchema
         return ['type' => 'object', 'properties' => $properties] + ($required === [] ? [] : ['required' => $required]);
     }
 
-    /** @return array{description: string} */
+    /** @return array{description: string, deprecated?: true} */
     private static function about(Field $field): array
     {
-        return ['description' => $field->description->value];
+        return $field->deprecated === null
+            ? ['description' => $field->description->value]
+            : ['description' => \sprintf('%s Deprecated: %s', $field->description->value, $field->deprecated->value), 'deprecated' => true];
     }
 
     private static function canBeNull(Field $field): bool

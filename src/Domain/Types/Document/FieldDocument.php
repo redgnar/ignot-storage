@@ -54,5 +54,6 @@ abstract class FieldDocument
         #[Key('max_size')]
         public readonly ?int $maxSize = null,
         public readonly ?bool $searchable = null,
+        public readonly ?string $deprecated = null,
     ) {}
 }

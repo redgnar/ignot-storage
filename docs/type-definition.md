@@ -125,6 +125,7 @@ What can be changed later is said [below](#changing-a-type).
 | `required` | default `false` | every object has to carry a value |
 | `filterable` | default `false` | the field is indexed, and objects can be filtered and sorted by it, in a `list` only filtered; a `structure` and a `list` have theirs inside |
 | `searchable` | default `false`, only for a `text` of at most 255 characters | objects can be found [by a part of it](#searchable-texts) |
+| `deprecated` | default none | what to use instead, such as `"Use outcome."`, for a field that is going away. It is read and written as before. Whoever sees the field sees this too |
 
 A definition has at most 512 KiB; a larger one is refused with `413`. At most 100 fields, 32 of them filterable and 32 searchable. Filterable texts, counted by `max_length`, and filterable
 choices, counted as 64, and references, counted as 36, can have 1500 characters together.
@@ -287,7 +288,7 @@ Content-Type: application/json
 | `required` taken away | in place |
 | `filterable` switched on or off | in place |
 | `searchable` switched on or off | in place |
-| another description | in place |
+| another description, or another `deprecated` | in place |
 | another classification | in place |
 | another order of fields, options or media types | in place |
 | other [lookups](#lookups) | in place |
