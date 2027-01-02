@@ -160,6 +160,91 @@ final class DefinitionsTest extends ObjectsConformanceTestCase
         self::assertSame($stored, $this->server->answer('GET', '/definitions')[1]);
     }
 
+    public function testOfManyWhoCreateOneProfileOnlyOneIsTheFirst(): void
+    {
+        // GIVEN
+        $this->define('unit', [self::field('name', ['kind' => 'text'], 'public')]);
+        $this->server = new RunningServer('http.pool.num_workers=4');
+        $statuses = [];
+
+        for ($round = 0; $round < 40; ++$round) {
+            // WHEN
+            $statuses[] = $this->server->writeAtOnce(array_map(
+                static fn(int $writer): array => ['/profiles/staff_' . $round, \sprintf('{"description": "Of %d.", "types": {"unit": {}}}', $writer), 'PUT', 'Expected-Revision: 0'],
+                range(1, 4),
+            ), static function (): void {});
+        }
+
+        // THEN
+        self::assertEquals([201 => 40, 412 => 120], array_count_values(array_merge(...$statuses)));
+        self::assertEquals([1], $this->connection->fetchFirstColumn('SELECT DISTINCT revision FROM profiles'));
+    }
+
+    public function testAProfileThatWasDeletedIsMadeAgain(): void
+    {
+        // GIVEN
+        $this->plant();
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $this->execute('app:definitions:export');
+        self::assertSame(204, $this->server->answer('DELETE', '/profiles/staff')[0]);
+
+        // WHEN
+        $applied = $this->execute('app:definitions:apply', '--yes');
+
+        // THEN
+        self::assertSame(0, $applied[0], $applied[1]);
+        self::assertStringContainsString("now: create the profile staff\nDone.\n", $applied[1]);
+    }
+
+    public function testAMigrationThatWasAbandonedIsDoneAgainAndNotExported(): void
+    {
+        // GIVEN
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $this->writeMigrations();
+        $this->plantOld();
+        $this->applyUntil(1);
+        $id = $this->connection->fetchOne('SELECT id FROM migration_jobs');
+        self::assertIsString($id);
+        self::assertSame(204, $this->server->answer('DELETE', '/types/unit/migrations/' . $id)[0]);
+
+        // WHEN
+        $this->applyUntil(null);
+
+        // THEN
+        self::assertSame(0, $this->execute('app:definitions:apply', '--check')[0]);
+        self::assertSame(['abandoned', 'switched', 'switched'], $this->connection->fetchFirstColumn('SELECT state FROM migration_jobs ORDER BY id'));
+        self::assertSame(['{"depth":1,"twice":2}', '{"depth":2,"twice":4}', '{"depth":3,"twice":6}'], $this->stateOfUnit()[1]);
+
+        // WHEN
+        $exported = $this->execute('app:definitions:export');
+
+        // THEN
+        self::assertSame(0, $exported[0]);
+        self::assertStringEndsWith("Written: 0, as they were: 5\n", $exported[1]);
+    }
+
+    /** As it is when somebody has saved it for a field that went since. */
+    public function testAProfileThatOpenedNothingBeforeStopsNoMigration(): void
+    {
+        // GIVEN
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $this->writeMigrations();
+        $this->plantOld();
+        $this->applyUntil(null);
+        StoredAccess::in(self::getContainer())->token('closed', ['unit' => ['fields' => ['height' => 'show']]]);
+        $last = $this->unit(self::field('deep', ['kind' => 'integer', 'filterable' => true], 'public'));
+        $this->put('types/unit.json', $last);
+        $this->put('profiles/staff.json', ['description' => 'For a test.', 'types' => ['unit' => ['fields' => ['deep' => 'show']]]]);
+        $this->put('migrations/unit/11.json', ['definition' => $last, 'steps' => [['rename' => ['from' => 'depth', 'to' => 'deep']], ['remove' => ['field' => 'remark']], ['remove' => ['field' => 'twice']]]]);
+
+        // WHEN
+        $check = $this->execute('app:definitions:apply', '--check');
+
+        // THEN
+        self::assertSame(1, $check[0], $check[1]);
+        self::assertStringContainsString("tried with 3 objects of unit: all pass\n", $check[1]);
+    }
+
     /** Stopped before each step, and while each migration waits for the command that does it. */
     public function testAStoreTwoMigrationsBehindCatchesUpWhereverItIsStopped(): void
     {

@@ -178,6 +178,9 @@ Block 3 needs them, and plan 13 was not approved yet. Built here: `Expected-Vers
 ### Block 4
 
 - **The newest version that is one of the files says where a type is**, not the last file it ever was. A type that was migrated and taken back by hand would otherwise count as done, and one whose field is renamed there and back could not go on.
+- **A used file that was changed, and one put between two that are done, are findings**, which a review asked for. The first was done again on top of what it had done, so that a price was raised twice, and the second was passed over without a word. The steps are compared with those of the migrations the store has switched. When a definition comes twice, what the type went through before says which file it is.
+- **A profile that opened nothing of the type before stops no migration**, and is not named as one the change does something to.
+- **The command plans again after its last step**, and is no success when something is left.
 - **Two files with the same number, a file with `dry_run` and a migration without a file in `types/` are findings.**
 - **The steps and the definition of a file are checked against what the type will be by then**, so a chain of files is judged as a whole before the first is done.
 - **A migration keeps lookups in the request that is sent**, as the plan says, and a lookup whose field moves into a structure cannot be kept.

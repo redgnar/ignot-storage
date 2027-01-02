@@ -72,6 +72,9 @@ A difference that [needs a migration](type-definition.md#changing-a-type) needs 
 
 - **The store knows which files are done.** Each leads to one definition. The newest version of the type that is one of these definitions, lookups aside, says where it is, and the files after that one follow in their order. So a store that is several migrations behind gets each of them.
 - **The order is that of the numbers**, and two files of a type cannot have the same.
+- **A file that was used is not changed any more.** Its definition and its steps are how it is known again. `definition.migration_changed` is at one whose steps are done already and led to something else than it says now: put it back, and write a new file for the difference. When both were changed, nobody can tell, and it is done as a new one.
+- **A new file gets a number after the last one.** `definition.migration_skipped` is at one that was put between two that are done, and would never be done itself.
+- **The same steps can be done twice, by two files**, such as a second raise by the same factor. The file of the first time has to stay for that.
 - **A file with a definition alone is for what the next migration starts from**: a field that came in place and is then renamed. It is skipped when nothing that is still to be done needs it.
 - **A type that never was what one of its files leads to** gets the one migration that fits it, and those after it. When several fit, the finding `definition.several_fit` is at each: bring the type to what one of the files says first.
 - **Every attempt on a store that is exported comes along**: a field that was renamed twice is two migrations.
@@ -98,10 +101,12 @@ It asks the store for the plan of the directory, shows it, and after a yes sends
 |---|---|
 | `0` | everything is as the directory says |
 | `1` | there is something to do, and it was not done |
-| `2` | something is in the way: a finding, a refused step, a migration that does not pass or is blocked, a store that does not answer, or a directory with nothing in it |
+| `2` | something is in the way: a finding, a refused step, a migration that does not pass or is blocked, a store that does not answer, a directory with nothing in it, or something that is still there after the last step |
 
 - **Stopped half way, start it again.** What is done is done, and the new plan has the rest.
-- **Each step is made only over what the plan has shown.** When somebody else has changed that type or profile since, the command ends and does not try again by itself, because nobody has read the new plan.
-- **Each migration is tried first**, and not started when an object does not pass, a field would lose its value, or a profile without a file would open nothing of the type any more. A dry run does not look at every object, so one can still be blocked later. Then the command ends and says why, and the migration can be abandoned.
+- **Each step is made only over what the plan has shown.** When somebody else has changed that type or profile since, the command ends and does not try again by itself, because nobody has read the new plan. Lookups do not change the version of a type, so those somebody changes by hand in these moments are written over.
+- **Each migration is tried first**, and not started when an object does not pass, a field would lose its value, or a profile without a file would open nothing of the type any more that opened something before. A dry run does not look at every object, so one can still be blocked later. Then the command ends and says why, and the migration can be abandoned.
 - **The command waits for a migration, and does not do it**: `app:migrations:run` has to run where the store is. A migration that was started before is waited for, also without `--with-migrations`.
+- **After the last step it asks for a plan again.** When something is still there, it says so and ends with `2`. That is so for tables that were changed by hand in a way no change of a type repairs, and `app:types:check` names it.
+- **While a new version of the store is rolled out, save no profiles**: servers of a release without `Expected-Revision` for profiles do not count their revision on, and a change made through them is not noticed.
 - **A step can take long**: a change that builds indexes is answered when they are built.
