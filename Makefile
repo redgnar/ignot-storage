@@ -21,7 +21,7 @@ INFECTION_THREADS ?= 4
 
 .DEFAULT_GOAL := help
 .PHONY: help image install update require up down shell console migrate databases \
-	test test-unit test-integration test-storage test-conformance test-conformance-all test-scale test-filter test-file \
+	test test-unit test-integration test-storage test-conformance test-conformance-all test-scale test-memory test-filter test-file \
 	example example-more example-change example-clean example-check example-test mutation docs openapi stan cs cs-fix deptrac validate audit check ci
 
 help: ## List the targets
@@ -89,6 +89,10 @@ conformance-%:
 
 test-scale: ## A million objects in one database, takes minutes: make test-scale DB=postgresql|mariadb|sqlite
 	@$(MAKE) --no-print-directory test-conformance DB=$(DB) SUITE=scale
+
+test-memory: ## Whether a worker grows with its requests, takes minutes: make test-memory [DB=postgresql|mariadb|sqlite]
+	$(RUN) env APP_ENV=prod bin/console cache:clear
+	@$(MAKE) --no-print-directory test-conformance DB=$(or $(DB),postgresql) SUITE=memory
 
 test-filter: ## make test-filter FILTER=HealthActionTest (unit and integration)
 	@[ -n "$(FILTER)" ] || { echo 'Set FILTER'; exit 1; }

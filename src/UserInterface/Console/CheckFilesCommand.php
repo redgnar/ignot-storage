@@ -10,11 +10,13 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\DependencyInjection\Attribute\Lazy;
 
 #[AsCommand('app:files:check', 'Compares what the database and the storage know about files, and changes nothing')]
 final readonly class CheckFilesCommand
 {
-    public function __construct(private CheckFiles $checkFiles) {}
+    /** Lazy, so that a storage that cannot be used is a run that failed, and not a command that cannot be made. */
+    public function __construct(#[Lazy] private CheckFiles $checkFiles) {}
 
     public function __invoke(OutputInterface $output): int
     {

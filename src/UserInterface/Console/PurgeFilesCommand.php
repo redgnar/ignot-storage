@@ -10,12 +10,14 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\DependencyInjection\Attribute\Lazy;
 
 /** It says nothing when there was nothing to do, because it is run every few minutes. */
 #[AsCommand('app:files:purge', 'Removes the bytes of files that were removed, and files no object has named within ' . PurgeFiles::TIME_TO_NAME)]
 final readonly class PurgeFilesCommand
 {
-    public function __construct(private PurgeFiles $purgeFiles) {}
+    /** Lazy, so that a storage that cannot be used is a run that failed, and not a command that cannot be made. */
+    public function __construct(#[Lazy] private PurgeFiles $purgeFiles) {}
 
     public function __invoke(OutputInterface $output): int
     {

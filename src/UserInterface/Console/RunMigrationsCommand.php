@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Console;
 
+use App\Application\Diagnostics\NoteRun;
+use App\Application\Diagnostics\StoreCommand;
 use App\Application\Migrations\MigrationProgress;
 use App\Application\Migrations\Port\FailureText;
 use App\Application\Migrations\RunMigrations;
@@ -25,7 +27,7 @@ final class RunMigrationsCommand implements SignalableCommandInterface
     /** @var array<string, string> what was said last, by the ids of the migrations */
     private array $said = [];
 
-    public function __construct(private readonly RunMigrations $runMigrations, private readonly FailureText $failureText, private readonly int $secondsBetweenLooks = 5) {}
+    public function __construct(private readonly RunMigrations $runMigrations, private readonly FailureText $failureText, private readonly NoteRun $noteRun, private readonly int $secondsBetweenLooks = 5) {}
 
     /** @return list<int> */
     public function getSubscribedSignals(): array
@@ -61,6 +63,7 @@ final class RunMigrationsCommand implements SignalableCommandInterface
 
         do {
             $hasFailed = $this->run($io, $objectsPerSecond);
+            $this->noteRun->whileRunning(StoreCommand::RunMigrations, $hasFailed);
             $this->pause($watch ? $this->secondsBetweenLooks : 0);
         } while ($watch && !$this->isStopped);
 
@@ -77,6 +80,7 @@ final class RunMigrationsCommand implements SignalableCommandInterface
             foreach (($this->runMigrations)() as $progress) {
                 $this->say($io, $progress);
                 $hasFailed = $hasFailed || $progress->failure !== null;
+                $this->noteRun->whileRunning(StoreCommand::RunMigrations, $hasFailed);
 
                 if ($objectsPerSecond > 0) {
                     $this->pause($progress->objects / $objectsPerSecond - microtime(true) + $since);

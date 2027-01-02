@@ -3,6 +3,9 @@ parameters:
     env(DOOR): ''
     env(TRUSTED_CALLERS): ''
     env(APPLICATION_KEYS): ''
+    # RoadRunner sets it for its workers. Without it nothing is measured.
+    env(RR_RPC): ''
+    slow_request_seconds: 1
 
 services:
     _defaults:
@@ -32,7 +35,7 @@ services:
     App\Infrastructure\:
         resource: ../src/Infrastructure/
 
-    App\Domain\Types\TypeRepository: '@App\Infrastructure\Persistence\DbalTypeRepository'
+    App\Domain\Types\TypeRepository: '@App\Infrastructure\Metrics\MeasuredTypeRepository'
     App\Application\Types\Port\DefinitionLock: '@App\Infrastructure\Persistence\DbalDefinitionLock'
     App\Application\Types\Port\GrowingTables: '@App\Infrastructure\Persistence\DbalGrowingTables'
     App\Application\Types\Port\TypeIndexes: '@App\Infrastructure\Persistence\DbalTypeIndexes'
@@ -41,12 +44,12 @@ services:
     App\Application\Types\Port\TypeStatistics: '@App\Infrastructure\Persistence\DbalTypeTables'
     App\Application\Types\Port\TypeTables: '@App\Infrastructure\Persistence\DbalTypeTables'
 
-    App\Domain\Objects\ObjectRepository: '@App\Infrastructure\Persistence\DbalObjectRepository'
+    App\Domain\Objects\ObjectRepository: '@App\Infrastructure\Metrics\MeasuredObjectRepository'
     App\Application\Objects\Port\AuditReader: '@App\Infrastructure\Persistence\DbalAuditReader'
     App\Application\Objects\Port\ChangeReader: '@App\Infrastructure\Persistence\DbalChangeReader'
     App\Application\Objects\Port\FormerOwnerReader: '@App\Infrastructure\Persistence\DbalFormerOwnerReader'
     App\Application\Objects\Port\DeletionMemory: '@App\Infrastructure\Persistence\DbalDeletionMemory'
-    App\Application\Objects\Port\ObjectReader: '@App\Infrastructure\Persistence\DbalObjectReader'
+    App\Application\Objects\Port\ObjectReader: '@App\Infrastructure\Metrics\MeasuredObjectReader'
     App\Application\Objects\Port\ObjectRegistry: '@App\Infrastructure\Persistence\DbalObjectRegistry'
     App\Application\Objects\Port\PointingFieldReader: '@App\Infrastructure\Persistence\DbalReferrerReader'
     App\Application\Objects\Port\ReferenceTargets: '@App\Infrastructure\Persistence\DbalReferenceTargets'
@@ -54,7 +57,7 @@ services:
     App\Application\Objects\Port\RevisionReader: '@App\Infrastructure\Persistence\DbalRevisionReader'
     App\Application\Objects\Port\TypeLinkReader: '@App\Infrastructure\Persistence\DbalTypeLinkReader'
     App\Application\Objects\Port\ValueHolders: '@App\Infrastructure\Persistence\DbalValueHolders'
-    App\Application\Objects\Port\WriteTransaction: '@App\Infrastructure\Persistence\DbalWriteTransaction'
+    App\Application\Objects\Port\WriteTransaction: '@App\Infrastructure\Metrics\MeasuredWriteTransaction'
 
     App\Application\Files\Port\FileReader: '@App\Infrastructure\Persistence\DbalFileReader'
     App\Domain\Files\FileRepository: '@App\Infrastructure\Persistence\DbalFileRepository'
@@ -74,8 +77,33 @@ services:
         factory: ['App\Infrastructure\Access\TrustedCallersFactory', create]
         arguments: ['%env(TRUSTED_CALLERS)%', '%env(APPLICATION_KEYS)%']
 
+    App\Application\Diagnostics\Port\CommandRuns: '@App\Infrastructure\Diagnostics\DbalCommandRuns'
+    App\Application\Diagnostics\Port\ListCounts: '@App\Infrastructure\Diagnostics\DbalListCounts'
+    App\Application\Diagnostics\Port\StoredAmounts: '@App\Infrastructure\Diagnostics\DbalStoredAmounts'
+    App\Application\Diagnostics\Port\ListStatistics: '@App\Infrastructure\Diagnostics\DbalListStatistics'
+
+    App\Application\Metrics\RequestMeasures:
+        tags: [{name: kernel.reset, method: forget}]
+    App\Application\Metrics\Port\Metrics: '@App\Infrastructure\Metrics\RoadRunnerMetrics'
+    App\Application\Metrics\Port\UpkeepReader: '@App\Infrastructure\Metrics\DbalUpkeepReader'
+    App\Infrastructure\Metrics\MeasuredTypeRepository:
+        arguments: {$types: '@App\Infrastructure\Persistence\DbalTypeRepository'}
+    App\Infrastructure\Metrics\MeasuredObjectRepository:
+        arguments: ['@App\Infrastructure\Persistence\DbalObjectRepository']
+    App\Infrastructure\Metrics\MeasuredObjectReader:
+        arguments: ['@App\Infrastructure\Persistence\DbalObjectReader']
+    App\Infrastructure\Metrics\MeasuredWriteTransaction:
+        arguments: ['@App\Infrastructure\Persistence\DbalWriteTransaction']
+    App\Infrastructure\Metrics\OneWayConnection:
+        arguments: ['%env(RR_RPC)%']
+
     App\UserInterface\:
         resource: ../src/UserInterface/
+
+    App\UserInterface\Http\Metrics\SlowRequestLog:
+        arguments: ['@access_log', '%env(float:default:slow_request_seconds:SLOW_REQUEST_SECONDS)%']
+    App\UserInterface\Http\Metrics\RequestMeter:
+        arguments: {$logger: '@access_log'}
 
     App\UserInterface\Http\Door\DoorKeeper:
         arguments:
@@ -87,7 +115,7 @@ services:
     App\UserInterface\Http\Problem\ProblemListener:
         arguments: ['@access_log']
 
-    # The logger of the framework leaves "info" out, and would write whole addresses with it.
+    # The logger of the framework leaves "info" and "warning" out, and would write whole addresses with it.
     access_log:
         class: Symfony\Component\HttpKernel\Log\Logger
         arguments: [info]

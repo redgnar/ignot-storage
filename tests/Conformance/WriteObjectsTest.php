@@ -436,10 +436,12 @@ final class WriteObjectsTest extends ObjectsConformanceTestCase
                 $this->objects->save($type, $object);
             }
 
-            public function saveAll(ChangedObjects $objects): void
+            public function saveAll(ChangedObjects $objects): int
             {
-                $this->objects->saveAll($objects);
+                $changed = $this->objects->saveAll($objects);
                 ($this->then)();
+
+                return $changed;
             }
         };
     }

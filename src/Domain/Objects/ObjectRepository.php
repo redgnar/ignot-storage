@@ -25,6 +25,8 @@ interface ObjectRepository
     /**
      * As save(), one after another. Each new object can be pointed at from the beginning, and the changes are numbered
      * at the end, because the other writers of a type wait from there on.
+     *
+     * @return int how many of them were changed
      */
-    public function saveAll(ChangedObjects $objects): void;
+    public function saveAll(ChangedObjects $objects): int;
 }

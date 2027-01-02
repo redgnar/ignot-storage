@@ -122,15 +122,20 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         }
     }
 
-    public function saveAll(ChangedObjects $objects): void
+    public function saveAll(ChangedObjects $objects): int
     {
+        $changes = 0;
         foreach ($objects as $changed) {
             $object = $changed->object();
 
             if ($object !== null) {
+                $before = \count($this->changes);
                 $this->save($changed->type, $object);
+                $changes += \count($this->changes) > $before ? 1 : 0;
             }
         }
+
+        return $changes;
     }
 
     public function hold(TypeName $type, ObjectIds $ids): ObjectIds

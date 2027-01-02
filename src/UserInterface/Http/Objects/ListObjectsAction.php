@@ -12,6 +12,7 @@ use App\Application\PageSize;
 use App\Domain\Types\TypeName;
 use App\UserInterface\Http\Access\ReaderResolver;
 use App\UserInterface\Http\Door\Door;
+use App\UserInterface\Http\Metrics\RequestMeter;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,7 +25,7 @@ final readonly class ListObjectsAction
 {
     public const string SELECT = '"select" names what to show, separated by commas: fields, "*" for all of them, and in braces what to show of an object that a reference points at, of a structure, a list or a file ("name", "media_type", "size", "sha256"), or of the objects that depend on this one. For example: number,customer{name},items{quantity,product{name}}.';
 
-    public function __construct(private ListObjects $listObjects) {}
+    public function __construct(private ListObjects $listObjects, private RequestMeter $meter) {}
 
     #[Route('/objects/{type}', name: 'list_objects', requirements: ['type' => TypeName::PATTERN], defaults: Door::BOTH, methods: ['GET'])]
     #[OA\Get(
@@ -55,6 +56,7 @@ final readonly class ListObjectsAction
         ListObjectsQuery $query = new ListObjectsQuery(),
     ): JsonResponse {
         $page = ($this->listObjects)($reader, $type, new ListParameters($query->select, $query->filter, $query->sort, $query->cursor, new PageSize($query->limit)));
+        $this->meter->page($page);
 
         return ObjectJson::response([
             'objects' => array_map(static fn(ShownObject $object): array => ObjectJson::of($object), iterator_to_array($page->objects)),

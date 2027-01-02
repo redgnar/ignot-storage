@@ -17,7 +17,7 @@ names the implementation of a port.
 
 ## How data is stored
 
-`types` and `type_versions` hold the definitions, each version with the changes that were made before it and what became of the fields of the one before, `type_references` says which field of which type points at which type, and `migration_jobs` how far each migration is. Everything that grows with objects is generated for each type:
+`types` and `type_versions` hold the definitions, each version with the changes that were made before it and what became of the fields of the one before, `type_references` says which field of which type points at which type, `migration_jobs` how far each migration is, and `list_shapes` and `list_counts` [what lists compare](#what-lists-compare). Everything that grows with objects is generated for each type:
 
 | Table of a type `book` | One row for |
 |---|---|
@@ -102,7 +102,7 @@ So a release with other rules has to say so, and name the characters. Those who 
 
 ### Checking the tables
 
-**Run `bin/console app:types:check` once a day.** It compares the tables, columns, indexes and foreign keys of every type with its definition, changes nothing, writes a line for each difference and for each blocked migration, whose type nobody can write to, and ends with `1` when there is one.
+**Run `bin/console app:types:check` once a day.** It compares the tables, columns, indexes and foreign keys of every type with its definition, changes no table of a type, writes a line for each difference and for each blocked migration, whose type nobody can write to, and ends with `1` when there is one.
 
 - **It knows what may be there**: a column that takes more than it has to, the tables of a migration that runs, and those of the former version until they are dropped. Tables and indexes of others are passed over, when their names are not of this kind.
 - **What an interrupted change left is a difference**, and goes away when the change is sent again. So is a type whose creation was interrupted.
@@ -169,10 +169,10 @@ one for the files something is shown of, one for the ids of what depends on up t
 RoadRunner keeps PHP workers running, and each of them answers many requests one after another. The settings are in
 [`.rr.yaml`](../.rr.yaml).
 
-- **A service keeps nothing about a request.** One that has to implements `ResetInterface`. `WorkerTest` compares the
+- **A service keeps nothing about a request.** One that has to implements `ResetInterface`, or is tagged `kernel.reset`. Two things stay between requests: `CountLists` counts [what lists compare](#what-lists-compare), and `ParsedDefinitions` has the definitions of types that were read last. Both have a limit. `WorkerTest` compares the
   answers of one worker with those of fresh ones.
 - After an exception that is not a refusal, the worker starts over with a new container.
-- A worker checks its connection to the database before each request and replaces a lost one.
+- A worker checks its connection to the database before each request and replaces a lost one. A database that neither answers nor refuses holds every request up there, also `/health`.
 - **A worker may use 256 MB.** One that needs more dies, the request gets a `500` with an empty body, and a new worker takes its
   place. Plan the memory of the machine as the number of workers times this.
 - **A setting can be changed at the start**, such as `rr serve -o http.pool.num_workers=16`.
@@ -185,6 +185,112 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
 - **There is no access log.** It would have whole addresses, with the values in filters and with [tokens for a file](access.md#for-one-file). Whoever sets `logs.channels.http.level` to `info`, or logs in
   a proxy, has to leave the query out.
 - What RoadRunner refuses itself, such as a body above `max_request_size`, is answered in plain text. So is an upload when the temporary directory is full, and that with `400`.
+
+## Metrics
+
+RoadRunner shows numbers about every request in the format of Prometheus at `/metrics` of a port of its own, `9180`. Neither door has them.
+
+- **The port asks nobody who they are, and shows the names of all types.** So only the machine itself reaches it, until `METRICS_ADDRESS`, such as `0.0.0.0:9180`, opens it: to the network of the one
+  who collects, and no further. Docker Compose publishes it to the developer's machine only, and `METRICS_PORT` changes the number there.
+- **No id, value, person, token or address is in it.** `type` is the name of a type that is there and that whoever asked may know of, and is empty otherwise: when the request was refused before its type was looked up, when the
+  address names none, as that of `/writes` and its waiting for locks, and with `401`. `route` is the name `bin/console debug:router` shows, and empty for an address that leads nowhere.
+- **Each route, type and status has 14 lines**, once there was such a request. A type that many routes are used for has a few hundred.
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `storage_request_duration_seconds` | `route`, `type`, `status` | how long a worker was busy with each request, as a histogram. Its `_count` is the number of requests. A download ends when the last byte is sent |
+| `storage_database_seconds_total` | `route`, `type` | how much of that was the database |
+| `storage_database_queries_total` | `route`, `type` | how many queries there were |
+| `storage_request_objects` | `route`, `type` | how many objects a page of `list_objects` had, or a request changed, a deletion or a restore with everything that went with it, as a histogram. One that was refused or changed nothing is not in it |
+| `storage_write_lock_seconds` | `type` | how long a write of an object, or an upload, took to get its locks, as a histogram: the waiting for others, and about a millisecond or less when there is none. A write that waits for another to create the same object is not seen here, nor one on MariaDB that waits while an index of the type is finished: both are in the seconds of the database |
+| `storage_write_repeats_total` | `type` | how often a write was run again because another got in its way |
+| `storage_writes_abandoned_total` | `type` | how many writes gave up with `503` |
+| `storage_migration_objects` | `type`, `progress` | how many objects of a migration that is not over are `left`, `copied`, or `failed` to pass |
+| `storage_migration_state` | `type`, `state` | 1 for the state it is in: `waiting`, `copying`, `completing` or `blocked`. All are 0 when it is over |
+| `storage_files_to_remove` | `type` | how many files the next purge would remove, or soon after |
+| `storage_upkeep_measured_timestamp_seconds` | | when the last three were measured |
+| `rr_http_request_total` | `status` | every request, also those that no worker answered |
+| `rr_http_request_duration_seconds` | `status` | how long each took, with the waiting for a worker and the way to the client |
+| `rr_http_requests_queue` | | requests that are not answered yet. Without `rr_http_workers_working` of them, the rest waits for a worker |
+| `rr_http_total_workers`, `rr_http_workers_ready`, `rr_http_workers_working`, `rr_http_workers_invalid` | | how many workers there are, and what they do |
+| `rr_http_workers_memory_bytes` | | the memory of all of them together |
+
+- **Those that begin with `rr_` are of RoadRunner**, which has more of them about each worker and itself. A request that broke its worker is only there.
+- **Measuring delays no answer.** A worker sends its numbers after the answer, waits for no reply, and keeps nothing. When nobody takes them they are lost, and it tries again after 10 seconds. Without RoadRunner nothing is measured.
+- **Migrations and files are measured every 30 seconds by a process that RoadRunner keeps running**, `app:metrics:upkeep`, because no request tells of them and the commands that work on them run anywhere.
+  It needs about as much memory as a worker. RoadRunner starts it again 30 seconds after it died. When `storage_upkeep_measured_timestamp_seconds` is minutes old, those numbers are old too.
+- All doors and machines of a store show the same migrations and files, so take their `max`, and the `sum` of everything else.
+- Numbers begin at 0 when RoadRunner starts.
+- **Two doors on one machine, outside containers, need different addresses**: `METRICS_ADDRESS`, and `RPC_ADDRESS`, `tcp://127.0.0.1:6001` by default, where workers hand their numbers over. Whoever reaches that one controls RoadRunner.
+
+A job for Prometheus:
+
+```yaml
+scrape_configs:
+  - job_name: ignot-storage
+    static_configs:
+      - targets: ["storage-management:9180", "storage-public:9180"]
+```
+
+And questions to ask it:
+
+| Question | Query |
+|---|---|
+| which lists take the most time in all | `topk(5, sum by (type) (rate(storage_request_duration_seconds_sum{route="list_objects"}[1h])))` |
+| which share of it is the database | `sum by (route, type) (rate(storage_database_seconds_total[5m])) / sum by (route, type) (rate(storage_request_duration_seconds_sum[5m]))` |
+| do writes wait for each other | `histogram_quantile(0.95, sum by (type, le) (rate(storage_write_lock_seconds_bucket[5m])))` |
+| are there too few workers | `rr_http_requests_queue - rr_http_workers_working > 0` |
+
+## What lists compare
+
+Metrics say that lists of a type are slow. `list_shapes` says which ones: a row for everything that lists of a type compare and sort by, without the values.
+
+- **Lists that differ only in values or in the order of their conditions are one row**, and so are those with an `in` of two values or fifty. `shape` has the condition, that of the access profile, and the order, as JSON that `ShapeDocument` reads.
+- A row has the number of `calls`, their `total` and `longest` time in microseconds, the sum of the `logarithms` of those times, and the first and the last use. `exp(logarithms / calls)` is a typical time, which a few very slow ones hardly move.
+- **The numbers are about the last 30 days**: every ten days a third of them is taken away. When the lookups of a type change, the times begin again, because they say nothing about the new ones. That a list was asked for is not forgotten: `last_at` stays.
+- **The time is that of reading the page**, without what a `select` opens: that is read by ids or by the owner, whatever the list compares. A list that took too long counts with the time it had. One that was refused does not count.
+- **Each worker counts in memory, and writes at most every 30 seconds**, after a request that asked the database was answered. The first list of a new worker is written at once. What a worker has not written is lost when it stops, or starts over after a failure, and a worker without requests waits with it.
+- Writing waits for a lock for a fifth of a second, on MariaDB for one, and tries again 30 seconds later. Without the database the counts wait in the worker, and the log says so.
+- **A type keeps 200 shapes, each until 30 days after its last use**, and between two writes a few more. When there are more, the rarest go, and a new one starts where they were: many odd lists cannot drive a frequent one out. `left_out_at` in `list_counts` says when that last happened, and `since` how long
+  the lists of the type are counted.
+- **A row belongs to a major version**, because a migration can remove a field or give its name to another. Those of the former version go when there are counts of the new one.
+- **No endpoint shows any of it, whoever asks.** A shape says what somebody searches for, and the condition of a profile can name a field that is hidden from its readers.
+
+[`app:diagnose`](#what-to-do-about-it) reads them.
+
+**A request that takes longer than `SLOW_REQUEST_SECONDS`, 1 by default, is a line in the log**:
+
+```
+[warning] Slow: list_objects contract 200 took 1.92 s, 1.90 s of it in 4 queries. The list: status == ? and unit == ?, sort ends_on, with the condition of a profile, 1.89 s.
+```
+
+It has no value either, and does not say what the profile compares, because more people read a log than the database. A download is slow when its client is.
+
+## What to do about it
+
+**`bin/console app:diagnose` says what does not run, what is slow and what nobody uses**, the most expensive first, or that there is nothing to do:
+
+```
+These lists are slow, the most expensive first:
+- contract: status == ? and unit == ?, in the order of ends_on. It took 0.44 s typically and 1.90 s at most, 1 240 times, 9 minutes in all.
+  It needs a lookup of unit and status in the order of ends_on, which is in the request below.
+
+To be sent to the management door. Each has all the lookups of its type:
+
+PUT /types/contract/lookups
+{"lookups":[{"equal":["unit","status"],"sort":"ends_on"}]}
+```
+
+- **It changes nothing and waits for nobody.** It ends with `1` when something does not work, and with `0` when something is only slow. `--format=json` gives the same facts to a program.
+- **It names fields and conditions that profiles hide**, and no value of an object. So it is for who may also read the database.
+- **A list is slow when it typically takes 0.2 s, and is judged after 20 calls**: with so many, one that began with empty caches and took a thousand times as long makes the typical time less than half as long again. The others are only counted.
+- **A proposal is a lookup that reads the list from its first object to its last**, with nothing to sort or to pass over. Where there is none, it says which condition is in the way. Where the index is there already, or the type has fewer than 10 000 objects, the cause is another one. What only a part of the list would gain from is not proposed.
+- **A list with [`contains`](reading-objects.md#a-part-of-a-text) gets none**, because no index finds a part of a text. What makes it faster is another condition that few objects meet, and the order of the ids.
+- **Of several fields that are compared with one value, the one comes first that costs most in all lists of the type**, because the lookup then may serve more of them.
+- **"Nobody uses it" is said after 30 days in which all lists of the type were counted**, and not while it is migrated. For a lookup they begin when the lookups change, for a field with each version of the type. What a profile, a lookup, a reference or `unique` needs is used. What a worker counted and could not write before it stopped is missing, so look twice before you give up something that is used once a month.
+- A lookup nobody uses is left out of the request. A field that is `filterable` or `searchable` for nobody is only named, because changing it takes the whole definition.
+
+**It knows from `command_runs` when each command of the store ran last**, and says so when that is too long ago, or when it ended with an error. Commands that go on leave their time once a minute. After an update from a version without this table, those that run once a day are missed until they have run.
 
 ## Two doors
 
@@ -301,3 +407,6 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 
 `make test-scale DB=postgresql` fills a type with a million objects and another one with a million changes, prints the plan and
 the time of several pages, and fails when one of them does not use an index. It also migrates a million objects, and prints how long others wait beside it. It takes minutes, so it is run by hand.
+
+`make test-memory` sends 20 000 requests of many kinds to one worker, with ever new shapes of lists and names of types that do not exist, and fails when the worker, or the process that measures migrations and files,
+needs over 4 MB more after them than after the first 2 500. It takes minutes too. Run it after a change to what stays in memory between requests.

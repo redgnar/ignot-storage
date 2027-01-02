@@ -262,9 +262,9 @@ final class DeletionRulesTest extends ObjectsConformanceTestCase
                 $this->objects->save($type, $object);
             }
 
-            public function saveAll(ChangedObjects $objects): void
+            public function saveAll(ChangedObjects $objects): int
             {
-                $this->objects->saveAll($objects);
+                return $this->objects->saveAll($objects);
             }
 
             private function interrupt(Type $type): void

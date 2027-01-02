@@ -82,20 +82,24 @@ final readonly class DbalObjectRepository implements ObjectRepository
         $this->saveAll(new ChangedObjects(ChangedObject::of($type, $object)));
     }
 
-    public function saveAll(ChangedObjects $objects): void
+    public function saveAll(ChangedObjects $objects): int
     {
         $this->register($objects);
         $types = $changes = [];
+        $changed = 0;
 
-        foreach ($objects as $changed) {
-            $object = $changed->object();
-            $type = $changed->type;
+        foreach ($objects as $one) {
+            $object = $one->object();
+            $type = $one->type;
 
             if ($object === null) {
                 continue;
             }
 
-            foreach ($object->releaseEvents() as $event) {
+            $events = iterator_to_array($object->releaseEvents(), false);
+            $changed += $events === [] ? 0 : 1;
+
+            foreach ($events as $event) {
                 $this->write($type, $object, $event);
                 $types[$type->definition->name->value] = $type;
                 $changes[$type->definition->name->value][] = self::changeRow($type, $object, $event);
@@ -108,6 +112,8 @@ final readonly class DbalObjectRepository implements ObjectRepository
         foreach ($types as $name => $type) {
             $this->number($type, $changes[$name]);
         }
+
+        return $changed;
     }
 
     /** In one order, whatever order they are saved in: who creates the same objects waits here, and holds nothing of the next ones. */

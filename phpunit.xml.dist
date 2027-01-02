@@ -43,6 +43,9 @@
         <testsuite name="scale">
             <directory>tests/Scale</directory>
         </testsuite>
+        <testsuite name="memory">
+            <directory>tests/Memory</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

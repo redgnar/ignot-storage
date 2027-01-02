@@ -16,6 +16,7 @@ use App\Domain\Migrations\MigrationId;
 use App\Domain\Migrations\MigrationState;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
+use App\Infrastructure\Persistence\DbalMigrationLock;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Tests\Application\Access\Readers;
 use App\Tests\StoredAccess;
@@ -177,6 +178,7 @@ final class MigrationBesideOthersTest extends ObjectsConformanceTestCase
             $process->wait();
             $places[] = $this->job($id)->copied;
             $codes[] = $process->getExitCode();
+            $this->waitForTheLock();
         }
 
         // THEN
@@ -227,6 +229,21 @@ final class MigrationBesideOthersTest extends ObjectsConformanceTestCase
     private function job(MigrationId $id): Migration
     {
         return new Migrator($this->connection)->find('contract', $id);
+    }
+
+    /** A database notices a moment later that the process is gone, and a run passes over what is locked. */
+    private function waitForTheLock(): void
+    {
+        $lock = new DbalMigrationLock($this->connection);
+        $type = new TypeName('contract');
+        $until = microtime(true) + 60;
+
+        while (!$lock->take($type)) {
+            self::assertLessThan($until, microtime(true));
+            usleep(5_000);
+        }
+
+        $lock->release($type);
     }
 
     private function command(string ...$options): Process

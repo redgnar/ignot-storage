@@ -11,6 +11,8 @@ final readonly class RunningServer
 {
     private const int PORT = 8099;
 
+    private const int METRICS = 9180;
+
     private Process $process;
 
     public function __construct(string ...$settings)
@@ -133,19 +135,34 @@ final readonly class RunningServer
         return array_map(static fn(\CurlHandle $request): int => curl_getinfo($request, \CURLINFO_RESPONSE_CODE), $requests);
     }
 
-    /** @return list<int> the process ids */
+    /** What the port for metrics shows, without the explanations. */
+    public function metrics(): string
+    {
+        $text = file_get_contents(\sprintf('http://127.0.0.1:%d/metrics', self::METRICS));
+
+        return \is_string($text) ? (string) preg_replace('/^#.*\n/m', '', $text) : throw new \LogicException('There are no metrics.');
+    }
+
+    /** @return list<int> the process ids of those that answer requests */
     public function workers(): array
     {
-        $workers = [];
+        return $this->processes('public/index.php');
+    }
+
+    /** @return list<int> the process ids of those it started whose command has this text in it */
+    public function processes(string $command): array
+    {
+        $processes = [];
 
         // A child is listed under the thread that started it.
         foreach (new \GlobIterator(\sprintf('/proc/%d/task/*/children', $this->process->getPid() ?? 0), \FilesystemIterator::CURRENT_AS_PATHNAME) as $children) {
             preg_match_all('/\d+/', (string) file_get_contents((string) $children), $ids);
-            array_push($workers, ...array_map(intval(...), $ids[0]));
+            array_push($processes, ...array_map(intval(...), $ids[0]));
         }
 
-        sort($workers);
+        $processes = array_values(array_filter($processes, static fn(int $id): bool => str_contains((string) file_get_contents(\sprintf('/proc/%d/cmdline', $id)), $command)));
+        sort($processes);
 
-        return $workers;
+        return $processes;
     }
 }
