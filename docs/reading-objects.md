@@ -46,7 +46,7 @@ above.
 |---|---|
 | `select` | [what to show](#what-to-show); without it, every field |
 | `filter` | a condition the objects meet, see below; without it, every object |
-| `sort` | `id` or the name of a `filterable` field, such as `total` or `address.city`, ascending; `-` in front reverses it. By default `id` |
+| `sort` | `id`, which a filter cannot name, or the name of a `filterable` field, such as `total` or `address.city`, ascending; `-` in front reverses it. By default `id` |
 | `limit` | how many objects a page has, from 1 to 100; by default 50 |
 | `cursor` | the `next` of the page before |
 
@@ -104,6 +104,7 @@ The expression is a value in a URL, so it has to be percent-encoded.
 - **A field of a structure** is written `address.city`. It has no value when the object has no such structure.
 - **A condition on a list holds when some entry meets it**: `items.quantity > 5`, or `tags == 'urgent'` for a list of simple values.
   See [below](#conditions-on-lists). Objects cannot be sorted by a list.
+- **A filter does not go along a reference.** A reference is compared with an id: `customer == '0195…'`. `customer.city` is refused, so [what has to be compared is copied](connecting.md#a-partner-with-limited-access) into the object.
 - **`contains`** finds [a part of a text](#a-part-of-a-text).
 - **`== null` and `!= null`** ask whether there is a value.
 - **Without a value, only `==` with something, `<`, `<=`, `>`, `>=`, `in` and `contains` fail; `!=` and `not in` hold.** So
@@ -190,7 +191,8 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 
 ## What changed since
 
-`GET /changes/{type}?after=120` answers with the next changes of a type, oldest first, for any type and for a profile without a filter on it:
+`GET /changes/{type}?after=120` answers with the next changes of a type, oldest first, for any type and for a profile without a filter on it. Only the [management door](architecture.md#two-doors) does.
+Step by step: [a service that keeps a copy](connecting.md#a-service-that-keeps-a-copy).
 
 `{"changes": [{"operation": "update", "id": "…", "revision": 7, "at": "…"}, …], "last": "220", "more": true}`
 
@@ -205,6 +207,7 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
   its current state can skip the changes up to the `revision` of that state.
 - `operation` is `create`, `update`, `restore`, `delete` or `erase`. Treat one you do not know as an `update`: there may be others.
 - **After `delete` and `erase` the object is gone**, and after `restore` it may be back. Whoever keeps copies of the revisions has to remove them after `erase`.
+- **A [migration](type-definition.md#migrating-a-type) of the type is not here**, though it changes the content of objects. Whoever keeps copies compares the number before the point of `version` in `GET /types/{type}`, and copies everything again when it is another one.
 - `limit` is from 1 to 100, by default 100.
 - **An `after` the type has not reached is refused** with `409`: it comes from another store, or from a later state of this one.
 - **After the database is brought back from a copy, every reader has to start again.** The refusal is no protection: it ends as soon
