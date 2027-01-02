@@ -124,7 +124,7 @@ final readonly class VisibleTypes
             throw TypeNotReadable::named($rule->type, $reader->profile);
         } catch (ValueNotValid) {
             // Another token can have a value that fits.
-            throw new AccessTokenRefused(RefusalReason::ValueUnfit, $reader->profile);
+            throw new AccessTokenRefused(RefusalReason::ValueUnfit, $reader->profile, $reader->issuer);
         }
     }
 }

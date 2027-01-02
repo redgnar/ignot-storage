@@ -77,6 +77,33 @@ final readonly class RunningServer
             : throw new \LogicException(\sprintf('No answer to %s %s.', $method, $uri));
     }
 
+    /**
+     * Reads at the same time.
+     *
+     * @param list<array{string, string}> $asked an address and a token
+     *
+     * @return list<array{int, string}> the status and the body
+     */
+    public function readAtOnce(array $asked): array
+    {
+        $all = curl_multi_init();
+        $requests = [];
+
+        foreach ($asked as [$uri, $token]) {
+            $request = curl_init(\sprintf('http://127.0.0.1:%d%s', self::PORT, $uri));
+            curl_setopt_array($request, [\CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token], \CURLOPT_RETURNTRANSFER => true]);
+            curl_multi_add_handle($all, $request);
+            $requests[] = $request;
+        }
+
+        do {
+            curl_multi_exec($all, $running);
+            curl_multi_select($all, 0.005);
+        } while ($running > 0);
+
+        return array_map(static fn(\CurlHandle $request): array => [curl_getinfo($request, \CURLINFO_RESPONSE_CODE), (string) curl_multi_getcontent($request)], $requests);
+    }
+
     /** @return int the status */
     public function upload(string $uri, string $path, string $name, string $mediaType): int
     {
