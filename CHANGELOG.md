@@ -8,7 +8,7 @@ The first release.
 
 **To do**, for those who ran the store from a checkout before:
 
-1. Two doors on one machine without containers: give one of them a `HEALTH_ADDRESS` of its own, as with `METRICS_ADDRESS`. Otherwise the second does not start.
+1. Two doors on one machine without containers: give one of them a `HEALTH_ADDRESS` of its own, as with `METRICS_ADDRESS`. [Nothing refuses](docs/installing.md#starting) the same one twice, and then either of them answers.
 2. Move probes from `GET /health`, which waits for a free worker, to the [new addresses](docs/architecture.md#alive-and-ready).
 
 **New**

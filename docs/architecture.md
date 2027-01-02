@@ -248,7 +248,7 @@ RoadRunner shows numbers about every request in the format of Prometheus at `/me
   It needs about as much memory as a worker. RoadRunner starts it again 30 seconds after it died. When `storage_upkeep_measured_timestamp_seconds` is minutes old, those numbers are old too.
 - All doors and machines of a store show the same migrations and files, so take their `max`, and the `sum` of everything else.
 - Numbers begin at 0 when RoadRunner starts.
-- **Two doors on one machine, outside containers, need different addresses**: `METRICS_ADDRESS`, [`HEALTH_ADDRESS`](#alive-and-ready), and `RPC_ADDRESS`, `tcp://127.0.0.1:6001` by default, where workers hand their numbers over. Whoever reaches that one controls RoadRunner.
+- **Two doors on one machine, outside containers, need [different addresses](installing.md#starting)**: `METRICS_ADDRESS`, [`HEALTH_ADDRESS`](#alive-and-ready), and `RPC_ADDRESS`, `tcp://127.0.0.1:6001` by default, where workers hand their numbers over. Whoever reaches that one controls RoadRunner.
 
 A job for Prometheus:
 

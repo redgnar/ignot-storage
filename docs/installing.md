@@ -56,8 +56,9 @@ docker run --detach --restart unless-stopped --name storage-migrations --env-fil
 - **Ask each door for `GET /health` once.** `200` says that the application starts with its settings. RoadRunner alone cannot tell.
 - Everything runs as the user 10001, and writes to `/files` and `/tmp` only. A directory of the machine that is mounted there has to belong to that user.
 - **The probes** are [two addresses at another port](architecture.md#alive-and-ready): `/health?plugin=http` for restarting, `/ready?plugin=http` for sending requests. Whatever asks from outside the container needs `HEALTH_ADDRESS=0.0.0.0:2114`, in a network that only it reaches.
-- **Without containers**, both doors on one machine want the same ports. Give one of them another `METRICS_ADDRESS`, `HEALTH_ADDRESS` and `RPC_ADDRESS`, and start it with `rr serve -o http.address=127.0.0.1:8001`. With `APP_ENV=prod`, run `bin/console cache:clear` after every change of the code:
-  nothing notices it. The image has that behind it.
+- **Without containers, two doors on one machine need four different addresses**, and nothing says so when they have not: RoadRunner lets both listen at the same one, and each request goes to either. At the same port, **the public address would be answered by the management door** now and then.
+  So start one of them with another `METRICS_ADDRESS`, `HEALTH_ADDRESS` and `RPC_ADDRESS`, and with `rr serve -o http.address=127.0.0.1:8001`. `ss -ltn` has to show each address once.
+- Without the image, run `bin/console cache:clear` with `APP_ENV=prod` after every change of the code: nothing notices it.
 - **A system that runs containers has to be told**: two doors, one command that stays, the scheduled ones below, and two addresses for the health.
 
 ## Scheduling

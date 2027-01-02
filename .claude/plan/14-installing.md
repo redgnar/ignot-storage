@@ -131,6 +131,7 @@ A test holds the settings and commands on the page to those the code knows, as `
 - Its commands were run as they are written, with other ports and names. Bringing a copy back and erasing again was done once with a database of two erasable types, and each of `204`, `404` and both reasons for `409` came as the plan says.
 - **An access token that was ended early opens the store again after a copy is brought back.** The plan forgot it, and the page has a step for it. Profiles are those of the copy too.
 - The page does not name a command that gives the changes a mark, because there is none yet. It says to tell every follower to start again.
+- **Two servers at one address are not refused.** The plan only said that both doors would want the same ports. RoadRunner 3.5.1 lets both listen, on Linux and for the same user, and says nothing: with a public and a management door at port 8000, 12 of 20 requests were answered by the management door. The page and the changelog warn of it. Whether the store should refuse it is open.
 - No document named the versions of the databases. The page names those the tests run against, and a test compares them.
 
 **Releases**
