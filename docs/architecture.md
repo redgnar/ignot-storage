@@ -321,6 +321,7 @@ The service is started twice, each time with a port of its own, and the setting 
   - `network` believes everybody who reaches it, so only the network protects it;
   - `key` asks for the header `Application-Key`, and answers `401` without a known one. `APPLICATION_KEYS` holds the name of each application and the SHA-256 of its key:
     `billing:9f86d0…,archive:60303a…`. Make a key with `openssl rand -hex 32`, and its hash with `printf %s "$KEY" | sha256sum`. A key has to be random, because its hash is a fast one.
+    The name is also how the application signs: `Caller-Identity` and the `actor` of a token are `billing`, or begin with `billing/`.
 - **The service does not start with a setting it cannot use**: another door, a management door without `TRUSTED_CALLERS`, `key` without keys, or keys with `network`.
 - **Whoever upgrades from a version without doors has to set `DOOR=management` and `TRUSTED_CALLERS`.** Without the first the store answers `/health` and refuses every write, and without the second it does not start.
 - **Every route says which door it belongs to** in its `defaults`, and `DoorKeeper` is the only place that reads it. `DoorsTest` fails for a route that says nothing.

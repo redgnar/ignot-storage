@@ -80,7 +80,7 @@ The answer is `201`, and the only place where the token can be read:
 - **Whoever holds the token has what it stands for**, and can change none of it. Send it as `Authorization: Bearer …`, and never write it to a log or into an address.
 - **`values`** gives every parameter of the profile a value that the fields it is compared with can have. One that is missing, unknown or does not fit is a finding.
 - **A profile that no longer fits one of its types gets no tokens**, whatever the token is for: the finding is at `/profile`.
-- **`actor`** says who reads: 1 to 200 printable ASCII characters. The store does not check it.
+- **`actor`** says who reads: 1 to 200 printable ASCII characters. Where applications have keys, it is the name of the key, or begins with it and a `/`, as `Caller-Identity` does.
 - **`valid_for`** is a number of seconds: 900 unless it is given, and 86400 at most.
 - The store keeps only a hash of the token.
 

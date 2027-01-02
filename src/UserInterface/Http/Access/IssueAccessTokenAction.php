@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Access;
 
 use App\Application\Access\IssueAccessToken;
+use App\Application\Access\TrustedCaller;
 use App\Domain\Access\Document\AccessTokenRequestDocument;
 use App\UserInterface\Http\Door\Door;
 use App\UserInterface\Http\Objects\ObjectJson;
@@ -35,9 +36,9 @@ final readonly class IssueAccessTokenAction
     #[OA\Response(response: 415, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 422, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
-    public function __invoke(AccessTokenRequestDocument $request): JsonResponse
+    public function __invoke(AccessTokenRequestDocument $request, TrustedCaller $caller): JsonResponse
     {
-        $issued = ($this->issueAccessToken)($request);
+        $issued = ($this->issueAccessToken)($request, $caller);
 
         return new JsonResponse(
             ['token' => $issued->text->value, 'ends_at' => ObjectJson::moment($issued->endsAt)],

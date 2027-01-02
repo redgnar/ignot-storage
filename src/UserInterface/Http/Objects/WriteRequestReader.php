@@ -15,6 +15,7 @@ use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\ExpectedVersion;
 use App\Domain\Types\Field\MediaType;
+use App\UserInterface\Http\Door\DoorKeeper;
 use App\UserInterface\Http\Problem\RequestNotValid;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
@@ -23,6 +24,8 @@ use Symfony\Component\HttpFoundation\Request;
 final class WriteRequestReader
 {
     public const string CALLER = 'Caller-Identity';
+
+    public const string OF_THE_APPLICATION = 'With a key of its own, an application gives its name, or its name, a "/" and more.';
 
     public const string EXPECTED_REVISION = 'Expected-Revision';
 
@@ -79,7 +82,12 @@ final class WriteRequestReader
 
     public function caller(): ?CallerIdentity
     {
-        return $this->header(self::CALLER, static fn(?string $value): CallerIdentity => new CallerIdentity($value ?? ''));
+        return $this->header(self::CALLER, function (?string $value): CallerIdentity {
+            $identity = new CallerIdentity($value ?? '');
+            DoorKeeper::callerOf($this->request)->check($identity);
+
+            return $identity;
+        });
     }
 
     /** @return ExpectedRevision|null null when there is none, and when it is not valid */

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Access;
 
+use App\Application\Access\ApplicationName;
 use App\Application\Access\CheckAccessTokenRequest;
 use App\Application\Access\CheckProfile;
 use App\Application\Access\IssueAccessToken;
 use App\Application\Access\IssuedToken;
 use App\Application\Access\SavedProfile;
 use App\Application\Access\SaveProfile;
+use App\Application\Access\TrustedCaller;
 use App\Application\Types\GetType;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\Exception\AccessTokenRequestNotValid;
@@ -72,9 +74,9 @@ abstract class AccessTestCase extends TestCase
         return new SaveProfile(new CheckProfile($this->types), new ImmediateTransaction(), $this->profiles)(new ProfileName($name), new AccessDocuments()->profile($profile), $expected);
     }
 
-    protected function issue(string $request): IssuedToken
+    protected function issue(string $request, ?string $application = null): IssuedToken
     {
-        return new IssueAccessToken(new ImmediateTransaction(), $this->profiles, new CheckAccessTokenRequest(new GetType($this->types)), $this->tokens, $this->clock)(new AccessDocuments()->accessTokenRequest($request));
+        return new IssueAccessToken(new ImmediateTransaction(), $this->profiles, new CheckAccessTokenRequest(new GetType($this->types)), $this->tokens, $this->clock)(new AccessDocuments()->accessTokenRequest($request), new TrustedCaller($application === null ? null : new ApplicationName($application)));
     }
 
     /**

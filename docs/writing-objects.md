@@ -28,7 +28,7 @@ Caller-Identity: billing/anna
 
 - **The id is a UUID of version 7**, chosen by the caller.
 - **`Caller-Identity` is mandatory**: 1 to 200 printable ASCII characters that say who writes. The store
-  keeps who created an object and who changed it last, and does not check it.
+  keeps who created an object and who changed it last. With [`TRUSTED_CALLERS=network`](architecture.md#two-doors) it does not check it. With `key` it is the name of the key, or begins with it and a `/`, as `billing/anna` does; anything else is `400`.
 - `201` with a `Location` answers a new object, `204` one that existed. `Object-Revision` says which revision it is at.
 - **Sending the same content again changes nothing**, so a request that failed on the way can simply be
   repeated. Neither does the same content written differently: another order of members, `1.50` for

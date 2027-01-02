@@ -32,7 +32,7 @@ final readonly class WriteObjectAction
         name: WriteRequestReader::CALLER,
         in: 'header',
         required: true,
-        description: 'Who writes. It is kept with the object and not checked.',
+        description: 'Who writes. It is kept with the object. ' . WriteRequestReader::OF_THE_APPLICATION,
         schema: new OA\Schema(type: 'string', maxLength: CallerIdentity::MAX_LENGTH, minLength: 1),
     )]
     #[OA\Parameter(

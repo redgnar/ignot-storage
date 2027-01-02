@@ -22,7 +22,7 @@ final class TrustedCallersFactory
         };
     }
 
-    /** @return array<string, string> */
+    /** @return array<array-key, string> */
     private static function hashes(#[\SensitiveParameter] string $keys): array
     {
         $hashes = [];

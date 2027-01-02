@@ -366,7 +366,7 @@ paths:
         -
           name: Caller-Identity
           in: header
-          description: 'Who uploads. It is kept with the file and not checked.'
+          description: 'Who uploads. It is kept with the file. With a key of its own, an application gives its name, or its name, a "/" and more.'
           required: true
           schema:
             type: string
@@ -717,7 +717,7 @@ paths:
         -
           name: Caller-Identity
           in: header
-          description: 'Who writes. It is kept with the object and not checked.'
+          description: 'Who writes. It is kept with the object. With a key of its own, an application gives its name, or its name, a "/" and more.'
           required: true
           schema:
             type: string
@@ -816,7 +816,7 @@ paths:
         -
           name: Caller-Identity
           in: header
-          description: 'Who deletes. It is kept with the object and not checked.'
+          description: 'Who deletes. It is kept with the object. With a key of its own, an application gives its name, or its name, a "/" and more.'
           required: true
           schema:
             type: string
@@ -1287,7 +1287,7 @@ paths:
         -
           name: Caller-Identity
           in: header
-          description: 'Who restores. It is kept with the object and not checked.'
+          description: 'Who restores. It is kept with the object. With a key of its own, an application gives its name, or its name, a "/" and more.'
           required: true
           schema:
             type: string
@@ -1350,7 +1350,7 @@ paths:
         -
           name: Caller-Identity
           in: header
-          description: 'Who writes. It is kept with each object and not checked.'
+          description: 'Who writes. It is kept with each object. With a key of its own, an application gives its name, or its name, a "/" and more.'
           required: true
           schema:
             type: string

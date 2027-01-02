@@ -6,10 +6,12 @@ namespace App\UserInterface\Http\Door;
 
 use App\Application\Access\ApplicationKey;
 use App\Application\Access\Port\TrustedCallers;
+use App\Application\Access\TrustedCaller;
 use App\UserInterface\Http\HealthAction;
 use Baldinof\RoadRunnerBundle\Event\WorkerStartEvent;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
@@ -20,6 +22,8 @@ use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 final readonly class DoorKeeper
 {
     public const string KEY = 'Application-Key';
+
+    private const string CALLER = '_trusted_caller';
 
     /** @param \Closure(): TrustedCallers $callers a closure, because the public door needs no setting for them */
     public function __construct(
@@ -49,9 +53,14 @@ final readonly class DoorKeeper
 
         $key = $request->headers->get(self::KEY);
 
-        if (!($this->callers)()->trust($key === null ? null : new ApplicationKey($key))) {
-            throw new UnknownApplication();
-        }
+        $request->attributes->set(self::CALLER, ($this->callers)()->recognize($key === null ? null : new ApplicationKey($key)) ?? throw new UnknownApplication());
+    }
+
+    public static function callerOf(Request $request): TrustedCaller
+    {
+        $caller = $request->attributes->get(self::CALLER);
+
+        return $caller instanceof TrustedCaller ? $caller : throw new \LogicException('Nobody was asked who calls.');
     }
 
     #[AsEventListener(priority: 31)]

@@ -32,7 +32,7 @@ final readonly class UploadFileAction
         name: WriteRequestReader::CALLER,
         in: 'header',
         required: true,
-        description: 'Who uploads. It is kept with the file and not checked.',
+        description: 'Who uploads. It is kept with the file. ' . WriteRequestReader::OF_THE_APPLICATION,
         schema: new OA\Schema(type: 'string', maxLength: CallerIdentity::MAX_LENGTH, minLength: 1),
     )]
     #[OA\RequestBody(required: true, description: 'One file, with its name and media type.', content: new OA\MediaType(

@@ -90,6 +90,16 @@ final class AccessTokensTest extends AccessTestCase
         yield 'a list of files' => [self::forFile('contract', 'photos'), ['/only/file token.not_one_file "photos"']];
     }
 
+    public function testAnApplicationNamesAnActorOfItsOwn(): void
+    {
+        // GIVEN
+        $request = '{"profile":"auditor","actor":"archive/anna"}';
+
+        // THEN
+        self::assertRefused(['/actor token.foreign_actor "archive\\/anna"'], fn(): IssuedToken => $this->issue($request, 'billing'));
+        self::assertNotSame('', $this->issue($request, 'archive')->text->value);
+    }
+
     public function testAFindingSaysWhichFieldAValueIsComparedWith(): void
     {
         // WHEN

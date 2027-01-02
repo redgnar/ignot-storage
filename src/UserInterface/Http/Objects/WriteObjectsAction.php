@@ -28,7 +28,7 @@ final readonly class WriteObjectsAction
         name: WriteRequestReader::CALLER,
         in: 'header',
         required: true,
-        description: 'Who writes. It is kept with each object and not checked.',
+        description: 'Who writes. It is kept with each object. ' . WriteRequestReader::OF_THE_APPLICATION,
         schema: new OA\Schema(type: 'string', maxLength: CallerIdentity::MAX_LENGTH, minLength: 1),
     )]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/Writes'))]

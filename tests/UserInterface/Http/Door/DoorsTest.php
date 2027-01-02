@@ -169,6 +169,27 @@ final class DoorsTest extends WebTestCase
         }
     }
 
+    #[TestWith(['PUT', '/objects/order/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11'])]
+    #[TestWith(['DELETE', '/objects/order/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11'])]
+    #[TestWith(['POST', '/objects/order/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11/revisions/1/restore'])]
+    #[TestWith(['PUT', '/files/order/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11?field=scan', 'multipart/form-data'])]
+    #[TestWith(['POST', '/writes'])]
+    public function testAnApplicationCannotSignAsAnother(string $method, string $path, string $contentType = 'application/json'): void
+    {
+        // GIVEN
+        $client = self::at(['TRUSTED_CALLERS' => 'key', 'APPLICATION_KEYS' => 'billing:' . hash('sha256', 'right')]);
+        $answers = [];
+
+        // WHEN
+        foreach (['archive/anna', 'billing/anna'] as $identity) {
+            $answers[$identity] = (string) self::ask($client, $method, $path, ['HTTP_APPLICATION_KEY' => 'right', 'HTTP_CALLER_IDENTITY' => $identity, 'CONTENT_TYPE' => $contentType])->getContent();
+        }
+
+        // THEN
+        self::assertStringContainsString('"header":"Caller-Identity"', $answers['archive/anna']);
+        self::assertStringNotContainsString('"header":"Caller-Identity"', $answers['billing/anna']);
+    }
+
     /** @param array<mixed> $settings */
     private static function at(array $settings): KernelBrowser
     {

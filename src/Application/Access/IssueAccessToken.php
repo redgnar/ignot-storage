@@ -28,10 +28,10 @@ final readonly class IssueAccessToken
      * @throws AccessTokenRequestNotValid with everything that is wrong
      * @throws WriteInterrupted
      */
-    public function __invoke(AccessTokenRequestDocument $request): IssuedToken
+    public function __invoke(AccessTokenRequestDocument $request, TrustedCaller $caller): IssuedToken
     {
-        return $this->transaction->run(function () use ($request): IssuedToken {
-            $findings = ($this->check)($request, $this->profiles->hold($request->profile));
+        return $this->transaction->run(function () use ($request, $caller): IssuedToken {
+            $findings = ($this->check)($request, $caller, $this->profiles->hold($request->profile));
 
             if (!$findings->isEmpty()) {
                 throw new AccessTokenRequestNotValid($findings);

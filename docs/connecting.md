@@ -174,7 +174,7 @@ Authorization: Bearer {token of partner}
 
 The store checks the type, the references and the unique values. This is left to you:
 
-- **Who your users are and what they may change.** The store believes the `Caller-Identity` it gets, and every application that may use the management door may write everything.
+- **Who your users are and what they may change.** Of the `Caller-Identity` the store checks at most that it begins with the name of your [key](architecture.md#two-doors), and every application that may use the management door may write everything.
 - **Ids.** Make the id before the first attempt and keep it, so that a request can be sent again. If your own key is [`unique`](type-definition.md#unique-values), a second object with it is refused, and the refusal names the first.
 - **The whole content, every time.** A field you leave out is emptied, also one that somebody added and you do not know. So read the object with a profile that shows everything, change it, and send it back with [`Expected-Revision`](writing-objects.md#not-writing-over-somebody-elses-change).
 - **Rules between fields**, such as an end after a beginning.

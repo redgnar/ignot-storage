@@ -24,7 +24,7 @@ final readonly class CheckAccessTokenRequest
     public function __construct(private GetType $getType) {}
 
     /** @param Profile|null $profile the one it names, null when there is none */
-    public function __invoke(AccessTokenRequestDocument $request, ?Profile $profile): ErrorReport
+    public function __invoke(AccessTokenRequestDocument $request, TrustedCaller $caller, ?Profile $profile): ErrorReport
     {
         $findings = [];
 
@@ -32,6 +32,11 @@ final readonly class CheckAccessTokenRequest
             $findings[] = new MappingError(JsonPointer::fromSegments(['valid_for']), 'token.too_long_for_a_file', \sprintf('A token for one file is valid for at most %d seconds.', FileScope::MAX_LIFETIME), $request->validFor->seconds);
         }
 
+        try {
+            $caller->check($request->actor);
+        } catch (ValueNotValid $refusal) {
+            $findings[] = new MappingError(JsonPointer::fromSegments(['actor']), 'token.foreign_actor', $refusal->getMessage(), $request->actor->value);
+        }
         if ($profile === null) {
             $findings[] = new MappingError(JsonPointer::fromSegments(['profile']), 'token.unknown_profile', \sprintf('There is no profile "%s".', $request->profile->value), $request->profile->value);
 

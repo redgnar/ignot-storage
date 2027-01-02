@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Infrastructure\Access;
 
 use App\Application\Access\ApplicationKey;
+use App\Domain\Objects\CallerIdentity;
+use App\Domain\Types\Exception\ValueNotValid;
 use App\Infrastructure\Access\TrustedCallersFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class TrustedCallersFactoryTest extends TestCase
@@ -17,8 +20,8 @@ final class TrustedCallersFactoryTest extends TestCase
         $callers = TrustedCallersFactory::create('network', '');
 
         // THEN
-        self::assertTrue($callers->trust(null));
-        self::assertTrue($callers->trust(new ApplicationKey('anything')));
+        self::assertNotNull($callers->recognize(null));
+        self::assertNotNull($callers->recognize(new ApplicationKey('anything')));
     }
 
     public function testEveryApplicationHasAKeyOfItsOwn(): void
@@ -27,12 +30,49 @@ final class TrustedCallersFactoryTest extends TestCase
         $callers = TrustedCallersFactory::create('key', self::entry('billing', 'one') . ',' . self::entry('archive', 'two'));
 
         // THEN
-        self::assertTrue($callers->trust(new ApplicationKey('one')));
-        self::assertTrue($callers->trust(new ApplicationKey('two')));
-        self::assertFalse($callers->trust(new ApplicationKey('three')));
-        self::assertFalse($callers->trust(new ApplicationKey(hash('sha256', 'one'))));
-        self::assertFalse($callers->trust(new ApplicationKey('')));
-        self::assertFalse($callers->trust(null));
+        self::assertNotNull($callers->recognize(new ApplicationKey('one')));
+        self::assertNotNull($callers->recognize(new ApplicationKey('two')));
+        self::assertNull($callers->recognize(new ApplicationKey('three')));
+        self::assertNull($callers->recognize(new ApplicationKey(hash('sha256', 'one'))));
+        self::assertNull($callers->recognize(new ApplicationKey('')));
+        self::assertNull($callers->recognize(null));
+    }
+
+    #[TestWith(['one', 'billing', true])]
+    #[TestWith(['one', 'billing/anna', true])]
+    #[TestWith(['one', 'billing/', true])]
+    #[TestWith(['one', 'archive', false])]
+    #[TestWith(['one', 'archive/anna', false])]
+    #[TestWith(['one', 'billing2', false])]
+    #[TestWith(['one', 'Billing/anna', false])]
+    #[TestWith(['one', 'anna/billing/', false])]
+    #[TestWith(['two', '17', true])]
+    #[TestWith(['two', 'billing', false])]
+    public function testAnApplicationSignsWithItsOwnName(string $key, string $identity, bool $isItsOwn): void
+    {
+        // GIVEN
+        $caller = TrustedCallersFactory::create('key', self::entry('billing', 'one') . ',' . self::entry('17', 'two'))->recognize(new ApplicationKey($key));
+        self::assertNotNull($caller);
+
+        // WHEN
+        try {
+            $caller->check(new CallerIdentity($identity));
+            $accepted = true;
+        } catch (ValueNotValid) {
+            $accepted = false;
+        }
+
+        // THEN
+        self::assertSame($isItsOwn, $accepted);
+    }
+
+    public function testWhereOnlyTheNetworkIsAskedNobodyHasAName(): void
+    {
+        // THEN
+        $this->expectNotToPerformAssertions();
+
+        // WHEN
+        TrustedCallersFactory::create('network', '')->recognize(null)?->check(new CallerIdentity('anybody'));
     }
 
     #[DataProvider('unusable')]
