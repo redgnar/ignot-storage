@@ -299,8 +299,8 @@ Outlines, not commitments. Each gets a plan of its own when it starts.
 | 3. References ([plan](02-references.md)) | references, sub-objects, dependent objects, deletion, who points at an object, `select`, files | files get a plan of their own |
 | 4. Profiles ([plan](06-access-profiles.md)), **built** | row filters, hidden and masked fields, rules by classification, access tokens and two doors | — |
 | 5. Type evolution ([plan](08-type-changes.md)), **built** | changes in place, migrations, dry run, cutover, drift check | — |
-| 6. Extensions ([plan](09-extensions.md)) | unique values, many writes at once, fuller restoring, search by a part of a text; [others wished for](#wished-for-by-the-owner) | — |
-| 7. Diagnostics ([plan](10-diagnostics.md)) | metrics, the shapes of slow lists, a command that says what to improve | — |
+| 6. Extensions ([plan](09-extensions.md)), **built** | unique values, many writes at once, fuller restoring, search by a part of a text; [others wished for](#wished-for-by-the-owner) | — |
+| 7. Diagnostics ([plan](10-diagnostics.md)), **built** | metrics, the shapes of slow lists, a command that says what to improve | — |
 
 **Reading needs an access token since stage 4.** Whoever reaches the management door writes everything, so it is not exposed beyond trusted callers.
 
@@ -311,10 +311,10 @@ Outlines, not commitments. Each gets a plan of its own when it starts.
   - The address of the object itself can answer `304` as long as its version is the one the caller has. An answer with opened references also depends on their versions.
   - An answer also depends on the profile and its values, so it may be shared only among tokens that have both in common.
 
-Candidates that the reviews of stage 5 left, none of them chosen:
+Candidates that the reviews of stage 5 left:
 
-- **Bringing a deleted object back with corrected content.** When its last revision does not fit the type any more, it cannot be restored, and a write is answered `410`.
-- **A version condition for types and profiles**, as `Expected-Revision` is one for objects: a `PUT` of an old copy undoes what somebody else changed.
+- **Bringing a deleted object back with corrected content.** Built in stage 6, as `PUT …?restore=true`. When its last revision does not fit the type any more, it could not be restored, and a write was answered `410`.
+- **A version condition for types and profiles**, as `Expected-Revision` is one for objects: a `PUT` of an old copy undoes what somebody else changed. Not chosen.
 
 ## Deliberately left out of stage 1
 
@@ -324,4 +324,4 @@ Candidates that the reviews of stage 5 left, none of them chosen:
 
 ## Before the first release
 
-- **A release of `ingot`** to require instead of `dev-main`.
+- **A release of `ingot`** to require instead of `dev-main`. Done: `^0.2.1` is required.

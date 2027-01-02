@@ -155,6 +155,9 @@ An arrow points from a table to the one it references. The example type is an or
 | `profiles` | an access profile: its description, and the document with its parameters and its rules for each type | `name` |
 | `access_tokens` | the SHA-256 of a token, the profile it stands for, the values given to it, who reads, the one file it may be for, when it ends | `hash` |
 | `migration_jobs` | a migration of a type: what was asked for, its state, how many objects are copied, do not pass or lost a value, the last object it looked at, why it is blocked | `id` |
+| `list_shapes` | what the lists of a type compare and sort by, without the values: how often, and how long it took | `(type_id, major, hash)` |
+| `list_counts` | since when the lists of a type are counted and timed, and when a rare shape was last left out | `(type_id, major)` |
+| `command_runs` | when each command that has to run regularly ran last, and whether it failed | `command` |
 
 ### Tables of a type
 
@@ -166,6 +169,9 @@ One set per type, kept when the version of the type changes:
 | `data_<type>_changes` | the change number, increasing within the type, with the operation, the object and the revision it got; for an `audited` type also who made it and which fields it changed | `seq` |
 | `data_<type>_revisions` | the full object document as JSON, type version, who and when | `(object_id, rev)` |
 | `data_<type>_rejected` | objects rejected by the transformation of the last migration, with what is wrong with them | `object_id` |
+| `data_<type>_deletions` | what a deletion did to the object: which deletion it was, the revision it made, and the object it went with | `(object_id, rev, deletion_id)` |
+| `data_<type>_migrated` | what a migration made of the content of a revision, when the object was changed afterwards; only for a `versioned` type that was migrated | `(object_id, rev)` |
+| `data_<type>_owners` | what a deleted object depended on, when the active version has no field for it; only for a type that was migrated | `object_id` |
 
 ### Tables of a version
 
