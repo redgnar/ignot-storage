@@ -18,69 +18,6 @@ final readonly class StoreClient
         private HttpClientInterface $http,
     ) {}
 
-    /** Can be repeated with the same definition, or with one that differs only in its lookups. */
-    public function define(string $definition): void
-    {
-        if ($this->isDefinedAs($definition)) {
-            return;
-        }
-
-        $type = json_decode($definition, true, flags: \JSON_THROW_ON_ERROR);
-        \assert(\is_array($type) && \is_string($type['name'] ?? null));
-        $path = \sprintf('/types/%s/lookups', $type['name']);
-        // A type with many objects gets an index first, which takes a while.
-        $response = $this->http->request('PUT', $path, ['body' => json_encode(['lookups' => $type['lookups'] ?? []], \JSON_THROW_ON_ERROR), 'timeout' => 600]);
-
-        if ($response->getStatusCode() !== 204) {
-            throw new StoreRefused('PUT ' . $path, $response->getStatusCode(), $response->getContent(false));
-        }
-
-        $this->post($definition, [201]);
-    }
-
-    /** Whether a type is there with exactly this definition. One that is not there at all is defined. */
-    public function isDefinedAs(string $definition): bool
-    {
-        return $this->post($definition, [201, 409]) === 201;
-    }
-
-    /**
-     * Without writing any object again: a change that needs that is refused.
-     *
-     * @return list<string> the profiles that would need to be looked at
-     */
-    public function change(string $name, string $definition): array
-    {
-        // A type with many objects gets an index first, which takes a while.
-        $response = $this->http->request('PUT', '/types/' . $name, ['body' => $definition, 'timeout' => 600]);
-
-        return match ($response->getStatusCode()) {
-            204 => [],
-            200 => array_map(static fn(Answer $one): string => $one->text('name'), Answer::read(json_decode($response->getContent(), true, flags: \JSON_THROW_ON_ERROR))->list('profiles')),
-            default => throw new StoreRefused('PUT /types/' . $name, $response->getStatusCode(), $response->getContent(false)),
-        };
-    }
-
-    /** Replaces the one that is there. */
-    public function saveProfile(string $name, string $profile): void
-    {
-        $response = $this->http->request('PUT', '/profiles/' . $name, ['body' => $profile]);
-
-        if (!\in_array($response->getStatusCode(), [201, 204], true)) {
-            throw new StoreRefused('PUT /profiles/' . $name, $response->getStatusCode(), $response->getContent(false));
-        }
-    }
-
-    /** @param list<int> $expected */
-    private function post(string $definition, array $expected): int
-    {
-        $response = $this->http->request('POST', '/types', ['body' => $definition]);
-
-        return \in_array($response->getStatusCode(), $expected, true)
-            ? $response->getStatusCode()
-            : throw new StoreRefused('POST /types', $response->getStatusCode(), $response->getContent(false));
-    }
-
     /** Never changes an object that is already there. */
     public function create(Batch $batch, Caller $caller): Filled
     {

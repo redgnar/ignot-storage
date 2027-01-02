@@ -8,12 +8,12 @@ make install                       # once; all of them in the root of the reposi
 make example                       # pages on http://localhost:8002, and their store on http://localhost:8001 with 2000 counterparties
 make example COUNTERPARTIES=200    # a smaller register
 make example LARGEST=2500          # one counterparty with so many more contracts
-make example-change DRY_RUN=1      # what would become of the contracts when their type is changed
+make example-change DRY_RUN=1      # what would be done to the type of the contracts
 make example-change                # change it, while the pages are used
-make example-clean                 # start over, for example after a change in types/ of more than the lookups
+make example-clean                 # start over, for example after a change in definitions/ that needs a migration
 ```
 
-`make example` and the commands it runs can be repeated: what is already in the store is left as it is.
+`make example` can be repeated: what is already in the store is left as it is.
 
 A counterparty with their addresses and the names of who looks after them. Reading needs a token of the store:
 
@@ -26,13 +26,13 @@ curl -G http://localhost:8001/objects/counterparty -H "Authorization: Bearer $TO
 
 ## Who sees what
 
-There is no login, and the pages are served to this machine only. Whoever opens them chooses an employee and one of three [profiles](profiles) first. Nothing proves either choice.
+There is no login, and the pages are served to this machine only. Whoever opens them chooses an employee and one of three [profiles](definitions/profiles) first. Nothing proves either choice.
 
 | Profile | What is seen | Forms |
 |---|---|---|
-| [`register_reader`](profiles/register_reader.json) | the whole register | yes |
-| [`unit_staff`](profiles/unit_staff.json) | the employees, counterparties and contracts of the employee's own unit. An e-mail address, a birth date, a phone number and a tax number are masked, and relations are hidden | no |
-| [`auditor`](profiles/auditor.json) | the contracts of every unit with their terms and issues, and of a counterparty or an employee nothing that is personal | no |
+| [`register_reader`](definitions/profiles/register_reader.json) | the whole register | yes |
+| [`unit_staff`](definitions/profiles/unit_staff.json) | the employees, counterparties and contracts of the employee's own unit. An e-mail address, a birth date, a phone number and a tax number are masked, and relations are hidden | no |
+| [`auditor`](definitions/profiles/auditor.json) | the contracts of every unit with their terms and issues, and of a counterparty or an employee nothing that is personal | no |
 
 - **The pages ask for a token for each employee**, and look up the unit for it themselves. It is kept in their cache until shortly before it ends, and replaced when the store does not take it any more.
 - **What can be asked for is read from the definitions**, because the store gives each profile its own: a page leaves out a column, a filter or a list that is not in them.
@@ -67,14 +67,13 @@ Whoever changes something becomes the `Caller-Identity`. Writes need no token.
 
 ## A type that changes
 
-Its two changes are in [`changes/`](changes), as they are sent to the store. `make example-change` makes them one after the other.
+[`change/`](change) holds the files a merge request would change: the [type as it is in the end](change/types/contract.json) and what leads there. `make example-change` puts them over those of `definitions/`, and has the [command of the store](../../docs/definitions.md#doing-it) do the rest.
 
-| Change | Kind | What it does |
+| File in `change/migrations/contract/` | Kind | What it does |
 |---|---|---|
-| [`01-contract-signed_on.json`](changes/01-contract-signed_on.json) | in place | a contract gets the day it was signed, which can be left empty |
-| [`02-contract-runs_until.json`](changes/02-contract-runs_until.json) | a migration | `ends_on` becomes `runs_until`, because a contract that is renewed does not end. `payment.frequency` is a number, `payment.times_a_year` |
+| [`01-signed_on.json`](change/migrations/contract/01-signed_on.json) | in place | a contract gets the day it was signed, which can be left empty |
+| [`02-runs_until.json`](change/migrations/contract/02-runs_until.json) | a migration | `ends_on` becomes `runs_until`, because a contract that is renewed does not end. `payment.frequency` is a number, `payment.times_a_year` |
 
-- **The command tries a migration first** and says what the store says. It starts nothing when an object would not pass, or when a profile would open nothing of the type any more.
 - **Another program does the work**: `app:migrations:run` of the store, which `make example` starts with it.
 - **The pages work before, during and after.** `ContractShape` knows both names of a field, and the definition says which one there is. What was asked for between the two is asked for once more.
 - **While contracts are migrated they can be read, and nothing of them can be saved.** A form says so when it is opened, and keeps what was typed when it is sent.
@@ -84,7 +83,7 @@ Its two changes are in [`changes/`](changes), as they are sent to the store. `ma
 
 ## The types
 
-They are in [`types/`](types), one file for each, numbered so that a type comes after those it points at.
+They are in [`definitions/types/`](definitions/types), one file for each, beside the profiles: a [directory the store takes](../../docs/definitions.md), which finds the order itself.
 
 - **Units** and **categories of contracts** are trees: each points at the one above it.
 - **What only one sort of contract says has a type of its own**, `lease_terms` and `supply_terms`, deleted with its contract. Another sort is another file.

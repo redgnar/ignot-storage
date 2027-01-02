@@ -232,7 +232,7 @@ final class ProfilesTest extends TestCase
     {
         $names = static fn(array $fields): array => array_map(static fn(mixed $field): mixed => \is_array($field) ? [$field['name'] ?? null, $field['masked'] ?? false, array_column((array) ($field['fields'] ?? ((array) ($field['of'] ?? []))['fields'] ?? []), 'name')] : null, $fields);
 
-        $files = glob(\dirname(__DIR__) . '/types/*.json');
+        $files = glob(\dirname(__DIR__) . '/definitions/types/*.json');
         self::assertIsArray($files);
         self::assertCount(9, $files);
 

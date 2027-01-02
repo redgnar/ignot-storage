@@ -54,17 +54,12 @@ final class ChangedTypeTest extends TestCase
 
     public function testADryRunChangesNothing(): void
     {
-        // GIVEN
-        $definition = (string) file_get_contents(\dirname(__DIR__) . '/types/06-contract.json');
-
         // WHEN
-        $said = RunningStore::command(['command' => 'register:change', '--dry-run' => true]);
+        $said = self::$store->apply('change', '--check', 1);
 
         // THEN
-        self::assertSame(201, HttpClient::create()->request('POST', RunningStore::URL . '/types', ['headers' => ['Content-Type' => 'application/json'], 'body' => $definition])->getStatusCode(), 'It is the same as before.');
-        self::assertStringContainsString('It would be made in place, at once.', $said);
-        self::assertMatchesRegularExpression('/Of all \d+ objects, 0 would not pass/', $said);
-        self::assertStringContainsString('Nothing is started.', $said);
+        self::$store->apply('definitions', '--check');
+        self::assertStringContainsString('the field "ends_on" becomes "runs_until"', $said);
     }
 
     #[Depends('testADryRunChangesNothing')]
@@ -76,7 +71,7 @@ final class ChangedTypeTest extends TestCase
         self::assertCount(0, $browser->getCrawler()->filter('input[name="object[signed_on]"]'));
 
         // WHEN
-        $changed = HttpClient::create()->request('PUT', RunningStore::URL . '/types/contract', ['json' => json_decode((string) file_get_contents(\dirname(__DIR__) . '/changes/01-contract-signed_on.json'), true, flags: \JSON_THROW_ON_ERROR)]);
+        $changed = HttpClient::create()->request('PUT', RunningStore::URL . '/types/contract', ['json' => json_decode((string) file_get_contents(\dirname(__DIR__) . '/change/migrations/contract/01-signed_on.json'), true, flags: \JSON_THROW_ON_ERROR)]);
 
         // THEN
         self::assertSame(200, $changed->getStatusCode());
@@ -93,7 +88,7 @@ final class ChangedTypeTest extends TestCase
         // GIVEN
         $browser = self::browser();
         $browser->request('GET', self::path(0) . '/edit');
-        $migration = json_decode((string) file_get_contents(\dirname(__DIR__) . '/changes/02-contract-runs_until.json'), true, flags: \JSON_THROW_ON_ERROR);
+        $migration = json_decode((string) file_get_contents(\dirname(__DIR__) . '/change/migrations/contract/02-runs_until.json'), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($migration);
 
         // WHEN
@@ -127,14 +122,13 @@ final class ChangedTypeTest extends TestCase
         $run = self::$store->runMigrations();
 
         // WHEN
-        $said = RunningStore::command(['command' => 'register:change']);
+        $said = self::$store->apply('change', '--yes');
 
         // THEN
-        self::assertStringContainsString('It is made already.', $said);
-        self::assertMatchesRegularExpression('/switched, 100 % of \d+ objects/', $said);
+        self::assertStringContainsString('now: wait for the migration of the type contract', $said);
         self::assertSame(0, $run->wait());
         self::assertEverybodyReads();
-        self::assertStringNotContainsString('switched', RunningStore::command(['command' => 'register:change']));
+        self::$store->apply('change', '--check');
     }
 
     #[Depends('testTheCommandWaitsForTheEnd')]
@@ -222,11 +216,9 @@ final class ChangedTypeTest extends TestCase
     public function testTheRegisterCanGrowAfterwards(): void
     {
         // WHEN
-        $types = RunningStore::command(['command' => 'register:types']);
         $objects = RunningStore::command(['command' => 'register:generate', '--counterparties' => '130']);
 
         // THEN
-        self::assertStringContainsString('9 types are defined', $types);
         self::assertMatchesRegularExpression('/\d+ objects are there/', $objects);
         $contracts = [];
 

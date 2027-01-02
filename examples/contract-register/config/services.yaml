@@ -5,10 +5,6 @@ services:
     _defaults:
         autowire: true
         autoconfigure: true
-        bind:
-            string $typesDirectory: '%kernel.project_dir%/types'
-            string $changesDirectory: '%kernel.project_dir%/changes'
-            string $profilesDirectory: '%kernel.project_dir%/profiles'
 
     ContractRegister\Command\:
         resource: ../src/Command/

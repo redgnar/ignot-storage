@@ -737,7 +737,7 @@ final class WorkingTest extends TestCase
     {
         $old = self::$access->token();
         self::assertSame(204, self::store('DELETE', '/profiles/' . ReadingProfile::Everything->value)->getStatusCode());
-        $profile = json_decode((string) file_get_contents(\dirname(__DIR__) . '/profiles/' . ReadingProfile::Everything->value . '.json'), true, flags: \JSON_THROW_ON_ERROR);
+        $profile = json_decode((string) file_get_contents(\dirname(__DIR__) . '/definitions/profiles/' . ReadingProfile::Everything->value . '.json'), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($profile);
         /** @var array<string, mixed> $profile */
         self::assertSame(201, self::store('PUT', '/profiles/' . ReadingProfile::Everything->value, $profile)->getStatusCode());

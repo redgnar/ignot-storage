@@ -59,14 +59,26 @@ final readonly class RunningStore
         return $run;
     }
 
+    /**
+     * With the command of the store.
+     *
+     * @return string what it says
+     */
+    public function apply(string $directory, string $option, int $status = 0): string
+    {
+        $run = new Process(['bin/console', 'app:definitions:apply', \dirname(__DIR__) . '/' . $directory, '--store=' . self::URL, $option], \dirname(__DIR__, 3), ['SHELL_VERBOSITY' => '0'] + $this->environment, timeout: 100);
+        Assert::assertSame($status, $run->run(), $run->getOutput() . $run->getErrorOutput());
+
+        return $run->getOutput();
+    }
+
     /** With the made-up register. */
     public static function filled(): self
     {
         $_SERVER['STORE_URL'] = self::URL;
         $store = new self();
-        foreach ([['command' => 'register:types'], ['command' => 'register:profiles'], ['command' => 'register:generate', '--counterparties' => (string) self::COUNTERPARTIES]] as $command) {
-            self::command($command);
-        }
+        $store->apply('definitions', '--yes');
+        self::command(['command' => 'register:generate', '--counterparties' => (string) self::COUNTERPARTIES]);
 
         return $store;
     }

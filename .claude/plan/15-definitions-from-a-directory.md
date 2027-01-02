@@ -195,3 +195,9 @@ Block 3 needs them, and plan 13 was not approved yet. Built here: `Expected-Vers
 - **A file that leads to the same with other steps gets the steps of the store.** A field that is renamed keeps its values, and one that is removed and added does not, though the definition is the same in the end. Its lookups stay.
 - **Each type in `GET /definitions` has the definition each migration started from**, because the request alone does not say it, and `is_migrating`.
 - Shown on all three databases: a store two migrations behind ends with the same definitions, versions and objects as the one that was exported, and that one has nothing to do.
+
+### Block 6
+
+- **The example has two directories**: `definitions/` is the register, and `change/` what a merge request would add to it. With the change in one directory a new store would start from the end, and there would be nothing to show while the pages are used.
+- **`make example` keeps a change that was made**, because it takes the directory with its files again. Without them the store would be behind its own past, which is a finding.
+- The example speaks to the store only about objects now, and asks whether a type is being migrated.

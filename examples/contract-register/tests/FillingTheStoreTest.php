@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace ContractRegister\Tests;
 
-use ContractRegister\Kernel;
 use ContractRegister\Register\GeneratedRegister;
 use ContractRegister\Store\ObjectType;
 use ContractRegister\Store\ReadingProfile;
 use PHPUnit\Framework\TestCase;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
-use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
@@ -44,9 +41,8 @@ final class FillingTheStoreTest extends TestCase
         }
 
         // WHEN
-        self::command('register:types');
-        self::command('register:profiles');
-        $first = self::command('register:generate');
+        $this->store->apply('definitions', '--yes');
+        $first = self::generate();
 
         // THEN
         self::assertStringContainsString(\sprintf('%d objects are there as they were made up, 0 were left', $all), $first);
@@ -58,8 +54,8 @@ final class FillingTheStoreTest extends TestCase
         self::assertSame(204, $this->request('DELETE', $deleted)->getStatusCode());
 
         // WHEN
-        self::command('register:types');
-        $second = self::command('register:generate');
+        $this->store->apply('definitions', '--check');
+        $second = self::generate();
 
         // THEN
         self::assertMatchesRegularExpression('/, [2-5] were left/', $second);
@@ -126,14 +122,8 @@ final class FillingTheStoreTest extends TestCase
         return $response;
     }
 
-    private static function command(string $command): string
+    private static function generate(): string
     {
-        $application = new Application(new Kernel('test', true));
-        $application->setAutoExit(false);
-        $tester = new ApplicationTester($application);
-        $status = $tester->run(['command' => $command] + ($command === 'register:generate' ? ['--counterparties' => (string) self::COUNTERPARTIES] : []));
-        self::assertSame(0, $status, $tester->getDisplay());
-
-        return $tester->getDisplay();
+        return RunningStore::command(['command' => 'register:generate', '--counterparties' => (string) self::COUNTERPARTIES]);
     }
 }

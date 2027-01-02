@@ -13,6 +13,9 @@ SUITE             := conformance
 
 EXAMPLE           := docker compose run --rm --no-deps -T -w /app/examples/contract-register php
 EXAMPLE_STORE     := docker compose run --rm --no-deps -T example-store
+EXAMPLE_APPLY     := $(EXAMPLE_STORE) bin/console app:definitions:apply --store=http://example-store:8000 examples/contract-register/var
+# Once its files are there, make example keeps the change.
+EXAMPLE_CHANGED   := $(if $(DRY_RUN),trial,definitions)
 COUNTERPARTIES    ?= 2000
 LARGEST           ?= 0
 FROM              ?= 0
@@ -108,15 +111,16 @@ example: databases ## A store of its own with a made-up register, and pages to l
 	$(EXAMPLE_STORE) bin/console cache:clear
 	$(EXAMPLE_STORE) bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 	docker compose up -d --wait --force-recreate --no-deps example-store example-migrations
-	$(EXAMPLE) bin/console register:types
-	$(EXAMPLE) bin/console register:profiles
+	$(EXAMPLE) sh -c 'mkdir -p var/definitions && cp -R definitions/. $$([ ! -d var/definitions/migrations ] || echo change/.) var/definitions'
+	$(EXAMPLE_APPLY)/definitions --yes
 	$(EXAMPLE) bin/console register:generate --counterparties=$(COUNTERPARTIES) --largest=$(LARGEST)
 	$(EXAMPLE) env APP_ENV=prod bin/console cache:clear
 	docker compose up -d --force-recreate --no-deps example
 	@echo 'The pages are on http://localhost:$(or $(EXAMPLE_PORT),8002)'
 
 example-change: ## Change the type of the contracts while the pages are used: make example-change [DRY_RUN=1]
-	$(EXAMPLE) bin/console register:change $(if $(DRY_RUN),--dry-run)
+	$(EXAMPLE) sh -c 'mkdir -p var/$(EXAMPLE_CHANGED) && cp -R definitions/. change/. var/$(EXAMPLE_CHANGED)'
+	$(EXAMPLE_APPLY)/$(EXAMPLE_CHANGED) $(if $(DRY_RUN),--check || [ $$? -eq 1 ],--yes --with-migrations)
 
 example-more: ## More of the register, while the pages are used: make example-more FROM=2000 COUNTERPARTIES=4000
 	$(EXAMPLE) bin/console register:generate --counterparties=$(COUNTERPARTIES) --largest=$(LARGEST) --from=$(FROM)
@@ -124,6 +128,7 @@ example-more: ## More of the register, while the pages are used: make example-mo
 example-clean: databases ## Stop the example and its store, and drop its database
 	docker compose rm --stop --force example example-migrations example-store
 	docker compose exec -T postgresql dropdb -U app --if-exists contract_register
+	$(EXAMPLE) rm -rf var/definitions var/trial
 
 example-check: ## Every check of the example, against a store it starts itself
 	$(EXAMPLE) composer validate --strict

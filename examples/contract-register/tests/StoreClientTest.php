@@ -117,33 +117,6 @@ final class StoreClientTest extends TestCase
         $store->create(self::batch(), new Caller('test'));
     }
 
-    public function testATypeThatDiffersOnlyInItsLookupsGetsThem(): void
-    {
-        // GIVEN
-        $put = new MockResponse('', ['http_code' => 204]);
-        $store = self::store(new MockResponse('', ['http_code' => 409]), $put, new MockResponse('', ['http_code' => 201]));
-
-        // WHEN
-        $store->define('{"name": "contract", "lookups": [{"equal": ["a", "b"]}]}');
-
-        // THEN
-        self::assertSame(['PUT', 'http://store/types/contract/lookups', '{"lookups":[{"equal":["a","b"]}]}'], [$put->getRequestMethod(), $put->getRequestUrl(), $put->getRequestOptions()['body']]);
-    }
-
-    #[TestWith([422, 'PUT /types/contract/lookups', 422])]
-    #[TestWith([204, 'POST /types', 409])]
-    public function testATypeThatDiffersInMoreIsRefused(int $answerToThePut, string $request, int $status): void
-    {
-        // GIVEN
-        $store = self::store(new MockResponse('', ['http_code' => 409]), new MockResponse('', ['http_code' => $answerToThePut]), new MockResponse('', ['http_code' => 409]));
-
-        // THEN
-        $this->expectExceptionObject(new StoreRefused($request, $status, ''));
-
-        // WHEN
-        $store->define('{"name": "contract"}');
-    }
-
     private static function store(MockResponse ...$answers): StoreClient
     {
         return new StoreClient(new MockHttpClient($answers, 'http://store'));

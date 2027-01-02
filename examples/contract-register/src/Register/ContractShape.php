@@ -6,7 +6,7 @@ namespace ContractRegister\Register;
 
 use ContractRegister\Store\ShownType;
 
-/** What a contract calls its fields: the changes in changes/ are made while people work. */
+/** What a contract calls its fields: the change in change/ is made while people work. */
 enum ContractShape
 {
     case Former;
