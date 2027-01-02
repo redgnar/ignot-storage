@@ -51,6 +51,11 @@ final readonly class ComponentsDescriber implements DescriberInterface
         return ['type' => 'object', 'additionalProperties' => false, 'properties' => [
             'types' => ['type' => 'object', 'description' => 'By name, each as it is sent to define the type. Without "lookups", the type keeps those it has.', 'additionalProperties' => ['$ref' => '#/components/schemas/TypeDefinition']],
             'profiles' => ['type' => 'object', 'description' => 'By name, each as it is sent to save the profile.', 'additionalProperties' => ['$ref' => '#/components/schemas/ProfileDocument']],
+            'migrations' => [
+                'type' => 'object',
+                'description' => 'By type, and then by names that begin with a number. Each is a migration as it is sent, or the definition that the next one starts from.',
+                'additionalProperties' => ['type' => 'object', 'additionalProperties' => ['oneOf' => [['$ref' => '#/components/schemas/Migration'], ['$ref' => '#/components/schemas/TypeDefinition']]]],
+            ],
         ]];
     }
 
@@ -61,15 +66,25 @@ final readonly class ComponentsDescriber implements DescriberInterface
         $step = static fn(string $do, string $what, array $properties, string $description): array => [
             'type' => 'object',
             'description' => $description,
-            'required' => ['do', $what, ...array_values(array_diff(array_keys($properties), ['definition']))],
+            'required' => ['do', $what, ...array_values(array_diff(array_keys($properties), ['definition', 'migration', ...$do === 'change' ? ['with'] : []]))],
             'properties' => ['do' => ['type' => 'string', 'enum' => [$do]], $what => ['type' => 'string']] + $properties,
         ];
+        $profiles = ['description' => 'Those the store has now that open nothing of the type afterwards, or show more.'] + $names;
         $definition = ['definition' => ['$ref' => '#/components/schemas/TypeDefinition']];
 
         return ['type' => 'object', 'required' => ['steps', 'lookups', 'only_in_the_store', 'findings'], 'properties' => [
             'steps' => ['type' => 'array', 'description' => 'In their order. A "definition" is there when it is to be sent instead of the one in the document.', 'items' => ['oneOf' => [
                 $step('define', 'type', $definition, 'POST /types'),
-                $step('change', 'type', ['version' => ['type' => 'string', 'description' => 'The one that is changed.'], 'differences' => $names, 'profiles' => ['description' => 'Those the store has now that open nothing of the type afterwards, or show more.'] + $names] + $definition, 'PUT /types/{name}'),
+                $step('change', 'type', ['version' => ['type' => 'string', 'description' => 'The one that is changed.'], 'differences' => $names, 'profiles' => $profiles, 'with' => ['type' => 'string', 'description' => 'The file of "migrations" it is, when it is not that of the type.']] + $definition, 'PUT /types/{name}'),
+                $step('migrate', 'type', [
+                    'version' => ['type' => 'string', 'description' => 'The one that is migrated.'],
+                    'with' => ['type' => ['string', 'null'], 'description' => 'The file it is, null when the definition alone says everything.'],
+                    'differences' => $names,
+                    'profiles' => $profiles,
+                    'can_be_tried' => ['type' => 'boolean', 'description' => 'Whether a dry run is possible now, before the other steps.'],
+                    'migration' => ['$ref' => '#/components/schemas/Migration'],
+                ], 'POST /types/{name}/migrations. A "migration" is there when it is to be sent instead of the file.'),
+                $step('wait', 'type', ['version' => ['type' => 'string', 'description' => 'The one that is migrated.'], 'id' => ['type' => 'string', 'format' => 'uuid', 'description' => 'The migration that runs already.']], 'GET /types/{name}/migrations/{id}'),
                 $step('save', 'profile', ['revision' => ['type' => 'integer', 'description' => 'The one that is replaced, 0 when there is none.']], 'PUT /profiles/{name}'),
             ]]],
             'lookups' => ['type' => 'object', 'description' => 'Types whose documents have no "lookups".', 'required' => ['kept', 'lost'], 'properties' => ['kept' => ['description' => 'They keep those of the store.'] + $names, 'lost' => ['description' => 'Some of the store do not go with the fields any more.'] + $names]],

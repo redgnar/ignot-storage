@@ -7,6 +7,8 @@ namespace App\Tests\Conformance;
 use App\Application\Definitions\Apply\ApplyPlan;
 use App\Application\Definitions\Apply\PlanDirectory;
 use App\Application\Definitions\Apply\ProfileToSave;
+use App\Application\Definitions\Apply\RunningMigration;
+use App\Application\Definitions\Apply\StepToDo;
 use App\Application\Definitions\Apply\TypeToChange;
 use App\Application\Definitions\DirectoryPath;
 use App\Application\Definitions\Exception\StoreHasChanged;
@@ -103,7 +105,7 @@ final class DefinitionsTest extends ObjectsConformanceTestCase
             $this->forget();
             $this->alsoDefined(new TypeName('unit'));
             $this->alsoDefined(new TypeName('contract'));
-            $this->applyOnly($done);
+            $this->applyUntil($done);
 
             // WHEN
             $before = $this->execute('app:definitions:apply', '--check')[0];
@@ -147,7 +149,7 @@ final class DefinitionsTest extends ObjectsConformanceTestCase
         // WHEN
         foreach ($plan->steps as $step) {
             try {
-                $step->doIn(new HttpRemoteStores('')->at($address));
+                iterator_to_array($step->doIn(new HttpRemoteStores('')->at($address)), false);
             } catch (StoreHasChanged) {
                 $refused[] = $step::class;
             }
@@ -156,6 +158,64 @@ final class DefinitionsTest extends ObjectsConformanceTestCase
         // THEN
         self::assertSame([TypeToChange::class, ProfileToSave::class], $refused);
         self::assertSame($stored, $this->server->answer('GET', '/definitions')[1]);
+    }
+
+    /** Stopped before each step, and while each migration waits for the command that does it. */
+    public function testAStoreTwoMigrationsBehindCatchesUpWhereverItIsStopped(): void
+    {
+        // GIVEN
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $this->writeMigrations();
+        $ends = [];
+
+        for ($stop = 0; $stop <= 6; ++$stop) {
+            $this->plantOld();
+            $this->applyUntil($stop);
+
+            // WHEN
+            [$before, $shown] = $this->execute('app:definitions:apply', '--check');
+            self::assertSame($stop === 6 ? 0 : 1, $before, $shown);
+
+            if ($stop === 1) {
+                $this->applyWithItsCommands();
+            } else {
+                $this->applyUntil(null);
+            }
+
+            // THEN
+            self::assertSame(0, $this->execute('app:definitions:apply', '--check')[0]);
+            $ends[] = [
+                json_decode($this->server->answer('GET', '/definitions')[1]),
+                array_map(fn(int $number): ?string => $this->contentOf('unit', $number), [1, 2, 3]),
+                $this->connection->fetchAllNumeric('SELECT major, minor FROM type_versions ORDER BY major, minor'),
+            ];
+        }
+
+        // The profile is saved once in each of them, and so has the same revision.
+        self::assertEquals(array_fill(0, 7, $ends[0]), $ends);
+        self::assertSame(['{"depth":1,"twice":2}', '{"depth":2,"twice":4}', '{"depth":3,"twice":6}'], $ends[0][1]);
+        self::assertEquals([[1, 0], [2, 0], [2, 1], [3, 0]], $ends[0][2]);
+        self::assertStringContainsString('"lookups":[{"equal":["rank"],"sort":"depth"}]', $this->server->answer('GET', '/definitions')[1]);
+    }
+
+    public function testAMigrationThatCannotPassIsNotStarted(): void
+    {
+        // GIVEN
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $this->plantOld();
+        $strict = $this->unit(self::field('height', ['kind' => 'integer', 'max' => 2, 'filterable' => true]));
+        $this->put('types/unit.json', $strict);
+        $this->put('migrations/unit/1.json', ['definition' => $strict, 'steps' => [['set' => ['field' => 'height', 'value' => 'old.height']]]]);
+
+        // WHEN
+        $check = $this->execute('app:definitions:apply', '--check');
+        $applied = $this->execute('app:definitions:apply', '--yes', '--with-migrations');
+
+        // THEN
+        self::assertSame([2, 2], [$check[0], $applied[0]]);
+        self::assertStringContainsString("tried with 3 objects of unit: it cannot be done\n", $check[1]);
+        self::assertStringEndsWith("The migration of the type unit was not started.\n", $applied[1]);
+        self::assertCount(0, $this->connection->fetchFirstColumn('SELECT id FROM migration_jobs'));
     }
 
     /** As a server leaves it that stops between the two. */
@@ -222,17 +282,77 @@ final class DefinitionsTest extends ObjectsConformanceTestCase
         }
     }
 
-    /** Stops the command after so many steps. */
-    private function applyOnly(int $steps): void
+    private function plantOld(): void
+    {
+        $this->forget();
+        $this->define('unit', [self::field('height', ['kind' => 'integer', 'filterable' => true], 'public'), self::field('rank', ['kind' => 'integer', 'filterable' => true])], lookups: [['equal' => ['rank'], 'sort' => 'height']]);
+        StoredAccess::in(self::getContainer())->token('staff', ['unit' => ['fields' => ['height' => 'show']]]);
+
+        foreach ([1, 2, 3] as $height) {
+            $this->write($this->connection, 'unit', $height, \sprintf('{"height": %d}', $height));
+        }
+    }
+
+    private function writeMigrations(): void
+    {
+        $field = static fn(string $name, string $class = 'public'): array => self::field($name, ['kind' => 'integer', 'filterable' => true], $class);
+        $this->put('migrations/unit/01-width.json', ['definition' => $this->unit($field('width')), 'steps' => [['rename' => ['from' => 'height', 'to' => 'width']]]]);
+        $this->put('migrations/unit/02-in-place.json', $this->unit($field('width'), $field('note')));
+        $this->put('migrations/unit/10-depth.json', ['definition' => $this->unit($field('depth'), $field('remark'), $field('twice')), 'steps' => [['rename' => ['from' => 'width', 'to' => 'depth']], ['rename' => ['from' => 'note', 'to' => 'remark']], ['set' => ['field' => 'twice', 'value' => 'old.width * 2']]]]);
+        $this->put('types/unit.json', $this->unit($field('depth'), $field('remark'), $field('twice')));
+        $this->put('profiles/staff.json', ['description' => 'For a test.', 'types' => ['unit' => ['fields' => ['depth' => 'show']]]]);
+    }
+
+    /** @param int|null $stop how often it goes on, null for to the end */
+    private function applyUntil(?int $stop): void
     {
         [$stores, $address] = [new HttpRemoteStores(''), new StoreAddress(self::STORE)];
         $plan = new PlanDirectory($stores, new LocalDefinitionDirectories())($address, new DirectoryPath($this->directory));
+        $done = 0;
 
-        foreach (new ApplyPlan($stores)($address, $plan) as $step) {
-            if (--$steps < 0) {
-                break;
+        foreach (new ApplyPlan($stores)($address, $plan) as $news) {
+            $waits = $news instanceof RunningMigration && !$news->isSwitched();
+
+            if (($waits || $news instanceof StepToDo) && $done++ === $stop) {
+                return;
+            }
+
+            if ($waits) {
+                new Process(['php', 'bin/console', 'app:migrations:run'], \dirname(__DIR__, 2))->mustRun();
             }
         }
+    }
+
+    private function applyWithItsCommands(): void
+    {
+        $worker = new Process(['php', 'bin/console', 'app:migrations:run', '--watch'], \dirname(__DIR__, 2), timeout: null);
+        $worker->start();
+
+        try {
+            [$status, $said] = $this->execute('app:definitions:apply', '--yes', '--with-migrations');
+        } finally {
+            $worker->stop();
+        }
+
+        self::assertSame(0, $status, $said);
+        self::assertStringContainsString("now: wait for the migration of the type unit, which has been started already\n", $said);
+    }
+
+    /**
+     * @param array<string, mixed> ...$fields
+     *
+     * @return array<string, mixed>
+     */
+    private function unit(array ...$fields): array
+    {
+        return ['name' => 'unit', 'description' => 'For a test.', 'fields' => [...$fields, self::field('rank', ['kind' => 'integer', 'filterable' => true])]];
+    }
+
+    /** @param array<string, mixed> $content */
+    private function put(string $path, array $content): void
+    {
+        @mkdir(\dirname($this->directory . '/' . $path), recursive: true);
+        file_put_contents($this->directory . '/' . $path, json_encode($content, \JSON_THROW_ON_ERROR));
     }
 
     /** @param array<string, mixed> $field */

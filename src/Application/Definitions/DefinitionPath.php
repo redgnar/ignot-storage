@@ -15,7 +15,7 @@ final readonly class DefinitionPath
 
     public string $value;
 
-    /** @param string $name as the file has it, which need not be one a type or a profile can have */
+    /** @param string $name as the file has it, which need not be one a type or a profile can have. That of a migration begins with its type and a slash */
     public function __construct(public DefinitionKind $kind, public string $name)
     {
         $this->value = $kind->value . '/' . $name . self::ENDING;
@@ -28,7 +28,19 @@ final readonly class DefinitionPath
 
         return $kind !== null && str_ends_with($path, self::ENDING)
             ? new self($kind, substr($path, \strlen($kind->value) + 1, -\strlen(self::ENDING)))
-            : throw new ValueNotValid(\sprintf('"%s" is not the path of a type or a profile.', $path));
+            : throw new ValueNotValid(\sprintf('"%s" is not the path of a type, a profile or a migration.', $path));
+    }
+
+    /** @param string $file without its ending */
+    public static function migration(string $type, string $file): self
+    {
+        return new self(DefinitionKind::Migration, $type . '/' . $file);
+    }
+
+    /** What it is called within its directory. */
+    public function file(): string
+    {
+        return basename($this->name);
     }
 
     public static function of(TypeName|ProfileName $name): self

@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Application\Definitions;
 
-use App\Application\Types\TypeNames;
-use App\Domain\Types\TypeName;
-
 /** @implements \IteratorAggregate<int, WantedType> */
 final readonly class WantedTypes implements \IteratorAggregate
 {
@@ -16,12 +13,6 @@ final readonly class WantedTypes implements \IteratorAggregate
     public function __construct(WantedType ...$types)
     {
         $this->types = array_values($types);
-    }
-
-    /** @param callable(WantedType): bool $which */
-    public function names(callable $which): TypeNames
-    {
-        return new TypeNames(...array_map(static fn(WantedType $one): TypeName => $one->definition->name, array_values(array_filter($this->types, $which))));
     }
 
     /** @return \ArrayIterator<int, WantedType> */

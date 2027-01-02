@@ -45,10 +45,19 @@ final readonly class DefinitionsDocuments
                 continue;
             }
 
-            $sent->{$kind->value} = new \stdClass();
+            $sent->{$kind->value} = $kind === DefinitionKind::Migration
+                // What is no directory stays, for the mapper to refuse.
+                ? (object) array_map(static fn(mixed $ofType): mixed => $ofType instanceof \stdClass ? new \stdClass() : $ofType, (array) $ofKind)
+                : new \stdClass();
 
             foreach ((array) $ofKind as $name => $definition) {
-                $files[] = new SentFile(new DefinitionPath($kind, (string) $name), new DefinitionJson(json_encode($definition, \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES)));
+                if ($kind !== DefinitionKind::Migration) {
+                    $files[] = self::file(new DefinitionPath($kind, (string) $name), $definition);
+                } elseif ($definition instanceof \stdClass) {
+                    foreach ((array) $definition as $file => $migration) {
+                        $files[] = self::file(DefinitionPath::migration((string) $name, (string) $file), $migration);
+                    }
+                }
             }
         }
 
@@ -59,5 +68,10 @@ final readonly class DefinitionsDocuments
         }
 
         return new SentFiles(...$files);
+    }
+
+    private static function file(DefinitionPath $path, mixed $definition): SentFile
+    {
+        return new SentFile($path, new DefinitionJson(json_encode($definition, \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES)));
     }
 }

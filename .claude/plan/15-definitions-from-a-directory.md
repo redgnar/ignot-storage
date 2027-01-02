@@ -171,3 +171,15 @@ Block 3 needs them, and plan 13 was not approved yet. Built here: `Expected-Vers
 - **A file that is no JSON goes to the store as `null`**, so that everything else is judged in the same answer, and the command names it itself.
 - **The command keeps nothing between two starts.** A test stops it after each step of a plan with two types that point at each other, and the next one ends with the same definitions.
 - Shown from the development image. **Left to prove: the same from the image of plan 14**, that the command is in it, starts without a database address, and can read a directory that was mounted.
+
+### Block 4
+
+- **The newest version that is one of the files says where a type is**, not the last file it ever was. A type that was migrated and taken back by hand would otherwise count as done, and one whose field is renamed there and back could not go on.
+- **Two files with the same number, a file with `dry_run` and a migration without a file in `types/` are findings.**
+- **The steps and the definition of a file are checked against what the type will be by then**, so a chain of files is judged as a whole before the first is done.
+- **A migration keeps lookups in the request that is sent**, as the plan says, and a lookup whose field moves into a structure cannot be kept.
+- **The plan names renamed fields**, which the comparison of two definitions does not count as a difference.
+- **What the type is in the end decides about profiles**, so those of the directory are saved once, after all migrations.
+- **Between a migration of one type and the next nothing of another type has to wait**: changes in place come first, and migrations last.
+- 2 MiB of migrations, 300 files with 100 fields each, take 115 MB and 5 s.
+- Shown by stopping a store that is two migrations behind at each of six points, on all three databases.

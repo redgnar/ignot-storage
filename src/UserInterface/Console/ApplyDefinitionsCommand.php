@@ -6,8 +6,15 @@ namespace App\UserInterface\Console;
 
 use App\Application\Definitions\Apply\ApplyPlan;
 use App\Application\Definitions\Apply\PlanDirectory;
+use App\Application\Definitions\Apply\RunningMigration;
+use App\Application\Definitions\Apply\StorePlan;
+use App\Application\Definitions\Apply\TriedMigration;
+use App\Application\Definitions\Apply\TryMigrations;
+use App\Application\Definitions\Apply\TypeToMigrate;
 use App\Application\Definitions\DirectoryPath;
 use App\Application\Definitions\Exception\DirectoryNotUsable;
+use App\Application\Definitions\Exception\MigrationDoesNotPass;
+use App\Application\Definitions\Exception\MigrationStopped;
 use App\Application\Definitions\Exception\StoreHasChanged;
 use App\Application\Definitions\Exception\StoreNotReached;
 use App\Application\Definitions\Exception\StoreRefused;
@@ -27,7 +34,7 @@ final readonly class ApplyDefinitionsCommand
 
     private const int IN_THE_WAY = 2;
 
-    public function __construct(private PlanDirectory $planDirectory, private ApplyPlan $applyPlan) {}
+    public function __construct(private PlanDirectory $planDirectory, private ApplyPlan $applyPlan, private TryMigrations $tryMigrations, private int $secondsBetweenLooks = 5) {}
 
     public function __invoke(
         SymfonyStyle $io,
@@ -39,6 +46,8 @@ final readonly class ApplyDefinitionsCommand
         bool $check = false,
         #[Option('Does not ask first')]
         bool $yes = false,
+        #[Option('Does migrations too, and waits for each. Without it, the command stops before the first one', name: 'with-migrations')]
+        bool $withMigrations = false,
     ): int {
         try {
             $address = new StoreAddress($store);
@@ -54,7 +63,7 @@ final readonly class ApplyDefinitionsCommand
             }
 
             if ($check) {
-                return self::SOMETHING_TO_DO;
+                return $this->try($io, $address, $plan) ? self::SOMETHING_TO_DO : self::IN_THE_WAY;
             }
 
             if (!$yes && !$io->confirm('Do this?', false)) {
@@ -63,10 +72,29 @@ final readonly class ApplyDefinitionsCommand
                 return self::SOMETHING_TO_DO;
             }
 
-            foreach (($this->applyPlan)($address, $plan) as $step) {
-                $io->writeln('now: ' . StorePlanText::of($step));
+            $said = null;
+
+            foreach (($this->applyPlan)($address, $plan) as $news) {
+                if ($news instanceof TypeToMigrate && !$withMigrations) {
+                    $io->writeln(\sprintf('Stopped before this, which keeps everybody from writing the type until it is over: %s. With --with-migrations it is done.', StorePlanText::of($news)));
+
+                    return self::SOMETHING_TO_DO;
+                }
+
+                // How many are copied is another number each time.
+                $about = $news instanceof RunningMigration ? $news->state->value . $news->obstacle : null;
+
+                if ($about === null || $about !== $said) {
+                    $io->writeln(StorePlanText::news($news));
+                }
+
+                $said = $about;
+
+                if ($news instanceof RunningMigration && !$news->isSwitched()) {
+                    sleep($this->secondsBetweenLooks);
+                }
             }
-        } catch (DirectoryNotUsable|StoreHasChanged|StoreNotReached|StoreRefused|ValueNotValid $failure) {
+        } catch (DirectoryNotUsable|MigrationDoesNotPass|MigrationStopped|StoreHasChanged|StoreNotReached|StoreRefused|ValueNotValid $failure) {
             $io->getErrorStyle()->writeln(StorePlanText::plain($failure->getMessage()));
 
             return self::IN_THE_WAY;
@@ -75,5 +103,24 @@ final readonly class ApplyDefinitionsCommand
         $io->writeln('Done.');
 
         return self::NOTHING_LEFT;
+    }
+
+    /**
+     * @return bool whether everything that could be tried passes
+     *
+     * @throws StoreHasChanged
+     * @throws StoreNotReached
+     * @throws StoreRefused
+     */
+    private function try(SymfonyStyle $io, StoreAddress $address, StorePlan $plan): bool
+    {
+        $passes = true;
+
+        foreach (($this->tryMigrations)($address, $plan) as $tried) {
+            $passes = $passes && !($tried instanceof TriedMigration && !$tried->passes());
+            $io->writeln($tried instanceof TriedMigration ? StorePlanText::news($tried) : 'Not tried, because other steps come first: ' . StorePlanText::of($tried));
+        }
+
+        return $passes;
     }
 }

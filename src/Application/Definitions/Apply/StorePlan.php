@@ -6,7 +6,7 @@ namespace App\Application\Definitions\Apply;
 
 use App\Application\Definitions\DefinitionFindings;
 use App\Application\Definitions\ProfileNames;
-use App\Domain\Types\TypeNames;
+use App\Application\Types\TypeNames;
 
 /** What a store answers about a directory. */
 final readonly class StorePlan

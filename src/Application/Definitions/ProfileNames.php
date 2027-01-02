@@ -7,7 +7,7 @@ namespace App\Application\Definitions;
 use App\Domain\Access\ProfileName;
 
 /** @implements \IteratorAggregate<int, ProfileName> */
-final readonly class ProfileNames implements \IteratorAggregate
+final readonly class ProfileNames implements \Countable, \IteratorAggregate
 {
     /** @var list<ProfileName> */
     private array $names;
@@ -15,6 +15,11 @@ final readonly class ProfileNames implements \IteratorAggregate
     public function __construct(ProfileName ...$names)
     {
         $this->names = array_values($names);
+    }
+
+    public function count(): int
+    {
+        return \count($this->names);
     }
 
     /** @return \ArrayIterator<int, ProfileName> */

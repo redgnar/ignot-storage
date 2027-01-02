@@ -6,9 +6,13 @@ namespace App\Tests\Infrastructure\Definitions;
 
 use App\Application\Definitions\Apply\DifferenceText;
 use App\Application\Definitions\Apply\DifferenceTexts;
+use App\Application\Definitions\Apply\MigrationToWaitFor;
 use App\Application\Definitions\Apply\ProfileToSave;
+use App\Application\Definitions\Apply\RunningMigration;
+use App\Application\Definitions\Apply\TriedMigration;
 use App\Application\Definitions\Apply\TypeToChange;
 use App\Application\Definitions\Apply\TypeToDefine;
+use App\Application\Definitions\Apply\TypeToMigrate;
 use App\Application\Definitions\DefinitionFinding;
 use App\Application\Definitions\DefinitionJson;
 use App\Application\Definitions\DefinitionKind;
@@ -21,12 +25,17 @@ use App\Application\Definitions\ProfileNames;
 use App\Application\Definitions\SentFile;
 use App\Application\Definitions\SentFiles;
 use App\Application\Definitions\StoreAddress;
+use App\Application\Migrations\FindingCount;
+use App\Application\Migrations\FindingCounts;
+use App\Application\Types\TypeNames;
 use App\Domain\Access\ProfileName;
+use App\Domain\Migrations\MigrationId;
+use App\Domain\Migrations\MigrationState;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Types\ExpectedVersion;
 use App\Domain\Types\TypeName;
-use App\Domain\Types\TypeNames;
 use App\Infrastructure\Definitions\HttpRemoteStore;
+use App\Tests\Application\Definitions\Fake\PlannedStore;
 use Ingot\Error\MappingError;
 use Ingot\JsonPointer;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -108,7 +117,7 @@ final class HttpRemoteStoreTest extends TestCase
         $plan = new HttpRemoteStore($http, new StoreAddress('https://store'), '')->plan(new SentFiles($file($unit, ' { "a": 1, "a": 2 }'), $file($work, '{"w":1}'), new SentFile(new DefinitionPath(DefinitionKind::Type, 'a"b'), new DefinitionJson('} {')), $file($staff, '{"s":1}')));
 
         // THEN
-        self::assertSame(['POST', 'https://store/definitions/plan', '{"types":{"unit": { "a": 1, "a": 2 },"work":{"w":1},"a\"b":null},"profiles":{"staff":{"s":1}}}', ['Content-Type: application/json']], $asked);
+        self::assertSame(['POST', 'https://store/definitions/plan', '{"types":{"unit":{"a":1,"a":2},"work":{"w":1},"a\"b":null},"profiles":{"staff":{"s":1}},"migrations":{}}', ['Content-Type: application/json']], $asked);
         self::assertEquals([
             new TypeToDefine($work, new DefinitionJson('{"w":1}')),
             new TypeToChange($unit, ExpectedVersion::parse('1.3'), new DifferenceTexts(new DifferenceText('a'), new DifferenceText('b')), new ProfileNames($staff), new DefinitionJson('{"min":1.0}')),
@@ -161,6 +170,73 @@ final class HttpRemoteStoreTest extends TestCase
         ], $asked);
         $this->expectException(StoreHasChanged::class);
         $store->save(new ProfileName('staff'), new DefinitionJson('3'), new ExpectedRevision(4));
+    }
+
+    public function testMigrationsArePlannedByTheirTypes(): void
+    {
+        // GIVEN
+        $asked = '';
+        $answer = '{"steps":[{"do":"wait","type":"work","version":"1.0","id":"%1$s"},{"do":"change","type":"unit","version":"1.0","with":"01-a","differences":[],"profiles":[]},'
+            . '{"do":"migrate","type":"unit","version":"1.1","with":"02-b","differences":["a"],"profiles":["old"],"can_be_tried":false},'
+            . '{"do":"migrate","type":"unit","version":"2.0","with":null,"differences":[],"profiles":[],"can_be_tried":true,"migration":{"definition":{},"steps":[]}}],'
+            . '"lookups":{"kept":[],"lost":[]},"only_in_the_store":{"types":[],"profiles":[]},"findings":[{"file":"migrations/unit/02-b.json","pointer":"","code":"c","message":"M."}]}';
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$asked, $answer): MockResponse {
+            $asked = $options['body'];
+
+            return new MockResponse(\sprintf($answer, PlannedStore::MIGRATION));
+        });
+        [$unit, $staff] = [new TypeName('unit'), new ProfileName('staff')];
+        $files = new SentFiles(
+            new SentFile(DefinitionPath::migration('unit', '01-a'), new DefinitionJson('{"n":1}')),
+            new SentFile(DefinitionPath::migration('work', '01'), new DefinitionJson('no')),
+            new SentFile(DefinitionPath::migration('unit', '02-b'), new DefinitionJson('{"n":2}')),
+            new SentFile(DefinitionPath::of($staff), new DefinitionJson('{}')),
+        );
+
+        // WHEN
+        $plan = new HttpRemoteStore($http, new StoreAddress('https://store'), '')->plan($files);
+
+        // THEN
+        self::assertSame('{"types":{},"profiles":{"staff":{}},"migrations":{"unit":{"01-a":{"n":1},"02-b":{"n":2}},"work":{"01":null}}}', $asked);
+        self::assertEquals([
+            new MigrationToWaitFor(new TypeName('work'), new MigrationId(PlannedStore::MIGRATION)),
+            new TypeToChange($unit, ExpectedVersion::parse('1.0'), new DifferenceTexts(), new ProfileNames(), new DefinitionJson('{"n":1}')),
+            new TypeToMigrate($unit, ExpectedVersion::parse('1.1'), DefinitionPath::migration('unit', '02-b'), new DifferenceTexts(new DifferenceText('a')), new ProfileNames(new ProfileName('old')), new ProfileNames($staff), false, new DefinitionJson('{"n":2}')),
+            new TypeToMigrate($unit, ExpectedVersion::parse('2.0'), null, new DifferenceTexts(), new ProfileNames(), new ProfileNames($staff), true, new DefinitionJson('{"definition":{},"steps":[]}')),
+        ], iterator_to_array($plan->steps));
+        self::assertEquals(DefinitionPath::migration('unit', '02-b'), iterator_to_array($plan->findings)[0]->file ?? null);
+    }
+
+    public function testAMigrationIsTriedStartedAndLookedAt(): void
+    {
+        // GIVEN
+        $asked = [];
+        $answers = [
+            '{"looked_at":3,"more":true,"passed":1,"failed":2,"emptied":[{"field":"a","objects":1}],"findings":[{"field":null,"code":"x","objects":2}],"failed_objects":[],"profiles":[{"name":"old","findings":[{}],"shows_more":[]},{"name":"wide","findings":[],"shows_more":[{}]}]}',
+            \sprintf('{"id":"%s"}', PlannedStore::MIGRATION),
+            '{"state":"copying","objects":null,"copied":0,"obstacle":null}',
+        ];
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$asked, $answers): MockResponse {
+            $asked[] = [$method, $url, $options['body'] ?? '', ((array) $options['normalized_headers'])['expected-version'] ?? []];
+
+            return new MockResponse($answers[\count($asked) - 1]);
+        });
+        $store = new HttpRemoteStore($http, new StoreAddress('https://store'), '');
+        [$unit, $request, $expected, $id] = [new TypeName('unit'), new DefinitionJson('{"steps": []}'), ExpectedVersion::parse('1.1'), new MigrationId(PlannedStore::MIGRATION)];
+
+        // WHEN
+        $tried = $store->tryMigration($unit, $request, $expected);
+        $started = $store->migrate($unit, $request, $expected);
+        $running = $store->migration($unit, $id);
+
+        // THEN
+        self::assertSame([
+            ['POST', 'https://store/types/unit/migrations', '{"steps":[],"dry_run":true}', ['Expected-Version: 1.1']],
+            ['POST', 'https://store/types/unit/migrations', '{"steps": []}', ['Expected-Version: 1.1']],
+            ['GET', 'https://store/types/unit/migrations/' . PlannedStore::MIGRATION, '', []],
+        ], $asked);
+        self::assertEquals(new TriedMigration($unit, 3, true, new FindingCounts(new FindingCount('', 'x', 2)), new FindingCounts(new FindingCount('a', '', 1)), new ProfileNames(new ProfileName('old'))), $tried);
+        self::assertEquals([$id, new RunningMigration($unit, $id, MigrationState::Copying, 0, null, null)], [$started, $running]);
     }
 
     public function testAStoreThatDoesNotAnswerIsNamed(): void

@@ -41,7 +41,7 @@ final class InMemoryTypes implements TypeRepository
 
     public function history(Type $type): TypeHistory
     {
-        return new TypeHistory(...$this->versions[$type->definition->name->value] ?? throw new \LogicException('There is no such type.'));
+        return new TypeHistory(...array_values($this->versions[$type->definition->name->value] ?? throw new \LogicException('There is no such type.')));
     }
 
     public function save(Type $type): void

@@ -24,8 +24,9 @@ final readonly class TypeToChange implements StepToDo
         private DefinitionJson $definition,
     ) {}
 
-    public function doIn(RemoteStore $store): void
+    public function doIn(RemoteStore $store): \Generator
     {
+        yield from [];
         $store->change($this->name, $this->definition, $this->expected);
     }
 }

@@ -21,8 +21,12 @@ final readonly class LocalDefinitionDirectory implements DefinitionDirectory
         $paths = [];
 
         foreach (DefinitionKind::cases() as $kind) {
-            foreach ($this->files($this->directory->value . '/' . $kind->value) as $file) {
-                $paths[] = new DefinitionPath($kind, substr($file, 0, -\strlen(DefinitionPath::ENDING)));
+            $directory = $this->directory->value . '/' . $kind->value;
+
+            foreach ($kind === DefinitionKind::Migration ? $this->directories($directory) : [''] as $within) {
+                foreach ($this->files($directory . '/' . $within) as $file) {
+                    $paths[] = new DefinitionPath($kind, $within . substr($file, 0, -\strlen(DefinitionPath::ENDING)));
+                }
             }
         }
 
@@ -60,6 +64,16 @@ final readonly class LocalDefinitionDirectory implements DefinitionDirectory
 
             throw $failure;
         }
+    }
+
+    /** @return list<string> each with a slash at its end */
+    private function directories(string $directory): array
+    {
+        $names = is_dir($directory) ? @scandir($directory) : [];
+
+        return \is_array($names)
+            ? array_values(array_map(static fn(string $name): string => $name . '/', array_filter($names, static fn(string $name): bool => !str_starts_with($name, '.') && is_dir($directory . '/' . $name))))
+            : throw self::failed(basename($directory));
     }
 
     /** @return list<string> */

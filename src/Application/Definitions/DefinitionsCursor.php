@@ -25,7 +25,7 @@ final readonly class DefinitionsCursor
             return new self(match (DefinitionKind::tryFrom($kind)) {
                 DefinitionKind::Type => new TypeName($name),
                 DefinitionKind::Profile => new ProfileName($name),
-                null => throw new ValueNotValid('A cursor is "types/" or "profiles/" and a name.'),
+                DefinitionKind::Migration, null => throw new ValueNotValid('A cursor is "types/" or "profiles/" and a name.'),
             });
         } catch (NameNotValid $refusal) {
             throw new ValueNotValid($refusal->getMessage(), previous: $refusal);

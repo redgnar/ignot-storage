@@ -28,6 +28,8 @@ use Ingot\TreeMapper;
 /** Reads a migration, whose definition is judged as one that is sent alone, each finding at its own pointer. */
 final readonly class MigrationDocuments
 {
+    public const int MAX_BYTES = 1024 * 1024;
+
     private TreeMapper $mapper;
 
     public function __construct(private TypeDefinitionParser $definitions)

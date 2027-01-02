@@ -59,6 +59,21 @@ final class LocalDefinitionDirectoryTest extends TestCase
         self::assertSame(['types/Not a name.json', 'types/a.json', 'types/b.json'], self::paths(new LocalDefinitionDirectory(new DirectoryPath($this->directory))));
     }
 
+    public function testMigrationsAreInDirectoriesOfTheirTypes(): void
+    {
+        // GIVEN
+        $directory = new LocalDefinitionDirectory(new DirectoryPath($this->directory));
+        $directory->write(DefinitionPath::migration('work', '1'), new DefinitionJson('{"n":1}'));
+        $directory->write(DefinitionPath::migration('unit', '02-b'), new DefinitionJson('{}'));
+        mkdir($this->directory . '/migrations/.git');
+        file_put_contents($this->directory . '/migrations/.git/a.json', '{}');
+        file_put_contents($this->directory . '/migrations/readme.md', 'x');
+
+        // THEN
+        self::assertSame(['migrations/unit/02-b.json', 'migrations/work/1.json'], self::paths($directory));
+        self::assertSame("{\n  \"n\": 1\n}\n", $directory->read(DefinitionPath::migration('work', '1'))?->text);
+    }
+
     public function testWhatCannotBeWrittenIsNamed(): void
     {
         // GIVEN

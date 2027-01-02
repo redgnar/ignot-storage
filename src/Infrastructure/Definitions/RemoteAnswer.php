@@ -51,9 +51,21 @@ final readonly class RemoteAnswer
 
     public function number(string $name): int
     {
+        return $this->numberOrNull($name) ?? throw $this->another();
+    }
+
+    public function numberOrNull(string $name): ?int
+    {
+        $value = property_exists($this->members, $name) ? $this->members->{$name} : throw $this->another();
+
+        return \is_int($value) || $value === null ? $value : throw $this->another();
+    }
+
+    public function is(string $name): bool
+    {
         $value = $this->members->{$name} ?? null;
 
-        return \is_int($value) ? $value : throw $this->another();
+        return \is_bool($value) ? $value : throw $this->another();
     }
 
     public function has(string $name): bool

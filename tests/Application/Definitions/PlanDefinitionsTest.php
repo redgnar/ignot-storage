@@ -4,65 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Definitions;
 
-use App\Application\Access\AffectedProfile;
-use App\Application\Access\FindAffectedProfiles;
-use App\Application\Definitions\ChangeTypeStep;
-use App\Application\Definitions\DefinedNames;
-use App\Application\Definitions\DefineTypeStep;
-use App\Application\Definitions\DefinitionFinding;
 use App\Application\Definitions\DefinitionFindings;
-use App\Application\Definitions\DefinitionsPlan;
-use App\Application\Definitions\Document\DefinitionsDocuments;
-use App\Application\Definitions\OrderTypes;
-use App\Application\Definitions\PlanDefinitions;
-use App\Application\Definitions\PlanStep;
-use App\Application\Definitions\ReadFiles;
-use App\Application\Definitions\SaveProfileStep;
-use App\Application\Objects\LocatedField;
-use App\Application\Types\Port\TablesInspector;
-use App\Application\Types\TablesFinding;
-use App\Application\Types\TablesFindings;
-use App\Application\Types\TablesProblem;
-use App\Application\Types\TypeNames;
 use App\Domain\Access\Document\AccessDocuments;
-use App\Domain\Access\ProfileName;
-use App\Domain\Migrations\MigrationId;
-use App\Domain\Migrations\MigrationRepository;
-use App\Domain\Migrations\Migrations;
 use App\Domain\Types\Change\FieldSuccession;
-use App\Domain\Types\Field\FieldName;
-use App\Domain\Types\Lookup;
-use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
-use App\Tests\Application\Access\Fake\InMemoryProfiles;
-use App\Tests\Application\Access\Fake\InMemoryTokens;
-use App\Tests\Application\Objects\Fake\InMemoryObjects;
-use App\Tests\Application\Types\Fake\InMemoryCatalogue;
-use App\Tests\Application\Types\Fake\InMemoryTypes;
-use App\UserInterface\Http\Definitions\DifferenceWords;
 use PHPUnit\Framework\Attributes\TestWith;
-use PHPUnit\Framework\TestCase;
-use Symfony\Component\Clock\MockClock;
 
-final class PlanDefinitionsTest extends TestCase
+final class PlanDefinitionsTest extends PlanTestCase
 {
-    private InMemoryTypes $types;
-
-    private InMemoryProfiles $profiles;
-
-    /** @var list<string> */
-    private array $names = [];
-
-    /** @var list<string> types whose tables are not what they should be */
-    private array $broken = [];
-
-    protected function setUp(): void
-    {
-        $this->types = new InMemoryTypes();
-        $this->profiles = new InMemoryProfiles(new InMemoryTokens());
-    }
-
     public function testNewTypesComeAfterThoseTheyPointAt(): void
     {
         // WHEN
@@ -253,15 +203,6 @@ final class PlanDefinitionsTest extends TestCase
         self::assertCount(2 * DefinitionFindings::MAX_OF_A_FILE, self::rest($this->plan(['a' => "{{$wrong}}", 'b' => "{{$wrong}}"]))[4]);
     }
 
-    public function testATypeThatIsBeingMigratedIsWaitedFor(): void
-    {
-        // GIVEN
-        $this->store(self::type('unit', self::text('name')), static fn(Type $type) => $type->beginMigration(new MigrationId('0195c1a2-7b3e-7f10-9c44-0000000000aa')));
-
-        // THEN
-        self::assertSame(['types/unit.json  definition.migrating'], self::rest($this->plan(['unit' => self::type('unit', self::text('name'), self::text('note'))]))[4]);
-    }
-
     public function testADefinitionNobodyFinishedIsDefinedAgain(): void
     {
         // GIVEN
@@ -300,115 +241,5 @@ final class PlanDefinitionsTest extends TestCase
 
         // THEN
         self::assertSame(['save staff'], self::steps($this->plan([], ['staff' => $profile])));
-    }
-
-    /** @param (callable(Type): void)|null $then */
-    private function store(string $definition, ?callable $then = null, bool $active = true): void
-    {
-        $type = Type::define($this->types->nextId(), new TypeDefinitionParser()->parse($definition), new \DateTimeImmutable());
-
-        if ($active) {
-            $type->activate();
-        }
-
-        if ($then !== null) {
-            $then($type);
-        }
-
-        $this->types->save($type);
-        $this->names[] = $type->definition->name->value;
-    }
-
-    private function profile(string $name, string $document): void
-    {
-        $this->profiles->save(new AccessDocuments()->profile($document)->named(new ProfileName($name)));
-    }
-
-    /**
-     * @param array<string, string> $types
-     * @param array<string, string> $profiles
-     */
-    private function plan(array $types, array $profiles = []): DefinitionsPlan
-    {
-        $objects = new InMemoryObjects();
-
-        foreach ($this->names as $name) {
-            $objects->know($this->types->find(new TypeName($name)) ?? self::fail('It was stored.'));
-        }
-
-        $tables = self::createStub(TablesInspector::class);
-        $tables->method('inspect')->willReturnCallback(fn(TypeName $name): TablesFindings => \in_array($name->value, $this->broken, true) ? new TablesFindings(new TablesFinding(TablesProblem::Missing, 'an index')) : new TablesFindings());
-        $migrations = self::createStub(MigrationRepository::class);
-        $migrations->method('ofType')->willReturn(new Migrations());
-        $clock = new MockClock();
-        sort($this->names);
-
-        return new PlanDefinitions(
-            new DefinedNames(new InMemoryCatalogue($this->names), $this->profiles),
-            $this->types,
-            $objects,
-            $tables,
-            $migrations,
-            $this->profiles,
-            new ReadFiles($this->types, new TypeDefinitionParser(), new AccessDocuments()),
-            new OrderTypes($this->types, $objects, new FindAffectedProfiles($this->profiles), $clock),
-            $clock,
-        )(new DefinitionsDocuments()->parse(\sprintf('{"types": {%s}, "profiles": {%s}}', self::members($types), self::members($profiles))));
-    }
-
-    /** @param array<string, string> $files */
-    private static function members(array $files): string
-    {
-        return implode(',', array_map(static fn(string $name, string $text): string => \sprintf('"%s": %s', $name, $text), array_keys($files), $files));
-    }
-
-    /** @return list<string> */
-    private static function steps(DefinitionsPlan $plan): array
-    {
-        return array_map(static function (PlanStep $step): string {
-            if ($step instanceof SaveProfileStep) {
-                return \sprintf('save %s%s', $step->name->value, $step->revision->value === 0 ? ', new' : '');
-            }
-
-            if ($step instanceof DefineTypeStep) {
-                return \sprintf('define %s%s', $step->definition->name->value, $step->isTheFile ? '' : ' with ' . implode(' ', array_map(static fn(LocatedField $one): string => $one->path(), iterator_to_array(LocatedField::all($step->definition->fields), false))));
-            }
-
-            self::assertInstanceOf(ChangeTypeStep::class, $step);
-
-            $more = $step->isTheFile ? '' : ', with the lookups ' . implode(', ', array_map(static fn(Lookup $one): string => implode(' ', array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($one->fields()))), iterator_to_array($step->definition->lookups)));
-            $profiles = array_map(static fn(AffectedProfile $one): string => '; ' . $one->name->value, iterator_to_array($step->profiles));
-
-            return \sprintf('change %s %s: %s%s%s', $step->definition->name->value, $step->version->toString(), implode(', ', array_map(DifferenceWords::of(...), iterator_to_array($step->differences, false))), $more, implode('', $profiles));
-        }, iterator_to_array($plan->steps, false));
-    }
-
-    /** @return array{list<string>, list<string>, list<string>, list<string>, list<string>} */
-    private static function rest(DefinitionsPlan $plan): array
-    {
-        $types = static fn(TypeNames $names): array => array_map(static fn(TypeName $name): string => $name->value, iterator_to_array($names, false));
-
-        return [
-            $types($plan->keptLookups),
-            $types($plan->lostLookups),
-            $types($plan->onlyTypes),
-            array_map(static fn(ProfileName $name): string => $name->value, iterator_to_array($plan->onlyProfiles, false)),
-            array_map(static fn(DefinitionFinding $one): string => \sprintf('%s %s %s', $one->file->value, $one->error->pointer->toString(), $one->error->code), iterator_to_array($plan->findings, false)),
-        ];
-    }
-
-    private static function type(string $name, string ...$fields): string
-    {
-        return \sprintf('{"name": "%s", "description": "x", "fields": [%s]}', $name, implode(', ', $fields));
-    }
-
-    private static function text(string $name, string $more = ''): string
-    {
-        return \sprintf('{"kind": "text", "name": "%s", "classification": "x", "description": "x"%s}', $name, $more === '' ? '' : ', ' . $more);
-    }
-
-    private static function reference(string $name, string $to, bool $required = false): string
-    {
-        return \sprintf('{"kind": "reference", "name": "%s", "to": "%s", "classification": "x", "description": "x", "required": %s}', $name, $to, $required ? 'true' : 'false');
     }
 }

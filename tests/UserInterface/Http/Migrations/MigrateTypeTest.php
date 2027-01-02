@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\UserInterface\Http\Migrations;
 
+use App\Domain\Migrations\Document\MigrationDocuments;
 use App\Tests\UserInterface\Http\ApiTestCase;
-use App\UserInterface\Http\Migrations\MigrationRequestResolver;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class MigrateTypeTest extends ApiTestCase
@@ -118,8 +118,8 @@ final class MigrateTypeTest extends ApiTestCase
 
         self::assertProblem(400, [['pointer' => '', 'code' => 'source.malformed_json']], $this->send('POST', '/types/contract/migrations', '{'));
         self::assertProblem(415, [], $this->send('POST', '/types/contract/migrations', '{}', 'text/plain'));
-        self::assertProblem(413, [], $this->send('POST', '/types/contract/migrations', str_repeat(' ', MigrationRequestResolver::MAX_BYTES + 1)));
-        self::assertProblem(400, [['pointer' => '', 'code' => 'source.malformed_json']], $this->send('POST', '/types/contract/migrations', str_repeat(' ', MigrationRequestResolver::MAX_BYTES)));
+        self::assertProblem(413, [], $this->send('POST', '/types/contract/migrations', str_repeat(' ', MigrationDocuments::MAX_BYTES + 1)));
+        self::assertProblem(400, [['pointer' => '', 'code' => 'source.malformed_json']], $this->send('POST', '/types/contract/migrations', str_repeat(' ', MigrationDocuments::MAX_BYTES)));
     }
 
     private static function object(int $number): string

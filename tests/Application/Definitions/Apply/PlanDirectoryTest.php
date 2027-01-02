@@ -41,7 +41,7 @@ final class PlanDirectoryTest extends TestCase
     {
         // THEN
         $this->expectException(DirectoryNotUsable::class);
-        $this->expectExceptionMessage('/definition: There are no types and no profiles in it.');
+        $this->expectExceptionMessage('/definition: There are no types, profiles or migrations in it.');
 
         // WHEN
         new PlanDirectory(PlannedStore::with(), new InMemoryDirectory())(new StoreAddress('https://store'), new DirectoryPath('/definition'));

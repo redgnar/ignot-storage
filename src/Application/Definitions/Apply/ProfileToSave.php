@@ -14,8 +14,9 @@ final readonly class ProfileToSave implements StepToDo
     /** @param ExpectedRevision $expected the revision the plan was made for */
     public function __construct(public ProfileName $name, public ExpectedRevision $expected, private DefinitionJson $profile) {}
 
-    public function doIn(RemoteStore $store): void
+    public function doIn(RemoteStore $store): \Generator
     {
+        yield from [];
         $store->save($this->name, $this->profile, $this->expected);
     }
 }

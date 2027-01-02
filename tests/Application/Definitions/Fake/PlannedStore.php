@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Definitions\Fake;
 
+use App\Application\Definitions\Apply\RunningMigration;
 use App\Application\Definitions\Apply\StepsToDo;
 use App\Application\Definitions\Apply\StepToDo;
 use App\Application\Definitions\Apply\StorePlan;
+use App\Application\Definitions\Apply\TriedMigration;
 use App\Application\Definitions\DefinitionFinding;
 use App\Application\Definitions\DefinitionFindings;
 use App\Application\Definitions\DefinitionJson;
@@ -16,17 +18,28 @@ use App\Application\Definitions\Port\RemoteStores;
 use App\Application\Definitions\ProfileNames;
 use App\Application\Definitions\SentFiles;
 use App\Application\Definitions\StoreAddress;
+use App\Application\Migrations\FindingCounts;
+use App\Application\Types\TypeNames;
 use App\Domain\Access\ProfileName;
+use App\Domain\Migrations\MigrationId;
+use App\Domain\Migrations\MigrationState;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Types\ExpectedVersion;
 use App\Domain\Types\TypeName;
-use App\Domain\Types\TypeNames;
 
 /** Has a plan ready, and writes down what it was asked to do. */
 final class PlannedStore implements RemoteStore, RemoteStores
 {
+    public const string MIGRATION = '0195c1a2-7b3e-7f10-9c44-000000000001';
+
     /** @var list<string> */
     public array $done = [];
+
+    /** @var list<TriedMigration> what each dry run says, one that passes when there are no more */
+    public array $tried = [];
+
+    /** @var list<array{MigrationState, string|null}> what each look at a migration finds, and then that it is over */
+    public array $looks = [];
 
     public ?SentFiles $files = null;
 
@@ -73,6 +86,27 @@ final class PlannedStore implements RemoteStore, RemoteStores
     public function change(TypeName $name, DefinitionJson $definition, ExpectedVersion $expected): void
     {
         $this->note($name->value, $definition, $expected->value->toString());
+    }
+
+    public function tryMigration(TypeName $name, DefinitionJson $request, ExpectedVersion $expected): TriedMigration
+    {
+        $this->note('try ' . $name->value, $request, $expected->value->toString());
+
+        return array_shift($this->tried) ?? new TriedMigration($name, 3, false, new FindingCounts(), new FindingCounts(), new ProfileNames());
+    }
+
+    public function migrate(TypeName $name, DefinitionJson $request, ExpectedVersion $expected): MigrationId
+    {
+        $this->note('migrate ' . $name->value, $request, $expected->value->toString());
+
+        return new MigrationId(self::MIGRATION);
+    }
+
+    public function migration(TypeName $name, MigrationId $id): RunningMigration
+    {
+        [$state, $obstacle] = array_shift($this->looks) ?? [MigrationState::Switched, null];
+
+        return new RunningMigration($name, $id, $state, 2, 3, $obstacle);
     }
 
     public function save(ProfileName $name, DefinitionJson $profile, ExpectedRevision $expected): void

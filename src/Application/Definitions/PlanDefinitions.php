@@ -19,14 +19,12 @@ use App\Domain\Access\ProfileRules;
 use App\Domain\Access\TypeRule;
 use App\Domain\Migrations\MigrationRepository;
 use App\Domain\Objects\ExpectedRevision;
-use App\Domain\Types\Change\Difference;
+use App\Domain\Types\Change\Differences;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeRepository;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
-use Ingot\JsonPointer;
-use Psr\Clock\ClockInterface;
 
 /** Says what has to be done so that the store has what the files say, and everything that is in the way. Nothing is changed. */
 final readonly class PlanDefinitions
@@ -39,20 +37,21 @@ final readonly class PlanDefinitions
         private MigrationRepository $migrations,
         private ProfileRepository $profiles,
         private ReadFiles $readFiles,
+        private FindRoute $findRoute,
         private OrderTypes $orderTypes,
-        private ClockInterface $clock,
     ) {}
 
     public function __invoke(SentFiles $files): DefinitionsPlan
     {
         $read = ($this->readFiles)($files);
         $planned = new PlannedTypes($this->types, $this->pointingFields);
+        $routes = new TypeRoutes(...array_map(fn(WantedType $one): TypeRoute => ($this->findRoute)($one), iterator_to_array($read->types)));
 
-        foreach ($read->types as $one) {
-            $planned->plan($one->done($this->types->nextId(), $this->clock->now()));
+        foreach ($routes as $route) {
+            $planned->plan($route->end);
         }
 
-        $findings = $read->findings->and(...array_map(fn(WantedType $one): DefinitionFindings => $this->findingsOf($one, $planned, $read->unread), iterator_to_array($read->types)));
+        $findings = $read->findings->and(...array_map(static fn(TypeRoute $one): DefinitionFindings => self::findingsOf($one, $planned, $read->unread), iterator_to_array($routes)));
         $saves = [];
 
         foreach ($read->profiles as $name => $document) {
@@ -66,12 +65,12 @@ final readonly class PlanDefinitions
             }
         }
 
-        $steps = \count($findings) > 0 ? $findings : ($this->orderTypes)($read->types);
+        $steps = \count($findings) > 0 ? $findings : ($this->orderTypes)($routes);
 
         return new DefinitionsPlan(
-            $steps instanceof PlanSteps ? new PlanSteps(...$steps, ...$this->unfinished($read->types), ...$saves) : new PlanSteps(),
-            $read->types->names(static fn(WantedType $one): bool => !$one->isTheFile),
-            $read->types->names(static fn(WantedType $one): bool => $one->losesLookups),
+            $steps instanceof PlanSteps ? new PlanSteps(...$steps, ...$this->unfinished($routes), ...$saves) : new PlanSteps(),
+            $routes->names(static fn(TypeRoute $one): bool => $one->keepsLookups),
+            $routes->names(static fn(TypeRoute $one): bool => $one->losesLookups),
             new TypeNames(...array_filter(iterator_to_array($this->names->types(), false), static fn(TypeName $name): bool => !$read->isAbout($name))),
             new ProfileNames(...array_filter(iterator_to_array($this->names->profiles(), false), static fn(ProfileName $name): bool => !$read->isAbout($name))),
             $steps instanceof DefinitionFindings ? $steps : new DefinitionFindings(),
@@ -79,35 +78,38 @@ final readonly class PlanDefinitions
     }
 
     /** @param list<string> $unread types nobody knows enough of to say that they are not there */
-    private function findingsOf(WantedType $one, PlannedTypes $planned, array $unread): DefinitionFindings
+    private static function findingsOf(TypeRoute $one, PlannedTypes $planned, array $unread): DefinitionFindings
     {
-        $report = ErrorReport::of(...array_map(static fn(Difference $difference): MappingError => $difference->finding(), iterator_to_array($one->differences()->needingMigration(), false)));
-
-        if ($one->current?->migration !== null) {
-            $report = $report->merge(ErrorReport::of(new MappingError(JsonPointer::root(), 'definition.migrating', 'The type is being migrated. Plan again when that is over.')));
-        }
-
+        $report = ErrorReport::none();
         $references = new ReferencedTypes($planned, $planned);
 
         foreach ([$references->check(...), $references->checkDependents(...)] as $check) {
             try {
-                $check($one->definition);
+                $check($one->wanted->definition);
             } catch (DefinitionNotValid $refusal) {
                 $report = $report->merge(ErrorReport::of(...array_filter($refusal->findings->errors, static fn(MappingError $error): bool => $error->code !== 'definition.unknown_type' || !\in_array($error->input, $unread, true))));
             }
         }
 
-        return DefinitionFindings::at($one->file, $report);
+        return $one->findings->and(DefinitionFindings::at($one->wanted->file, $report));
     }
 
     /** @return list<ChangeTypeStep> for types whose change or definition broke off. Sent again, it is finished */
-    private function unfinished(WantedTypes $types): array
+    private function unfinished(TypeRoutes $routes): array
     {
         $steps = [];
 
-        foreach ($types as $one) {
-            if ($one->current !== null && \count($one->differences()) === 0 && \count(iterator_to_array($this->tables->inspect($one->definition->name, $one->current, $this->migrations->ofType($one->current)))) > 0) {
-                $steps[] = new ChangeTypeStep($one->definition, $one->current->version, $one->differences(), new AffectedProfiles(), $one->isTheFile);
+        foreach ($routes as $one) {
+            $current = $one->wanted->current;
+
+            if ($current === null || $one->steps !== []) {
+                continue;
+            }
+
+            $migrations = $this->migrations->ofType($current);
+
+            if (\count(iterator_to_array($this->tables->inspect($one->name(), $current, $migrations))) > 0) {
+                $steps[] = new ChangeTypeStep($current->definition, $current->version, new Differences(), new AffectedProfiles(), $current->definition->lookups->equals($one->wanted->definition->lookups));
             }
         }
 

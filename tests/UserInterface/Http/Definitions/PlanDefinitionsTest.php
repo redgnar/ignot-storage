@@ -36,6 +36,27 @@ final class PlanDefinitionsTest extends ApiTestCase
         self::assertSame($before, $this->send('GET', '/definitions')->getContent());
     }
 
+    public function testAPlanHasTheWholeMigrationOnlyWhenTheFileIsNotEnough(): void
+    {
+        // GIVEN
+        $this->send('POST', '/types', \sprintf(self::TYPE, \sprintf(self::FIELD . ',' . self::FIELD, 'size', 'rank'), ''));
+        $this->send('POST', '/types', str_replace('"unit"', '"work"', \sprintf(self::TYPE, \sprintf(self::FIELD . ',' . self::FIELD, 'size', 'rank'), ',"lookups":[{"equal":["rank"],"sort":"size"}]')));
+        $after = \sprintf(self::TYPE, \sprintf(self::FIELD . ',' . self::FIELD, 'width', 'rank'), '');
+        $migration = '{"definition":' . $after . ',"steps":[{"rename":{"from":"size","to":"width"}}]}';
+        $works = str_replace('"unit"', '"work"', '{"types":{"work":' . $after . '},"migrations":{"work":{"1":' . $migration . '}}}');
+
+        // WHEN
+        $plan = self::json($this->send('POST', '/definitions/plan', '{"types":{"unit":' . $after . '},"migrations":{"unit":{"01-width":' . $migration . '}}}'));
+        $kept = self::json($this->send('POST', '/definitions/plan', $works));
+
+        // THEN
+        $step = ['do' => 'migrate', 'type' => 'unit', 'version' => '1.0', 'with' => '01-width', 'differences' => ['the field "size" becomes "width"'], 'profiles' => [], 'can_be_tried' => true];
+        self::assertSame([$step], $plan['steps']);
+        $migrations = array_column((array) $kept['steps'], 'migration');
+        self::assertSame([[['rename' => ['from' => 'size', 'to' => 'width']]]], array_column($migrations, 'steps'));
+        self::assertSame([[['equal' => ['rank'], 'sort' => 'width']]], array_column(array_column($migrations, 'definition'), 'lookups'));
+    }
+
     public function testAFindingNamesItsFile(): void
     {
         // WHEN
@@ -51,6 +72,7 @@ final class PlanDefinitionsTest extends ApiTestCase
     #[TestWith(['[]', 422, [['pointer' => '', 'code' => 'schema.type']]])]
     #[TestWith(['{"types":[],"profiles":{}}', 422, [['pointer' => '/types', 'code' => 'schema.type']]])]
     #[TestWith(['{"objects":{}}', 422, [['pointer' => '/objects', 'code' => 'schema.additionalProperties']]])]
+    #[TestWith(['{"migrations":{"unit":[]}}', 422, [['pointer' => '/migrations/unit', 'code' => 'schema.type']]])]
     #[TestWith(['{"types":{"unit":{},"unit":{}}}', 422, [['pointer' => '/types/unit', 'code' => 'source.repeated_key']]])]
     public function testWhatIsNoDirectoryIsRefused(string $body, int $status, array $errors): void
     {

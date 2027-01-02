@@ -8,6 +8,7 @@ use App\Application\Access\FindAffectedProfiles;
 use App\Application\Objects\Port\PointingFieldReader;
 use App\Application\Types\ReferencedTypes;
 use App\Application\Types\TypeNames;
+use App\Domain\Migrations\Document\MigrationDocuments;
 use App\Domain\Types\Change\DefinitionComparison;
 use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Exception\DefinitionNotValid;
@@ -30,61 +31,127 @@ final readonly class OrderTypes
     ) {}
 
     /** @return PlanSteps|DefinitionFindings why there is no order */
-    public function __invoke(WantedTypes $wanted): PlanSteps|DefinitionFindings
+    public function __invoke(TypeRoutes $routes): PlanSteps|DefinitionFindings
     {
+        $present = new PlannedTypes($this->types, $this->pointingFields);
         $now = new PlannedTypes($this->types, $this->pointingFields);
-        $steps = [];
-        $new = $changed = [];
+        $steps = $touched = [];
+        /** @var array<string, WantedType> $new */
+        $new = [];
+        /** @var array<string, non-empty-list<RouteStep>> $ahead */
+        $ahead = [];
 
-        foreach ($wanted as $one) {
-            if ($one->current === null) {
-                $new[] = $one;
-            } elseif (\count($one->differences()) > 0) {
-                $changed[] = $one;
+        foreach ($routes as $one) {
+            if ($one->isNew()) {
+                $new[$one->name()->value] = $one->wanted;
+            } elseif ($one->steps !== []) {
+                $ahead[$one->name()->value] = $one->steps;
             }
         }
 
-        while ($new !== []) {
-            $next = array_find_key($new, static fn(WantedType $one): bool => self::refusalOf($one->definition, $now) === null);
+        while ($new !== [] || $ahead !== []) {
+            $next = array_find($new, static fn(WantedType $one): bool => self::refusalOf($one->definition, $now) === null);
 
             if ($next !== null) {
-                $steps[] = $this->define($new[$next]->definition, $now, true);
-                unset($new[$next]);
+                $steps[] = $this->define($next->definition, $now, true);
+                unset($new[$next->definition->name->value]);
 
                 continue;
             }
 
-            $circle = TypeCircle::among(array_values($new));
-            $needed = new DefinitionFindings();
+            $opened = self::next($ahead, $now, false) === null && $new !== [] ? $this->open(array_values($new), $now) : null;
 
-            foreach ($circle->types as $one) {
-                $cut = new DefinitionCut($one->definition, self::but($circle->names(), $one->definition->name));
+            if ($opened !== null) {
+                $steps[] = $opened[0];
+                $name = $opened[1]->definition->name->value;
+                $ahead[$name] = [$this->rest($opened[1], $now)];
+                unset($new[$name]);
 
-                if ($cut->definition !== null) {
-                    $steps[] = $this->define($cut->definition, $now, false);
-                    $changed[] = $one;
-                    $new = array_filter($new, static fn(WantedType $other): bool => $other !== $one);
-
-                    continue 2;
-                }
-
-                $needed = $needed->and(self::circleAt($one, $cut, $circle));
+                continue;
             }
 
-            return $needed;
-        }
+            // What keeps nobody from writing comes before what does.
+            $name = self::next($ahead, $now, false) ?? self::next($ahead, $now, true);
 
-        foreach ($changed as $one) {
-            $refusal = self::refusalOf($one->definition, $now);
-
-            if ($refusal !== null) {
-                return DefinitionFindings::at($one->file, $refusal);
+            if ($name === null) {
+                return self::refusals(array_values($new), $ahead, $now);
             }
 
-            $steps[] = $this->change($one, $now);
+            $one = $ahead[$name][0];
+            $step = $one->step;
+            $isReady = $step instanceof MigrateTypeStep && !isset($touched[$name]) && self::refusalOf($one->after->definition, $present) === null;
+            $steps[] = $isReady ? $step->thatCanBeTried() : $step;
+            $now->plan($one->after);
+            $touched[$name] = true;
+
+            $ahead[$name] = \array_slice($ahead[$name], 1);
+            $ahead = array_filter($ahead, static fn(array $steps): bool => $steps !== []);
         }
 
         return new PlanSteps(...$steps);
+    }
+
+    /**
+     * @param array<string, non-empty-list<RouteStep>> $ahead
+     *
+     * @return string|null the type whose next step is accepted now
+     */
+    private static function next(array $ahead, PlannedTypes $now, bool $closing): ?string
+    {
+        return array_find_key($ahead, static fn(array $steps): bool => $steps[0]->closesTheType() === $closing && self::refusalOf($steps[0]->after->definition, $now) === null);
+    }
+
+    /**
+     * Defines one of a circle without what closes it.
+     *
+     * @param non-empty-list<WantedType> $new
+     *
+     * @return array{DefineTypeStep, WantedType}|null
+     */
+    private function open(array $new, PlannedTypes $now): ?array
+    {
+        $circle = TypeCircle::among($new);
+
+        foreach ($circle->types as $one) {
+            $cut = self::cut($one, $circle);
+
+            if ($cut->definition !== null && self::refusalOf($cut->definition, $now) === null) {
+                return [$this->define($cut->definition, $now, false), $one];
+            }
+        }
+
+        return null;
+    }
+
+    private static function cut(WantedType $one, TypeCircle $circle): DefinitionCut
+    {
+        return new DefinitionCut($one->definition, self::but($circle->names(), $one->definition->name));
+    }
+
+    /**
+     * @param list<WantedType> $new
+     * @param array<string, non-empty-list<RouteStep>> $ahead
+     */
+    private static function refusals(array $new, array $ahead, PlannedTypes $now): DefinitionFindings
+    {
+        $findings = new DefinitionFindings();
+
+        if ($new !== []) {
+            $circle = TypeCircle::among($new);
+
+            foreach ($circle->types as $one) {
+                $needed = self::circleAt($one, self::cut($one, $circle), $circle);
+                $findings = $findings->and(\count($needed) > 0 ? $needed : DefinitionFindings::at($one->file, self::refusalOf($one->definition, $now) ?? ErrorReport::none()));
+            }
+        }
+
+        foreach ($ahead as $steps) {
+            $refusal = self::refusalOf($steps[0]->after->definition, $now) ?? ErrorReport::none();
+            $step = $steps[0]->step;
+            $findings = $findings->and(DefinitionFindings::at($steps[0]->file, $step instanceof MigrateTypeStep && $step->with !== null ? MigrationDocuments::within('definition', $refusal) : $refusal));
+        }
+
+        return $findings;
     }
 
     private function define(TypeDefinition $definition, PlannedTypes $now, bool $isTheFile): DefineTypeStep
@@ -96,20 +163,20 @@ final readonly class OrderTypes
         return new DefineTypeStep($definition, $isTheFile);
     }
 
-    private function change(WantedType $one, PlannedTypes $now): ChangeTypeStep
+    /** What was left out when the type was defined. */
+    private function rest(WantedType $one, PlannedTypes $now): RouteStep
     {
         $former = $now->find($one->definition->name) ?? throw new \LogicException('It was defined before.');
         $type = clone $former;
         $type->change($one->definition, $this->clock->now());
-        $now->plan($type);
 
-        return new ChangeTypeStep(
+        return new RouteStep(new ChangeTypeStep(
             $one->definition,
             $former->version,
             DefinitionComparison::of($former->definition, $one->definition),
             ($this->affectedProfiles)($former->definition, $one->definition, new FieldSuccession(), $type->beginnings),
-            $one->isTheFile,
-        );
+            true,
+        ), $type, $one->file);
     }
 
     private static function refusalOf(TypeDefinition $definition, PlannedTypes $now): ?ErrorReport

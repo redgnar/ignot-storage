@@ -12,8 +12,9 @@ final readonly class TypeToDefine implements StepToDo
 {
     public function __construct(public TypeName $name, private DefinitionJson $definition) {}
 
-    public function doIn(RemoteStore $store): void
+    public function doIn(RemoteStore $store): \Generator
     {
+        yield from [];
         $store->define($this->name, $this->definition);
     }
 }

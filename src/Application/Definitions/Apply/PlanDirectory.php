@@ -44,7 +44,7 @@ final readonly class PlanDirectory
         }
 
         if ($files === []) {
-            throw DirectoryNotUsable::at($path->value, 'There are no types and no profiles in it.');
+            throw DirectoryNotUsable::at($path->value, 'There are no types, profiles or migrations in it.');
         }
 
         $plan = $this->stores->at($address)->plan(new SentFiles(...$files));

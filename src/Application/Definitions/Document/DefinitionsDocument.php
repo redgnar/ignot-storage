@@ -10,6 +10,7 @@ final readonly class DefinitionsDocument
     /**
      * @param array<array-key, string> $types by the names of the files
      * @param array<array-key, string> $profiles by the names of the files
+     * @param array<array-key, array<array-key, string>> $migrations by the types, and then by the names of the files
      */
-    public function __construct(public array $types = [], public array $profiles = []) {}
+    public function __construct(public array $types = [], public array $profiles = [], public array $migrations = []) {}
 }

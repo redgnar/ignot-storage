@@ -3101,6 +3101,17 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/ProfileDocument'
+        migrations:
+          description: 'By type, and then by names that begin with a number. Each is a migration as it is sent, or the definition that the next one starts from.'
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              oneOf:
+                -
+                  $ref: '#/components/schemas/Migration'
+                -
+                  $ref: '#/components/schemas/TypeDefinition'
       type: object
       additionalProperties: false
     DefinitionsPlan:
@@ -3139,7 +3150,41 @@ components:
                   version: { description: 'The one that is changed.', type: string }
                   differences: { type: array, items: { type: string } }
                   profiles: { description: 'Those the store has now that open nothing of the type afterwards, or show more.', type: array, items: { type: string } }
+                  with: { description: 'The file of "migrations" it is, when it is not that of the type.', type: string }
                   definition: { $ref: '#/components/schemas/TypeDefinition' }
+                type: object
+              -
+                description: 'POST /types/{name}/migrations. A "migration" is there when it is to be sent instead of the file.'
+                required:
+                  - do
+                  - type
+                  - version
+                  - with
+                  - differences
+                  - profiles
+                  - can_be_tried
+                properties:
+                  do: { type: string, enum: [migrate] }
+                  type: { type: string }
+                  version: { description: 'The one that is migrated.', type: string }
+                  with: { description: 'The file it is, null when the definition alone says everything.', type: [string, 'null'] }
+                  differences: { type: array, items: { type: string } }
+                  profiles: { description: 'Those the store has now that open nothing of the type afterwards, or show more.', type: array, items: { type: string } }
+                  can_be_tried: { description: 'Whether a dry run is possible now, before the other steps.', type: boolean }
+                  migration: { $ref: '#/components/schemas/Migration' }
+                type: object
+              -
+                description: 'GET /types/{name}/migrations/{id}'
+                required:
+                  - do
+                  - type
+                  - version
+                  - id
+                properties:
+                  do: { type: string, enum: [wait] }
+                  type: { type: string }
+                  version: { description: 'The one that is migrated.', type: string }
+                  id: { description: 'The migration that runs already.', type: string, format: uuid }
                 type: object
               -
                 description: 'PUT /profiles/{name}'

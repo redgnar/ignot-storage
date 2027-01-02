@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Definitions;
 
+use App\Application\Definitions\Apply\RunningMigration;
 use App\Application\Definitions\Apply\StorePlan;
+use App\Application\Definitions\Apply\TriedMigration;
 use App\Application\Definitions\DefinitionJson;
 use App\Application\Definitions\DefinitionKind;
 use App\Application\Definitions\Exception\StoreHasChanged;
@@ -17,6 +19,7 @@ use App\Application\Definitions\StoredProfile;
 use App\Application\Definitions\StoredType;
 use App\Application\PageSize;
 use App\Domain\Access\ProfileName;
+use App\Domain\Migrations\MigrationId;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Exception\NameNotValid;
@@ -59,13 +62,21 @@ final readonly class HttpRemoteStore implements RemoteStore
 
     public function plan(SentFiles $files): StorePlan
     {
-        $members = array_fill_keys(array_column(DefinitionKind::cases(), 'value'), []);
+        $members = ['types' => [], 'profiles' => []];
+        $migrations = [];
 
         foreach ($files as $file) {
             // What is not JSON would make the whole document none. The store takes null for a file nobody can read.
-            $members[$file->path->kind->value][] = json_encode($file->path->name, \JSON_THROW_ON_ERROR) . ':' . ($file->definition->isJson() ? $file->definition->text : 'null');
+            $member = json_encode($file->path->file(), \JSON_THROW_ON_ERROR) . ':' . ($file->definition->isJson() ? $file->definition->compact() : 'null');
+
+            if ($file->path->kind === DefinitionKind::Migration) {
+                $migrations[explode('/', $file->path->name)[0]][] = $member;
+            } else {
+                $members[$file->path->kind->value][] = $member;
+            }
         }
 
+        $members['migrations'] = array_map(static fn(string $type, array $ofType): string => \sprintf('%s:{%s}', json_encode($type, \JSON_THROW_ON_ERROR), implode(',', $ofType)), array_keys($migrations), $migrations);
         $document = array_map(static fn(string $kind, array $ofKind): string => \sprintf('"%s":{%s}', $kind, implode(',', $ofKind)), array_keys($members), $members);
         $answer = $this->ask('POST', '/definitions/plan', '{' . implode(',', $document) . '}');
 
@@ -83,7 +94,35 @@ final readonly class HttpRemoteStore implements RemoteStore
 
     public function change(TypeName $name, DefinitionJson $definition, ExpectedVersion $expected): void
     {
-        $this->request('PUT', '/types/' . $name->value, $definition->text, ['Expected-Version' => $expected->value->toString()]);
+        $this->request('PUT', '/types/' . $name->value, $definition->text, self::expecting($expected));
+    }
+
+    public function tryMigration(TypeName $name, DefinitionJson $request, ExpectedVersion $expected): TriedMigration
+    {
+        $uri = \sprintf('/types/%s/migrations', $name->value);
+        $answer = $this->ask('POST', $uri, $request->asDryRun()->text, self::expecting($expected));
+
+        try {
+            return AnsweredMigration::tried($name, $answer);
+        } catch (NameNotValid) {
+            throw StoreRefused::another(200, 'POST ' . $uri);
+        }
+    }
+
+    public function migrate(TypeName $name, DefinitionJson $request, ExpectedVersion $expected): MigrationId
+    {
+        $uri = \sprintf('/types/%s/migrations', $name->value);
+
+        try {
+            return new MigrationId($this->ask('POST', $uri, $request->text, self::expecting($expected))->text('id'));
+        } catch (ValueNotValid) {
+            throw StoreRefused::another(202, 'POST ' . $uri);
+        }
+    }
+
+    public function migration(TypeName $name, MigrationId $id): RunningMigration
+    {
+        return AnsweredMigration::running($name, $id, $this->ask('GET', \sprintf('/types/%s/migrations/%s', $name->value, $id->value)));
     }
 
     public function save(ProfileName $name, DefinitionJson $profile, ExpectedRevision $expected): void
@@ -92,12 +131,15 @@ final readonly class HttpRemoteStore implements RemoteStore
     }
 
     /**
+     * @param array<string, string> $headers
+     *
+     * @throws StoreHasChanged
      * @throws StoreNotReached
      * @throws StoreRefused
      */
-    private function ask(string $method, string $uri, ?string $body = null): RemoteAnswer
+    private function ask(string $method, string $uri, ?string $body = null, array $headers = []): RemoteAnswer
     {
-        [$status, $answer] = $this->request($method, $uri, $body);
+        [$status, $answer] = $this->request($method, $uri, $body, $headers);
 
         return RemoteAnswer::of($status, self::named($method, $uri), $answer);
     }
@@ -133,6 +175,12 @@ final readonly class HttpRemoteStore implements RemoteStore
             $status >= 300 => throw RemoteAnswer::refusal($status, self::named($method, $uri), $answer),
             default => [$status, $answer],
         };
+    }
+
+    /** @return array<string, string> */
+    private static function expecting(ExpectedVersion $expected): array
+    {
+        return ['Expected-Version' => $expected->value->toString()];
     }
 
     private static function named(string $method, string $uri): string
