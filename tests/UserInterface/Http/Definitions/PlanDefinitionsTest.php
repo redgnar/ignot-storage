@@ -67,6 +67,19 @@ final class PlanDefinitionsTest extends ApiTestCase
         self::assertSame([[], [['file' => 'types/unit.json', 'pointer' => '/fields', 'code' => 'schema.minItems']]], [self::json($response)['steps'], array_map(static fn(mixed $one): array => array_diff_key((array) $one, ['message' => true]), (array) self::json($response)['findings'])]);
     }
 
+    public function testANumberNobodyCanKeepIsAFindingAtItsFile(): void
+    {
+        // WHEN
+        $plan = self::json($this->send('POST', '/definitions/plan', \sprintf('{"types":{"unit":{"fields":[{},{"min":1e400}]},"work":%s},"profiles":{"staff":{"types":{"ghost":{"sum":-1e400}}}}}', \sprintf(self::TYPE, '', ''))));
+
+        // THEN
+        self::assertSame([
+            ['types/unit.json', '/fields/1/min', 'definition.number_too_large'],
+            ['types/work.json', '/fields', 'schema.minItems'],
+            ['profiles/staff.json', '/types/ghost/sum', 'definition.number_too_large'],
+        ], array_map(static fn(mixed $one): array => array_values(array_diff_key((array) $one, ['message' => true])), (array) $plan['findings']));
+    }
+
     /** @param list<array<string, string>> $errors */
     #[TestWith(['{"types":', 400, [['pointer' => '', 'code' => 'source.malformed_json']]])]
     #[TestWith(['[]', 422, [['pointer' => '', 'code' => 'schema.type']]])]

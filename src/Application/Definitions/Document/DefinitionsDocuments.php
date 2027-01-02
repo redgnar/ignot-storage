@@ -12,7 +12,9 @@ use App\Application\Definitions\SentFile;
 use App\Application\Definitions\SentFiles;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\Document\RepeatedKeys;
+use Ingot\Error\MappingError;
 use Ingot\Error\MappingFailed;
+use Ingot\JsonPointer;
 use Ingot\MapperBuilder;
 use Ingot\Source;
 use Ingot\TreeMapper;
@@ -72,6 +74,28 @@ final readonly class DefinitionsDocuments
 
     private static function file(DefinitionPath $path, mixed $definition): SentFile
     {
-        return new SentFile($path, new DefinitionJson(json_encode($definition, \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES)));
+        $endless = self::endless($definition, JsonPointer::root());
+
+        return $endless === null
+            ? new SentFile($path, new DefinitionJson(json_encode($definition, \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES)))
+            : new SentFile($path, new DefinitionJson('null'), new MappingError($endless, 'definition.number_too_large', 'The number is too large to be kept.'));
+    }
+
+    /** @return JsonPointer|null where the first number is that PHP has read as an infinite one, and cannot write */
+    private static function endless(mixed $value, JsonPointer $at): ?JsonPointer
+    {
+        if (\is_float($value)) {
+            return is_finite($value) ? null : $at;
+        }
+
+        foreach ($value instanceof \stdClass || \is_array($value) ? (array) $value : [] as $name => $member) {
+            $found = self::endless($member, $at->append($name));
+
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        return null;
     }
 }

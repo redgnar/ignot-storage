@@ -33,6 +33,13 @@ final readonly class ReadFiles
         foreach ($files as $file) {
             $about[$file->path->value] = true;
 
+            if ($file->wrong !== null) {
+                $findings = $findings->and(DefinitionFindings::at($file->path, ErrorReport::of($file->wrong)));
+                $unread[] = $file->path;
+
+                continue;
+            }
+
             try {
                 if ($file->path->kind === DefinitionKind::Type) {
                     $definitions[] = [$file, $this->type($file)];
