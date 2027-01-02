@@ -442,4 +442,4 @@ needs over 4 MB more after them than after the first 2 500. It takes minutes too
 - **[`CHANGELOG.md`](../CHANGELOG.md) is written with each change**, under "Next": first what has to be done, in its order, then what is new.
 - **The database migrations of a release only add.** Servers of the release before go on working with the new tables while they are [replaced](installing.md#upgrading). What nothing needs any more is dropped one release later.
 - **Before a release**, "Next" becomes the version and its date, and the version goes into `config/packages/nelmio_api_doc.yaml` and, with `make docs`, into `docs/openapi.yaml`. `make release-check VERSION=0.2.0` says what is missing, and publishes nothing.
-- **A tag such as `v0.2.0` publishes.** `release.yml` checks the version, runs everything `ci.yml` runs, tries the image, and then pushes that very image to the registry of the repository.
+- **A tag such as `v0.2.0` publishes.** `release.yml` checks the version, runs everything `ci.yml` runs, tries the image, and then pushes that very image to the registry of the repository. A version that is there already is never replaced.

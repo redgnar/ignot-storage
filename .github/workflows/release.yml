@@ -36,5 +36,6 @@ jobs:
       - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
         env:
           TOKEN: ${{ github.token }}
+      - run: docker/refuse-published.sh "$IMAGE:${GITHUB_REF_NAME#v}"
       # The one that was tried, and not another build.
       - run: docker push "$IMAGE:${GITHUB_REF_NAME#v}"
