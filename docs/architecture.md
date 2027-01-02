@@ -179,11 +179,23 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
   development only.
 - With `APP_ENV=prod`, clear and warm up `var/cache` with every release: nothing notices that the code has changed.
 - **After the first `PUT /types/{name}` or migration there is no going back to a version without them**: it does not know the tables and columns of a later version of a type. Only a backup from before helps.
-- `GET /health` says that a worker answers, and nothing about the database. **It waits for a free worker like any other
-  request**, so a probe needs a timeout well above the five seconds a list may take, and at the management door above the ten of a [dry run](type-definition.md#what-a-dry-run-says).
+- `GET /health` says that the application starts and a worker answers, and nothing about the database. **It waits for a free worker like any other request**, so it is no probe: [another port](#alive-and-ready) has those.
 - **There is no access log.** It would have whole addresses, with the values in filters and with [tokens for a file](access.md#for-one-file). Whoever sets `logs.channels.http.level` to `info`, or logs in
   a proxy, has to leave the query out.
 - What RoadRunner refuses itself, such as a body above `max_request_size`, is answered in plain text. So is an upload when the temporary directory is full, and that with `400`.
+
+### Alive and ready
+
+RoadRunner answers at a port of its own, `2114`, without asking a worker. `HEALTH_ADDRESS`, such as `0.0.0.0:2114`, opens it to others than the machine itself. Neither door has it.
+
+| Address | All workers are busy | It is stopping | Ask it to decide |
+|---|---|---|---|
+| `/health?plugin=http` | `200` | `200` | whether to restart the server |
+| `/ready?plugin=http` | `503` | `503` | whether to send it requests |
+
+- **Neither knows about the database.** Without it every server would be restarted, and none would be better for it.
+- **A server that is stopping takes no new request, and answers those it has**, however long they take. So whoever stops it has to wait longer than its longest request. A change of a type that builds an index can take minutes, and Docker kills after 10 seconds unless `docker stop --timeout` says otherwise.
+- A worker that dies is replaced. When none can be started, RoadRunner ends with `1`, so something has to start it again.
 
 ## What has to run
 
@@ -236,7 +248,7 @@ RoadRunner shows numbers about every request in the format of Prometheus at `/me
   It needs about as much memory as a worker. RoadRunner starts it again 30 seconds after it died. When `storage_upkeep_measured_timestamp_seconds` is minutes old, those numbers are old too.
 - All doors and machines of a store show the same migrations and files, so take their `max`, and the `sum` of everything else.
 - Numbers begin at 0 when RoadRunner starts.
-- **Two doors on one machine, outside containers, need different addresses**: `METRICS_ADDRESS`, and `RPC_ADDRESS`, `tcp://127.0.0.1:6001` by default, where workers hand their numbers over. Whoever reaches that one controls RoadRunner.
+- **Two doors on one machine, outside containers, need different addresses**: `METRICS_ADDRESS`, [`HEALTH_ADDRESS`](#alive-and-ready), and `RPC_ADDRESS`, `tcp://127.0.0.1:6001` by default, where workers hand their numbers over. Whoever reaches that one controls RoadRunner.
 
 A job for Prometheus:
 

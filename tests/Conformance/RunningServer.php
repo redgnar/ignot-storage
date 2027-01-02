@@ -13,6 +13,8 @@ final readonly class RunningServer
 
     private const int METRICS = 9180;
 
+    private const int HEALTH = 2114;
+
     private Process $process;
 
     public function __construct(string ...$settings)
@@ -40,6 +42,12 @@ final readonly class RunningServer
     public function stop(): void
     {
         $this->process->stop();
+    }
+
+    /** Answers what it has, and takes nothing new. */
+    public function beginToStop(): void
+    {
+        $this->process->signal(\SIGTERM);
     }
 
     /** Everything it and its workers wrote until now. */
@@ -133,6 +141,20 @@ final readonly class RunningServer
         } while ($running > 0);
 
         return array_map(static fn(\CurlHandle $request): int => curl_getinfo($request, \CURLINFO_RESPONSE_CODE), $requests);
+    }
+
+    /**
+     * What RoadRunner says itself, without a worker.
+     *
+     * @param 'health'|'ready' $of
+     */
+    public function status(string $of): int
+    {
+        $request = curl_init(\sprintf('http://127.0.0.1:%d/%s?plugin=http', self::HEALTH, $of));
+        curl_setopt_array($request, [\CURLOPT_RETURNTRANSFER => true, \CURLOPT_TIMEOUT => 2]);
+        curl_exec($request);
+
+        return curl_getinfo($request, \CURLINFO_RESPONSE_CODE);
     }
 
     /** What the port for metrics shows, without the explanations. */

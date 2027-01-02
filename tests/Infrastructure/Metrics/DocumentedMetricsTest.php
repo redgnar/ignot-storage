@@ -80,10 +80,10 @@ final class DocumentedMetricsTest extends TestCase
         self::assertSame(array_keys(self::declared()), array_keys($values));
     }
 
-    public function testOnlyThisMachineReachesTheMetricsUnlessSomebodyOpensThem(): void
+    public function testOnlyThisMachineReachesWhatRoadRunnerShowsUnlessSomebodyOpensIt(): void
     {
         // GIVEN
-        /** @var array{metrics: array{address: string}, rpc: array{listen: string}} $server */
+        /** @var array{metrics: array{address: string}, status: array{address: string}, rpc: array{listen: string}} $server */
         $server = Yaml::parseFile(self::ROOT . '/.rr.yaml');
         /** @var array{services: array<string, array{ports?: list<string>}>} $compose */
         $compose = Yaml::parseFile(self::ROOT . '/docker-compose.yml');
@@ -91,6 +91,7 @@ final class DocumentedMetricsTest extends TestCase
 
         // THEN
         self::assertSame('${METRICS_ADDRESS:-127.0.0.1:9180}', $server['metrics']['address']);
+        self::assertSame('${HEALTH_ADDRESS:-127.0.0.1:2114}', $server['status']['address']);
         self::assertSame('${RPC_ADDRESS:-tcp://127.0.0.1:6001}', $server['rpc']['listen']);
         self::assertSame(['127.0.0.1:${METRICS_PORT:-9180}:9180'], array_values(array_filter($published, static fn(string $port): bool => str_ends_with($port, ':9180'))));
         self::assertSame([], array_filter($published, static fn(string $port): bool => str_ends_with($port, ':6001')));
