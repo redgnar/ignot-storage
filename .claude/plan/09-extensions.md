@@ -221,6 +221,44 @@ One pull request for the whole stage.
 - **The structures of an object are read before its registry row.** The other way round MariaDB took 5 s by `id` and 15 s by another field for a text in a structure. To look for it in the structure alone, as in a list, is undone by MariaDB, and forcing it makes a frequent text slow instead.
 - **Three fields of a million objects become searchable together in about 110 s** on PostgreSQL and MariaDB, and in 45 to 75 s on SQLite, where nobody writes meanwhile.
 
+### Block 5
+
+- **The largest counterparty is asked for**: `make example LARGEST=2500`. Without it nobody has more than a few contracts, and a handover is one request.
+- **The counterparty goes with the last contracts.** So a handover that breaks off is continued by asking for it again, from any browser, and nothing has to be remembered. The same form sent twice leads to the card, and when the store goes away in the middle the page still says how many contracts went.
+- **Contracts of other units stay with them.** The plan said "everything that has to move", and a contract another unit concluded does not.
+- **The name of the contract that has the number is read with the profile of whoever types**, in a request of its own. The store names only the id.
+- **Addresses became `versioned`**, or they could not come back with their counterparty. An existing register of the example has to be made anew for that: `make example-clean`.
+- **The register is made with `POST /writes`**, 500 objects at a time, several requests side by side. 1100 to 2500 objects a second were written on a shared development machine.
+- **More than 65 535 files cannot be asked for.** A page that opens more than 10 000 is refused with `400` before they are read, and a write names missing files and targets with `422`: tried with 70 000 of each on PostgreSQL.
+
+Measured through HTTP with 1.5 million contracts and 600 000 counterparties, after the service was started again, on a machine that others used too. MariaDB had a buffer pool of 2 GB, and its database 9 GB; that of PostgreSQL had 7.8 GB. Medians, in seconds:
+
+| | PostgreSQL | MariaDB |
+|---|---|---|
+| the lists and cards the example shows | 0.04 to 0.10 | 0.04 to 0.08 |
+| the page before a handover of 2500 contracts, which counts them | 0.48 | 0.41 |
+| search for a part of a name nobody has, by name, by `id` | 0.07, 0.06 | 1.0, 0.2 |
+| a whole name that a few have, by name, by `id` | 0.07, 0.07 | 1.2, 0.2 |
+| a part many have, by name | 0.04 to 0.09 | 0.07 to 0.16 |
+| the same search by somebody who sees one unit | 0.01 to 0.07 | 0.01 to 1.0 |
+| a create refused for a taken number | 0.009 | 0.006 |
+| a handover with 2500 contracts, three requests, through the page | 6.8 | 4.2 |
+| the longest write of another contract meanwhile | 0.11 | 0.04 |
+| deleting a counterparty with 998 addresses, restoring all of it | 1.6, 1.6 | 0.9, 1.0 |
+| the longest write of another counterparty meanwhile | 0.09 | 0.05 |
+| deleting one that 990 others point at | 2.6 | 1.9 |
+| restoring it alone, then setting the references again | 1.3, 4.2 | 0.9, 3.0 |
+| 1000 new contracts in one `POST /writes`, with and without `unique` | 1.5, 1.5 | 0.9, 0.7 |
+| 1000 contracts given new numbers, with and without `unique` | 2.7, 2.7 | 1.3, 1.2 |
+| `unique` switched on for the contracts, the longest write meanwhile | 3.3 to 3.9, 0.04 | 7.2, 0.10 |
+| `searchable` switched on for the counterparties, the longest write meanwhile | 58, 0.59 | 26, 0.15 |
+
+- **No write failed beside any of this**, and `app:types:check` found no difference afterwards.
+- **`unique` costs a large write next to nothing**: less than the runs differ among themselves on PostgreSQL, and 0.1 to 0.2 s for 1000 contracts on MariaDB.
+- **The size of the register hardly matters for anything but a rare search.** With 100 000 contracts all other numbers were nearly the same, and the search for what nobody has took 0.02 s on PostgreSQL and 0.05 s on MariaDB.
+- **On MariaDB a rare text takes five times as long in the order of the name as by `id`.** The example keeps the order of the name, because a second is bearable.
+- **What was slow was not the database** but the definition of a type, parsed for each object that lost a reference ([block 3](#block-3)). Restoring a counterparty with 998 addresses took 5 s before that was mended.
+
 ### Putting the blocks together
 
 - **The blocks write through one place** (`ObjectRows`), so many writes at once and a restoring fold their texts without a line of their own. The look at all folded columns after each conformance test did not see it, because the new tests had no searchable field. With every text of those tests made searchable, once and by hand, all of them still passed. `SearchUniqueAndRestoringTest` keeps what matters.
