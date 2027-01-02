@@ -67,6 +67,9 @@ abstract class PlanTestCase extends TestCase
     /** @var array{Migration, MigrationRequest}|null */
     protected ?array $running = null;
 
+    /** @var list<array{Migration, MigrationRequest}> those of the type unit that were switched or abandoned, the newest first */
+    protected array $over = [];
+
     protected function setUp(): void
     {
         $this->types = new InMemoryTypes();
@@ -112,9 +115,9 @@ abstract class PlanTestCase extends TestCase
         $tables->method('together')->willReturnSelf();
         $tables->method('inspect')->willReturnCallback(fn(TypeName $name): TablesFindings => \in_array($name->value, $this->broken, true) ? new TablesFindings(new TablesFinding(TablesProblem::Missing, 'an index')) : new TablesFindings());
         $repository = self::createStub(MigrationRepository::class);
-        $repository->method('ofType')->willReturn(new Migrations());
+        $repository->method('ofType')->willReturnCallback(fn(Type $type): Migrations => new Migrations(...$type->definition->name->value === 'unit' ? array_column($this->over, 0) : []));
         $repository->method('find')->willReturnCallback(fn(): ?Migration => $this->running[0] ?? null);
-        $repository->method('requestOf')->willReturnCallback(fn(): MigrationRequest => $this->running[1] ?? throw new \LogicException('Nothing is running.'));
+        $repository->method('requestOf')->willReturnCallback(fn(Migration $one): MigrationRequest => array_find([...$this->over, ...array_filter([$this->running])], static fn(array $known): bool => $known[0] === $one)[1] ?? throw new \LogicException('There is no such migration.'));
         $clock = new MockClock();
         sort($this->names);
 

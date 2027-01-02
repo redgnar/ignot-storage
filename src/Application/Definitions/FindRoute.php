@@ -71,11 +71,13 @@ final readonly class FindRoute
             return self::one($wanted->file, 'definition.migration_blocked', \sprintf('The migration %s of the type cannot go on, and has to be abandoned first: %s', $running->id->value, $running->obstacle ?? ''));
         }
 
+        $asked = $running === null ? null : $this->migrations->requestOf($running);
+
         if ($running !== null) {
-            $walk->waitFor($running, $this->migrations->requestOf($running), $wanted->file);
+            $walk->waitFor($running, $asked, $wanted->file);
         }
 
-        $legs = $this->legs($walk, $wanted, $files);
+        $legs = $this->legs($walk, $wanted, $files, $asked);
 
         if ($legs instanceof DefinitionFindings) {
             return $legs;
@@ -127,16 +129,21 @@ final readonly class FindRoute
     }
 
     /** @return list<MigrationLeg>|DefinitionFindings those that are not done yet, or why nobody can tell */
-    private function legs(TypeWalk $walk, WantedType $wanted, SentMigrations $files): array|DefinitionFindings
+    private function legs(TypeWalk $walk, WantedType $wanted, SentMigrations $files, ?MigrationRequest $running): array|DefinitionFindings
     {
         if (\count($files) === 0) {
             return [];
         }
 
-        $done = $this->lastDone($walk->type, $files);
+        $done = $this->done($wanted->current ?? $walk->type, $running, $files);
+        $skipped = array_filter(iterator_to_array($files), static fn(SentMigration $file): bool => \in_array($file->number, $done->skipped, true));
 
-        if ($done !== null) {
-            return MigrationLeg::after($files, $done);
+        if ($skipped !== []) {
+            return self::each($skipped, 'definition.migration_skipped', 'The type is past this file, and never did it. Give it a number after the last one.');
+        }
+
+        if ($done->last !== null) {
+            return self::notDoneOtherwise(MigrationLeg::after($files, $done->last), $done);
         }
 
         // Somebody defined it as a whole, and its objects never were anything else.
@@ -150,33 +157,50 @@ final readonly class FindRoute
         if (\count($fitting) > 1) {
             $paths = implode(', ', array_map(static fn(MigrationLeg $leg): string => $leg->migration->path->value, $fitting));
 
-            return new DefinitionFindings()->and(...array_map(
-                static fn(MigrationLeg $leg): DefinitionFindings => self::one($leg->migration->path, 'definition.several_fit', \sprintf('The type never was what one of its files leads to, and more than one could come next: %s. Bring the type to what one of the files says first.', $paths)),
-                array_values($fitting),
-            ));
+            return self::each(array_column($fitting, 'migration'), 'definition.several_fit', \sprintf('The type never was what one of its files leads to, and more than one could come next: %s. Bring the type to what one of the files says first.', $paths));
         }
 
-        return $fitting === [] ? [] : \array_slice($legs, array_key_first($fitting));
+        return $fitting === [] ? [] : self::notDoneOtherwise(\array_slice($legs, array_key_first($fitting)), $done);
     }
 
-    /** @return int|null the number of the file that says what the type was last, whatever its lookups were */
-    private function lastDone(Type $type, SentMigrations $files): ?int
+    /**
+     * @param list<MigrationLeg> $legs
+     *
+     * @return list<MigrationLeg>|DefinitionFindings
+     */
+    private static function notDoneOtherwise(array $legs, DoneFiles $done): array|DefinitionFindings
     {
-        $numbers = [];
+        $again = array_filter(array_column($legs, 'migration'), static fn(SentMigration $file): bool => \count($file->request->steps ?? []) > 0 && $done->hasOtherwise(MigrationElement::ofFile($file)));
 
-        // Two can lead to the same, such as one that takes the other back.
+        return $again === [] ? $legs : self::each($again, 'definition.migration_changed', 'Its steps are done already, and led to another definition than the file says now. Put back what the file said, and write a new one for what is different. When the steps are meant a second time, the file of the first time has to be there.');
+    }
+
+    private function done(Type $type, ?MigrationRequest $running, SentMigrations $files): DoneFiles
+    {
+        $requests = $passed = [];
+
+        foreach ($this->migrations->ofType($type) as $migration) {
+            if ($migration->state === MigrationState::Switched) {
+                $requests[$migration->to()->value] = $migration;
+            }
+        }
+
+        foreach ($this->types->history($type) as $one) {
+            $migration = $one->version->minor->value === 0 ? $requests[$one->version->major->value] ?? null : null;
+            $passed[] = new MigrationElement($this->types->definitionIn($type, $one->version), $migration === null ? null : $this->migrations->requestOf($migration)->steps);
+        }
+
+        if ($running !== null) {
+            $passed[] = new MigrationElement($running->definition, $running->steps);
+        }
+
+        $elements = [];
+
         foreach ($files as $file) {
-            $numbers[MigrationElement::keyOf($file->definition)] = $file->number;
+            $elements[$file->number] = MigrationElement::ofFile($file);
         }
 
-        // The store knows nothing of a version that is still to come.
-        $number = $numbers[MigrationElement::keyOf($type->definition)] ?? null;
-
-        foreach (array_reverse(iterator_to_array($this->types->history($type), false)) as $one) {
-            $number ??= $numbers[MigrationElement::keyOf($this->types->definitionIn($type, $one->version))] ?? null;
-        }
-
-        return $number;
+        return DoneFiles::of($passed, $elements);
     }
 
     private function fits(TypeWalk $walk, MigrationLeg $leg): bool
@@ -192,6 +216,12 @@ final readonly class FindRoute
         } catch (MigrationNotValid) {
             return false;
         }
+    }
+
+    /** @param array<SentMigration> $files */
+    private static function each(array $files, string $code, string $message): DefinitionFindings
+    {
+        return new DefinitionFindings()->and(...array_map(static fn(SentMigration $file): DefinitionFindings => self::one($file->path, $code, $message), array_values($files)));
     }
 
     private static function one(DefinitionPath $file, string $code, string $message): DefinitionFindings

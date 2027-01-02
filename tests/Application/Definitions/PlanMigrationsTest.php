@@ -13,6 +13,7 @@ use App\Domain\Migrations\MigrationId;
 use App\Domain\Migrations\MigrationPlan;
 use App\Domain\Migrations\MigrationRequest;
 use App\Domain\Migrations\WatchedChanges;
+use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
@@ -107,6 +108,19 @@ final class PlanMigrationsTest extends PlanTestCase
         self::assertSame($expected, self::steps($this->plan(['unit' => self::unit('c')], migrations: ['unit' => $way])));
     }
 
+    /** @param list<string> $expected */
+    #[TestWith([2, ['migrate unit 2.0 with 3', 'migrate unit 3.0 with 4, later']])]
+    #[TestWith([4, []])]
+    public function testADefinitionThatComesTwiceIsDoneOnceForEachFile(int $versions, array $expected): void
+    {
+        // GIVEN
+        $way = [1 => self::unit('a'), 2 => self::migration(self::unit('b'), 'a', 'b'), 3 => self::migration(self::unit('a'), 'b', 'a'), 4 => self::migration(self::unit('b'), 'a', 'b')];
+        $this->storeAfter($versions, $way);
+
+        // THEN
+        self::assertSame($expected, self::steps($this->plan(['unit' => self::unit('b')], migrations: ['unit' => $way])));
+    }
+
     /** Two of them would fit, and the one that is done says which it is. */
     public function testLookupsOfTheStoreDoNotHideWhichFileIsDone(): void
     {
@@ -120,6 +134,70 @@ final class PlanMigrationsTest extends PlanTestCase
 
         // THEN
         self::assertSame(['migrate unit 1.0 with 2, with the lookups a note', 'migrate unit 2.0 with 3, later, with the lookups b note'], self::steps($this->plan(['unit' => self::numbers('b', 'note', 'sum')], migrations: ['unit' => $files])));
+    }
+
+    /**
+     * @param list<string> $done what the store went through
+     * @param array<int, string> $files
+     * @param array{list<string>, list<string>} $expected the steps and the findings
+     */
+    #[DataProvider('raises')]
+    public function testStepsAreDoneOnceForEachFile(array $done, array $files, array $expected): void
+    {
+        // GIVEN
+        $this->storeAfter(\count($done), $done);
+
+        // THEN
+        self::assertSame($expected, self::outcome($this->plan(['unit' => self::described('end')], migrations: ['unit' => $files])));
+    }
+
+    /** @return iterable<string, array{list<string>, array<int, string>, array{list<string>, list<string>}}> */
+    public static function raises(): iterable
+    {
+        $start = self::described('start');
+        $changed = ['migrations/unit/2.json  definition.migration_changed'];
+
+        yield 'the definition of a used file was changed' => [[$start, self::raise('once')], [1 => $start, 2 => self::raise('end')], [[], $changed]];
+        yield 'and the first file is gone' => [[$start, self::raise('once')], [2 => self::raise('end')], [[], $changed]];
+        yield 'and the type was changed in place since' => [[$start, self::raise('once'), self::described('later')], [1 => $start, 2 => self::raise('end')], [[], $changed]];
+        yield 'its steps were changed too, so nobody can tell' => [[$start, self::raise('once')], [1 => $start, 2 => self::raise('end', 3)], [['migrate unit 2.0 with 2'], []]];
+        yield 'its steps alone were changed' => [[$start, self::raise('end')], [1 => $start, 2 => self::raise('end', 3)], [[], []]];
+        yield 'a second time' => [[$start, self::raise('once')], [1 => $start, 2 => self::raise('once'), 3 => self::raise('end')], [['migrate unit 2.0 with 3'], []]];
+        yield 'both times are done' => [[$start, self::raise('once'), self::raise('end')], [1 => $start, 2 => self::raise('once'), 3 => self::raise('end')], [[], []]];
+        yield 'a second time after the first file went' => [[$start, self::raise('once')], [3 => self::raise('end')], [[], ['migrations/unit/3.json  definition.migration_changed']]];
+    }
+
+    /** @param list<string> $expected */
+    #[TestWith([false, ['migrations/unit/3.json  definition.migration_skipped']])]
+    #[TestWith([true, []])]
+    public function testAFileBetweenTwoThatAreDoneIsNotPassedOverInSilence(bool $jumpedByHand, array $expected): void
+    {
+        // GIVEN
+        $way = [1 => self::unit('a'), 2 => self::migration(self::unit('b'), 'a', 'b'), 4 => self::migration(self::unit('c'), 'b', 'c')];
+        $this->storeAfter(3, $jumpedByHand ? [$way[1], $way[2], self::replacing(self::unit('c'), 'b')] : $way);
+        $between = self::replacing(self::unit('b', 'sum'), 'b');
+
+        // THEN
+        self::assertSame([[], $expected], self::outcome($this->plan(['unit' => self::unit('c')], migrations: ['unit' => $way + [3 => $between]])));
+    }
+
+    public function testAMigrationThatRunsAlreadyIsNotStartedAgainForAChangedFile(): void
+    {
+        // GIVEN
+        $this->running(self::raise('once'), self::described('start'));
+
+        // THEN
+        self::assertSame([[], ['migrations/unit/1.json  definition.migration_changed']], self::outcome($this->plan(['unit' => self::described('end')], migrations: ['unit' => [1 => self::raise('end')]])));
+    }
+
+    public function testWhatWasAbandonedIsStillToDo(): void
+    {
+        // GIVEN
+        $this->store(self::described('start'));
+        $this->over(TypeVersion::first(), self::read(self::raise('end')))->abandon(new \DateTimeImmutable());
+
+        // THEN
+        self::assertSame([['migrate unit 1.0 with 2'], []], self::outcome($this->plan(['unit' => self::described('end')], migrations: ['unit' => [1 => self::described('start'), 2 => self::raise('end')]])));
     }
 
     public function testWithoutAFileThatFitsTheDifferencesAreNamed(): void
@@ -307,6 +385,26 @@ final class PlanMigrationsTest extends PlanTestCase
         return \sprintf('{"definition": %s, "steps": [%s]}', $definition, \sprintf(self::RENAME, $from, $to));
     }
 
+    /** A definition whose highest number is another, so that a step can change the numbers. */
+    private static function described(string $which): string
+    {
+        return str_replace('"filterable": true', '"filterable": true, "max": ' . ['start' => 9, 'once' => 8, 'later' => 10, 'end' => 7][$which], self::numbers('a'));
+    }
+
+    private static function raise(string $which, int $factor = 2): string
+    {
+        return \sprintf('{"definition": %s, "steps": [{"set": {"field": "a", "value": "old.a * %d"}}]}', self::described($which), $factor);
+    }
+
+    /** All other fields of the definition are filled from the one that goes or stays. */
+    private static function replacing(string $definition, string $former): string
+    {
+        $fields = array_filter(iterator_to_array(new TypeDefinitionParser()->parse($definition)->fields), static fn(Field $field): bool => $field->name->value !== $former);
+        $steps = array_map(static fn(Field $field): array => ['set' => ['field' => $field->name->value, 'value' => 'old.' . $former]], array_values($fields));
+
+        return \sprintf('{"definition": %s, "steps": %s}', $definition, json_encode(str_contains($definition, \sprintf('"%s"', $former)) ? $steps : [...$steps, ['remove' => ['field' => $former]]], \JSON_THROW_ON_ERROR));
+    }
+
     private static function unit(string ...$fields): string
     {
         return self::type('unit', ...array_map(static fn(string $name): string => self::text($name), $fields));
@@ -337,6 +435,10 @@ final class PlanMigrationsTest extends PlanTestCase
 
             if (str_contains($file, '"steps"')) {
                 $request = self::read($file);
+                $migration = $this->over($type->version, $request);
+                $migration->begin(0, WatchedChanges::none());
+                $migration->finishCopying();
+                $migration->switchOver(new \DateTimeImmutable());
                 $type->migrateTo($request->definition, MigrationPlan::of($type->definition, $request, new FormulaParser())->succession(), new \DateTimeImmutable());
             } else {
                 $type->change(new TypeDefinitionParser()->parse($file), new \DateTimeImmutable());
@@ -346,10 +448,18 @@ final class PlanMigrationsTest extends PlanTestCase
         }
     }
 
-    private function running(string $request): Migration
+    private function over(TypeVersion $from, MigrationRequest $request): Migration
+    {
+        $migration = Migration::of(new MigrationId(\sprintf('0195c1a2-7b3e-7f10-9c44-%012d', \count($this->over))), new TypeName('unit'), $from, new \DateTimeImmutable());
+        $this->over = [[$migration, $request], ...$this->over];
+
+        return $migration;
+    }
+
+    private function running(string $request, ?string $start = null): Migration
     {
         $id = new MigrationId('0195c1a2-7b3e-7f10-9c44-0000000000aa');
-        $this->store(self::unit('a'), static fn(Type $type) => $type->beginMigration($id));
+        $this->store($start ?? self::unit('a'), static fn(Type $type) => $type->beginMigration($id));
         $this->running = [Migration::of($id, new TypeName('unit'), TypeVersion::first(), new \DateTimeImmutable()), self::read($request)];
 
         return $this->running[0];
