@@ -60,3 +60,26 @@ The key is the name of the file without `.json`, and the value what is in it. Th
 - **A difference that [needs a migration](type-definition.md#changing-a-type) is a finding**, and so is a type that is being migrated.
 - **It is an answer about this moment.** Values that objects share are found when a field becomes [`unique`](type-definition.md#unique-values), not before.
 - **A change that broke off** because the store stopped is there again with the difference `its tables are not what the definition says`, also when the definition was saved already. Sent again, it is finished.
+
+## Doing it
+
+```sh
+bin/console app:definitions:apply /definitions --store=https://store.internal
+```
+
+It asks the store for the plan of the directory, shows it, and after a yes sends the request of each step. Like the export it needs no database, and reads the key from `APPLICATION_KEY`.
+
+| Option | |
+|---|---|
+| `--check` | changes nothing |
+| `--yes` | does not ask first. Without it, and with nobody to ask, nothing is done |
+
+| It ends with | |
+|---|---|
+| `0` | everything is as the directory says |
+| `1` | there is something to do, and it was not done |
+| `2` | something is in the way: a finding, a refused step, a store that does not answer, or a directory with nothing in it |
+
+- **Stopped half way, start it again.** What is done is done, and the new plan has the rest.
+- **Each step is made only over what the plan has shown.** When somebody else has changed that type or profile since, the command ends and does not try again by itself, because nobody has read the new plan.
+- **A step can take long**: a change that builds indexes is answered when they are built.

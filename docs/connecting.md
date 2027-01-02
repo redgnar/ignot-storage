@@ -180,7 +180,7 @@ The store checks the type, the references and the unique values. This is left to
 - **Rules between fields**, such as an end after a beginning.
 - **Values copied from another object**, such as `workshop` above.
 - **Waiting.** `503` is worth another try after a moment. `409` that names a migration lasts until that is over.
-- **Types and profiles in your own repository**, [as files](definitions.md) sent in order with each release: [a type](type-definition.md#changing-a-type) before those that point at it, and the profiles after the types.
+- **Types and profiles in your own repository**, [as files](definitions.md) that a [command](definitions.md#doing-it) brings into the store with each release.
 
 Whoever runs the store has [commands to schedule](architecture.md#what-has-to-run). Without `app:migrations:run` the next section stops at its first step.
 

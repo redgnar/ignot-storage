@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Definitions;
 
 use App\Domain\Access\ProfileName;
+use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\TypeName;
 
 /** Where a file of the directory is. */
@@ -18,6 +19,16 @@ final readonly class DefinitionPath
     public function __construct(public DefinitionKind $kind, public string $name)
     {
         $this->value = $kind->value . '/' . $name . self::ENDING;
+    }
+
+    /** @throws ValueNotValid */
+    public static function parse(string $path): self
+    {
+        $kind = DefinitionKind::tryFrom(explode('/', $path)[0]);
+
+        return $kind !== null && str_ends_with($path, self::ENDING)
+            ? new self($kind, substr($path, \strlen($kind->value) + 1, -\strlen(self::ENDING)))
+            : throw new ValueNotValid(\sprintf('"%s" is not the path of a type or a profile.', $path));
     }
 
     public static function of(TypeName|ProfileName $name): self

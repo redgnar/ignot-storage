@@ -154,3 +154,20 @@ command last; the store then has to keep who owns a definition, and every urgent
 - **A document has 2 MiB at most.** One of 3.6 MiB with 52 000 fields took a worker to 260 MB, which is what it may have. Of one file the first 100 findings are kept, and a file is no larger than the request it stands for.
 - **What a broken file is about is not reported a second time** by those that point at it.
 - **A definition that needs a migration, and a type that is being migrated, are findings until block 4.**
+
+### Expected versions, brought forward from plan 13 (block 2)
+
+Block 3 needs them, and plan 13 was not approved yet. Built here: `Expected-Version` of a type, and the `revision` of a profile with `Object-Revision` and `Expected-Revision`. Nothing else of that block.
+
+- **The same definition, lookups or profile is a success whatever was expected**, as with an object, so a request whose answer got lost can be sent again. A migration has no such case: its request always starts one.
+- **The version is compared again under the lock.** Otherwise the second of two people who wait for each other would pass with the version both have read.
+- **The same profile is a new revision when a type was migrated in between**, because the version of the type it was checked against is part of what it opens.
+- `revision` in a step is 0 for a new profile, which is what `Expected-Revision` takes for it. It replaces the `new` of block 2.
+
+### Block 3
+
+- **A finding, a refusal and a store that does not answer are all `2`**, also without `--check`. A pipeline takes `1` for a change that can be made.
+- **An empty directory is refused.** A mistyped path would otherwise end with "nothing to do".
+- **A file that is no JSON goes to the store as `null`**, so that everything else is judged in the same answer, and the command names it itself.
+- **The command keeps nothing between two starts.** A test stops it after each step of a plan with two types that point at each other, and the next one ends with the same definitions.
+- Shown from the development image. **Left to prove: the same from the image of plan 14**, that the command is in it, starts without a database address, and can read a directory that was mounted.

@@ -31,6 +31,14 @@ final readonly class DefinitionFindings implements \Countable, \IteratorAggregat
         return new self(...$this->all, ...array_merge(...array_map(static fn(self $one): array => $one->all, array_values($others))));
     }
 
+    /** Those of the files that none of the others is about. */
+    public function notAbout(self $others): self
+    {
+        $files = array_map(static fn(DefinitionFinding $one): string => $one->file->value, $others->all);
+
+        return new self(...array_filter($this->all, static fn(DefinitionFinding $one): bool => !\in_array($one->file->value, $files, true)));
+    }
+
     public function count(): int
     {
         return \count($this->all);

@@ -9,6 +9,11 @@ final readonly class DefinitionJson
 {
     public function __construct(public string $text) {}
 
+    public function isJson(): bool
+    {
+        return json_validate($this->text);
+    }
+
     /** Whether it says itself which lookups a type has, be it none. */
     public function decidesLookups(): bool
     {

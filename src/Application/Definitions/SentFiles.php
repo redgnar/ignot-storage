@@ -15,6 +15,11 @@ final readonly class SentFiles implements \Countable, \IteratorAggregate
         $this->all = array_values($all);
     }
 
+    public function of(DefinitionPath $path): ?SentFile
+    {
+        return array_find($this->all, static fn(SentFile $file): bool => $file->path->value === $path->value);
+    }
+
     public function count(): int
     {
         return \count($this->all);

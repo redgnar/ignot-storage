@@ -4,7 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Application\Definitions\Apply\ApplyPlan;
+use App\Application\Definitions\Apply\PlanDirectory;
+use App\Application\Definitions\Apply\ProfileToSave;
+use App\Application\Definitions\Apply\TypeToChange;
+use App\Application\Definitions\DirectoryPath;
+use App\Application\Definitions\Exception\StoreHasChanged;
+use App\Application\Definitions\StoreAddress;
 use App\Domain\Types\TypeName;
+use App\Infrastructure\Definitions\HttpRemoteStores;
+use App\Infrastructure\Definitions\LocalDefinitionDirectories;
 use App\Tests\StoredAccess;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Schema\Index;
@@ -13,6 +22,8 @@ use Symfony\Component\Process\Process;
 /** The commands as they are run, against a server. */
 final class DefinitionsTest extends ObjectsConformanceTestCase
 {
+    private const string STORE = 'http://127.0.0.1:8099';
+
     private string $directory;
 
     private ?RunningServer $server = null;
@@ -75,6 +86,76 @@ final class DefinitionsTest extends ObjectsConformanceTestCase
         self::assertSame(array_keys($files), array_keys($this->files()));
         self::assertJsonStringEqualsJsonString($files['types/unit.json'], $this->files()['types/unit.json']);
         self::assertNotSame($stored, $this->server->answer('GET', '/definitions')[1]);
+    }
+
+    /** Two types that point at each other, and a profile of both. */
+    public function testWhereverTheCommandIsStoppedTheNextOneDoesTheRest(): void
+    {
+        // GIVEN
+        $this->plant();
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $this->execute('app:definitions:export');
+        $path = $this->directory . '/types/unit.json';
+        file_put_contents($path, $this->withField((string) file_get_contents($path), self::field('newest', ['kind' => 'reference', 'to' => 'contract'])));
+        $ends = [];
+
+        for ($done = 0; $done <= 4; ++$done) {
+            $this->forget();
+            $this->alsoDefined(new TypeName('unit'));
+            $this->alsoDefined(new TypeName('contract'));
+            $this->applyOnly($done);
+
+            // WHEN
+            $before = $this->execute('app:definitions:apply', '--check')[0];
+            $applied = $this->execute('app:definitions:apply', '--yes');
+
+            // THEN
+            self::assertSame(0, $applied[0], $applied[1]);
+            self::assertSame(4 - $done, substr_count($applied[1], 'now: '), $applied[1]);
+            self::assertSame($done === 4 ? 0 : 1, $before);
+            self::assertSame(0, $this->execute('app:definitions:apply', '--check')[0]);
+            $ends[] = $this->server->answer('GET', '/definitions')[1];
+        }
+
+        self::assertCount(1, array_unique($ends), implode("\n", $ends));
+    }
+
+    public function testOfTwoPeopleTheSecondIsToldAndNothingIsWrittenOver(): void
+    {
+        // GIVEN
+        $this->plant();
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $this->execute('app:definitions:export');
+        $files = $this->files();
+        $unit = $this->withField($files['types/unit.json'], self::field('phone', ['kind' => 'text']));
+        $profile = '{"description": "Mine.", "types": {"unit": {}}}';
+        file_put_contents($this->directory . '/types/unit.json', $unit);
+        file_put_contents($this->directory . '/profiles/staff.json', $profile);
+        $plan = new PlanDirectory(new HttpRemoteStores(''), new LocalDefinitionDirectories())($address = new StoreAddress(self::STORE), new DirectoryPath($this->directory));
+        $theirs = [
+            ['/types/unit', $this->withField($files['types/unit.json'], self::field('fax', ['kind' => 'text']))],
+            ['/profiles/staff', '{"description": "Theirs.", "types": {"contract": {}}}'],
+        ];
+
+        foreach ($theirs as [$uri, $body]) {
+            self::assertSame(204, $this->server->answer('PUT', $uri, $body)[0]);
+        }
+
+        $stored = $this->server->answer('GET', '/definitions')[1];
+        $refused = [];
+
+        // WHEN
+        foreach ($plan->steps as $step) {
+            try {
+                $step->doIn(new HttpRemoteStores('')->at($address));
+            } catch (StoreHasChanged) {
+                $refused[] = $step::class;
+            }
+        }
+
+        // THEN
+        self::assertSame([TypeToChange::class, ProfileToSave::class], $refused);
+        self::assertSame($stored, $this->server->answer('GET', '/definitions')[1]);
     }
 
     /** As a server leaves it that stops between the two. */
@@ -141,6 +222,19 @@ final class DefinitionsTest extends ObjectsConformanceTestCase
         }
     }
 
+    /** Stops the command after so many steps. */
+    private function applyOnly(int $steps): void
+    {
+        [$stores, $address] = [new HttpRemoteStores(''), new StoreAddress(self::STORE)];
+        $plan = new PlanDirectory($stores, new LocalDefinitionDirectories())($address, new DirectoryPath($this->directory));
+
+        foreach (new ApplyPlan($stores)($address, $plan) as $step) {
+            if (--$steps < 0) {
+                break;
+            }
+        }
+    }
+
     /** @param array<string, mixed> $field */
     private function withField(string $definition, array $field): string
     {
@@ -179,7 +273,7 @@ final class DefinitionsTest extends ObjectsConformanceTestCase
     /** @return array{int|null, string} */
     private function execute(string $command, string ...$options): array
     {
-        $process = new Process(['php', 'bin/console', $command, $this->directory, '--store=http://127.0.0.1:8099', ...$options], \dirname(__DIR__, 2), ['SHELL_VERBOSITY' => '0']);
+        $process = new Process(['php', 'bin/console', $command, $this->directory, '--store=' . self::STORE, ...$options], \dirname(__DIR__, 2), ['SHELL_VERBOSITY' => '0']);
         $process->run();
 
         return [$process->getExitCode(), $process->getOutput() . $process->getErrorOutput()];

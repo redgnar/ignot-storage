@@ -56,6 +56,28 @@ final readonly class RemoteAnswer
         return \is_int($value) ? $value : throw $this->another();
     }
 
+    public function has(string $name): bool
+    {
+        return property_exists($this->members, $name);
+    }
+
+    public function object(string $name): self
+    {
+        $value = $this->members->{$name} ?? null;
+
+        return $value instanceof \stdClass ? new self($this->status, $this->request, $value) : throw $this->another();
+    }
+
+    /** @return list<string> */
+    public function texts(string $name): array
+    {
+        $value = $this->members->{$name} ?? null;
+
+        return \is_array($value)
+            ? array_map(fn(mixed $one): string => \is_string($one) ? $one : throw $this->another(), array_values($value))
+            : throw $this->another();
+    }
+
     public function json(string $name): string
     {
         $value = $this->members->{$name} ?? null;
@@ -74,7 +96,7 @@ final readonly class RemoteAnswer
         );
     }
 
-    private function another(): StoreRefused
+    public function another(): StoreRefused
     {
         return StoreRefused::another($this->status, $this->request);
     }
