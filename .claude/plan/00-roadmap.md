@@ -301,6 +301,7 @@ Outlines, not commitments. Each gets a plan of its own when it starts.
 | 5. Type evolution ([plan](08-type-changes.md)), **built** | changes in place, migrations, dry run, cutover, drift check | — |
 | 6. Extensions ([plan](09-extensions.md)), **built** | unique values, many writes at once, fuller restoring, search by a part of a text; [others wished for](#wished-for-by-the-owner) | — |
 | 7. Diagnostics ([plan](10-diagnostics.md)), **built** | metrics, the shapes of slow lists, a command that says what to improve | — |
+| 12. Rights to write ([plan](13-rights-to-write.md)) | writing with an access token, what a profile lets somebody change, and why somebody does not see an object | — |
 
 **Reading needs an access token since stage 4.** Whoever reaches the management door writes everything, so it is not exposed beyond trusted callers.
 
