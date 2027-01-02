@@ -1,6 +1,6 @@
 doctrine:
     dbal:
-        url: '%env(resolve:DATABASE_URL)%'
+        url: '%env(DATABASE_URL)%'
         # Read by MariaDB only. Its other binary collation ignores trailing spaces.
         default_table_options:
             charset: utf8mb4
