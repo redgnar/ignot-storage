@@ -82,6 +82,7 @@ use App\Infrastructure\Persistence\DbalWriteTransaction;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use App\Infrastructure\Persistence\TypeTableNames;
 use App\Tests\Application\Access\Readers;
+use App\Tests\Application\Types\Fake\RememberedChanges;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
@@ -297,7 +298,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
         $definition = self::definitionOf($name, $fields, $versioned, $audited, $erasable, $lookups, unique: $unique);
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
         $this->defined[] = $definition->name;
-        new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new ReferencedTypes($types, new DbalReferrerReader($this->connection, $types)), new MockClock())($definition);
+        new DefineType(new DbalDefinitionLock($this->connection), $types, new DbalTypeTables($this->connection), new ReferencedTypes($types, new DbalReferrerReader($this->connection, $types)), new MockClock(), new RememberedChanges())($definition);
 
         return $types->find($definition->name) ?? self::fail('The type is not there.');
     }
@@ -338,6 +339,7 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
             $indexes ?? new DbalTypeIndexes($connection),
             new FindAffectedProfiles(new DbalProfileRepository($connection, new AccessDocuments())),
             new MockClock('2026-12-31 10:00:00'),
+            new RememberedChanges(),
         )($definition->name, $definition);
 
         return $types->find($definition->name) ?? self::fail('The type is not there.');

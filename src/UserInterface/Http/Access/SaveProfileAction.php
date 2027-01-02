@@ -7,8 +7,10 @@ namespace App\UserInterface\Http\Access;
 use App\Application\Access\SaveProfile;
 use App\Domain\Access\Document\ProfileDocument;
 use App\Domain\Access\ProfileName;
+use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\RevisionNumber;
+use App\UserInterface\Http\CallerResolver;
 use App\UserInterface\Http\Door\Door;
 use App\UserInterface\Http\Objects\WriteRequestReader;
 use OpenApi\Attributes as OA;
@@ -31,6 +33,7 @@ final readonly class SaveProfileAction
         description: 'The revision the profile has to be at, and 0 when there is to be none yet. Without it, the last one wins.',
         schema: new OA\Schema(type: 'integer', maximum: RevisionNumber::MAX, minimum: 0),
     )]
+    #[OA\Parameter(name: WriteRequestReader::CALLER, in: 'header', description: CallerResolver::MEANING, schema: new OA\Schema(type: 'string', maxLength: CallerIdentity::MAX_LENGTH, minLength: 1))]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/ProfileDocument'))]
     #[OA\Response(
         response: 201,
@@ -45,9 +48,9 @@ final readonly class SaveProfileAction
     #[OA\Response(response: 415, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 422, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
-    public function __invoke(ProfileName $name, ProfileDocument $profile, ?ExpectedRevision $expected): Response
+    public function __invoke(ProfileName $name, ProfileDocument $profile, ?ExpectedRevision $expected, ?CallerIdentity $caller): Response
     {
-        $saved = ($this->saveProfile)($name, $profile, $expected);
+        $saved = ($this->saveProfile)($name, $profile, $expected, $caller);
         $revision = ['Object-Revision' => (string) $saved->revision->value];
 
         return $saved->isNew

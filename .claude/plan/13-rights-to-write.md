@@ -178,3 +178,16 @@ POST /profiles/unit_staff/explain
 - **Who may define types and profiles.** That stays with the management door.
 - A field that can be written only once, limits of how much somebody writes, checks of a whole object, which are [plan 16](16-validation-scripts.md), and changing who belongs to which unit: handing over stays with an application.
 - A lasting credential for a partner. It was in package C, and the owner asked for rights instead.
+
+## What the building corrected
+
+### Block 1
+
+- **A door that lets somebody in now knows who it is**, and hands that on to whoever reads the headers. Nothing else can answer whether a name belongs to the key.
+- Tokens that were issued before with another `actor` go on until their end, a day at most.
+
+### Block 2
+
+- **The revision of profiles and the expected versions came with [plan 15](15-definitions-from-a-directory.md)**, which needed them first. They are as this plan has them. The author was left, and is built here.
+- **When it was changed is kept too**, because a name without a day helps nobody who looks for a reason.
+- **A migration keeps whoever started it**, and not the command that switches the type.

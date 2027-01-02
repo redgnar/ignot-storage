@@ -30,6 +30,7 @@ use App\Tests\Application\Access\Fake\InMemoryTokens;
 use App\Tests\Application\Objects\Fake\InMemoryObjects;
 use App\Tests\Application\Types\Fake\FreeLock;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
+use App\Tests\Application\Types\Fake\RememberedChanges;
 use App\Tests\Application\Types\Fake\StepByStep;
 use App\Tests\Domain\Types\DefinitionTestCase;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -250,7 +251,7 @@ final class ChangeTypeTest extends DefinitionTestCase
                 return new ObjectChanges();
             }
         };
-        new ChangeType(new GetType($this->types), $lock, $this->types, new ReferencedTypes($this->types, $this->objects), $changes, $this->steps, $this->steps, new FindAffectedProfiles(new InMemoryProfiles(new InMemoryTokens())), new MockClock('2026-12-31 10:00:00'))(new TypeName($name), $definition, $expected);
+        new ChangeType(new GetType($this->types), $lock, $this->types, new ReferencedTypes($this->types, $this->objects), $changes, $this->steps, $this->steps, new FindAffectedProfiles(new InMemoryProfiles(new InMemoryTokens())), new MockClock('2026-12-31 10:00:00'), new RememberedChanges())(new TypeName($name), $definition, $expected);
     }
 
     private function know(TypeDefinition $definition): void

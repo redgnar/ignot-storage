@@ -28,6 +28,7 @@ use App\Infrastructure\Persistence\DbalReferenceTargets;
 use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
+use App\Tests\Application\Types\Fake\RememberedChanges;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
@@ -230,7 +231,7 @@ final class ReferencesTest extends ObjectsConformanceTestCase
         $definition = new TypeDefinitionParser()->parse('{"name": "visit", "description": "A type.", "fields": [{"name": "customer", "kind": "reference", "to": "customer", "classification": "public", "description": "A field."}]}');
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
         $tables = new DbalTypeTables($this->connection);
-        $define = new DefineType(new DbalDefinitionLock($this->connection, 1), $types, $tables, new ReferencedTypes($types, new DbalReferrerReader($this->connection, $types)), new MockClock());
+        $define = new DefineType(new DbalDefinitionLock($this->connection, 1), $types, $tables, new ReferencedTypes($types, new DbalReferrerReader($this->connection, $types)), new MockClock(), new RememberedChanges());
 
         // WHEN
         try {

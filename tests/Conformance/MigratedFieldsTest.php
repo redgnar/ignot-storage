@@ -12,8 +12,10 @@ use App\Domain\Access\ProfileName;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Infrastructure\Persistence\DbalProfileRepository;
 use App\Infrastructure\Persistence\DbalTypeRepository;
+use App\Tests\Application\Types\Fake\RememberedChanges;
 use App\Tests\StoredAccess;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -232,7 +234,7 @@ final class MigratedFieldsTest extends ObjectsConformanceTestCase
         $document = new AccessDocuments()->profile('{"description": "A profile.", "types": {"paper": {"classifications": {"public": "show"}, "fields": {"alpha": "hide"}}}}');
 
         // WHEN
-        new SaveProfile(new CheckProfile($types), $transaction, new DbalProfileRepository($this->connection, new AccessDocuments()))(new ProfileName('reader'), $document);
+        new SaveProfile(new CheckProfile($types), $transaction, new DbalProfileRepository($this->connection, new AccessDocuments()), new RememberedChanges(), new MockClock())(new ProfileName('reader'), $document);
 
         // THEN
         foreach (['', '/revisions/1', '/audit'] as $part) {

@@ -38,6 +38,7 @@ use App\Infrastructure\Storage\FilesystemFactory;
 use App\Infrastructure\Storage\FinfoContentInspector;
 use App\Infrastructure\Storage\FlysystemFileStorage;
 use App\Tests\Application\Access\Readers;
+use App\Tests\Application\Types\Fake\RememberedChanges;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Clock\MockClock;
@@ -343,6 +344,6 @@ final class MigratingTypeTest extends ObjectsConformanceTestCase
     private function changeLookups(): void
     {
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
-        new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($this->connection), $types, new DbalGrowingTables($this->connection), new DbalTypeIndexes($this->connection))(new TypeName('contract'), new SentLookups('{"lookups":[]}'));
+        new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($this->connection), $types, new DbalGrowingTables($this->connection), new DbalTypeIndexes($this->connection), new MockClock(), new RememberedChanges())(new TypeName('contract'), new SentLookups('{"lookups":[]}'));
     }
 }

@@ -17,6 +17,7 @@ use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\Exception\AccessTokenRequestNotValid;
 use App\Domain\Access\Exception\ProfileNotValid;
 use App\Domain\Access\ProfileName;
+use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
@@ -24,6 +25,7 @@ use App\Tests\Application\Access\Fake\InMemoryProfiles;
 use App\Tests\Application\Access\Fake\InMemoryTokens;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
+use App\Tests\Application\Types\Fake\RememberedChanges;
 use Ingot\Error\MappingError;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -37,12 +39,14 @@ abstract class AccessTestCase extends TestCase
     protected InMemoryTokens $tokens;
     protected InMemoryProfiles $profiles;
     protected MockClock $clock;
+    protected RememberedChanges $journal;
 
     protected function setUp(): void
     {
         $this->types = new InMemoryTypes();
         $this->tokens = new InMemoryTokens();
         $this->profiles = new InMemoryProfiles($this->tokens);
+        $this->journal = new RememberedChanges();
         $this->clock = new MockClock('2026-12-31 12:00:00');
 
         $this->define('{"name": "unit", "description": "A unit.", "fields": [{"name": "name", "kind": "text", "classification": "public", "description": "Its name."}]}');
@@ -69,9 +73,9 @@ abstract class AccessTestCase extends TestCase
         $this->types->save($type);
     }
 
-    protected function save(string $name, string $profile, ?ExpectedRevision $expected = null): SavedProfile
+    protected function save(string $name, string $profile, ?ExpectedRevision $expected = null, ?string $by = null): SavedProfile
     {
-        return new SaveProfile(new CheckProfile($this->types), new ImmediateTransaction(), $this->profiles)(new ProfileName($name), new AccessDocuments()->profile($profile), $expected);
+        return new SaveProfile(new CheckProfile($this->types), new ImmediateTransaction(), $this->profiles, $this->journal, $this->clock)(new ProfileName($name), new AccessDocuments()->profile($profile), $expected, $by === null ? null : new CallerIdentity($by));
     }
 
     protected function issue(string $request, ?string $application = null): IssuedToken

@@ -21,11 +21,13 @@ use App\Infrastructure\Persistence\DbalGrowingTables;
 use App\Infrastructure\Persistence\DbalTypeIndexes;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\TypeTableNames;
+use App\Tests\Application\Types\Fake\RememberedChanges;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Schema\Index;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Process\Process;
 
 final class ChangeLookupsTest extends ObjectsConformanceTestCase
@@ -221,7 +223,7 @@ final class ChangeLookupsTest extends ObjectsConformanceTestCase
     {
         $connection ??= $this->connection;
         $types = new DbalTypeRepository($connection, new TypeDefinitionParser());
-        new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($connection, $seconds), $types, new DbalGrowingTables($connection, $seconds), $indexes ?? new DbalTypeIndexes($connection))(new TypeName('sale'), new SentLookups(self::json($lookups)));
+        new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($connection, $seconds), $types, new DbalGrowingTables($connection, $seconds), $indexes ?? new DbalTypeIndexes($connection), new MockClock(), new RememberedChanges())(new TypeName('sale'), new SentLookups(self::json($lookups)));
     }
 
     /** @return list<string> the columns of each index of a lookup */

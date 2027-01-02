@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Access;
 
+use App\Domain\Objects\Signature;
 use App\Domain\Types\TypeName;
 
 interface ProfileRepository
@@ -19,11 +20,11 @@ interface ProfileRepository
     /** What save() would replace. Until the end of the transaction nobody else does. */
     public function replaced(ProfileName $name): ?ReplacedProfile;
 
-    /** Replaces the one of the same name. */
     /** One whose name nobody has. When somebody was faster, the work of the transaction begins again. */
-    public function add(Profile $profile): void;
+    public function add(Profile $profile, Signature $signature): void;
 
-    public function save(Profile $profile): void;
+    /** Replaces the one of the same name. */
+    public function save(Profile $profile, Signature $signature): void;
 
     /**
      * Removes it with every token that was issued for it.

@@ -36,6 +36,7 @@ use App\Domain\Migrations\Migration;
 use App\Domain\Migrations\MigrationRepository;
 use App\Domain\Migrations\MigrationRequest;
 use App\Domain\Migrations\Migrations;
+use App\Domain\Objects\Signature;
 use App\Domain\Types\Change\Differences;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Lookup;
@@ -95,7 +96,7 @@ abstract class PlanTestCase extends TestCase
 
     protected function profile(string $name, string $document): void
     {
-        $this->profiles->save(new AccessDocuments()->profile($document)->named(new ProfileName($name)));
+        $this->profiles->save(new AccessDocuments()->profile($document)->named(new ProfileName($name)), new Signature(null, new \DateTimeImmutable()));
     }
 
     /**

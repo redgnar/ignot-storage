@@ -6,6 +6,7 @@ namespace App\Infrastructure\Metrics;
 
 use App\Application\Diagnostics\ForgetTimes;
 use App\Application\Metrics\RequestMeasures;
+use App\Domain\Objects\Signature;
 use App\Domain\Types\Lookup;
 use App\Domain\Types\Lookups;
 use App\Domain\Types\Type;
@@ -36,7 +37,7 @@ final readonly class MeasuredTypeRepository implements TypeRepository
         return $type;
     }
 
-    public function save(Type $type): void
+    public function save(Type $type, ?Signature $signature = null): void
     {
         $former = $this->types->find($type->definition->name);
 
@@ -45,7 +46,7 @@ final readonly class MeasuredTypeRepository implements TypeRepository
             ($this->forgetTimes)($type);
         }
 
-        $this->types->save($type);
+        $this->types->save($type, $signature);
     }
 
     public function definitionIn(Type $type, TypeVersion $version): TypeDefinition

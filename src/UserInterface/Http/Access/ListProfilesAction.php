@@ -9,6 +9,7 @@ use App\Application\Access\ProfileSummary;
 use App\Application\PageSize;
 use App\Domain\Access\ProfileName;
 use App\UserInterface\Http\Door\Door;
+use App\UserInterface\Http\Objects\ObjectJson;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -30,10 +31,12 @@ final readonly class ListProfilesAction
             required: ['profiles', 'next'],
             properties: [
                 new OA\Property(property: 'profiles', type: 'array', items: new OA\Items(
-                    required: ['name', 'description'],
+                    required: ['name', 'description', 'changed_by', 'changed_at'],
                     properties: [
                         new OA\Property(property: 'name', type: 'string'),
                         new OA\Property(property: 'description', type: 'string'),
+                        new OA\Property(property: 'changed_by', description: 'Null when nobody said who they are.', type: ['string', 'null']),
+                        new OA\Property(property: 'changed_at', description: 'Null when it was saved before the store kept it.', type: ['string', 'null'], format: 'date-time'),
                     ],
                 )),
                 new OA\Property(property: 'next', description: 'Null on the last page.', type: ['string', 'null']),
@@ -49,7 +52,12 @@ final readonly class ListProfilesAction
 
         return new JsonResponse([
             'profiles' => array_map(
-                static fn(ProfileSummary $profile): array => ['name' => $profile->name->value, 'description' => $profile->description->value],
+                static fn(ProfileSummary $profile): array => [
+                    'name' => $profile->name->value,
+                    'description' => $profile->description->value,
+                    'changed_by' => $profile->changed?->by?->value,
+                    'changed_at' => $profile->changed === null ? null : ObjectJson::moment($profile->changed->at),
+                ],
                 iterator_to_array($page->profiles),
             ),
             'next' => $page->next?->value,

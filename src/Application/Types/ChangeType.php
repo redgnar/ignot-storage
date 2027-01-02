@@ -10,9 +10,12 @@ use App\Application\Objects\Port\ChangeReader;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\Exception\ValuesShared;
+use App\Application\Types\Port\DefinitionJournal;
 use App\Application\Types\Port\DefinitionLock;
 use App\Application\Types\Port\GrowingTables;
 use App\Application\Types\Port\TypeIndexes;
+use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\Signature;
 use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeNeedsMigration;
@@ -35,6 +38,7 @@ final readonly class ChangeType
         private TypeIndexes $indexes,
         private FindAffectedProfiles $affectedProfiles,
         private ClockInterface $clock,
+        private DefinitionJournal $journal,
     ) {}
 
     /**
@@ -49,13 +53,14 @@ final readonly class ChangeType
      * @throws ValuesShared
      * @throws DefinitionLockTaken
      */
-    public function __invoke(TypeName $name, TypeDefinition $definition, ?ExpectedVersion $expected = null): AffectedProfiles
+    public function __invoke(TypeName $name, TypeDefinition $definition, ?ExpectedVersion $expected = null, ?CallerIdentity $by = null): AffectedProfiles
     {
         // What is refused anyway does not wait for others.
         ($this->getType)($name)->change($definition, $this->clock->now(), $expected);
         $affected = new AffectedProfiles();
+        $isAnother = false;
 
-        $this->lock->holdForLong(function () use ($name, $definition, $expected, &$affected): void {
+        $this->lock->holdForLong(function () use ($name, $definition, $expected, $by, &$affected, &$isAnother): void {
             $type = ($this->getType)($name);
             $former = $type->definition;
             $beginnings = $type->beginnings;
@@ -88,13 +93,17 @@ final readonly class ChangeType
             }
 
             if ($isAnother) {
-                $this->tables->switch($growth, fn() => $this->types->save($type));
+                $this->tables->switch($growth, fn() => $this->types->save($type, new Signature($by, $this->clock->now())));
             }
 
             $this->tables->finish($definition, $major);
             $this->indexes->dropOthers($definition, $major);
             $affected = ($this->affectedProfiles)($former, $definition, new FieldSuccession(), $beginnings, $type->beginnings);
         });
+
+        if ($isAnother) {
+            $this->journal->tell(DefinitionChange::TypeChanged, $name, $by);
+        }
 
         return $affected;
     }

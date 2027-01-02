@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\UserInterface\Http\Types;
 
 use App\Application\Types\DefineType;
+use App\Domain\Objects\CallerIdentity;
 use App\Domain\Types\TypeDefinition;
+use App\UserInterface\Http\CallerResolver;
 use App\UserInterface\Http\Door\Door;
+use App\UserInterface\Http\Objects\WriteRequestReader;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,6 +24,7 @@ final readonly class DefineTypeAction
 
     #[Route('/types', name: 'define_type', defaults: Door::MANAGEMENT_ONLY, methods: ['POST'])]
     #[OA\Post(summary: 'Defines a type.', description: 'The same definition can be sent again, and gets the same answer.')]
+    #[OA\Parameter(name: WriteRequestReader::CALLER, in: 'header', description: CallerResolver::MEANING, schema: new OA\Schema(type: 'string', maxLength: CallerIdentity::MAX_LENGTH, minLength: 1))]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/TypeDefinition'))]
     #[OA\Response(
         response: 201,
@@ -34,9 +38,9 @@ final readonly class DefineTypeAction
     #[OA\Response(response: 415, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 422, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
-    public function __invoke(TypeDefinition $definition): JsonResponse
+    public function __invoke(TypeDefinition $definition, ?CallerIdentity $caller): JsonResponse
     {
-        ($this->defineType)($definition);
+        ($this->defineType)($definition, $caller);
 
         return new JsonResponse(
             ['name' => $definition->name->value],

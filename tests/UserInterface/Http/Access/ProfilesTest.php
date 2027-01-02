@@ -120,7 +120,7 @@ final class ProfilesTest extends AccessApiTestCase
     {
         // GIVEN
         foreach (['b', 'a', 'c'] as $name) {
-            $this->send('PUT', '/profiles/' . $name, self::PROFILE);
+            $this->send('PUT', '/profiles/' . $name, self::PROFILE, caller: $name === 'a' ? 'billing/anna' : null);
         }
 
         // WHEN
@@ -128,9 +128,15 @@ final class ProfilesTest extends AccessApiTestCase
         $second = $this->send('GET', '/profiles?limit=2&cursor=b');
 
         // THEN
-        $entry = static fn(string $name): array => ['name' => $name, 'description' => 'Looks after the contracts of one unit.'];
-        self::assertSame(['profiles' => [$entry('a'), $entry('b')], 'next' => 'b'], self::json($first));
-        self::assertSame(['profiles' => [$entry('c')], 'next' => null], self::json($second));
+        $entry = static fn(string $name, ?string $by): array => ['name' => $name, 'description' => 'Looks after the contracts of one unit.', 'changed_by' => $by];
+        $kept = static fn(Response $page): array => array_map(static function (mixed $one): array {
+            self::assertIsArray($one);
+            self::assertIsString($one['changed_at']);
+
+            return array_diff_key($one, ['changed_at' => true]);
+        }, (array) self::json($page)['profiles']);
+        self::assertSame([[$entry('a', 'billing/anna'), $entry('b', null)], 'b'], [$kept($first), self::json($first)['next']]);
+        self::assertSame([[$entry('c', null)], null], [$kept($second), self::json($second)['next']]);
         self::assertCount(3, (array) self::json($this->send('GET', '/profiles'))['profiles']);
     }
 

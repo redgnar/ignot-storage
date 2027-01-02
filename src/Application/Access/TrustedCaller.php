@@ -13,6 +13,12 @@ final readonly class TrustedCaller
     /** @param ApplicationName|null $name null where only the network keeps others away */
     public function __construct(private ?ApplicationName $name) {}
 
+    /** @return CallerIdentity|null what it signs with when it says nothing else, null when nobody knows it */
+    public function identity(): ?CallerIdentity
+    {
+        return $this->name === null ? null : new CallerIdentity($this->name->value);
+    }
+
     /** @throws ValueNotValid when the identity belongs to another application */
     public function check(CallerIdentity $identity): void
     {

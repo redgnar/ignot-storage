@@ -20,6 +20,7 @@ use App\Application\PageSize;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\ProfileName;
 use App\Domain\Migrations\MigrationId;
+use App\Domain\Objects\Signature;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
@@ -388,7 +389,7 @@ final class AdviseOnTypeTest extends TestCase
 
     private function saveProfile(string $filter): void
     {
-        $this->profiles->save(new AccessDocuments()->profile(json_encode(['description' => 'Reads.', 'types' => ['contract' => ['filter' => $filter, 'classifications' => ['public' => 'show']]]], \JSON_THROW_ON_ERROR))->named(new ProfileName('reader')));
+        $this->profiles->save(new AccessDocuments()->profile(json_encode(['description' => 'Reads.', 'types' => ['contract' => ['filter' => $filter, 'classifications' => ['public' => 'show']]]], \JSON_THROW_ON_ERROR))->named(new ProfileName('reader')), new Signature(null, new \DateTimeImmutable()));
     }
 
     /** @return list<string|null> */

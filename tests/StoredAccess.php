@@ -16,6 +16,7 @@ use App\Domain\Access\ParameterName;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\ProfileRepository;
 use App\Domain\Objects\CallerIdentity;
+use App\Domain\Objects\Signature;
 use App\Domain\Types\TypeRepository;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -42,7 +43,7 @@ final readonly class StoredAccess
     {
         $document = new AccessDocuments()->profile(json_encode(['description' => 'Reads.', 'parameters' => array_keys($values), 'types' => array_map(static fn(mixed $rule): object => (object) $rule, $types)], \JSON_THROW_ON_ERROR));
         $named = $document->named(new ProfileName($profile), $this->checkProfile->versions($document));
-        $this->profiles->find($named->name) === null ? $this->profiles->add($named) : $this->profiles->save($named);
+        $this->profiles->find($named->name) === null ? $this->profiles->add($named, new Signature(null, new \DateTimeImmutable())) : $this->profiles->save($named, new Signature(null, new \DateTimeImmutable()));
         $text = AccessTokenText::random();
         $given = new GivenValues(...array_map(static fn(string $name, string|int $value): GivenValue => new GivenValue(new ParameterName($name), $value), array_keys($values), $values));
         $this->tokens->add(new AccessToken($text->hash(), new AccessGrant(new ProfileName($profile), $given, new CallerIdentity('u-17')), new \DateTimeImmutable($end)));

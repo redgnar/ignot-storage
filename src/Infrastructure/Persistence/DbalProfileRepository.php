@@ -13,11 +13,13 @@ use App\Domain\Access\ProfileRepository;
 use App\Domain\Access\Profiles;
 use App\Domain\Access\ReplacedProfile;
 use App\Domain\Objects\RevisionNumber;
+use App\Domain\Objects\Signature;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeName;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Types\Types;
 
 final readonly class DbalProfileRepository implements ProfileRepository
 {
@@ -81,14 +83,14 @@ final readonly class DbalProfileRepository implements ProfileRepository
         }
     }
 
-    public function add(Profile $profile): void
+    public function add(Profile $profile, Signature $signature): void
     {
-        $this->connection->insert('profiles', ['name' => $profile->name->value] + $this->row($profile));
+        $this->connection->insert('profiles', ['name' => $profile->name->value] + $this->row($profile, $signature), ['changed_at' => Types::DATETIME_IMMUTABLE]);
     }
 
-    public function save(Profile $profile): void
+    public function save(Profile $profile, Signature $signature): void
     {
-        $this->connection->update('profiles', $this->row($profile), ['name' => $profile->name->value]);
+        $this->connection->update('profiles', $this->row($profile, $signature), ['name' => $profile->name->value], ['changed_at' => Types::DATETIME_IMMUTABLE]);
     }
 
     public function remove(ProfileName $name): bool
@@ -97,8 +99,8 @@ final readonly class DbalProfileRepository implements ProfileRepository
         return $this->connection->delete('profiles', ['name' => $name->value]) > 0;
     }
 
-    /** @return array<string, string|int> */
-    private function row(Profile $profile): array
+    /** @return array<string, string|int|\DateTimeImmutable|null> */
+    private function row(Profile $profile, Signature $signature): array
     {
         $checked = [];
 
@@ -106,7 +108,7 @@ final readonly class DbalProfileRepository implements ProfileRepository
             $checked[$rule->type->value] = $rule->checked->value;
         }
 
-        return ['description' => $profile->description->value, 'document' => $this->documents->write($profile), 'checked' => json_encode($checked, \JSON_THROW_ON_ERROR), 'revision' => $profile->revision->value];
+        return ['description' => $profile->description->value, 'document' => $this->documents->write($profile), 'checked' => json_encode($checked, \JSON_THROW_ON_ERROR), 'revision' => $profile->revision->value, 'changed_by' => $signature->by?->value, 'changed_at' => $signature->at->setTimezone(new \DateTimeZone('UTC'))];
     }
 
     private function read(ProfileName $name, string $lock): ?Profile

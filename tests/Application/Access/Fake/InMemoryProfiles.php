@@ -13,12 +13,16 @@ use App\Domain\Access\ProfileName;
 use App\Domain\Access\ProfileRepository;
 use App\Domain\Access\Profiles;
 use App\Domain\Access\ReplacedProfile;
+use App\Domain\Objects\Signature;
 use App\Domain\Types\TypeName;
 
 final class InMemoryProfiles implements ProfileCatalogue, ProfileRepository
 {
     /** @var array<string, Profile> */
     private array $profiles = [];
+
+    /** @var array<string, Signature> */
+    private array $signatures = [];
 
     public function __construct(private readonly InMemoryTokens $tokens) {}
 
@@ -46,14 +50,16 @@ final class InMemoryProfiles implements ProfileCatalogue, ProfileRepository
         return $profile === null ? null : new ReplacedProfile($profile->revision, $profile);
     }
 
-    public function add(Profile $profile): void
+    public function add(Profile $profile, Signature $signature): void
     {
         $this->profiles[$profile->name->value] = $profile;
+        $this->signatures[$profile->name->value] = $signature;
     }
 
-    public function save(Profile $profile): void
+    public function save(Profile $profile, Signature $signature): void
     {
         $this->profiles[$profile->name->value] = $profile;
+        $this->signatures[$profile->name->value] = $signature;
     }
 
     public function remove(ProfileName $name): bool
@@ -71,7 +77,7 @@ final class InMemoryProfiles implements ProfileCatalogue, ProfileRepository
         $found = array_filter($this->profiles, static fn(Profile $profile): bool => $after === null || $profile->name->value > $after->value);
 
         return new ProfileSummaries(...array_map(
-            static fn(Profile $profile): ProfileSummary => new ProfileSummary($profile->name, $profile->description),
+            fn(Profile $profile): ProfileSummary => new ProfileSummary($profile->name, $profile->description, $this->signatures[$profile->name->value]),
             \array_slice(array_values($found), 0, $size->value + 1),
         ));
     }

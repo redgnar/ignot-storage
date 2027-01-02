@@ -15,6 +15,7 @@ use App\Domain\Access\AccessTokenText;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\GivenValue;
 use App\Domain\Access\ProfileName;
+use App\Domain\Objects\Signature;
 use App\Domain\Types\TypeName;
 use App\Tests\Application\Access\Fake\InMemoryAccess;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
@@ -192,7 +193,7 @@ final class AccessTokensTest extends AccessTestCase
     public function testAProfileThatNoLongerFitsItsTypeGetsNoTokens(string $rule, array $expected): void
     {
         // GIVEN
-        $this->profiles->save(new AccessDocuments()->profile(\sprintf('{"description": "B.", "parameters": ["n"], "types": {"unit": {}, "contract": %s}}', $rule))->named(new ProfileName('auditor')));
+        $this->profiles->save(new AccessDocuments()->profile(\sprintf('{"description": "B.", "parameters": ["n"], "types": {"unit": {}, "contract": %s}}', $rule))->named(new ProfileName('auditor')), new Signature(null, new \DateTimeImmutable()));
 
         // THEN
         self::assertRefused($expected, fn(): IssuedToken => $this->issue('{"profile": "auditor", "actor": "u-17", "values": {"n": 100}}'));

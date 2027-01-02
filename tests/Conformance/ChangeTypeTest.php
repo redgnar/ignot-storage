@@ -39,11 +39,13 @@ use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use App\Infrastructure\Persistence\TypeGate;
 use App\Tests\Application\Access\Readers;
+use App\Tests\Application\Types\Fake\RememberedChanges;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\Clock\MockClock;
 
 final class ChangeTypeTest extends ObjectsConformanceTestCase
 {
@@ -204,7 +206,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
             } else {
                 // WHEN
                 $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
-                new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($this->connection), $types, new DbalGrowingTables($this->connection), new DbalTypeIndexes($this->connection))(new TypeName('contract'), new SentLookups('{"lookups":[{"equal":["a","b"]}]}'));
+                new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($this->connection), $types, new DbalGrowingTables($this->connection), new DbalTypeIndexes($this->connection), new MockClock(), new RememberedChanges())(new TypeName('contract'), new SentLookups('{"lookups":[{"equal":["a","b"]}]}'));
 
                 // THEN
                 self::assertSame(['a,b,id', 'a,id', 'b,id', 'id'], $this->tables('contract')['data_v1'][1], \sprintf('After %d statements.', $statements));
@@ -282,7 +284,7 @@ final class ChangeTypeTest extends ObjectsConformanceTestCase
         $types = new DbalTypeRepository($this->connection, new TypeDefinitionParser());
 
         // WHEN
-        new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($this->connection), $types, new DbalGrowingTables($this->connection), new DbalTypeIndexes($this->connection))(
+        new ChangeLookups(new GetType($types), new TypeDefinitionParser(), new DbalDefinitionLock($this->connection), $types, new DbalGrowingTables($this->connection), new DbalTypeIndexes($this->connection), new MockClock(), new RememberedChanges())(
             new TypeName('contract'),
             new SentLookups('{"lookups":[{"equal":["a","b","c"]}]}'),
         );

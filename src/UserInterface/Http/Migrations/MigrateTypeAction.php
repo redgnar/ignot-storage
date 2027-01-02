@@ -9,9 +9,11 @@ use App\Application\Migrations\FindingCount;
 use App\Application\Migrations\StartMigration;
 use App\Application\Migrations\TryMigration;
 use App\Domain\Migrations\MigrationRequest;
+use App\Domain\Objects\CallerIdentity;
 use App\Domain\Types\ExpectedVersion;
 use App\Domain\Types\TypeName;
 use App\UserInterface\Http\Access\AffectedProfilesJson;
+use App\UserInterface\Http\CallerResolver;
 use App\UserInterface\Http\Door\Door;
 use App\UserInterface\Http\Objects\WriteRequestReader;
 use OpenApi\Attributes as OA;
@@ -32,6 +34,7 @@ final readonly class MigrateTypeAction
         description: 'The new definition, and a step for every difference that would touch the values that are there. The answer names the job that does it. From then on the objects of the type can only be read, until the job has switched the type to the new version or is abandoned. With "dry_run" nothing is changed: it makes the steps with the first objects by their ids, 10 000 at most and fewer when 10 seconds are over, and says how many pass.',
     )]
     #[OA\Parameter(name: WriteRequestReader::EXPECTED_VERSION, in: 'header', description: 'The version the type has to be at, also for a dry run.', schema: new OA\Schema(type: 'string', example: '2.1'))]
+    #[OA\Parameter(name: WriteRequestReader::CALLER, in: 'header', description: CallerResolver::MEANING, schema: new OA\Schema(type: 'string', maxLength: CallerIdentity::MAX_LENGTH, minLength: 1))]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/Migration'))]
     #[OA\Response(response: 200, description: 'What would become of the objects.', content: new OA\JsonContent(ref: '#/components/schemas/DryRunReport'))]
     #[OA\Response(
@@ -48,13 +51,13 @@ final readonly class MigrateTypeAction
     #[OA\Response(response: 415, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 422, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
-    public function __invoke(TypeName $name, MigrationRequest $migration, ?ExpectedVersion $expected): JsonResponse
+    public function __invoke(TypeName $name, MigrationRequest $migration, ?ExpectedVersion $expected, ?CallerIdentity $caller): JsonResponse
     {
         if ($migration->dryRun) {
             return new JsonResponse(self::document(($this->tryMigration)($name, $migration, $expected)));
         }
 
-        $id = ($this->startMigration)($name, $migration, $expected)->value;
+        $id = ($this->startMigration)($name, $migration, $expected, $caller)->value;
 
         return new JsonResponse(['id' => $id], Response::HTTP_ACCEPTED, ['Location' => $this->urls->generate('get_migration', ['name' => $name->value, 'id' => $id])]);
     }

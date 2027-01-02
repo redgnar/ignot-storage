@@ -42,6 +42,7 @@ use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalWriteTransaction;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use App\Tests\Application\Access\Readers;
+use App\Tests\Application\Types\Fake\RememberedChanges;
 use Doctrine\DBAL\Connection;
 use Ingot\Error\MappingError;
 use Psr\Clock\ClockInterface;
@@ -80,7 +81,7 @@ final readonly class Migrator
     {
         $request = new MigrationDocuments(new TypeDefinitionParser())->parse(json_encode(['definition' => $definition, 'steps' => $steps], \JSON_THROW_ON_ERROR));
 
-        return new StartMigration($this->getType, new PlanMigration(new FormulaParser(), $this->referencedTypes), $this->lock, new DbalDefinitionSwitch($this->connection, $this->seconds), $this->types, $this->migrations, $this->clock)($request->definition->name, $request);
+        return new StartMigration($this->getType, new PlanMigration(new FormulaParser(), $this->referencedTypes), $this->lock, new DbalDefinitionSwitch($this->connection, $this->seconds), $this->types, $this->migrations, $this->clock, new RememberedChanges())($request->definition->name, $request);
     }
 
     /** @return \Generator<int, MigrationProgress> */
@@ -117,7 +118,7 @@ final readonly class Migrator
 
     public function abandon(string $type, MigrationId $id): void
     {
-        new AbandonMigration($this->getType, $this->transaction, $this->migrations, $this->types, new DbalMigrationLock($this->connection), $this->removeLeftTables, $this->clock)(new TypeName($type), $id);
+        new AbandonMigration($this->getType, $this->transaction, $this->migrations, $this->types, new DbalMigrationLock($this->connection), $this->removeLeftTables, $this->clock, new RememberedChanges())(new TypeName($type), $id);
     }
 
     public function find(string $type, MigrationId $id): Migration

@@ -86,6 +86,10 @@ services:
     App\Infrastructure\Definitions\HttpRemoteStores:
         arguments: ['%env(APPLICATION_KEY)%']
 
+    App\Application\Types\Port\DefinitionJournal: '@App\Infrastructure\Diagnostics\LoggedDefinitionJournal'
+    App\Infrastructure\Diagnostics\LoggedDefinitionJournal:
+        arguments: ['@access_log']
+
     App\Application\Diagnostics\Port\CommandRuns: '@App\Infrastructure\Diagnostics\DbalCommandRuns'
     App\Application\Diagnostics\Port\ListCounts: '@App\Infrastructure\Diagnostics\DbalListCounts'
     App\Application\Diagnostics\Port\StoredAmounts: '@App\Infrastructure\Diagnostics\DbalStoredAmounts'

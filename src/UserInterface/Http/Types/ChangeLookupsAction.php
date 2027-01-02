@@ -6,8 +6,10 @@ namespace App\UserInterface\Http\Types;
 
 use App\Application\Types\ChangeLookups;
 use App\Application\Types\SentLookups;
+use App\Domain\Objects\CallerIdentity;
 use App\Domain\Types\ExpectedVersion;
 use App\Domain\Types\TypeName;
+use App\UserInterface\Http\CallerResolver;
 use App\UserInterface\Http\Door\Door;
 use App\UserInterface\Http\Objects\WriteRequestReader;
 use OpenApi\Attributes as OA;
@@ -26,6 +28,7 @@ final readonly class ChangeLookupsAction
         description: 'All of them: one that is not sent goes. It answers when they can be used, which takes longer the more objects there are. The same can be sent again, and finishes what was interrupted.',
     )]
     #[OA\Parameter(name: WriteRequestReader::EXPECTED_VERSION, in: 'header', description: 'The version the type has to be at. Lookups alone do not change it.', schema: new OA\Schema(type: 'string', example: '2.1'))]
+    #[OA\Parameter(name: WriteRequestReader::CALLER, in: 'header', description: CallerResolver::MEANING, schema: new OA\Schema(type: 'string', maxLength: CallerIdentity::MAX_LENGTH, minLength: 1))]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(
         required: ['lookups'],
         properties: [new OA\Property(property: 'lookups', ref: '#/components/schemas/Lookups')],
@@ -41,9 +44,9 @@ final readonly class ChangeLookupsAction
     #[OA\Response(response: 415, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 422, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
-    public function __invoke(TypeName $name, SentLookups $lookups, ?ExpectedVersion $expected): Response
+    public function __invoke(TypeName $name, SentLookups $lookups, ?ExpectedVersion $expected, ?CallerIdentity $caller): Response
     {
-        ($this->changeLookups)($name, $lookups, $expected);
+        ($this->changeLookups)($name, $lookups, $expected, $caller);
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

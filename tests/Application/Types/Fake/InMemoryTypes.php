@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Types\Fake;
 
+use App\Domain\Objects\Signature;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeHistory;
@@ -44,7 +45,7 @@ final class InMemoryTypes implements TypeRepository
         return new TypeHistory(...array_values($this->versions[$type->definition->name->value] ?? throw new \LogicException('There is no such type.')));
     }
 
-    public function save(Type $type): void
+    public function save(Type $type, ?Signature $signature = null): void
     {
         $this->versions[$type->definition->name->value][$type->version->toString()] = new VersionBeginning($type->version, null, $type->became);
         $this->definitions[$type->definition->name->value . ' ' . $type->version->toString()] = $type->definition;

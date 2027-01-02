@@ -8,6 +8,7 @@ use App\Application\Objects\LocatedField;
 use App\Application\Objects\PointingField;
 use App\Application\Objects\PointingFields;
 use App\Application\Objects\Port\PointingFieldReader;
+use App\Domain\Objects\Signature;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
@@ -87,7 +88,7 @@ final class PlannedTypes implements PointingFieldReader, TypeRepository
         return $this->types->history($type);
     }
 
-    public function save(Type $type): never
+    public function save(Type $type, ?Signature $signature = null): never
     {
         throw new \LogicException('A plan changes nothing.');
     }

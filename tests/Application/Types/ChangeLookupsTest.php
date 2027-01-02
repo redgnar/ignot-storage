@@ -17,8 +17,10 @@ use App\Domain\Types\TypeName;
 use App\Tests\Application\Types\Fake\FreeLock;
 use App\Tests\Application\Types\Fake\InMemoryIndexes;
 use App\Tests\Application\Types\Fake\InMemoryTypes;
+use App\Tests\Application\Types\Fake\RememberedChanges;
 use App\Tests\Application\Types\Fake\StepByStep;
 use App\Tests\Domain\Types\DefinitionTestCase;
+use Symfony\Component\Clock\MockClock;
 
 final class ChangeLookupsTest extends DefinitionTestCase
 {
@@ -34,7 +36,7 @@ final class ChangeLookupsTest extends DefinitionTestCase
     {
         $this->types = new InMemoryTypes();
         $this->indexes = new InMemoryIndexes();
-        $this->changeLookups = new ChangeLookups(new GetType($this->types), new TypeDefinitionParser(), new FreeLock(), $this->types, new StepByStep(), $this->indexes);
+        $this->changeLookups = new ChangeLookups(new GetType($this->types), new TypeDefinitionParser(), new FreeLock(), $this->types, new StepByStep(), $this->indexes, new MockClock(), new RememberedChanges());
         $type = Type::define($this->types->nextId(), self::parse(array_map(static fn(string $name): \stdClass => self::field(['name' => $name, 'kind' => 'integer', 'filterable' => true]), ['a', 'b'])), new \DateTimeImmutable('2026-12-31'));
         $type->activate();
         $this->types->save($type);
@@ -112,7 +114,7 @@ final class ChangeLookupsTest extends DefinitionTestCase
         $this->expectException(DefinitionNotValid::class);
 
         // WHEN
-        new ChangeLookups(new GetType($this->types), new TypeDefinitionParser(), $waiting, $this->types, new StepByStep(), $this->indexes)(new TypeName('customer'), new SentLookups(self::LOOKUPS));
+        new ChangeLookups(new GetType($this->types), new TypeDefinitionParser(), $waiting, $this->types, new StepByStep(), $this->indexes, new MockClock(), new RememberedChanges())(new TypeName('customer'), new SentLookups(self::LOOKUPS));
     }
 
     public function testATypeThatIsNotThereIsRefused(): void

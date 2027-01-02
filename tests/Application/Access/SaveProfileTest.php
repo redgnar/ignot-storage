@@ -130,7 +130,7 @@ final class SaveProfileTest extends AccessTestCase
         $this->save('auditor', '{"description": "A.", "types": {"unit": {}}}');
         $ended = $this->issue('{"profile": "worker", "actor": "u-17"}');
         $valid = $this->issue('{"profile": "auditor", "actor": "u-17"}');
-        $delete = new DeleteProfile(new ImmediateTransaction(), $this->profiles);
+        $delete = new DeleteProfile(new ImmediateTransaction(), $this->profiles, $this->journal);
 
         // WHEN
         $delete(new ProfileName('worker'));

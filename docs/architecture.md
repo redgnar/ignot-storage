@@ -327,6 +327,13 @@ The service is started twice, each time with a port of its own, and the setting 
 - **Every route says which door it belongs to** in its `defaults`, and `DoorKeeper` is the only place that reads it. `DoorsTest` fails for a route that says nothing.
 - `/changes` is at the management door, because it names every object of a type.
 
+### Who changed a definition
+
+Every request that changes a type, its lookups or a profile, and every one that starts or abandons a migration, may have a `Caller-Identity`. Without it, the name of the application key is taken, and with `TRUSTED_CALLERS=network` nothing.
+
+- **The last one is kept** in `changed_by` and `changed_at` of the tables `types` and `profiles`.
+- **Each change is one line in the log**: `Definitions: type changed, contract. By: billing/anna.` A request that changes nothing writes none.
+
 ### Access tokens
 
 `profiles` holds the [profiles](access.md) as documents, and `access_tokens` the SHA-256 of each token with what it stands for. A foreign key removes the tokens of a profile that is deleted.

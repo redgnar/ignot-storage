@@ -7,6 +7,7 @@ namespace App\Infrastructure\Persistence;
 use App\Application\Objects\LocatedField;
 use App\Domain\Migrations\MigrationId;
 use App\Domain\Objects\ChangeNumber;
+use App\Domain\Objects\Signature;
 use App\Domain\Types\Change\FieldBeginnings;
 use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Exception\DefinitionNotValid;
@@ -97,7 +98,7 @@ final readonly class DbalTypeRepository implements TypeRepository
         ), $rows));
     }
 
-    public function save(Type $type): void
+    public function save(Type $type, ?Signature $signature = null): void
     {
         // By default MariaDB refuses to point at a type whose row changed after the transaction first read anything,
         // which every write to its objects does.
@@ -105,7 +106,7 @@ final readonly class DbalTypeRepository implements TypeRepository
             $this->connection->executeStatement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         }
 
-        $this->connection->transactional(function () use ($type): void {
+        $this->connection->transactional(function () use ($type, $signature): void {
             $row = [
                 'description' => $type->definition->description->value,
                 'search_text' => SearchText::of($type->definition->name->value, $type->definition->description->value),
@@ -113,15 +114,15 @@ final readonly class DbalTypeRepository implements TypeRepository
                 'active_minor' => $type->isActive() ? $type->version->minor->value : null,
                 'migration_id' => $type->migration?->value,
                 'had_files' => $type->hadFiles,
-            ];
+            ] + ($signature === null ? [] : ['changed_by' => $signature->by?->value, 'changed_at' => self::utc($signature->at)]);
 
             if ($this->connection->fetchOne('SELECT 1 FROM types WHERE id = ?', [$type->id->value]) === false) {
-                $this->connection->insert('types', ['id' => $type->id->value, 'name' => $type->definition->name->value, 'created_at' => self::utc($type->createdAt)] + $row, ['created_at' => Types::DATETIME_IMMUTABLE, 'had_files' => Types::BOOLEAN]);
+                $this->connection->insert('types', ['id' => $type->id->value, 'name' => $type->definition->name->value, 'created_at' => self::utc($type->createdAt)] + $row, ['created_at' => Types::DATETIME_IMMUTABLE, 'changed_at' => Types::DATETIME_IMMUTABLE, 'had_files' => Types::BOOLEAN]);
                 $this->saveVersion($type);
             } else {
                 // In the order of whoever writes objects, who would be in the way otherwise.
                 $this->saveVersion($type);
-                $this->connection->update('types', $row, ['id' => $type->id->value], ['had_files' => Types::BOOLEAN]);
+                $this->connection->update('types', $row, ['id' => $type->id->value], ['changed_at' => Types::DATETIME_IMMUTABLE, 'had_files' => Types::BOOLEAN]);
             }
 
             $this->saveReferences($type);

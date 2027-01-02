@@ -45,6 +45,14 @@ paths:
             maximum: 2147483647
             minimum: 0
         -
+          name: Caller-Identity
+          in: header
+          description: 'Who changes it. Without it the name of the application key is kept, and nothing where there are no keys. With a key of its own, an application gives its name, or its name, a "/" and more.'
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
+        -
           name: name
           in: path
           required: true
@@ -99,6 +107,14 @@ paths:
       summary: 'Deletes an access profile, and ends every token that was issued for it.'
       operationId: delete_delete_profile
       parameters:
+        -
+          name: Caller-Identity
+          in: header
+          description: 'Who changes it. Without it the name of the application key is kept, and nothing where there are no keys. With a key of its own, an application gives its name, or its name, a "/" and more.'
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
         -
           name: name
           in: path
@@ -200,7 +216,7 @@ paths:
                   - profiles
                   - next
                 properties:
-                  profiles: { type: array, items: { required: [name, description], properties: { name: { type: string }, description: { type: string } }, type: object } }
+                  profiles: { type: array, items: { required: [name, description, changed_by, changed_at], properties: { name: { type: string }, description: { type: string }, changed_by: { description: 'Null when nobody said who they are.', type: [string, 'null'] }, changed_at: { description: 'Null when it was saved before the store kept it.', type: [string, 'null'], format: date-time } }, type: object } }
                   next: { description: 'Null on the last page.', type: [string, 'null'] }
                 type: object
         '400':
@@ -479,6 +495,14 @@ paths:
             type: string
             format: uuid
         -
+          name: Caller-Identity
+          in: header
+          description: 'Who changes it. Without it the name of the application key is kept, and nothing where there are no keys. With a key of its own, an application gives its name, or its name, a "/" and more.'
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
+        -
           name: name
           in: path
           required: true
@@ -598,6 +622,14 @@ paths:
           schema:
             type: string
             example: '2.1'
+        -
+          name: Caller-Identity
+          in: header
+          description: 'Who changes it. Without it the name of the application key is kept, and nothing where there are no keys. With a key of its own, an application gives its name, or its name, a "/" and more.'
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
         -
           name: name
           in: path
@@ -1395,6 +1427,14 @@ paths:
             type: string
             example: '2.1'
         -
+          name: Caller-Identity
+          in: header
+          description: 'Who changes it. Without it the name of the application key is kept, and nothing where there are no keys. With a key of its own, an application gives its name, or its name, a "/" and more.'
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
+        -
           name: name
           in: path
           required: true
@@ -1481,6 +1521,14 @@ paths:
           schema:
             type: string
             example: '2.1'
+        -
+          name: Caller-Identity
+          in: header
+          description: 'Who changes it. Without it the name of the application key is kept, and nothing where there are no keys. With a key of its own, an application gives its name, or its name, a "/" and more.'
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
         -
           name: name
           in: path
@@ -1586,6 +1634,15 @@ paths:
       summary: 'Defines a type.'
       description: 'The same definition can be sent again, and gets the same answer.'
       operationId: post_define_type
+      parameters:
+        -
+          name: Caller-Identity
+          in: header
+          description: 'Who changes it. Without it the name of the application key is kept, and nothing where there are no keys. With a key of its own, an application gives its name, or its name, a "/" and more.'
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
       requestBody:
         required: true
         content:

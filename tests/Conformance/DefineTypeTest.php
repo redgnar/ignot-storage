@@ -19,6 +19,7 @@ use App\Infrastructure\Persistence\DbalReferrerReader;
 use App\Infrastructure\Persistence\DbalTypeCatalogue;
 use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\DbalTypeTables;
+use App\Tests\Application\Types\Fake\RememberedChanges;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Symfony\Component\Clock\MockClock;
@@ -133,7 +134,7 @@ final class DefineTypeTest extends ConformanceTestCase
     private function define(TypeDefinition $definition, ?TypeTables $tables = null): void
     {
         $this->defined[] = $definition->name;
-        new DefineType(new DbalDefinitionLock($this->connection), $this->types, $tables ?? $this->tables, new ReferencedTypes($this->types, new DbalReferrerReader($this->connection, $this->types)), new MockClock('2026-12-29 10:00:00 +01:00'))($definition);
+        new DefineType(new DbalDefinitionLock($this->connection), $this->types, $tables ?? $this->tables, new ReferencedTypes($this->types, new DbalReferrerReader($this->connection, $this->types)), new MockClock('2026-12-29 10:00:00 +01:00'), new RememberedChanges())($definition);
     }
 
     private static function definition(string $name, string $description): TypeDefinition
