@@ -6,11 +6,15 @@ namespace App\Tests\Domain\Types;
 
 use App\Domain\Migrations\MigrationId;
 use App\Domain\Types\Change\FieldSuccession;
+use App\Domain\Types\ComparedFields;
 use App\Domain\Types\Description;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
 use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Exception\TypeNeedsMigration;
+use App\Domain\Types\Exception\UnexpectedVersion;
+use App\Domain\Types\Exception\ValueNotValid;
+use App\Domain\Types\ExpectedVersion;
 use App\Domain\Types\Field\Classification;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\FieldPath;
@@ -18,6 +22,7 @@ use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\MaskedField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Lookup;
+use App\Domain\Types\Lookups;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
@@ -25,9 +30,11 @@ use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeId;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeState;
+use App\Domain\Types\TypeVersion;
 use App\Domain\Types\UniqueFields;
 use App\Domain\Types\Value\SimpleValue;
 use Ingot\Tree\JsonNode;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class TypeTest extends DefinitionTestCase
 {
@@ -325,5 +332,72 @@ final class TypeTest extends DefinitionTestCase
     private static function choice(array $options): \stdClass
     {
         return self::field(['kind' => 'choice', 'options' => $options]);
+    }
+
+    #[TestWith(['1.0'])]
+    #[TestWith(['2.1'])]
+    public function testAChangeMadeForAnotherVersionIsRefused(string $expected): void
+    {
+        // GIVEN
+        $type = self::type(['a']);
+        $type->activate();
+        $type->change($now = self::parse([self::choice(['a', 'b'])]), new \DateTimeImmutable());
+        $expected = ExpectedVersion::parse($expected);
+        $lookups = new Lookups(new Lookup(new ComparedFields(new FieldName('a')), new FieldName('b')));
+
+        // WHEN
+        $type->change($now, new \DateTimeImmutable(), $expected);
+        $type->useLookups($now->lookups, $expected);
+        $refused = [];
+
+        foreach ([static fn() => $type->change(self::parse([self::choice(['a', 'b', 'c'])]), new \DateTimeImmutable(), $expected), static fn() => $type->useLookups($lookups, $expected)] as $change) {
+            try {
+                $change();
+            } catch (UnexpectedVersion $refusal) {
+                $refused[] = $refusal->getMessage();
+            }
+        }
+
+        // THEN
+        self::assertSame(array_fill(0, 2, \sprintf('Version %s was expected, and the type is at version 1.1.', $expected->value->toString())), $refused);
+        self::assertSame([true, '1.1'], [$now->equals($type->definition), $type->version->toString()]);
+    }
+
+    public function testAChangeMadeForThisVersionIsMade(): void
+    {
+        // GIVEN
+        $type = self::type(['a']);
+
+        // WHEN
+        $type->change(self::parse([self::choice(['a', 'b'])]), new \DateTimeImmutable(), ExpectedVersion::parse('1.0'));
+        $type->useLookups($type->definition->lookups, ExpectedVersion::parse('1.1'));
+
+        // THEN
+        self::assertSame('1.1', $type->version->toString());
+    }
+
+    #[TestWith(['1.0'])]
+    #[TestWith(['999999999.999999999'])]
+    #[TestWith(['10.20'])]
+    public function testAVersionIsReadAsItIsWritten(string $text): void
+    {
+        self::assertSame($text, TypeVersion::parse($text)->toString());
+    }
+
+    #[TestWith([''])]
+    #[TestWith(['1'])]
+    #[TestWith(['0.1'])]
+    #[TestWith(['01.0'])]
+    #[TestWith(['1.01'])]
+    #[TestWith(['1.0.0'])]
+    #[TestWith(['v1.0'])]
+    #[TestWith(["1.0\n"])]
+    #[TestWith(['1000000000.0'])]
+    #[TestWith(['1.1000000000'])]
+    public function testWhatIsNoVersionIsRefused(string $text): void
+    {
+        $this->expectException(ValueNotValid::class);
+        $this->expectExceptionMessage('A version is written like 2.1.');
+        TypeVersion::parse($text);
     }
 }

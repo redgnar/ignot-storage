@@ -16,6 +16,8 @@ use App\Application\Types\Port\TypeIndexes;
 use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeNeedsMigration;
+use App\Domain\Types\Exception\UnexpectedVersion;
+use App\Domain\Types\ExpectedVersion;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeRepository;
@@ -42,22 +44,23 @@ final readonly class ChangeType
      *
      * @throws TypeNotFound
      * @throws DefinitionNotValid
+     * @throws UnexpectedVersion
      * @throws TypeNeedsMigration
      * @throws ValuesShared
      * @throws DefinitionLockTaken
      */
-    public function __invoke(TypeName $name, TypeDefinition $definition): AffectedProfiles
+    public function __invoke(TypeName $name, TypeDefinition $definition, ?ExpectedVersion $expected = null): AffectedProfiles
     {
         // What is refused anyway does not wait for others.
-        ($this->getType)($name)->change($definition, $this->clock->now());
+        ($this->getType)($name)->change($definition, $this->clock->now(), $expected);
         $affected = new AffectedProfiles();
 
-        $this->lock->holdForLong(function () use ($name, $definition, &$affected): void {
+        $this->lock->holdForLong(function () use ($name, $definition, $expected, &$affected): void {
             $type = ($this->getType)($name);
             $former = $type->definition;
             $major = $type->version->major;
             $keepsFiles = $type->keepsFiles();
-            $type->change($definition, $this->clock->now());
+            $type->change($definition, $this->clock->now(), $expected);
 
             $isAnother = !$former->equals($definition);
 

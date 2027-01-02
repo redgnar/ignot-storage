@@ -15,6 +15,8 @@ use App\Domain\Migrations\MigrationId;
 use App\Domain\Migrations\MigrationRepository;
 use App\Domain\Migrations\MigrationRequest;
 use App\Domain\Types\Exception\TypeIsMigrating;
+use App\Domain\Types\Exception\UnexpectedVersion;
+use App\Domain\Types\ExpectedVersion;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeNames;
 use App\Domain\Types\TypeRepository;
@@ -38,17 +40,18 @@ final readonly class StartMigration
      *
      * @throws TypeNotFound
      * @throws TypeIsMigrating
+     * @throws UnexpectedVersion
      * @throws MigrationNotValid
      * @throws DefinitionLockTaken
      */
-    public function __invoke(TypeName $name, MigrationRequest $request): MigrationId
+    public function __invoke(TypeName $name, MigrationRequest $request, ?ExpectedVersion $expected = null): MigrationId
     {
         // What is refused anyway does not wait for others.
-        $this->check($name, $request);
+        $this->check($name, $request, $expected);
         $id = $this->migrations->nextId();
 
-        $this->lock->holdForLong(function () use ($name, $request, $id): void {
-            $this->check($name, $request);
+        $this->lock->holdForLong(function () use ($name, $request, $expected, $id): void {
+            $this->check($name, $request, $expected);
             $this->switch->run(function () use ($name, $request, $id): void {
                 // A write that has begun ends first.
                 $this->switch->close(new TypeNames($name));
@@ -65,12 +68,14 @@ final readonly class StartMigration
     /**
      * @throws TypeNotFound
      * @throws TypeIsMigrating
+     * @throws UnexpectedVersion
      * @throws MigrationNotValid
      */
-    private function check(TypeName $name, MigrationRequest $request): void
+    private function check(TypeName $name, MigrationRequest $request, ?ExpectedVersion $expected): void
     {
         $type = ($this->getType)($name);
         $type->refuseWhileMigrating();
+        $expected?->check($type->version);
         ($this->planMigration)($type, $request);
     }
 }

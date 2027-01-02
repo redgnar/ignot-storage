@@ -11,6 +11,8 @@ use App\Application\Types\Port\DefinitionLock;
 use App\Application\Types\Port\GrowingTables;
 use App\Application\Types\Port\TypeIndexes;
 use App\Domain\Types\Exception\DefinitionNotValid;
+use App\Domain\Types\Exception\UnexpectedVersion;
+use App\Domain\Types\ExpectedVersion;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeRepository;
@@ -31,17 +33,18 @@ final readonly class ChangeLookups
      *
      * @throws TypeNotFound
      * @throws DefinitionNotValid
+     * @throws UnexpectedVersion
      * @throws ValuesShared when the index of unique fields was lost, and objects share a value since
      * @throws DefinitionLockTaken
      */
-    public function __invoke(TypeName $name, SentLookups $sent): void
+    public function __invoke(TypeName $name, SentLookups $sent, ?ExpectedVersion $expected = null): void
     {
         // What is refused anyway does not wait for others.
         $this->parser->parseLookups(($this->getType)($name)->definition, $sent->json);
 
-        $this->lock->holdForLong(function () use ($name, $sent): void {
+        $this->lock->holdForLong(function () use ($name, $sent, $expected): void {
             $type = ($this->getType)($name);
-            $type->useLookups($this->parser->parseLookups($type->definition, $sent->json));
+            $type->useLookups($this->parser->parseLookups($type->definition, $sent->json), $expected);
             // An interrupted change of the type may have left a column that no index can have.
             $this->tables->prepare(new TypeGrowth($type->definition, $type->definition, $type->version->major, null, $type->keepsFiles()));
             // In this order the definition never names a lookup that has no index.

@@ -21,6 +21,8 @@ use App\Domain\Migrations\MigrationPlan;
 use App\Domain\Migrations\MigrationRequest;
 use App\Domain\Objects\ObjectContent;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Types\Exception\UnexpectedVersion;
+use App\Domain\Types\ExpectedVersion;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
 use Psr\Clock\ClockInterface;
@@ -46,13 +48,15 @@ final readonly class TryMigration
 
     /**
      * @throws TypeNotFound
+     * @throws UnexpectedVersion
      * @throws MigrationNotValid
      * @throws ReadInterrupted
      */
-    public function __invoke(TypeName $name, MigrationRequest $request): DryRunReport
+    public function __invoke(TypeName $name, MigrationRequest $request, ?ExpectedVersion $expected = null): DryRunReport
     {
         $until = $this->clock->now()->modify(\sprintf('+%d seconds', self::MAX_SECONDS));
         $type = ($this->getType)($name);
+        $expected?->check($type->version);
         $plan = ($this->planMigration)($type, $request);
         $report = new DryRunReport(($this->affectedProfiles)($plan->former, $plan->new, $plan->succession(), $type->beginningsAfter($plan->new, $plan->succession())));
         $portion = new Portion(null, true);

@@ -9,6 +9,7 @@ use App\Application\Types\Port\DefinitionLock;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Tests\UserInterface\Http\ApiTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Response;
 
 final class ChangeTypeTest extends ApiTestCase
 {
@@ -85,6 +86,29 @@ final class ChangeTypeTest extends ApiTestCase
         yield 'no JSON' => [$path, '{', $json, 400, [['pointer' => '', 'code' => 'source.malformed_json']]];
         yield 'another media type' => [$path, self::definition(), 'text/plain', 415, []];
         yield 'too much' => [$path, str_pad(self::definition(), TypeDefinitionParser::MAX_BYTES + 1), $json, 413, []];
+    }
+
+    public function testAChangeCanSayWhichVersionItWasMadeFor(): void
+    {
+        // GIVEN
+        $size = self::field('size', ['kind' => 'integer', 'filterable' => true]);
+        $pages = self::field('pages', ['kind' => 'integer', 'filterable' => true]);
+        $this->send('POST', '/types', self::definition([], $size, $pages));
+        $send = fn(string $method, string $path, string $body, string $version): Response => $this->send($method, '/types/contract' . $path, $body, headers: ['Expected-Version' => $version]);
+        $other = self::definition(['description' => 'Other.'], $size, $pages);
+        $migration = \sprintf('{"definition": %s, "steps": [{"cast": {"field": "title"}}]%%s}', self::definition(['max_length' => 50], $size, $pages));
+
+        // THEN
+        self::assertProblem(412, [], $send('PUT', '', $other, '2.0'));
+        self::assertProblem(412, [], $send('PUT', '/lookups', '{"lookups": [{"equal": ["size", "pages"]}]}', '2.0'));
+        self::assertProblem(412, [], $send('POST', '/migrations', \sprintf($migration, ''), '2.0'));
+        self::assertProblem(412, [], $send('POST', '/migrations', \sprintf($migration, ', "dry_run": true'), '2.0'));
+        self::assertProblem(400, [['header' => 'Expected-Version', 'code' => 'header.not_valid']], $send('PUT', '', $other, 'two'));
+        self::assertSame(204, $send('PUT', '', $other, '1.0')->getStatusCode());
+        // The answer was lost, and it is sent again.
+        self::assertSame(204, $send('PUT', '', $other, '1.0')->getStatusCode());
+        self::assertSame(200, $send('POST', '/migrations', \sprintf($migration, ', "dry_run": true'), '1.1')->getStatusCode());
+        self::assertSame(202, $send('POST', '/migrations', \sprintf($migration, ''), '1.1')->getStatusCode());
     }
 
     public function testATakenLockAsksToTryAgain(): void

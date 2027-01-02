@@ -12,10 +12,14 @@ use App\Application\Types\ChangeType;
 use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\Exception\ValuesShared;
 use App\Application\Types\GetType;
+use App\Application\Types\Port\DefinitionLock;
 use App\Application\Types\ReferencedTypes;
 use App\Domain\Objects\ChangeNumber;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeNeedsMigration;
+use App\Domain\Types\Exception\UnexpectedVersion;
+use App\Domain\Types\ExpectedVersion;
+use App\Domain\Types\Field\Field;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeDefinitionParser;
@@ -202,7 +206,38 @@ final class ChangeTypeTest extends DefinitionTestCase
         $this->change($this->type()->definition, 'nothing');
     }
 
-    private function change(TypeDefinition $definition, string $name = 'customer'): void
+    /** Both had seen the same version, and one of them waited for the other. */
+    public function testWhoeverWaitedForAnotherChangeIsToldOfIt(): void
+    {
+        // GIVEN
+        $lock = new class (fn() => $this->change(self::parse([self::field(['name' => 'a']), self::field(['name' => 'b'])]))) implements DefinitionLock {
+            /** @param \Closure(): void $meanwhile */
+            public function __construct(private \Closure $meanwhile) {}
+
+            public function hold(callable $work): void
+            {
+                $work();
+            }
+
+            public function holdForLong(callable $work): void
+            {
+                ($this->meanwhile)();
+                $work();
+            }
+        };
+
+        // WHEN
+        try {
+            $this->change(self::parse([self::field(['name' => 'a']), self::field(['name' => 'c'])]), lock: $lock, expected: ExpectedVersion::parse('1.0'));
+            self::fail('It wrote over the change of somebody else.');
+        } catch (UnexpectedVersion) {
+        }
+
+        // THEN
+        self::assertSame(['a', 'b'], array_map(static fn(Field $field): string => $field->name->value, iterator_to_array($this->type()->definition->fields)));
+    }
+
+    private function change(TypeDefinition $definition, string $name = 'customer', DefinitionLock $lock = new FreeLock(), ?ExpectedVersion $expected = null): void
     {
         $changes = new class implements ChangeReader {
             public function newest(Type $type): ChangeNumber
@@ -215,7 +250,7 @@ final class ChangeTypeTest extends DefinitionTestCase
                 return new ObjectChanges();
             }
         };
-        new ChangeType(new GetType($this->types), new FreeLock(), $this->types, new ReferencedTypes($this->types, $this->objects), $changes, $this->steps, $this->steps, new FindAffectedProfiles(new InMemoryProfiles(new InMemoryTokens())), new MockClock('2026-12-31 10:00:00'))(new TypeName($name), $definition);
+        new ChangeType(new GetType($this->types), $lock, $this->types, new ReferencedTypes($this->types, $this->objects), $changes, $this->steps, $this->steps, new FindAffectedProfiles(new InMemoryProfiles(new InMemoryTokens())), new MockClock('2026-12-31 10:00:00'))(new TypeName($name), $definition, $expected);
     }
 
     private function know(TypeDefinition $definition): void

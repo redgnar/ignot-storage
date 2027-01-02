@@ -13,6 +13,7 @@ use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Objects\ObjectId;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Exception\ValueNotValid;
+use App\Domain\Types\ExpectedVersion;
 use App\Domain\Types\Field\MediaType;
 use App\UserInterface\Http\Problem\RequestNotValid;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -24,6 +25,8 @@ final class WriteRequestReader
     public const string CALLER = 'Caller-Identity';
 
     public const string EXPECTED_REVISION = 'Expected-Revision';
+
+    public const string EXPECTED_VERSION = 'Expected-Version';
 
     public const string FILE = 'file';
 
@@ -87,6 +90,12 @@ final class WriteRequestReader
 
             return $value === null ? null : new ExpectedRevision(\is_int($number) ? $number : -1);
         });
+    }
+
+    /** @return ExpectedVersion|null null when there is none, and when it is not valid */
+    public function expectedVersion(): ?ExpectedVersion
+    {
+        return $this->header(self::EXPECTED_VERSION, static fn(?string $value): ?ExpectedVersion => $value === null ? null : ExpectedVersion::parse($value));
     }
 
     public function isRefused(): bool

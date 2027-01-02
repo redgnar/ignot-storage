@@ -12,6 +12,7 @@ use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\Exception\TypeAlreadyDefined;
 use App\Domain\Types\Exception\TypeIsMigrating;
 use App\Domain\Types\Exception\TypeNeedsMigration;
+use App\Domain\Types\Exception\UnexpectedVersion;
 use App\Domain\Types\Field\Fields;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
@@ -53,18 +54,23 @@ final class Type
     }
 
     /**
-     * The same definition changes nothing.
+     * The same definition changes nothing, whatever version was expected: a change may be sent again.
      *
      * @throws DefinitionNotValid when it is the definition of another type
      * @throws TypeIsMigrating
+     * @throws UnexpectedVersion
      * @throws TypeNeedsMigration when an object that is there would have to be written again, or may not fit any more
      */
-    public function change(TypeDefinition $definition, \DateTimeImmutable $now): void
+    public function change(TypeDefinition $definition, \DateTimeImmutable $now, ?ExpectedVersion $expected = null): void
     {
         $this->refuseWhileMigrating();
 
         if ($definition->name->value !== $this->definition->name->value) {
             throw new DefinitionNotValid(ErrorReport::of(new MappingError(JsonPointer::fromString('/name'), 'definition.other_name', \sprintf('It is the definition of "%s". A type keeps its name.', $this->definition->name->value), $definition->name->value)));
+        }
+
+        if (!$this->definition->equals($definition)) {
+            $expected?->check($this->version);
         }
 
         $differences = DefinitionComparison::of($this->definition, $definition);
@@ -91,10 +97,16 @@ final class Type
      * No object is read or written in another way because of them, so the version stays.
      *
      * @throws TypeIsMigrating
+     * @throws UnexpectedVersion when they are others
      */
-    public function useLookups(Lookups $lookups): void
+    public function useLookups(Lookups $lookups, ?ExpectedVersion $expected = null): void
     {
         $this->refuseWhileMigrating();
+
+        if (!$this->definition->lookups->equals($lookups)) {
+            $expected?->check($this->version);
+        }
+
         $this->definition = $this->definition->withLookups($lookups);
     }
 
