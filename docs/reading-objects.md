@@ -46,7 +46,7 @@ above.
 |---|---|
 | `select` | [what to show](#what-to-show); without it, every field |
 | `filter` | a condition the objects meet, see below; without it, every object |
-| `sort` | `id`, which a filter cannot name, or the name of a `filterable` field, such as `total` or `address.city`, ascending; `-` in front reverses it. By default `id` |
+| `sort` | `id`, or the name of a `filterable` field, such as `total` or `address.city`, ascending; `-` in front reverses it. By default `id` |
 | `limit` | how many objects a page has, from 1 to 100; by default 50 |
 | `cursor` | the `next` of the page before |
 
@@ -105,6 +105,7 @@ The expression is a value in a URL, so it has to be percent-encoded.
 - **A condition on a list holds when some entry meets it**: `items.quantity > 5`, or `tags == 'urgent'` for a list of simple values.
   See [below](#conditions-on-lists). Objects cannot be sorted by a list.
 - **A filter does not go along a reference.** A reference is compared with an id: `customer == '0195…'`. `customer.city` is refused, so [what has to be compared is copied](connecting.md#a-partner-with-limited-access) into the object.
+- **The `id` of an object** takes `==`, `!=`, `in` and `not in`, and nothing else: `id in ['0195…', '0195…']`. An id that is not there, or not for this profile, is missing from the answer. For a hundred of them, which is the most, leave the spaces out.
 - **`contains`** finds [a part of a text](#a-part-of-a-text).
 - **`== null` and `!= null`** ask whether there is a value.
 - **Without a value, only `==` with something, `<`, `<=`, `>`, `>=`, `in` and `contains` fail; `!=` and `not in` hold.** So

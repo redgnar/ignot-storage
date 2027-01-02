@@ -55,6 +55,23 @@ final class AccessTokensTest extends AccessTestCase
         self::assertSame('2026-12-31 12:01:00', $issued->endsAt->format('Y-m-d H:i:s'));
     }
 
+    public function testAValueIsComparedWithTheIdOfAnObject(): void
+    {
+        // GIVEN
+        $this->save('owner', '{"description": "A.", "parameters": ["unit"], "types": {"unit": {"filter": "id == given.unit", "classifications": {"public": "show"}}}}');
+
+        // WHEN
+        $issued = $this->issue(\sprintf('{"profile": "owner", "actor": "a", "values": {"unit": "%s"}}', self::UNIT));
+
+        // THEN
+        self::assertNotNull($this->tokens->find($issued->text->hash()));
+
+        self::assertRefused(
+            ['/values/unit token.value_not_valid ' . json_encode('/objects/unit/' . self::UNIT)],
+            fn(): IssuedToken => $this->issue(\sprintf('{"profile": "owner", "actor": "a", "values": {"unit": "/objects/unit/%s"}}', self::UNIT)),
+        );
+    }
+
     /** @return iterable<string, array{string}> */
     public static function files(): iterable
     {

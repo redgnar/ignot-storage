@@ -9,6 +9,7 @@ use App\Application\Objects\Filter\EntryFilter;
 use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
+use App\Application\Objects\Filter\IdFilter;
 use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Objects\Filter\TextSearch;
 use App\Domain\Types\Field\FieldPath;
@@ -25,6 +26,7 @@ final class ShapeReading
             $filter instanceof FieldPresence => new FieldShape(new FieldPath($filter->field->path()), $filter->present ? ComparisonKind::Present : ComparisonKind::Absent),
             $filter instanceof FieldComparison => new FieldShape(new FieldPath($filter->field->path()), ComparisonKind::of($filter->operator)),
             $filter instanceof TextSearch => new FieldShape(new FieldPath($filter->field->path()), $filter->contains ? ComparisonKind::Contains : ComparisonKind::ContainsNot),
+            $filter instanceof IdFilter => new IdShape($filter->among),
             default => throw new \LogicException(\sprintf('"%s" has no shape.', $filter::class)),
         };
     }

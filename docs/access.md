@@ -32,7 +32,8 @@ Profiles and tokens are set up at the management door only.
 - **What is not named is not there.** A type without a rule does not exist for the profile, and a field whose classification has no rule is hidden.
 - **`types`** has at least one type, and every one of them has to be defined already.
 - **`filter`** is a [filter as in a list](reading-objects.md#filters), over the fields of this type alone and not of one it points at. Without one, the rule is about every object of the type.
-- **`parameters`** are the values a profile leaves open. A filter writes them as `given.unit`, only in the place of a value: compared with a field, or in the list after
+- **Objects that are their own condition are named by their id**: `id == given.unit` at the type `unit`. The value of the token has to be the bare id then.
+- **`parameters`** are the values a profile leaves open. A filter writes them as `given.unit`, only in the place of a value: compared with a field or the `id`, or in the list after
   `in`. The list of objects does not know `given`. Every parameter has to be used by a filter.
 - **`classifications`** says what is seen of the fields that have them. One that no field has yet is accepted.
 - **`fields`** says it for one field where that differs from its classification. A field of a structure or of a list of structures is written

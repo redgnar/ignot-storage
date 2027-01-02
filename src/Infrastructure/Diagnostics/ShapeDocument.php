@@ -10,6 +10,7 @@ use App\Application\Diagnostics\Shape\ConditionShape;
 use App\Application\Diagnostics\Shape\EntryShape;
 use App\Application\Diagnostics\Shape\EveryShape;
 use App\Application\Diagnostics\Shape\FieldShape;
+use App\Application\Diagnostics\Shape\IdShape;
 use App\Application\Diagnostics\Shape\ListShape;
 use App\Domain\Types\Field\FieldPath;
 
@@ -47,6 +48,7 @@ final class ShapeDocument
             $shape instanceof EveryShape => ['every' => array_map(self::condition(...), $shape->conditions)],
             $shape instanceof AnyShape => ['any' => array_map(self::condition(...), $shape->conditions)],
             $shape instanceof EntryShape => [$shape->some ? 'some' : 'none' => self::condition($shape->condition)],
+            $shape instanceof IdShape => ['among_ids' => $shape->among],
             default => throw new \LogicException(\sprintf('"%s" cannot be stored.', $shape::class)),
         };
     }
@@ -54,11 +56,12 @@ final class ShapeDocument
     /** @param array<mixed> $document */
     private static function shape(array $document): ConditionShape
     {
-        /** @var array{field: string, is: string}|array{every: list<array<mixed>>}|array{any: list<array<mixed>>}|array{some: array<mixed>}|array{none: array<mixed>} $document */
+        /** @var array{field: string, is: string}|array{every: list<array<mixed>>}|array{any: list<array<mixed>>}|array{among_ids: bool}|array{some: array<mixed>}|array{none: array<mixed>} $document */
         return match (true) {
             isset($document['field']) => new FieldShape(new FieldPath($document['field']), ComparisonKind::from($document['is'])),
             isset($document['every']) => new EveryShape(...array_map(self::shape(...), $document['every'])),
             isset($document['any']) => new AnyShape(...array_map(self::shape(...), $document['any'])),
+            isset($document['among_ids']) => new IdShape($document['among_ids']),
             isset($document['some']) => new EntryShape(true, self::shape($document['some'])),
             default => new EntryShape(false, self::shape($document['none'])),
         };

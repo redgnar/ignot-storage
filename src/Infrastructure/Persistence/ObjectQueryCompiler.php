@@ -11,6 +11,7 @@ use App\Application\Objects\Filter\EntryFilter;
 use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
+use App\Application\Objects\Filter\IdFilter;
 use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Objects\Filter\TextSearch;
 use App\Application\Objects\LocatedField;
@@ -264,6 +265,7 @@ final readonly class ObjectQueryCompiler
             $filter instanceof EntryFilter => $this->entry($part, $type, $filter, $ofFew),
             // Whoever has no text does not have the part either.
             $filter instanceof TextSearch => \sprintf($filter->contains ? "%s LIKE %s ESCAPE '!'" : "(%s LIKE %s ESCAPE '!') IS NOT TRUE", $this->column($filter->field, true), $part->createNamedParameter(SearchText::within($filter->part->value))),
+            $filter instanceof IdFilter => \sprintf('d.id %s (%s)', $filter->among ? 'IN' : 'NOT IN', $part->createNamedParameter(array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($filter->ids, false)), ArrayParameterType::STRING)),
             $filter instanceof FieldPresence => $this->column($filter->field) . ($filter->present ? ' IS NOT NULL' : ' IS NULL'),
             $filter instanceof FieldComparison => \sprintf('%s %s %s', $this->column($filter->field), match ($filter->operator) {
                 ComparisonOperator::Equal => '=',

@@ -15,4 +15,5 @@ The first release.
 
 - An image with the application in it, which runs as a user without rights.
 - RoadRunner says at a port of its own whether a server is alive and ready, also while every worker is busy.
+- A filter can name the `id` of objects, [in a list](docs/reading-objects.md#filters) and [in a profile](docs/access.md#profiles).
 - A page on [installing, upgrading and bringing a copy back](docs/installing.md).

@@ -84,12 +84,12 @@ final readonly class CheckAccessTokenRequest
                 }
 
                 try {
-                    $use->field->read($values[$name]);
+                    $use->check($values[$name]);
                 } catch (ValueNotValid $refusal) {
                     yield new MappingError(
                         JsonPointer::fromSegments(['values', $name]),
                         'token.value_not_valid',
-                        \sprintf('It is compared with the field "%s" of the type "%s". %s', $use->field->path(), $rule->type->value, $refusal->getMessage()),
+                        \sprintf('It is compared with the field "%s" of the type "%s". %s', $use->path(), $rule->type->value, $refusal->getMessage()),
                         $values[$name],
                     );
                 }

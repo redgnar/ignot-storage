@@ -54,6 +54,7 @@ final class AdviseOnTypeTest extends TestCase
     #[TestWith(["status == 'a' and unit == 1", '-ends_on', 'status,unit|ends_on'])]
     #[TestWith(["status == 'a' and ends_on < '2027-01-01' and ends_on != null", 'ends_on', 'status|ends_on'])]
     #[TestWith(["status == 'a' and unit == 1", '', 'status,unit|'])]
+    #[TestWith(["status == 'a' and unit == 1 and id != '0195c1a2-7b3e-7f10-9c44-00000000000a'", 'ends_on', 'status,unit|ends_on'])]
     #[TestWith(["status == 'a' and unit == 1", 'unit', 'status,unit|'])]
     #[TestWith(["status == 'a' and unit == 1 and unit < 5", 'ends_on', 'status,unit|ends_on'])]
     public function testAListGetsTheLookupThatServesAllOfIt(string $filter, string $sort, string $lookup): void
@@ -67,6 +68,8 @@ final class AdviseOnTypeTest extends TestCase
     }
 
     #[TestWith(["status == 'a'", '', 'served_already', null])]
+    #[TestWith(["id in ['0195c1a2-7b3e-7f10-9c44-00000000000a'] and status in ['a', 'b'] and payment.times == 1", 'ends_on', 'served_already', null])]
+    #[TestWith(["id == '0195c1a2-7b3e-7f10-9c44-00000000000a' or status == 'a'", 'ends_on', 'not_one_value', '(id in ? or status == ?)'])]
     #[TestWith(['', 'ends_on', 'served_already', null])]
     #[TestWith(['', '', 'served_already', null])]
     #[TestWith(["status in ['a', 'b'] and unit == 1", 'ends_on', 'not_one_value', 'status in ?'])]

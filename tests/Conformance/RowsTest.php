@@ -143,6 +143,8 @@ final class RowsTest extends ObjectsConformanceTestCase
         yield 'no entry of a list' => ["not (tags == 'z')", [12, 13, 15]];
         yield 'an entry of a list of structures' => ['parts.level >= 2', [11, 12]];
         yield 'everything together' => ["unit == given.unit and seat.city == 'a' and tags == 'x' and parts.level == 2 and number in [1, 7]", [11]];
+        yield 'one of some ids' => [\sprintf("id in ['%s', '%s', '%s']", self::id(12), self::id(self::DELETED), self::id(self::NEVER)), [12]];
+        yield 'any other id' => [\sprintf("unit == given.unit and id != '%s'", self::id(11)), [15]];
         yield 'nothing at all' => ['number == 99', []];
     }
 

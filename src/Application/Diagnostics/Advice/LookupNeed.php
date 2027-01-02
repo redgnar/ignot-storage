@@ -8,6 +8,7 @@ use App\Application\Diagnostics\Shape\ComparisonKind;
 use App\Application\Diagnostics\Shape\ConditionShape;
 use App\Application\Diagnostics\Shape\EveryShape;
 use App\Application\Diagnostics\Shape\FieldShape;
+use App\Application\Diagnostics\Shape\IdShape;
 use App\Application\Diagnostics\Shape\ListShape;
 use App\Domain\Types\ComparedFields;
 use App\Domain\Types\Field\FieldName;
@@ -30,6 +31,14 @@ final readonly class LookupNeed
     {
         $sort = $shape->sort?->value;
         $conditions = [...self::conditions($shape->filter), ...self::conditions($shape->profile)];
+        $ofIds = array_filter($conditions, static fn(ConditionShape $one): bool => $one instanceof IdShape);
+
+        // The objects are found by their ids, and what else they meet is read from them.
+        if (array_any($ofIds, static fn(IdShape $one): bool => $one->among)) {
+            return new self(new FieldNames(), null);
+        }
+
+        $conditions = array_diff_key($conditions, $ofIds);
         $search = array_find($conditions, static fn(ConditionShape $one): bool => array_any(FieldUses::in($one), static fn(FieldShape $field): bool => $field->kind->isSearch()));
 
         if ($search !== null) {

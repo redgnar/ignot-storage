@@ -137,7 +137,6 @@ Authorization: Bearer {token of reads_everything}
 ```
 
 - **The order matters**: the version, then the changes, then the objects. Whatever happens in between is then found by the next round.
-- Each object is a request of its own. A filter cannot ask for several ids.
 - `409` to an `after` means: begin again. So does [a database that was brought back from a copy](reading-objects.md#what-changed-since), and that somebody has to tell you.
 - `401` needs another token. At any other refusal stop and call somebody, and do not take it for a deletion.
 - A change of the profile is not in `/changes` either.

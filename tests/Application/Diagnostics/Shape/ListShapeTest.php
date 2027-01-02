@@ -40,6 +40,8 @@ final class ListShapeTest extends TestCase
         yield ['unit in ?', ['unit in ["a", "secret"]', \sprintf('unit in [%s]', $fifty), 'unit == "a" or unit == "b"', 'unit == "a" or unit in ["b", "c"]', 'unit in ["b", "c"] or unit == "a" or unit == "d"']];
         yield ['unit != ?', ['unit != "secret"', 'not (unit == "a")', \sprintf('unit not in [%s]', $fifty)]];
         yield ['n1 < ? and n1 >= ?', ['n1 >= 5 and n1 < 9', 'n1 < 7 and n1 >= 6 and n1 >= 1']];
+        yield ['id in ?', ['id == "0195c1a2-7b3e-7f10-9c44-00000000000a"', 'id in ["0195c1a2-7b3e-7f10-9c44-00000000000a", "0195c1a2-7b3e-7f10-9c44-00000000000b"]']];
+        yield ['id not in ? and unit == ?', ['unit == "secret" and id != "0195c1a2-7b3e-7f10-9c44-00000000000a"', 'not (id in ["0195c1a2-7b3e-7f10-9c44-00000000000a"]) and unit == "a"']];
         yield ['n1 == null', ['n1 == null', 'not (n1 != null)']];
         yield ['ends_on != null', ['ends_on != null']];
         yield ['(n1 != ? or n1 == null)', ['n1 != 7']];

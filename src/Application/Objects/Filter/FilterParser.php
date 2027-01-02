@@ -13,6 +13,7 @@ use App\Application\Types\TypeNames;
 use App\Domain\Access\GivenValues;
 use App\Domain\Access\ParameterName;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\ObjectIds;
 use App\Domain\Types\Exception\NameNotValid;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\BooleanField;
@@ -40,6 +41,9 @@ use Symfony\Component\ExpressionLanguage\Node\UnaryNode;
 /** Turns an expression into a filter without "not": the opposite of a condition is one of its own. */
 final class FilterParser
 {
+    /** No type can have a field of this name. */
+    public const string ID = 'id';
+
     public const int MAX_LENGTH = 4000;
 
     public const int MAX_COMPARISONS = 100;
@@ -111,6 +115,12 @@ final class FilterParser
         $parser->expression($expression);
 
         return $parser->findings === [] ? array_any($parser->named, $isMeant) : throw new QueryNotValid(...$parser->findings);
+    }
+
+    /** @throws ValueNotValid */
+    public static function id(mixed $json): ObjectId
+    {
+        return new ObjectId(\is_string($json) ? $json : '');
     }
 
     /** @throws QueryNotValid */
@@ -203,6 +213,10 @@ final class FilterParser
             return $this->notAllowed();
         }
 
+        if (self::path($left) === self::ID && ($operator === ComparisonOperator::Equal || $operator === ComparisonOperator::NotEqual)) {
+            return $this->ids([$right], $opposite === ($operator === ComparisonOperator::NotEqual));
+        }
+
         $field = $this->field($left);
 
         if ($field === null) {
@@ -240,9 +254,10 @@ final class FilterParser
 
     private function among(Node $left, Node $right, bool $opposite): ?ObjectFilter
     {
-        $field = $this->field($left);
+        $isId = self::path($left) === self::ID;
+        $field = $isId ? null : $this->field($left);
 
-        if ($field === null) {
+        if (!$isId && $field === null) {
             return null;
         }
 
@@ -252,6 +267,10 @@ final class FilterParser
 
         if ($elements === [] || $keys !== array_keys($elements)) {
             return $this->refuse('query.not_allowed', 'After "in" comes a list of at least one value, such as [1, 2].');
+        }
+
+        if ($field === null) {
+            return $this->ids(array_column($elements, 1), !$opposite);
         }
 
         $comparisons = [];
@@ -275,6 +294,42 @@ final class FilterParser
             $opposite => self::orWithoutValue($field, new EveryFilter(...$comparisons)),
             default => new AnyFilter(...$comparisons),
         };
+    }
+
+    /**
+     * @param list<Node> $nodes
+     * @param bool $among whether an object is one of them, or none
+     */
+    private function ids(array $nodes, bool $among): ?ObjectFilter
+    {
+        $ids = [];
+
+        foreach ($nodes as $node) {
+            ++$this->comparisons;
+            $parameter = $this->parameter($node);
+
+            if ($parameter !== null) {
+                $value = $this->given(null, $parameter);
+
+                if ($value === null) {
+                    continue;
+                }
+            } else {
+                $value = $node instanceof ConstantNode ? $node->attributes['value'] : null;
+            }
+
+            try {
+                $ids[] = self::id($value);
+            } catch (ValueNotValid $refusal) {
+                if ($parameter !== null) {
+                    throw $refusal;
+                }
+
+                $this->refuse('query.not_valid', \sprintf('"%s" cannot have this value. %s', self::ID, $refusal->getMessage()));
+            }
+        }
+
+        return $ids === [] ? null : new IdFilter(new ObjectIds(...$ids), $among);
     }
 
     private function search(Node $left, Node $right, bool $opposite): ?ObjectFilter
@@ -330,6 +385,10 @@ final class FilterParser
             return $this->refuse('query.not_allowed', 'A comparison has the name of a field on its left. After "not" it needs parentheses.');
         }
 
+        if ($path === self::ID) {
+            return $this->refuse('query.not_allowed', 'The id of an object can be compared with ==, !=, in and not in only.');
+        }
+
         $field = LocatedField::find($this->fields, $path);
 
         if ($field !== null) {
@@ -370,10 +429,12 @@ final class FilterParser
     /** @return SimpleValue|null null also for one that is given later, and then nothing is refused */
     private function value(LocatedField $field, Node $node): ?SimpleValue
     {
-        $path = $this->inProfile ? self::path($node) : null;
+        $parameter = $this->parameter($node);
 
-        if ($path !== null && str_starts_with($path, 'given.')) {
-            return $this->given($field, substr($path, 6));
+        if ($parameter !== null) {
+            $given = $this->given($field, $parameter);
+
+            return $given === null ? null : $field->read($given);
         }
 
         $sign = 1;
@@ -404,8 +465,22 @@ final class FilterParser
         }
     }
 
-    /** @throws ValueNotValid */
-    private function given(LocatedField $field, string $name): ?SimpleValue
+    /** @return string|null its name as it is written, null when the value is written in the filter */
+    private function parameter(Node $node): ?string
+    {
+        $path = $this->inProfile ? self::path($node) : null;
+
+        return $path !== null && str_starts_with($path, 'given.') ? substr($path, 6) : null;
+    }
+
+    /**
+     * @param LocatedField|null $field that it is compared with, null for the id
+     *
+     * @return mixed null when it is given later, or its name is refused
+     *
+     * @throws ValueNotValid when it has no value
+     */
+    private function given(?LocatedField $field, string $name): mixed
     {
         try {
             $parameter = new ParameterName($name);
@@ -415,7 +490,7 @@ final class FilterParser
 
         $this->parameters[] = new ParameterUse($parameter, $field);
 
-        return $this->values === null ? null : $field->read($this->values->of($parameter)->value ?? throw new ValueNotValid(\sprintf('The parameter "%s" has no value.', $name)));
+        return $this->values === null ? null : $this->values->of($parameter)->value ?? throw new ValueNotValid(\sprintf('The parameter "%s" has no value.', $name));
     }
 
     private function notAllowed(): null

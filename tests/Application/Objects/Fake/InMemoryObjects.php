@@ -15,6 +15,7 @@ use App\Application\Objects\Filter\EntryFilter;
 use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
+use App\Application\Objects\Filter\IdFilter;
 use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Objects\Filter\TextSearch;
 use App\Application\Objects\LocatedField;
@@ -152,7 +153,7 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
     {
         $object = $this->objects[self::key($type->type, $id)] ?? null;
 
-        if ($type->rows !== null && ($object?->content === null || !self::meets($type->rows, $object->content))) {
+        if ($type->rows !== null && ($object?->content === null || !self::meets($type->rows, $object->id, $object->content))) {
             return ObjectPresence::Never;
         }
 
@@ -285,8 +286,8 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         $found = array_filter($found, static function (ObjectView $object) use ($query, $sorted): bool {
             $value = $sorted === null ? null : $sorted->valueIn($object->content);
 
-            return ($query->filter === null || self::meets($query->filter, $object->content))
-                && ($query->rows === null || self::meets($query->rows, $object->content))
+            return ($query->filter === null || self::meets($query->filter, $object->id, $object->content))
+                && ($query->rows === null || self::meets($query->rows, $object->id, $object->content))
                 && ($query->ids === null || $query->ids->has($object->id))
                 && ($query->after === null || self::compare($query, [$value, $object->id], [$query->after->value, $query->after->id]) > 0);
         });
@@ -320,7 +321,7 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
             $ids = [];
 
             foreach ($this->objects as $key => $object) {
-                if ($this->types[$key]->id->value === $type->type->id->value && ($this->owners[$key] ?? null)?->value === $owner->value && $object->content !== null && ($type->rows === null || self::meets($type->rows, $object->content))) {
+                if ($this->types[$key]->id->value === $type->type->id->value && ($this->owners[$key] ?? null)?->value === $owner->value && $object->content !== null && ($type->rows === null || self::meets($type->rows, $object->id, $object->content))) {
                     $ids[] = $object->id;
                 }
             }
@@ -341,20 +342,24 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
     }
 
     /** @param FieldValue|null $entry of the list a condition is about */
-    private static function meets(ObjectFilter $filter, ObjectContent $content, ?FieldValue $entry = null): bool
+    private static function meets(ObjectFilter $filter, ObjectId $id, ObjectContent $content, ?FieldValue $entry = null): bool
     {
         if ($filter instanceof EveryFilter) {
-            return array_all($filter->filters, static fn(ObjectFilter $each): bool => self::meets($each, $content, $entry));
+            return array_all($filter->filters, static fn(ObjectFilter $each): bool => self::meets($each, $id, $content, $entry));
         }
 
         if ($filter instanceof AnyFilter) {
-            return array_any($filter->filters, static fn(ObjectFilter $each): bool => self::meets($each, $content, $entry));
+            return array_any($filter->filters, static fn(ObjectFilter $each): bool => self::meets($each, $id, $content, $entry));
+        }
+
+        if ($filter instanceof IdFilter) {
+            return $filter->ids->has($id) === $filter->among;
         }
 
         if ($filter instanceof EntryFilter) {
             $list = $content->valueOf($filter->list->name);
 
-            return array_any($list instanceof ListValue ? $list->entries : [], static fn(FieldValue $each): bool => self::meets($filter->condition, $content, $each)) === $filter->some;
+            return array_any($list instanceof ListValue ? $list->entries : [], static fn(FieldValue $each): bool => self::meets($filter->condition, $id, $content, $each)) === $filter->some;
         }
 
         if ($filter instanceof FieldPresence) {

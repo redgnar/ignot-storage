@@ -11,6 +11,7 @@ use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
 use App\Application\Objects\Filter\FilterParser;
+use App\Application\Objects\Filter\IdFilter;
 use App\Application\Objects\Filter\ObjectFilter;
 use App\Application\Objects\Filter\ParameterUse;
 use App\Application\Objects\Filter\TextSearch;
@@ -21,6 +22,7 @@ use App\Domain\Access\GivenValue;
 use App\Domain\Access\GivenValues;
 use App\Domain\Access\ParameterName;
 use App\Domain\Access\ProfileName;
+use App\Domain\Objects\ObjectId;
 use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Field;
 use App\Domain\Types\Field\Fields;
@@ -110,6 +112,13 @@ final class FilterParserTest extends DefinitionTestCase
         yield ["names contains 'a'", 'some names(names has a)'];
         yield ["not (names contains 'a')", 'no names(names has a)'];
         yield ["items.street contains 'a'", 'some items(items.street has a)'];
+        yield ["id == '0195C1A2-7B3E-7F10-9C44-00000000000A'", 'id among 0195c1a2-7b3e-7f10-9c44-00000000000a'];
+        yield ["id != '0195c1a2-7b3e-7f10-9c44-00000000000a'", 'id not among 0195c1a2-7b3e-7f10-9c44-00000000000a'];
+        yield ["not (id == '0195c1a2-7b3e-7f10-9c44-00000000000a')", 'id not among 0195c1a2-7b3e-7f10-9c44-00000000000a'];
+        yield ["not (id != '0195c1a2-7b3e-7f10-9c44-00000000000a')", 'id among 0195c1a2-7b3e-7f10-9c44-00000000000a'];
+        yield ["id in ['0195c1a2-7b3e-7f10-9c44-00000000000b', '0195c1a2-7b3e-7f10-9c44-00000000000a', '0195c1a2-7b3e-7f10-9c44-00000000000a']", 'id among 0195c1a2-7b3e-7f10-9c44-00000000000a 0195c1a2-7b3e-7f10-9c44-00000000000b'];
+        yield ["id not in ['0195c1a2-7b3e-7f10-9c44-00000000000a']", 'id not among 0195c1a2-7b3e-7f10-9c44-00000000000a'];
+        yield ["not (id not in ['0195c1a2-7b3e-7f10-9c44-00000000000a']) and paid", '(id among 0195c1a2-7b3e-7f10-9c44-00000000000a and paid == true)'];
         // It may be longer than the field allows, and is longer folded.
         yield [\sprintf("title contains '%s'", str_repeat('ß', 255)), 'title has ' . str_repeat('ss', 255)];
     }
@@ -188,7 +197,15 @@ final class FilterParserTest extends DefinitionTestCase
         yield 'too deep a nesting' => [str_repeat('(', 500) . 'paid' . str_repeat(')', 500), ['query.not_valid'], ''];
 
         yield 'an unknown field' => ['other == 1', ['query.unknown_field'], '"other"'];
-        yield 'the id' => ['id == 1', ['query.unknown_field'], '"id"'];
+        yield 'an id that is none' => ['id == 1', ['query.not_valid'], '"id" cannot have this value. The id of an object is a UUID of version 7.'];
+        yield 'ids that are none' => ["id in ['a', '0195c1a2-7b3e-7f10-9c44-00000000000a', null, total]", ['query.not_valid', 'query.not_valid', 'query.not_valid'], '"id"'];
+        yield 'no id' => ['id == null', ['query.not_valid'], '"id"'];
+        yield 'an order of ids' => ["id > '0195c1a2-7b3e-7f10-9c44-00000000000a'", ['query.not_allowed'], 'only'];
+        yield 'an id on its own' => ['id', ['query.not_allowed'], 'only'];
+        yield 'a part of an id' => ["id contains 'a'", ['query.not_allowed'], 'only'];
+        yield 'an id among nothing' => ['id in []', ['query.not_allowed'], 'at least one value'];
+        yield 'an id that is given, outside a profile' => ['id == given.a', ['query.not_valid'], '"id"'];
+        yield 'an id of an entry' => ['items.id == 1', ['query.unknown_field'], '"items.id"'];
         yield 'a field without an index' => ['note == null', ['query.not_filterable'], '"note"'];
         yield 'a field of a field' => ['total.a == 1', ['query.unknown_field'], '"total.a"'];
         yield 'a field that is not in the structure' => ['address.total == 1', ['query.unknown_field'], '"address.total"'];
@@ -260,10 +277,10 @@ final class FilterParserTest extends DefinitionTestCase
     public function testAProfileComparesWithValuesThatAreGivenLater(): void
     {
         // WHEN
-        $uses = FilterParser::parameters("total == given.a and not (address.city in ['x', given.b]) or tags != given.b and items.floor > given.a and paid or total == null", self::fields());
+        $uses = FilterParser::parameters("total == given.a and not (address.city in ['x', given.b]) or tags != given.b and items.floor > given.a and paid or total == null or id != given.c", self::fields());
 
         // THEN
-        self::assertSame(['a total', 'b address.city', 'b tags', 'a items.floor'], array_map(static fn(ParameterUse $use): string => $use->parameter->value . ' ' . $use->field->path(), iterator_to_array($uses)));
+        self::assertSame(['a total', 'b address.city', 'b tags', 'a items.floor', 'c id'], array_map(static fn(ParameterUse $use): string => $use->parameter->value . ' ' . $use->path(), iterator_to_array($uses)));
     }
 
     /** @param list<string> $codes */
@@ -311,6 +328,9 @@ final class FilterParserTest extends DefinitionTestCase
 
     #[TestWith(['total == given.b'])]
     #[TestWith(['total == given.c'])]
+    #[TestWith(['id == given.b'])]
+    #[TestWith(['id == given.c'])]
+    #[TestWith(['paid or id not in [given.a]'])]
     #[TestWith(['total == 1 or total in [2, given.c]'])]
     public function testAValueThatIsMissingOrDoesNotFitLeavesNoFilter(string $expression): void
     {
@@ -350,10 +370,14 @@ final class FilterParserTest extends DefinitionTestCase
     {
         // GIVEN
         $values = static fn(int $count): string => 'must in [' . implode(',', array_fill(0, $count, '1')) . ']';
+        $ids = static fn(int $count): string => 'id in [' . implode(',', array_fill(0, $count, "'0195c1a2-7b3e-7f10-9c44-00000000000a'")) . ']';
         $long = static fn(int $length): string => str_pad('must == 1', $length);
 
         // THEN
         self::assertInstanceOf(AnyFilter::class, FilterParser::parse($values(FilterParser::MAX_COMPARISONS), self::fields()));
+        self::assertInstanceOf(IdFilter::class, FilterParser::parse($ids(100), self::fields()));
+        $this->testWhatIsNoFilterIsRefused($ids(101), ['query.not_valid'], 'at most');
+        $this->testWhatIsNoFilterIsRefused($ids(100) . ' or paid', ['query.not_valid'], 'at most 100 comparisons');
         self::assertInstanceOf(FieldComparison::class, FilterParser::parse($long(FilterParser::MAX_LENGTH), self::fields()));
         $this->testWhatIsNoFilterIsRefused($values(FilterParser::MAX_COMPARISONS + 1), ['query.not_valid'], 'at most 100 comparisons');
         $this->testWhatIsNoFilterIsRefused($values(99) . ' or total == null or paid', ['query.not_valid'], 'at most 100 comparisons');
@@ -368,6 +392,7 @@ final class FilterParserTest extends DefinitionTestCase
             $filter instanceof EntryFilter => \sprintf('%s %s(%s)', $filter->some ? 'some' : 'no', $filter->list->name->value, self::written($filter->condition)),
             $filter instanceof FieldPresence => $filter->field->path() . ($filter->present ? ' is given' : ' is empty'),
             $filter instanceof FieldComparison => $filter->field->path() . ' ' . $filter->operator->value . ' ' . (\is_bool($filter->value->value) ? json_encode($filter->value->value) : $filter->value->value),
+            $filter instanceof IdFilter => 'id ' . ($filter->among ? 'among ' : 'not among ') . implode(' ', array_map(static fn(ObjectId $id): string => $id->value, iterator_to_array($filter->ids, false))),
             $filter instanceof TextSearch => $filter->field->path() . ($filter->contains ? ' has ' : ' has not ') . $filter->part->value,
             default => self::fail('A filter of another kind.'),
         };
