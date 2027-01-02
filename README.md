@@ -1,5 +1,14 @@
 # ignot-storage
 
+[![CI](https://github.com/redgnar/ignot-storage/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/redgnar/ignot-storage/actions/workflows/ci.yml)
+[![PHP](https://img.shields.io/badge/php-%E2%89%A5%208.5-777BB4?logo=php&logoColor=white)](composer.json)
+[![Databases](https://img.shields.io/badge/databases-PostgreSQL%20%7C%20MariaDB%20%7C%20SQLite-336791)](docs/installing.md#what-you-need)
+[![PHPStan](https://img.shields.io/badge/PHPStan-level%20max%20%2B%20strict-brightgreen)](phpstan.neon.dist)
+[![Layers](https://img.shields.io/badge/layers-checked%20by%20Deptrac-brightgreen)](deptrac.yaml)
+[![Mutation testing](https://img.shields.io/badge/Infection-domain%2C%20covered%20MSI%20100%25-blue)](infection.json5)
+[![Code style](https://img.shields.io/badge/code%20style-PER--CS-blue)](.php-cs-fixer.dist.php)
+[![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+
 A standalone service where data types are defined at runtime, and objects of those types are
 written, versioned and read through a generic API. Requirements: [`docs/prd.md`](docs/prd.md).
 
@@ -64,7 +73,9 @@ curl -G http://localhost:8000/objects/book -H "Authorization: Bearer $TOKEN" --d
 - How objects are read and listed: [`docs/reading-objects.md`](docs/reading-objects.md).
 - Who sees what, profiles and access tokens: [`docs/access.md`](docs/access.md).
 - The endpoint reference, written by `make docs`: [`docs/openapi.yaml`](docs/openapi.yaml).
-- How it is built, run and checked: [`docs/architecture.md`](docs/architecture.md).
+- **How it is installed, upgraded and brought back from a copy**: [`docs/installing.md`](docs/installing.md).
+- What each version asks for and brings: [`CHANGELOG.md`](CHANGELOG.md).
+- How it is built and checked: [`docs/architecture.md`](docs/architecture.md).
 - An example of a client, a register of contracts: [`examples/contract-register`](examples/contract-register/README.md).
 - The rules the code keeps: [`CLAUDE.md`](CLAUDE.md).
 

@@ -19,15 +19,17 @@ FROM              ?= 0
 
 INFECTION_THREADS ?= 4
 
+IMAGE             ?= ignot-storage:check
+
 .DEFAULT_GOAL := help
 .PHONY: help image install update require up down shell console migrate databases \
-	test test-unit test-integration test-storage test-conformance test-conformance-all test-scale test-memory test-filter test-file \
+	test test-unit test-integration test-storage test-conformance test-conformance-all test-scale test-memory test-filter test-file image-check release-check \
 	example example-more example-change example-clean example-check example-test mutation docs openapi stan cs cs-fix deptrac validate audit check ci
 
 help: ## List the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-22s %s\n", $$1, $$2}'
 
-image: ## Build the image
+image: ## Build the image with the tools
 	docker compose build php
 
 install: image ## Install the locked dependencies
@@ -163,6 +165,17 @@ validate: ## composer.json and the lock agree
 audit: ## Known vulnerabilities in the dependencies
 	$(RUN) composer audit --abandoned=report
 
+image-check: ## Build the image for production, and use it as a stranger would: make image-check [IMAGE=name:version]
+	docker build --file docker/Dockerfile --target production --tag '$(IMAGE)' .
+	docker/image-check.sh '$(IMAGE)'
+
+release-check: ## Whether this version can be released. It publishes nothing: make release-check VERSION=0.2.0
+	@echo "$$VERSION" | grep -qE '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$$' || { echo 'Set VERSION to three numbers, such as 0.2.0'; exit 1; }
+	@grep -qxF "  version: $$VERSION" docs/openapi.yaml || { echo 'docs/openapi.yaml has another version. It comes from config/packages/nelmio_api_doc.yaml'; exit 1; }
+	@grep -qE "^## $$VERSION, [0-9]{4}-[0-9]{2}-[0-9]{2}$$" CHANGELOG.md || { echo "CHANGELOG.md has no heading with $$VERSION and a date, such as: ## 0.2.0, 2027-01-31"; exit 1; }
+	@changes=$$(git status --porcelain) && [ -z "$$changes" ] || { echo 'There are changes that are not committed'; exit 1; }
+	@echo "Version $$VERSION can be released"
+
 check: validate stan deptrac openapi test audit example-check ## What is worth repeating on another PHP version
 
-ci: check cs mutation ## Everything the pipeline checks
+ci: check cs mutation image-check ## Everything the pipeline checks

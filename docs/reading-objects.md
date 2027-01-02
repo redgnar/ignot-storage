@@ -210,7 +210,7 @@ Step by step: [a service that keeps a copy](connecting.md#a-service-that-keeps-a
 - **A [migration](type-definition.md#migrating-a-type) of the type is not here**, though it changes the content of objects. Whoever keeps copies compares the number before the point of `version` in `GET /types/{type}`, and copies everything again when it is another one.
 - `limit` is from 1 to 100, by default 100.
 - **An `after` the type has not reached is refused** with `409`: it comes from another store, or from a later state of this one.
-- **After the database is brought back from a copy, every reader has to start again.** The refusal is no protection: it ends as soon
+- **After the database is [brought back from a copy](installing.md#bringing-a-copy-back), every reader has to start again.** The refusal is no protection: it ends as soon
   as new changes reach the old number.
 
 ## Refusals

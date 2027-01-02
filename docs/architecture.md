@@ -1,6 +1,6 @@
 # Architecture
 
-What somebody needs to work on the service and to run it. The rules the code keeps are in [`CLAUDE.md`](../CLAUDE.md),
+What somebody needs to work on the service and to understand how it runs. How it is installed and upgraded is in [`installing.md`](installing.md). The rules the code keeps are in [`CLAUDE.md`](../CLAUDE.md),
 the reasons behind them in [`.claude/plan/`](../.claude/plan/).
 
 ## Layers
@@ -177,17 +177,29 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
 - **A setting can be changed at the start**, such as `rr serve -o http.pool.num_workers=16`.
 - `make up` starts a new worker for each request, so that changed code is seen at once. That is slow, and for
   development only.
-- With `APP_ENV=prod`, clear and warm up `var/cache` with every release: nothing notices that the code has changed.
-- **After the first `PUT /types/{name}` or migration there is no going back to a version without them**: it does not know the tables and columns of a later version of a type. Only a backup from before helps.
-- `GET /health` says that a worker answers, and nothing about the database. **It waits for a free worker like any other
-  request**, so a probe needs a timeout well above the five seconds a list may take, and at the management door above the ten of a [dry run](type-definition.md#what-a-dry-run-says).
+- The [image](installing.md) has its cache in it, and its user can write to `/files` and `/tmp` only.
+- **After the first `PUT /types/{name}` or migration there is no going back to a version without them**: it does not know the tables and columns of a later version of a type. Only a [copy](installing.md#making-a-copy) from before helps.
+- `GET /health` says that the application starts and a worker answers, and nothing about the database. **It waits for a free worker like any other request**, so it is no probe: [another port](#alive-and-ready) has those.
 - **There is no access log.** It would have whole addresses, with the values in filters and with [tokens for a file](access.md#for-one-file). Whoever sets `logs.channels.http.level` to `info`, or logs in
   a proxy, has to leave the query out.
 - What RoadRunner refuses itself, such as a body above `max_request_size`, is answered in plain text. So is an upload when the temporary directory is full, and that with `400`.
 
+### Alive and ready
+
+RoadRunner answers at a port of its own, `2114`, without asking a worker. `HEALTH_ADDRESS`, such as `0.0.0.0:2114`, opens it to others than the machine itself. Neither door has it.
+
+| Address | All workers are busy | It is stopping | Ask it to decide |
+|---|---|---|---|
+| `/health?plugin=http` | `200` | `200` | whether to restart the server |
+| `/ready?plugin=http` | `503` | `503` | whether to send it requests |
+
+- **Neither knows about the database.** Without it every server would be restarted, and none would be better for it.
+- **A server that is stopping takes no new request, and answers those it has**, however long they take. So whoever stops it has to wait longer than its longest request. A change of a type that builds an index can take minutes, and Docker kills after 10 seconds unless `docker stop --timeout` says otherwise.
+- A worker that dies is replaced. When none can be started, RoadRunner ends with `1`, so something has to start it again.
+
 ## What has to run
 
-Each command is started with `bin/console`, as the user the service runs as, and with its database and its storage of files. How often is up to whoever schedules them, and this is what fits:
+Each command is started with `bin/console`, as the user the service runs as, and with its database and its storage of files. [Lines for cron](installing.md#scheduling) are in `installing.md`. How often is up to whoever schedules them, and this is what fits:
 
 | Command | How often | Missed after | Without it |
 |---|---|---|---|
@@ -236,7 +248,7 @@ RoadRunner shows numbers about every request in the format of Prometheus at `/me
   It needs about as much memory as a worker. RoadRunner starts it again 30 seconds after it died. When `storage_upkeep_measured_timestamp_seconds` is minutes old, those numbers are old too.
 - All doors and machines of a store show the same migrations and files, so take their `max`, and the `sum` of everything else.
 - Numbers begin at 0 when RoadRunner starts.
-- **Two doors on one machine, outside containers, need different addresses**: `METRICS_ADDRESS`, and `RPC_ADDRESS`, `tcp://127.0.0.1:6001` by default, where workers hand their numbers over. Whoever reaches that one controls RoadRunner.
+- **Two doors on one machine, outside containers, need [different addresses](installing.md#starting)**: `METRICS_ADDRESS`, [`HEALTH_ADDRESS`](#alive-and-ready), and `RPC_ADDRESS`, `tcp://127.0.0.1:6001` by default, where workers hand their numbers over. Whoever reaches that one controls RoadRunner.
 
 A job for Prometheus:
 
@@ -407,11 +419,7 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
   that is open does not see the new statistics. On PostgreSQL, a table whose index is being built is left out.
 - **Indexes are not rebuilt**, because it saves space and no time. After a third of 1.5 million contracts had changed on PostgreSQL, the index of a lookup had grown from 97 to 151 MB,
   and its list still took 0.1 ms. To get the space back, use `REINDEX INDEX CONCURRENTLY`.
-- **After a database is brought back from a copy, tell every reader of the [changes](reading-objects.md#what-changed-since) to start
-  again.** New changes get numbers that were already given out, and nothing notices it for them.
-- **Stop the purge before a database is brought back from a copy**, and start it again when the callers have repeated their writes since then.
-  Files that were named after the copy are unnamed in it, and the first purge would remove those older than 24 hours.
-- **Stop the purge while copies are made too**, and copy the database first, and the files after it. Otherwise a file the copied database still names can be in neither copy.
+- **Making a copy and bringing it back** has an order: [`installing.md`](installing.md#making-a-copy).
 
 ## Checks
 
@@ -423,5 +431,15 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 `make test-scale DB=postgresql` fills a type with a million objects and another one with a million changes, prints the plan and
 the time of several pages, and fails when one of them does not use an index. It also migrates a million objects, and prints how long others wait beside it. It takes minutes, so it is run by hand.
 
+`make image-check` builds the image for production and uses it as a stranger would: with an empty database, both doors, an object with a file, every command, and nothing but `/files` and `/tmp` that can be written. It takes about a minute, and less when the image is built already.
+
 `make test-memory` sends 20 000 requests of many kinds to one worker, with ever new shapes of lists and names of types that do not exist, and fails when the worker, or the process that measures migrations and files,
 needs over 4 MB more after them than after the first 2 500. It takes minutes too. Run it after a change to what stays in memory between requests.
+
+## Releases
+
+- **A version is three numbers, and the first is 0 for now.** The middle one grows when whoever upgrades has to do something, or when something that worked is refused. The last one grows for everything else.
+- **[`CHANGELOG.md`](../CHANGELOG.md) is written with each change**, under "Next": first what has to be done, in its order, then what is new.
+- **The database migrations of a release only add.** Servers of the release before go on working with the new tables while they are [replaced](installing.md#upgrading). What nothing needs any more is dropped one release later.
+- **Before a release**, "Next" becomes the version and its date, and the version goes into `config/packages/nelmio_api_doc.yaml` and, with `make docs`, into `docs/openapi.yaml`. `make release-check VERSION=0.2.0` says what is missing, and publishes nothing.
+- **A tag such as `v0.2.0` publishes.** `release.yml` checks the version, runs everything `ci.yml` runs, tries the image, and then pushes that very image to the registry of the repository. A version that is there already is never replaced.

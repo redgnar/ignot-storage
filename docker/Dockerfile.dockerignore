@@ -1,0 +1,13 @@
+# Nothing goes into an image unless it is named here.
+*
+!.rr.yaml
+!LICENSE
+!bin
+!composer.json
+!composer.lock
+!config
+!migrations
+!public
+!src
+config/reference.php
+config/schema.json
