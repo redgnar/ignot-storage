@@ -74,6 +74,16 @@ final class HttpRemoteStoreTest extends TestCase
         self::assertSame('{"description":"Ä/b"}', $found[2]->profile->text ?? null);
     }
 
+    public function testAStoreThatStaysAtAPageIsRefused(): void
+    {
+        // GIVEN
+        $http = new MockHttpClient(static fn(): MockResponse => new MockResponse('{"types":[],"profiles":[],"next":"types/unit"}'));
+
+        // THEN
+        $this->expectException(StoreRefused::class);
+        iterator_to_array(new HttpRemoteStore($http, new StoreAddress('https://store'), '')->definitions(), false);
+    }
+
     #[TestWith([403, '{"title":"Forbidden","detail":"The key is missing."}', 'GET /definitions was refused with 403: The key is missing.'])]
     #[TestWith([400, '{"detail":"The query is not valid.","errors":[{"parameter":"limit","message":"Too many."},{"pointer":"/a","message":"Wrong."}]}', 'GET /definitions was refused with 400: The query is not valid. Too many. /a Wrong.'])]
     #[TestWith([404, '<html>', 'GET /definitions: the answer is not one'])]

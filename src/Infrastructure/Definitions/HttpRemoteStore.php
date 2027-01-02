@@ -56,7 +56,8 @@ final readonly class HttpRemoteStore implements RemoteStore
                 throw StoreRefused::another(200, 'GET /definitions');
             }
 
-            $cursor = $answer->textOrNull('next');
+            $next = $answer->textOrNull('next');
+            $cursor = $next === $cursor ? throw StoreRefused::another(200, 'GET /definitions') : $next;
         } while ($cursor !== null);
     }
 
