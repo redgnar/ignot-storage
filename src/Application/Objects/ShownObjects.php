@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
+use App\Domain\Objects\ObjectId;
+
 /** @implements \IteratorAggregate<int, ShownObject> */
 final readonly class ShownObjects implements \Countable, \IteratorAggregate
 {
@@ -14,6 +16,11 @@ final readonly class ShownObjects implements \Countable, \IteratorAggregate
     public function __construct(public bool $more, ShownObject ...$objects)
     {
         $this->objects = array_values($objects);
+    }
+
+    public function of(ObjectId $id): ?ShownObject
+    {
+        return array_find($this->objects, static fn(ShownObject $one): bool => $one->view->id->value === $id->value);
     }
 
     public function last(): ?ShownObject

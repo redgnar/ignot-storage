@@ -98,11 +98,36 @@ final readonly class VisibleTypes
      * @throws AccessTokenRefused
      * @throws ChangesNotReadable
      */
-    public function withChanges(Reader $reader, TypeName $name): Type
+    public function withChanges(Reader $reader, TypeName $name): VisibleType
     {
         $visible = $this->find($reader, $name);
 
-        return $visible->rows === null ? $visible->type : throw ChangesNotReadable::of($name, $reader->profile);
+        return $visible->rows === null ? $visible : throw ChangesNotReadable::of($name, $reader->profile);
+    }
+
+    /**
+     * As withChanges(), for whoever asks which types they are.
+     *
+     * @return VisibleType|null null when its changes cannot be read
+     *
+     * @throws TypeNotFound
+     * @throws TokenForOneFile
+     * @throws AccessTokenRefused
+     */
+    public function followed(Reader $reader, TypeName $name): ?VisibleType
+    {
+        $rule = $reader->ruleOf($name);
+
+        // A value that does not fit the filter would refuse every type.
+        if ($rule === null || $rule->filter !== null) {
+            return null;
+        }
+
+        try {
+            return $this->find($reader, $name);
+        } catch (TypeNotReadable) {
+            return null;
+        }
     }
 
     /**

@@ -333,7 +333,7 @@ The service is started twice, each time with a port of its own, and the setting 
 
 | `DOOR` | For | What it answers |
 |---|---|---|
-| `public`, also when it is not set | whoever only reads | `GET` on `/objects`, `/files` and `/types`; everything else is `404`, also what exists at the other door |
+| `public`, also when it is not set | whoever only reads | `GET` on `/objects`, `/files`, `/types` and `/changes`; everything else is `404`, also what exists at the other door |
 | `management` | applications inside the network | everything |
 
 - **At both doors reading needs a [token](access.md).**
@@ -344,7 +344,7 @@ The service is started twice, each time with a port of its own, and the setting 
 - **The service does not start with a setting it cannot use**: another door, a management door without `TRUSTED_CALLERS`, `key` without keys, or keys with `network`.
 - **Whoever upgrades from a version without doors has to set `DOOR=management` and `TRUSTED_CALLERS`.** Without the first the store answers `/health` and refuses every write, and without the second it does not start.
 - **Every route says which door it belongs to** in its `defaults`, and `DoorKeeper` is the only place that reads it. `DoorsTest` fails for a route that says nothing.
-- `/changes` is at the management door, because it names every object of a type.
+- **`/changes` is at both doors**, because it names every object of a type only to a profile that [reaches them all](access.md#what-a-token-opens).
 
 ### Access tokens
 

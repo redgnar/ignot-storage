@@ -49,7 +49,7 @@ final class DoorsTest extends WebTestCase
 
             if (!$closed) {
                 self::assertSame('GET', $method, $name);
-                self::assertMatchesRegularExpression('~^/(objects|files|types|health)(/|$)~', $path);
+                self::assertMatchesRegularExpression('~^/(objects|files|types|changes|health)(/|$)~', $path);
                 $public[] = $name;
             }
         }

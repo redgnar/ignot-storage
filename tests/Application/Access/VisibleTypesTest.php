@@ -165,7 +165,7 @@ final class VisibleTypesTest extends AccessTestCase
     public function testChangesAreForWhoeverReachesEveryObject(): void
     {
         // GIVEN
-        self::assertSame('contract', $this->visible()->withChanges(Readers::ofAll('contract'), new TypeName('contract'))->definition->name->value);
+        self::assertSame('contract', $this->visible()->withChanges(Readers::ofAll('contract'), new TypeName('contract'))->type->definition->name->value);
 
         // THEN
         $this->expectException(ChangesNotReadable::class);

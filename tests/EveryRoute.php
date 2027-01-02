@@ -34,7 +34,8 @@ final readonly class EveryRoute
             self::HIDDEN . '/revisions/1', self::DELETED . '/revisions/1', self::GHOST . '/revisions/1',
         ],
         'GET list_audit' => [self::NOTE . '/audit', self::NOTE . '/audit?limit=1', self::HIDDEN . '/audit', self::DELETED . '/audit', self::GHOST . '/audit'],
-        'GET list_changes' => ['/changes/unit', '/changes/unit?after=latest', '/changes/note', '/changes/ghost'],
+        'GET list_followed_types' => ['/changes', '/changes?limit=1', '/changes?cursor=ghost', '/changes?cursor=note'],
+        'GET list_changes' => ['/changes/unit', '/changes/unit?after=latest', '/changes/note', '/changes/ghost', '/changes/unit?select=*,note{*}', '/changes/unit?select=ghost{*}', '/changes/note?select=*', '/changes/ghost?select=*'],
         'GET download_file' => ['/files/note/' . self::SCAN, '/files/note/' . self::SECRET_FILE, '/files/note/' . self::FILE_OF_HIDDEN, '/files/ghost/' . self::SCAN],
         'GET list_failed_objects' => [self::JOB . '/failed_objects', self::JOB . '/failed_objects?limit=1', '/types/unit/migrations/' . self::JOB_ID . '/failed_objects', '/types/note/migrations/' . self::JOB_ID . '/failed_objects', '/types/ghost/migrations/' . self::JOB_ID . '/failed_objects'],
     ];

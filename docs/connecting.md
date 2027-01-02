@@ -7,7 +7,7 @@ The store has [two doors](architecture.md#two-doors), each with an address of it
 | Door | Who goes there | What it answers |
 |---|---|---|
 | management | your servers, inside the network. Where it asks for a key, they send it as `Application-Key` | everything |
-| public | whoever reads with a token: pages, partners | objects, files and types, only to be read |
+| public | whoever reads with a token: pages, partners, copies | objects, files, types and changes, only to be read |
 
 `make up` starts a management door, once the [tables are there](../README.md#from-an-empty-checkout-to-a-listed-object). A public one beside it, on port 8010:
 
@@ -97,7 +97,7 @@ The query has to be percent-encoded. What can be asked for: [`reading-objects.md
 
 ## A service that keeps a copy
 
-It needs a profile without a filter that shows all it copies, such as `reads_everything`. [`/changes`](reading-objects.md#what-changed-since) is **at the management door only**, so a service that only reads has to reach the door that writes too. Keep it inside the network.
+It needs a profile that shows all it copies, and has no filter on those types, such as `reads_everything`. It asks at either door.
 
 **To begin**, and to begin again:
 
@@ -116,23 +116,27 @@ Authorization: Bearer {token of reads_everything}
 
 **Then, every time:**
 
-1. Ask for the changes after your `last`. **`409` means: begin again.** The type was migrated, or the store was brought back from a copy.
-2. Read each object they name, once. `200`: keep it. `410`: remove it.
-3. Keep the new `last` together with the objects. While `more` is true, go on with 1.
+1. Ask which types have something new: those whose `last` is not the one you have.
+2. Ask for the changes of each after your `last`, with the objects. Keep the `object` a change has, and remove the one that is `null`.
+3. Keep the new `last` together with the objects. While `more` is true, go on with 2.
 
 ```http
-GET /changes/inspection?after=0
+GET /changes
 Authorization: Bearer {token of reads_everything}
 ```
 
 ```http
-GET /objects/inspection/0195c1a2-7b3e-7f10-9c44-000000000002
+GET /changes/inspection?after=0&select=*
 Authorization: Bearer {token of reads_everything}
 ```
 
-- **The order matters**: the changes, then the objects. Whatever happens in between is then found by the next round.
+- **`409` means: begin again.** The type was [migrated](type-definition.md#migrating-a-type), or the store was brought back from a copy.
+- **The order matters**: first the changes, then the objects. Whatever happens in between is then found by the next round.
+- A large object is a reason for a smaller `limit`, and so is a page that is refused with `400`.
 - `401` needs another token. At any other refusal stop and call somebody, and do not take it for a deletion.
-- A change of the profile is not in `/changes` either.
+- **A change of the profile is not in `/changes`.** Whoever changes it has to tell you to begin again.
+
+More: [what changed since](reading-objects.md#what-changed-since).
 
 ## A partner with limited access
 

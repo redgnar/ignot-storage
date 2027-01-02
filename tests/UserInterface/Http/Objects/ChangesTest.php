@@ -54,6 +54,61 @@ final class ChangesTest extends ApiTestCase
         self::assertSame(['changes' => [], 'last' => '0', 'more' => false], self::json($this->send('GET', '/changes/note?after=latest')));
     }
 
+    public function testAnObjectComesAlongOnceAsItIsNow(): void
+    {
+        // GIVEN
+        $this->send('DELETE', '/objects/page/' . self::FIRST, caller: 'anna');
+
+        // WHEN
+        $page = self::json($this->send('GET', '/changes/page?select=title'));
+        $first = self::json($this->send('GET', '/changes/page?select=*&limit=1'));
+
+        // THEN
+        self::assertIsArray($page['changes']);
+        self::assertSame([false, false, true, true], array_map(static fn(mixed $change): bool => \array_key_exists('object', (array) $change), $page['changes']));
+        $object = self::json($this->send('GET', '/objects/page/' . self::SECOND));
+        self::assertSame([$object, null], array_column($page['changes'], 'object'));
+        self::assertIsArray($first['changes']);
+        self::assertSame([$object], array_column($first['changes'], 'object'));
+        self::assertSame([], self::json($this->send('GET', '/changes/page?select=*&after=v1.4'))['changes']);
+    }
+
+    public function testEveryTypeHasItsNewestChange(): void
+    {
+        // GIVEN
+        $token = ['Authorization' => 'Bearer ' . $this->access()->token('some', ['page' => ['classifications' => ['public' => 'show']], 'note' => ['classifications' => ['internal' => 'show']]])];
+
+        // THEN
+        self::assertSame(['types' => [['type' => 'note', 'last' => '0'], ['type' => 'page', 'last' => 'v1.3']], 'next' => null], self::json($this->send('GET', '/changes')));
+        self::assertSame(['types' => [['type' => 'note', 'last' => '0']], 'next' => 'note'], self::json($this->send('GET', '/changes?limit=1')));
+        self::assertSame(['types' => [['type' => 'page', 'last' => 'v1.3']], 'next' => null], self::json($this->send('GET', '/changes?limit=1&cursor=note')));
+        self::assertSame(['types' => [['type' => 'page', 'last' => 'v1.3']], 'next' => null], self::json($this->send('GET', '/changes?limit=1', headers: $token)));
+    }
+
+    public function testATypeThatCannotBeFollowedIsNeverNamed(): void
+    {
+        // GIVEN
+        $show = ['classifications' => ['public' => 'show']];
+        $this->send('POST', '/types', '{"name": "order", "description": "An order.", "fields": [{"name": "title", "kind": "text", "max_length": 9, "filterable": true, "classification": "public", "description": "A title."}]}');
+        $token = fn(mixed $order): array => ['Authorization' => 'Bearer ' . $this->access()->token('some', ['note' => $show, 'order' => $order, 'page' => $show])];
+
+        foreach ([
+            'a filter' => $show + ['filter' => "title == 'a'"],
+            'nothing shown' => [],
+            'a rule that does not fit' => $show + ['fields' => ['gone' => 'show']],
+        ] as $why => $rule) {
+            // WHEN
+            $headers = $token($rule);
+
+            // THEN
+            self::assertSame(['types' => [['type' => 'note', 'last' => '0']], 'next' => 'note'], self::json($this->send('GET', '/changes?limit=1', headers: $headers)), $why);
+            self::assertSame(['types' => [['type' => 'page', 'last' => 'v1.3']], 'next' => null], self::json($this->send('GET', '/changes?limit=1&cursor=note', headers: $headers)), $why);
+        }
+
+        self::assertSame(['types' => [['type' => 'note', 'last' => '0']], 'next' => null], self::json($this->send('GET', '/changes?limit=1', headers: ['Authorization' => 'Bearer ' . $this->access()->token('few', ['note' => $show, 'order' => []])])));
+        self::assertSame(['types' => [], 'next' => null], self::json($this->send('GET', '/changes', headers: ['Authorization' => 'Bearer ' . $this->access()->token('none', ['order' => []])])));
+    }
+
     public function testANumberFromBeforeIsTakenForTheVersionOfNow(): void
     {
         self::assertSame(['changes' => [], 'last' => 'v1.3', 'more' => false], self::json($this->send('GET', '/changes/page?after=3')));
@@ -114,6 +169,8 @@ final class ChangesTest extends ApiTestCase
         yield 'a version the type is not in' => ['/changes/page?after=v2.1', 409, self::beginAgain('other_version')];
         yield 'the mark of another store' => ['/changes/page?after=0123abcd.v1.1', 409, self::beginAgain('other_store')];
         yield 'the end of a type that is not there' => ['/changes/other?after=latest', 404, []];
+        yield 'a selection of what is not there' => ['/changes/page?select=other', 400, [['parameter' => 'select', 'code' => 'query.unknown_field']]];
+        yield 'a selection of before the migration' => ['/changes/page?after=v2.1&select=other', 409, self::beginAgain('other_version')];
         yield 'nothing' => ['/changes/page?after=', 400, [['parameter' => 'after', 'code' => 'query.not_valid']]];
         yield 'a mark without a version' => ['/changes/page?after=0123abcd.1', 400, [['parameter' => 'after', 'code' => 'query.not_valid']]];
         yield 'no number' => ['/changes/page?after=03', 400, [['parameter' => 'after', 'code' => 'query.not_valid']]];

@@ -118,9 +118,9 @@ The answer is `201`, and the only place where the token can be read:
 | an opened reference | one that does not meet it stays its id |
 | dependent objects, referrers | only those that meet it, and only of types with a rule |
 | revisions, audit, files | those of objects that meet it as they are now, whatever they held before. Nothing of a deleted object |
-| `/changes` | `403`: it names every object of a type |
+| `/changes/{type}` | `403`: it names every object of a type. In `/changes` the type is missing |
 
-- **Without a filter**, a deleted object is `410`, and its revisions, its audit and its files can still be read.
+- **Without a filter**, a deleted object is `410`, and its revisions, its audit and its files can still be read. `/changes` also says which objects were deleted and when, and how often each was written, also when only something hidden was.
 - **A type without a rule is missing from `GET /types`.** A reference to it is its id and cannot be opened: the braces of a `select` are then passed over, whatever is in them. In a definition such a field has no `to`.
 - `GET /types` also names a type with a rule that shows none of its fields, which every other way refuses with `403`.
 - **The management door names what a profile hides.** There is no profile behind a deletion, a write, a restoring or a change of a type. So what they refuse, and what a restoring names as not restored, can say that a hidden object exists and give its id. Whoever guesses the value of a hidden field learns from a `unique` one whether it is taken. Only trusted applications use this door, and what they pass on to their users is up to them.

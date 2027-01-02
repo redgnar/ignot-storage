@@ -192,7 +192,7 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 
 ## What changed since
 
-`GET /changes/{type}?after=v2.120` answers with the next changes of a type, oldest first, for any type and for a profile without a filter on it. Only the [management door](architecture.md#two-doors) does.
+`GET /changes/{type}?after=v2.120` answers with the next changes of a type, oldest first, for any type and for a profile without a filter on it.
 Step by step: [a service that keeps a copy](connecting.md#a-service-that-keeps-a-copy).
 
 `{"changes": [{"operation": "update", "id": "…", "revision": 7, "at": "…"}, …], "last": "v2.220", "more": true}`
@@ -204,11 +204,29 @@ Step by step: [a service that keeps a copy](connecting.md#a-service-that-keeps-a
 - **No change is missed**, however many write at the same time.
 - **Without `after` it starts from the first change ever.** `after=latest` answers without changes, only with `last`. To copy a whole
   type, ask for `latest` first, then list the objects, and then follow the changes from that `last`.
-- It says that an object changed, not what it holds. An object changed three times is there three times. Whoever has read
-  its current state can skip the changes up to the `revision` of that state.
 - `operation` is `create`, `update`, `restore`, `delete` or `erase`. Treat one you do not know as an `update`: there may be others.
 - **After `delete` and `erase` the object is gone**, and after `restore` it may be back. Whoever keeps copies of the revisions has to remove them after `erase`.
 - `limit` is from 1 to 100, by default 100.
+
+**With [`select`](#what-to-show) each object comes along**, as a list would show it now: `GET /changes/{type}?after=v2.120&select=*`
+
+`{"changes": [{"operation": "update", "id": "…", "revision": 7, "at": "…", "object": {"id": "…", "revision": 8, …, "content": {…}}}, {"operation": "delete", …, "object": null}], …}`
+
+- **`null` is an object that is gone**, also when a later change deleted it.
+- **An object that changed three times on the page is there once, at its last change.** The others have no `object`.
+- It can be newer than its change. The change that made it so then follows, with the object once more.
+- **What a `select` opens is of now, and its own changes are not here**: those of a customer are in `/changes/customer`.
+- The limits of a list hold. A page that is refused as too large, or fails, is asked for with a smaller `limit`.
+- Without `select` it says that an object changed, and not what it holds. An empty one is none.
+
+**`GET /changes` names every type whose changes this profile can read**, in the order of their names: `{"types": [{"type": "contract", "last": "v2.222"}, …], "next": null}`
+
+- **A type has something new when its `last` is another one than yours.** A type without any change has `0`.
+- A type with a filter in the profile is missing, and so is one of which the profile shows nothing now. Ask for the changes of the type itself to learn why.
+- `limit` is from 1 to 100, by default 100, and the `next` of a page is the `cursor` of the one after it.
+
+**What does not fit any more is refused.**
+
 - **`409` means: begin again**, with `after=latest` and the whole list. An `after` belongs to one version of the type and to one state of the store, and its code says which of them is another one:
 
 | Code | Why |

@@ -18,5 +18,6 @@ final readonly class ListChangesQuery
         public string $after = '0',
         #[Assert\Range(min: 1, max: PageSize::MAX)]
         public int $limit = PageSize::MAX,
+        public string $select = '',
     ) {}
 }

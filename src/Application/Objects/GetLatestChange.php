@@ -31,7 +31,7 @@ final readonly class GetLatestChange
     public function __invoke(Reader $reader, TypeName $typeName): ChangePage
     {
         // What is told last is asked first: if it changes in between, the next request is refused.
-        $type = $this->types->withChanges($reader, $typeName);
+        $type = $this->types->withChanges($reader, $typeName)->type;
         $mark = $this->marks->current();
         $newest = $this->changes->newest($type);
 

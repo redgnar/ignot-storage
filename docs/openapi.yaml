@@ -955,7 +955,7 @@ paths:
   '/changes/{type}':
     get:
       summary: 'What changed in a type after a change its reader has already seen, oldest first.'
-      description: 'The "last" of an answer is the "after" of the next request. After "latest" there are no changes: it tells where to start for whoever does not need the earlier ones. A 409 means: begin again. Its code says whether the type was migrated, the store was brought back from a copy, or the change has not happened.'
+      description: 'The "last" of an answer is the "after" of the next request. After "latest" there are no changes: it tells where to start for whoever does not need the earlier ones. With "select" each object comes along, as a list would show it now. A 409 means: begin again. Its code says whether the type was migrated, the store was brought back from a copy, or the change has not happened.'
       operationId: get_list_changes
       parameters:
         -
@@ -981,6 +981,13 @@ paths:
             default: 100
             maximum: 100
             minimum: 1
+        -
+          name: select
+          in: query
+          required: false
+          schema:
+            type: string
+            default: ''
       responses:
         '200':
           description: 'The next changes.'
@@ -992,7 +999,7 @@ paths:
                   - last
                   - more
                 properties:
-                  changes: { type: array, items: { required: [operation, id, revision, at], properties: { operation: { type: string, enum: [create, update, restore, delete, erase] }, id: { description: 'The object that changed.', type: string, format: uuid }, revision: { description: 'The one the change made.', type: integer }, at: { type: string, format: date-time } }, type: object } }
+                  changes: { type: array, items: { required: [operation, id, revision, at], properties: { operation: { type: string, enum: [create, update, restore, delete, erase] }, id: { description: 'The object that changed.', type: string, format: uuid }, revision: { description: 'The one the change made.', type: integer }, at: { type: string, format: date-time }, object: { description: 'With "select" only, and at the last change of each object here. Null when the object is gone.', oneOf: [{ $ref: '#/components/schemas/Object' }, { type: 'null' }] } }, type: object } }
                   last: { description: 'Everything up to here has been answered.', type: string, example: v2.220 }
                   more: { description: 'Whether the next request has something to answer already.', type: boolean }
                 type: object
@@ -1005,6 +1012,59 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      security:
+        -
+          token: []
+        -
+          token: []
+          application: []
+  /changes:
+    get:
+      summary: 'The types whose changes can be read, by name, each with its newest change.'
+      description: 'A type has something new when its "last" is another one than the reader has. The "next" of a page is the "cursor" of the one after it.'
+      operationId: get_list_followed_types
+      parameters:
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 100
+            maximum: 100
+            minimum: 1
+        -
+          name: cursor
+          in: query
+          required: false
+          schema:
+            type:
+              - string
+              - 'null'
+            pattern: '^[a-z][a-z0-9_]*$'
+            default: null
+            maxLength: 24
+      responses:
+        '200':
+          description: 'One page of types.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - types
+                  - next
+                properties:
+                  types: { type: array, items: { required: [type, last], properties: { type: { type: string }, last: { type: string, example: v2.220 } }, type: object } }
+                  next: { description: 'Null on the last page.', type: [string, 'null'] }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
           $ref: '#/components/responses/Problem'
       security:
         -
@@ -3057,6 +3117,24 @@ components:
           default: 100
           maximum: 100
           minimum: 1
+        select:
+          type: string
+          default: ''
+      type: object
+    ListFollowedTypesQuery:
+      properties:
+        limit:
+          type: integer
+          default: 100
+          maximum: 100
+          minimum: 1
+        cursor:
+          type:
+            - string
+            - 'null'
+          pattern: '^[a-z][a-z0-9_]*$'
+          default: null
+          maxLength: 24
       type: object
     ListObjectsQuery:
       properties:
