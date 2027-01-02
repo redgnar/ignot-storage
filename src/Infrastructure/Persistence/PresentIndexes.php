@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 
 final readonly class PresentIndexes
@@ -31,6 +32,11 @@ final readonly class PresentIndexes
                 $indexes[$row['relname']] = [$row['columns'], $row['indisvalid']];
             }
         } else {
+            if ($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+                // While an ALTER TABLE ends, MariaDB does not list the table. It waits for a transaction that has read it.
+                $this->connection->fetchOne(\sprintf('SELECT 1 FROM %s LIMIT 1', $this->connection->quoteSingleIdentifier($table)));
+            }
+
             foreach ($this->connection->createSchemaManager()->introspectTable($table)->getIndexes() as $index) {
                 $indexes[$index->getName()] = [implode(',', $index->getUnquotedColumns()), true];
             }
