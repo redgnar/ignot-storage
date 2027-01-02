@@ -27,13 +27,14 @@ final readonly class CounterpartiesAction
         $byName = $shown->comparable('name');
 
         // What was chosen with another profile can still be in the address, and a cursor belongs to its order.
-        if (!$byName) {
-            $parameters = $parameters->without('name', ...ltrim($parameters->get('sort'), '-') === 'name' ? ['sort', 'cursor'] : []);
-        }
+        $parameters = $parameters->without(
+            ...$shown->searchable('name') ? [] : ['name'],
+            ...!$byName && ltrim($parameters->get('sort'), '-') === 'name' ? ['sort', 'cursor'] : [],
+        );
 
         $sort = $parameters->get('sort', $byName ? 'name' : 'known_since');
         $filter = new Filter()
-            ->beginsWith('name', $parameters->get('name'))
+            ->contains('name', $parameters->get('name'))
             ->equal('kind', $parameters->get('kind'))
             ->equal('unit', $parameters->get('unit'))
             ->equal('tags', $parameters->get('tag'));

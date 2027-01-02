@@ -7,6 +7,7 @@ namespace App\Tests\Application\Objects\Fake;
 use App\Application\Access\VisibleType;
 use App\Application\Files\ClaimFiles;
 use App\Application\Objects\CheckReferences;
+use App\Application\Objects\DeleteTogether;
 use App\Application\Objects\DependentIds;
 use App\Application\Objects\Filter\AnyFilter;
 use App\Application\Objects\Filter\ComparisonOperator;
@@ -15,7 +16,10 @@ use App\Application\Objects\Filter\EveryFilter;
 use App\Application\Objects\Filter\FieldComparison;
 use App\Application\Objects\Filter\FieldPresence;
 use App\Application\Objects\Filter\ObjectFilter;
+use App\Application\Objects\Filter\TextSearch;
 use App\Application\Objects\LocatedField;
+use App\Application\Objects\LockingOrder;
+use App\Application\Objects\LockObjects;
 use App\Application\Objects\ObjectPresence;
 use App\Application\Objects\ObjectQuery;
 use App\Application\Objects\ObjectView;
@@ -27,9 +31,18 @@ use App\Application\Objects\Port\ObjectRegistry;
 use App\Application\Objects\Port\ObjectSnapshot;
 use App\Application\Objects\Port\ReferenceTargets;
 use App\Application\Objects\Port\ReferrerReader;
+use App\Application\Objects\Port\TypeLinkReader;
+use App\Application\Objects\Port\ValueHolders;
 use App\Application\Objects\SaveObject;
+use App\Application\Objects\SaveObjects;
+use App\Application\Objects\TypeLink;
+use App\Application\Objects\TypeLinks;
+use App\Application\Objects\UniqueCheck;
+use App\Application\Objects\UniqueChecks;
+use App\Application\Types\GetType;
 use App\Domain\Files\FileIds;
 use App\Domain\Files\StoredFiles;
+use App\Domain\Objects\ChangedObjects;
 use App\Domain\Objects\DataObject;
 use App\Domain\Objects\Event\ObjectCreated;
 use App\Domain\Objects\Event\ObjectDeleted;
@@ -43,20 +56,27 @@ use App\Domain\Objects\ObjectRepository;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
+use App\Domain\Types\UniqueFields;
 use App\Domain\Types\Value\FieldValue;
+use App\Domain\Types\Value\FoldedText;
 use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\ReferenceValue;
 use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
+use App\Domain\Types\Value\TextValue;
 use App\Tests\Application\Files\Fake\InMemoryFiles;
+use App\Tests\Application\Types\Fake\InMemoryTypes;
 
-final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnapshot, ObjectRepository, ReferenceTargets, ReferrerReader
+final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnapshot, ObjectRepository, ReferenceTargets, ReferrerReader, TypeLinkReader, ValueHolders
 {
     /** @var list<string> the operation, the type and the revision */
     public array $changes = [];
 
     /** @var list<int> how many files each read asked for */
     public array $fileReads = [];
+
+    /** @var list<UniqueCheck> that an index makes, and the definition does not know */
+    public array $unfinished = [];
 
     private InMemoryFiles $files;
 
@@ -102,6 +122,17 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
         }
     }
 
+    public function saveAll(ChangedObjects $objects): void
+    {
+        foreach ($objects as $changed) {
+            $object = $changed->object();
+
+            if ($object !== null) {
+                $this->save($changed->type, $object);
+            }
+        }
+    }
+
     public function hold(TypeName $type, ObjectIds $ids): ObjectIds
     {
         return new ObjectIds(...array_filter(iterator_to_array($ids), fn(ObjectId $id): bool => ($this->objects[$type->value . ' ' . $id->value] ?? null)?->content !== null));
@@ -125,10 +156,56 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
 
     public function saving(InMemoryFiles $files = new InMemoryFiles()): SaveObject
     {
+        return new SaveObject($this->savingMany($files), $this);
+    }
+
+    public function savingMany(InMemoryFiles $files = new InMemoryFiles()): SaveObjects
+    {
         $this->files = $files;
         $files->objects = $this;
 
-        return new SaveObject($this, new CheckReferences($this), new ClaimFiles($files), $files);
+        return new SaveObjects($this, new CheckReferences($this, new LockingOrder($this)), new ClaimFiles($files), $files);
+    }
+
+    public function deleting(InMemoryTypes $types, InMemoryFiles $files = new InMemoryFiles()): DeleteTogether
+    {
+        $getType = new GetType($types);
+
+        return new DeleteTogether($getType, $this, $this, new NoFormerOwners(), $files, new LockObjects($getType, $this, $this, new LockingOrder($this)), new ForgottenDeletions());
+    }
+
+    public function links(): TypeLinks
+    {
+        $links = [];
+
+        foreach ([...array_values($this->types), ...array_values($this->known)] as $type) {
+            foreach (LocatedField::all($type->definition->fields) as $located) {
+                if ($located->field instanceof ReferenceField) {
+                    $links[] = new TypeLink($type->definition->name, $located->field->to);
+                }
+            }
+        }
+
+        return new TypeLinks(...$links);
+    }
+
+    public function checks(Type $type): UniqueChecks
+    {
+        return new UniqueChecks(...UniqueChecks::of($type->definition), ...$this->unfinished);
+    }
+
+    public function holder(Type $type, ObjectId $id, ObjectContent $content, UniqueFields $fields): ?ObjectId
+    {
+        $check = new UniqueCheck($fields);
+        $values = $check->valuesOf($content);
+
+        foreach ($this->objects as $key => $object) {
+            if ($values !== null && $object->content !== null && $object->id->value !== $id->value && $this->types[$key]->id->value === $type->id->value && $check->valuesOf($object->content) === $values) {
+                return $object->id;
+            }
+        }
+
+        return null;
     }
 
     /** A type is known with its first object, or from here. */
@@ -277,6 +354,12 @@ final class InMemoryObjects implements ObjectReader, ObjectRegistry, ObjectSnaps
 
         if ($filter instanceof FieldPresence) {
             return (self::value($filter->field, $content, $entry) !== null) === $filter->present;
+        }
+
+        if ($filter instanceof TextSearch) {
+            $text = self::value($filter->field, $content, $entry);
+
+            return ($text instanceof TextValue && str_contains(new FoldedText($text)->value, $filter->part->value)) === $filter->contains;
         }
 
         if (!$filter instanceof FieldComparison) {

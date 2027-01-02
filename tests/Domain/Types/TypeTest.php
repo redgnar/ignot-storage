@@ -25,6 +25,7 @@ use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeId;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeState;
+use App\Domain\Types\UniqueFields;
 use App\Domain\Types\Value\SimpleValue;
 use Ingot\Tree\JsonNode;
 
@@ -286,7 +287,7 @@ final class TypeTest extends DefinitionTestCase
         return array_map(static fn(MajorVersion $major): int => $major->value, iterator_to_array($type->beginnings));
     }
 
-    public function testWhatSomebodySeesOfItHasTheLookupsTheyCanUse(): void
+    public function testWhatSomebodySeesOfItHasTheLookupsTheyCanUseAndNamesNoFieldTheyCannotCompare(): void
     {
         // GIVEN
         $members = ['kind' => 'integer', 'filterable' => true];
@@ -296,6 +297,7 @@ final class TypeTest extends DefinitionTestCase
             'erasable' => true,
             'fields' => array_map(static fn(string $name): \stdClass => self::field(['name' => $name] + $members), ['a', 'b', 'c', 'd']),
             'lookups' => [['equal' => ['a', 'b']], ['equal' => ['a'], 'sort' => 'c'], ['equal' => ['b'], 'sort' => 'a'], ['equal' => ['b', 'd']]],
+            'unique' => [['a', 'b'], ['a', 'c'], ['d'], ['b']],
         ]));
         $type = Type::define(new TypeId('0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b99'), $definition, new \DateTimeImmutable('2026-12-29'));
         $type->activate();
@@ -307,6 +309,7 @@ final class TypeTest extends DefinitionTestCase
 
         // THEN
         self::assertSame(['["a","b"]', '["b","a"]'], array_map(static fn(Lookup $lookup): string => json_encode(array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($lookup->fields(), false)), \JSON_THROW_ON_ERROR), iterator_to_array($seen->definition->lookups)));
+        self::assertSame([['a', 'b'], ['b']], array_map(static fn(UniqueFields $rule): array => array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($rule)), iterator_to_array($seen->definition->unique)));
         self::assertSame([$type->id, $type->version, $type->state, $type->createdAt], [$seen->id, $seen->version, $seen->state, $seen->createdAt]);
         self::assertSame([3, true, true, true, $definition->name, $definition->description], [\count($seen->definition->fields), $seen->definition->versioned, $seen->definition->audited, $seen->definition->erasable, $seen->definition->name, $seen->definition->description]);
         self::assertCount(4, $type->definition->fields);

@@ -83,6 +83,19 @@ final readonly class TypeSchema
         $table->addIndex(['object_id', 'seq'], TypeTableNames::index($changes, 1));
         self::addReference($table, $objects);
 
+        $deletions = TypeTableNames::deletions($definition->name);
+        $table = $schema->createTable($deletions);
+        $table->addColumn('object_id', 'guid');
+        $table->addColumn('rev', 'integer');
+        $table->addColumn('deletion_id', 'guid');
+        $table->addColumn('owner_type', 'string', ['length' => TypeName::MAX_LENGTH, 'notnull' => false]);
+        $table->addColumn('owner_id', 'guid', ['notnull' => false]);
+        // Of all objects that the deletion changed. Who only lost a reference has none here.
+        $table->addColumn('types', 'text', ['notnull' => false]);
+        $table->setPrimaryKey(['object_id', 'rev', 'deletion_id']);
+        $table->addIndex(['deletion_id', 'object_id'], TypeTableNames::index($deletions, 1));
+        self::addReference($table, $objects);
+
         if ($definition->versioned) {
             self::addRevisions($schema, TypeTableNames::revisions($definition->name), $objects);
         }
@@ -121,6 +134,12 @@ final readonly class TypeSchema
             $schema->getTable($name)->addIndex([...$columns, self::quoted('id')], TypeTableNames::lookup($name, $lookup));
         }
 
+        foreach ($definition->unique as $fields) {
+            $columns = array_map(static fn(FieldName $field): string => self::quoted($field->value), iterator_to_array($fields, false));
+            \assert($columns !== []);
+            $schema->getTable($name)->addUniqueIndex($columns, TypeTableNames::unique($name, $fields));
+        }
+
         foreach ($definition->fields as $field) {
             if ($field instanceof StructureField) {
                 $this->addFields($schema, TypeTableNames::part($definition->name, $major, $field->name), 'parent_id', $name, $field->fields, $field->required);
@@ -138,13 +157,31 @@ final readonly class TypeSchema
         $longest = [];
 
         foreach (LocatedField::all($definition->fields) as $located) {
-            $table = $located->part === null
-                ? TypeTableNames::data($definition->name, $major)
-                : TypeTableNames::part($definition->name, $major, $located->part->name);
-            $longest[$table][$located->field->name->value] = $located->field->characters();
+            $longest[self::tableOf($located, $definition, $major)][$located->field->name->value] = $located->field->characters();
         }
 
         return $longest;
+    }
+
+    /** @return array<string, list<FieldName>> the searchable fields by their tables */
+    public static function searchable(TypeDefinition $definition, MajorVersion $major): array
+    {
+        $fields = [];
+
+        foreach (LocatedField::all($definition->fields) as $located) {
+            if ($located->field instanceof TextField && $located->field->searchable) {
+                $fields[self::tableOf($located, $definition, $major)][] = $located->field->name;
+            }
+        }
+
+        return $fields;
+    }
+
+    private static function tableOf(LocatedField $located, TypeDefinition $definition, MajorVersion $major): string
+    {
+        return $located->part === null
+            ? TypeTableNames::data($definition->name, $major)
+            : TypeTableNames::part($definition->name, $major, $located->part->name);
     }
 
     /** @return list<string> without its indexes, and without foreign keys where they can be added later */
@@ -164,7 +201,7 @@ final readonly class TypeSchema
         // A creation that was interrupted may have been one of another definition.
         $parts = array_filter($all, static fn(string $table): bool => str_starts_with($table, $data . '_'));
 
-        return array_values(array_intersect([...$parts, $data, TypeTableNames::files($type), TypeTableNames::changes($type), TypeTableNames::migrated($type), TypeTableNames::owners($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)], $all));
+        return array_values(array_intersect([...$parts, $data, TypeTableNames::files($type), TypeTableNames::changes($type), TypeTableNames::deletions($type), TypeTableNames::migrated($type), TypeTableNames::owners($type), TypeTableNames::revisions($type), TypeTableNames::objects($type)], $all));
     }
 
     /** @return array<string, string> the tables with the content of every other version, none before those that point at it, and the column with the id of the object */
@@ -216,6 +253,11 @@ final readonly class TypeSchema
 
             [$type, $options] = $this->column($field);
             $table->addColumn(self::quoted($field->name->value), $type, ['notnull' => $required && ($field->required || $field === $list?->of)] + $options);
+
+            if ($field instanceof TextField && $field->searchable) {
+                [$type, $options] = $this->text(null);
+                $table->addColumn(self::quoted(TypeTableNames::folded($field->name)), $type, ['notnull' => false] + $options);
+            }
 
             if ($field->filterable) {
                 // The id makes the order of a page complete.

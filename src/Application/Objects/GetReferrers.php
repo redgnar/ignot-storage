@@ -12,6 +12,7 @@ use App\Application\Access\VisibleType;
 use App\Application\Access\VisibleTypes;
 use App\Application\Objects\Exception\ObjectNotFound;
 use App\Application\Objects\Exception\ReadInterrupted;
+use App\Application\Objects\Exception\TypeChangedMeanwhile;
 use App\Application\Objects\Filter\ComparisonOperator;
 use App\Application\Objects\Filter\EntryFilter;
 use App\Application\Objects\Filter\FieldComparison;
@@ -43,6 +44,7 @@ final readonly class GetReferrers
      * @throws ObjectNotFound
      * @throws ObjectIsDeleted
      * @throws ReadInterrupted
+     * @throws TypeChangedMeanwhile
      */
     public function __invoke(Reader $reader, TypeName $typeName, ObjectId $id): ObjectReferrers
     {

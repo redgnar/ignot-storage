@@ -26,16 +26,16 @@ final class PagesTest extends TestCase
         unset($_SERVER['STORE_URL']);
     }
 
-    public function testCounterpartiesAreFoundByTheBeginningOfTheirName(): void
+    public function testCounterpartiesAreFoundByAPartOfTheirName(): void
     {
         // WHEN
         $all = self::rows('/');
-        $found = self::rows('/?name=Now');
+        $found = self::rows('/?name=oWÁk');
 
         // THEN
         self::assertCount(50, $all);
         self::assertNotSame([], $found);
-        self::assertSame([], array_filter($found, static fn(string $row): bool => preg_match('/^\S+ Now/', $row) !== 1));
+        self::assertSame([], array_filter($found, static fn(string $row): bool => !str_contains($row, 'owak')));
     }
 
     public function testAListGoesOnWithItsFilterAndItsOrder(): void

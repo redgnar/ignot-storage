@@ -10,13 +10,16 @@ use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\SimpleField;
 use App\Domain\Types\Field\StructureField;
+use App\Domain\Types\Field\TextField;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\Value\FieldValues;
+use App\Domain\Types\Value\FoldedText;
 use App\Domain\Types\Value\ListValue;
 use App\Domain\Types\Value\NamedValue;
 use App\Domain\Types\Value\SimpleValue;
 use App\Domain\Types\Value\StructureValue;
+use App\Domain\Types\Value\TextValue;
 use Doctrine\DBAL\Connection;
 
 /** The content of an object as rows in the tables of a version of its type. */
@@ -119,6 +122,10 @@ final readonly class ObjectRows
             if ($field instanceof SimpleField) {
                 $value = $values?->of($field->name);
                 $row[$field->name->value] = StoredValue::of($value instanceof SimpleValue ? $value : null);
+
+                if ($field instanceof TextField && $field->searchable) {
+                    $row[TypeTableNames::folded($field->name)] = $value instanceof TextValue ? new FoldedText($value)->value : null;
+                }
             }
         }
 

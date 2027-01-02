@@ -9,7 +9,7 @@ use App\Domain\Types\TypeName;
 
 final class ImmediateTransaction implements WriteTransaction
 {
-    public function run(callable $work, ?TypeName $type = null): mixed
+    public function run(callable $work, TypeName ...$types): mixed
     {
         return $work();
     }

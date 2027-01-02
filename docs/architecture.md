@@ -22,20 +22,22 @@ names the implementation of a port.
 | Table of a type `book` | One row for |
 |---|---|
 | `data_book_objects` | each object, also a deleted one: its revision, who wrote it and when, and the `owner_id` of one that is deleted with another. It is `owner_v2_id` in version 2, and so on |
-| `data_book_v1` | the content of each object, a column for each field |
+| `data_book_v1` | the content of each object, a column for each field, and `_folded_title` beside a `searchable` text `title`, here and in the tables of structures and lists |
 | `data_book_v1_cover` | each object: its structure `cover`, a column for each field. All of them are empty when the object has none |
 | `data_book_v1_authors` | each entry of the list `authors`: a column for each field, or `value`. `_position` is its place, counted from 0 |
 | `data_book_changes` | each change, numbered in the order of the commits: the revision it made and, when the type is `audited`, who made it and which fields it touched |
 | `data_book_revisions` | the content after every change, as JSON; only when the type is `versioned` |
+| `data_book_deletions` | each object that a deletion deleted, or that lost a reference to one of those: which deletion it was, the revision it made, and for one that went with another that one. Ids and numbers only, so an erasure leaves it |
 | `data_book_migrated` | what a migration made of the content of a revision, written before the first change after it; only when the type is `versioned` and was migrated |
 | `data_book_owners` | what a deleted object that is not erased depended on, when the active version has no field for it: an erasure of that one still finds it. Only when the type was migrated |
 | `data_book_rejected` | each object that did not pass the last migration, and what is wrong with it; only when there was one |
 | `data_book_files` | each uploaded file: the field it is for, its name, media type, size and hash, the object that has it, and who uploaded it; only when the type has a `file` field |
 
-- **A write locks the registry rows of what it points at**, in the order of type and id, after its own object. Whoever deletes an object takes
-  `FOR UPDATE` on its row, and looks for what points at it afterwards, through the index of each reference field. What is deleted with it is locked the same way first, and what loses a reference afterwards. A write of an object takes `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at it meanwhile.
-- **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one. A [lookup](type-definition.md#lookups) has one on its fields and the id.
-- **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name. That of a lookup begins with `lk` and a hash of its fields.
+- **Whoever writes or deletes takes his locks in one order**, described [below](#who-locks-what). A deletion takes `FOR UPDATE` on the rows of the registry, and looks again for what points at them once they are locked. A write takes
+  `FOR NO KEY UPDATE` on PostgreSQL, so that others can point at the object meanwhile.
+- **A filterable field has an index on its value and the id**, which is the order of a page. No other field has one. A [lookup](type-definition.md#lookups) has one on its fields and the id, and each entry of [`unique`](type-definition.md#unique-values) a unique one on its fields alone.
+- **A search reads `_folded_…`**, the text as `FoldedText` writes it: without case and accents, by rules of the store and not of the database. No field can have such a name, because names begin with a letter. No index is on it.
+- **An index is named `ix1_` and the table**, numbered in it, because no table can have such a name. That of a lookup begins with `lk` and a hash of its fields, and a unique one with `uq`.
 - **An object and its lists are read in one transaction of the level `REPEATABLE READ`**, one query for each list and page.
 - Moments are kept in UTC, to the second.
 - `TypeDefinition` is read from the database on every request, so a type and every change of it are known to every worker at once. A write reads it inside its transaction.
@@ -46,17 +48,42 @@ names the implementation of a port.
   The lock on definitions belongs to the connection, so a pooler between the service and the database has to keep a connection for the whole session.
 - **On MariaDB, change lookups while nothing long runs on that type.** An older transaction that has read the table holds the change up, and every query of the type waits with it, for up to 5 seconds.
 
+### Who locks what
+
+Two writers that need the same things in opposite orders would wait for each other until the database stops one of them. So there is one order for everybody, whether one object is written or a thousand:
+
+1. **the gates of the types** that are written, by their names: nobody changes their definitions until the end;
+2. **the registry rows, each type before those it points at**, and within a type by the ids. `LockingOrder` says the order of the types. What an object points at is locked in the same pass;
+3. **the files** that are named, by type and id;
+4. **the rows of new objects**, by type and id, before any content;
+5. **the counters of the changes**, by the names of the types, when everything else is written. From there to the end of the transaction all other writes to these types wait, so that no reader of `/changes` passes a number that is not committed yet.
+
+Three meetings are still possible, and are tried again up to three times: objects of one type that point at each other, or types that do, written one by one; objects somebody else creates between the locks and the writing;
+and what a deletion finds only after it has locked. After the third time the answer is `503`.
+
+### Many writes at once
+
+`POST /writes` keeps its locks until all of it is committed, and one worker is busy with it. Measured with 1000 objects, through the service with four workers, on a machine that others kept busy: on PostgreSQL and MariaDB it took 1 to 6 seconds, and up to 10 with 88 entries of a list in each object.
+
+- **Who writes another object of the same types hardly waits**: 0.2 seconds at most.
+- **Who writes one of the same objects waits to the end**, and gets a `503` after 5 seconds. So does a change of the definition of one of the types.
+- **With SQLite every write waits**, because it has one writer.
+
+`make test-scale DB=…` with `FILTER=ThousandWritesTest` measures it again.
+
 ### Changing a type
 
 [A change in place](type-definition.md#changing-a-type) goes through steps, each of which can be repeated, and `ChangeType` holds their order:
 
-1. New columns and tables are added, limits widened, and a new structure gets its row for every object, 10 000 at a time. What an interrupted change left behind goes first.
-2. Indexes are built.
-3. **The definition is switched** in one transaction. Nobody writes objects of the type during it (`TypeGate`), and objects written since the first step get their rows in a new structure.
-4. Foreign keys of new tables are added, and indexes nobody needs go.
+1. New columns and tables are added, limits widened, and a new structure gets its row for every object, 10 000 at a time. What an interrupted change left behind goes first. The texts of a field that becomes `searchable` are folded, 2000 rows at a time.
+2. Indexes are built. Before the first step and here, objects that share a value which would be unique end the change. In the second case the tables and indexes are made again as the former definition has them.
+3. **The definition is switched** in one transaction. Nobody writes objects of the type during it (`TypeGate`), and objects written since the first step get their rows in a new structure, and their texts folded. When there are more than 500 of them, most are caught up with before.
+4. Foreign keys of new tables are added, and indexes and folded texts nobody needs go.
 
 - **Everything is asked for with a short wait, again and again for 10 seconds**, because whoever comes after a waiting `ALTER TABLE` waits behind it. Then the answer is `503`.
-- **A text that is not `filterable` any more and gets longer than 255 characters loses its index before the switch**, because longer ones do not fit into it. So does a lookup that goes and whose texts together outgrow it. When the change breaks off there, the index is missing until the change, or the former definition, is sent again.
+- **A text that is not `filterable` any more and gets longer than 255 characters loses its index before the switch**, because longer ones do not fit into it. So does a lookup that goes and whose texts together outgrow it, and on PostgreSQL an index of `unique`. One of `unique` goes only when nothing can refuse the change any more. When the change breaks off there, the index is missing until the change, or the former definition, is sent again.
+- **A unique index refuses values from the moment it is there**, and who writes reads the former definition until the switch. So what the index refuses three times is looked up by the indexes of the table and not by the definition, after the transaction,
+  because PostgreSQL has ended it. `POST /writes` looks by the indexes before it writes. The answer is `409` with the object that has the value, never a failure.
 - **What is wider than the definition says stays.** A text that is not `filterable` any more keeps its `varchar` on MariaDB, and one that becomes `filterable` stays a `text` on PostgreSQL. A field that is required can stand in a column that allows `NULL` after an interrupted change. The values are checked before they are written.
 - **A read that began before the switch can meet what only the new definition allows**, and is answered with `503`.
 
@@ -66,6 +93,12 @@ names the implementation of a port.
 | a column that has to allow `NULL` | at once | the table is written again while objects are written | the column is copied |
 | a text that becomes `filterable` | nothing but the index | the table is copied while objects are written, which takes MariaDB 11.2 | nothing but the index |
 | who writes objects meanwhile | goes on | goes on | waits for the whole change, and is refused with `503` after 5 seconds |
+
+### When the folding changes
+
+The rules are in `FoldedText`, and the characters behind them come from PHP and from the library that takes accents apart. `FoldedTextTest` fails when an example of each kind is folded differently. **Texts that are stored already stay as the former rules made them**, and `app:types:check` does not notice, because it compares columns and not content.
+
+So a release with other rules has to say so, and name the characters. Those who have such texts switch `searchable` off and on again, for each field. Everybody else needs nothing.
 
 ### Checking the tables
 
@@ -83,6 +116,7 @@ names the implementation of a port.
 1. `POST …/migrations` takes the type over in one transaction: writes that have begun end first, and those that come later are refused.
 2. The tables of the next version are made, without indexes and foreign keys.
 3. **Objects are copied by their ids, in portions**: up to 500 in a transaction, or fewer when their new contents reach 4 MiB or 2 seconds are over. Each transaction also moves the place the job has got to. The place is looked at again inside it, so no portion is written twice.
+   When all are copied, those that share a value which is unique in the next version fail, up to 5000 in a transaction. They are looked for once, into a temporary table of the connection, so the database user has to be allowed one.
 4. Indexes and foreign keys are built, one after another, and the objects of both versions are counted.
 5. **The type is switched** in one transaction, which waits for writes that have begun, at most half a second at a time.
 6. The former tables are dropped after 7 days. Until then they still have the content of objects that are deleted meanwhile, and nobody can read it through the store. An object that is erased goes from them at once.
@@ -238,8 +272,8 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 
 - A list that takes over five seconds is given up on PostgreSQL and MariaDB. SQLite has no such limit.
 - **On MariaDB, a value that very many entries of a list have is slow to find in the order of another field.** Among a million objects, a page of
-  a tag that a hundred thousand have took 1.1 s, and 0.06 s on PostgreSQL. In the order of the ids it took 0.01 s on both.
-  One that nine hundred thousand have took 5.2 s, more than a list may take. So do not make such a condition the filter of a [profile](access.md): give the object a field of its own for it.
+  a tag that a hundred thousand have took 0.5 s, and 0.06 s on PostgreSQL. In the order of the ids it took 0.01 s on both.
+  One that nine hundred thousand have took 3.4 s. So do not make such a condition the filter of a [profile](access.md): give the object a field of its own for it.
 - **The filter of a profile is a condition of every list**, so think of it when you choose [lookups](type-definition.md#lookups). Among 1.5 million contracts on PostgreSQL, the first page of the active ones of a unit, by
   their end, took 0.44 s, and 0.04 s with a lookup of unit, status and end. Lists without a further condition took 0.03 to 0.06 s, whatever the size of the unit. The token itself costs one small query.
 - **On MariaDB, `or` between conditions on lists takes longer with each of them**, when few entries meet them: two took up to 3 s, ten over

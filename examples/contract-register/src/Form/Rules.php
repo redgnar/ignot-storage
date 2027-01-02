@@ -13,11 +13,11 @@ final readonly class Rules
     public function __construct(private ContractRules $contracts) {}
 
     /** @return list<Finding> */
-    public function findings(ObjectType $type, string $id, FormValues $values): array
+    public function findings(ObjectType $type, FormValues $values): array
     {
         return match ($type) {
             ObjectType::Counterparty => CounterpartyRules::findings($values),
-            ObjectType::Contract => $this->contracts->findings($id, $values),
+            ObjectType::Contract => $this->contracts->findings($values),
             default => [],
         };
     }

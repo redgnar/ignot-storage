@@ -19,7 +19,7 @@
 
 {% macro actions(section, id) %}
     {% set writes = reader.chosen.profile.showsEverything %}
-    <p>{% if writes %}<a href="{{ path('edit', {section: section, id: id}) }}">Change</a> · {% endif %}<a href="{{ path('history', {section: section, id: id}) }}">History</a>{% if writes %} · <a href="{{ path('removal', {section: section, id: id, removal: 'delete'}) }}">Delete</a> · <a href="{{ path('removal', {section: section, id: id, removal: 'erase'}) }}">Erase for good</a>{% endif %}</p>
+    <p>{% if writes %}<a href="{{ path('edit', {section: section, id: id}) }}">Change</a> · {% if section == 'counterparties' %}<a href="{{ path('handover', {id: id}) }}">Hand over</a> · {% endif %}{% endif %}<a href="{{ path('history', {section: section, id: id}) }}">History</a>{% if writes %} · <a href="{{ path('removal', {section: section, id: id, removal: 'delete'}) }}">Delete</a> · <a href="{{ path('removal', {section: section, id: id, removal: 'erase'}) }}">Erase for good</a>{% endif %}</p>
 {% endmacro %}
 
 {% macro choice(name, label, options, chosen) %}

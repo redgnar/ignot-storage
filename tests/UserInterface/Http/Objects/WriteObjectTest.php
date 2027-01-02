@@ -159,7 +159,7 @@ final class WriteObjectTest extends ApiTestCase
     {
         // GIVEN
         self::getContainer()->set(WriteTransaction::class, new class implements WriteTransaction {
-            public function run(callable $work, ?TypeName $type = null): mixed
+            public function run(callable $work, TypeName ...$types): mixed
             {
                 throw new WriteInterrupted(new \RuntimeException());
             }
@@ -177,7 +177,7 @@ final class WriteObjectTest extends ApiTestCase
     {
         // GIVEN
         self::getContainer()->set(WriteTransaction::class, new class implements WriteTransaction {
-            public function run(callable $work, ?TypeName $type = null): mixed
+            public function run(callable $work, TypeName ...$types): mixed
             {
                 throw new WriteInterrupted(new \RuntimeException());
             }

@@ -9,7 +9,7 @@ namespace App\Domain\Types;
  *
  * @implements \IteratorAggregate<int, TypeName>
  */
-final readonly class TypeNames implements \IteratorAggregate
+final readonly class TypeNames implements \Countable, \IteratorAggregate
 {
     /** @var array<string, TypeName> */
     private array $names;
@@ -19,6 +19,11 @@ final readonly class TypeNames implements \IteratorAggregate
         $byName = array_combine(array_map(static fn(TypeName $name): string => $name->value, $names), $names);
         ksort($byName, \SORT_STRING);
         $this->names = $byName;
+    }
+
+    public function count(): int
+    {
+        return \count($this->names);
     }
 
     /** @return \ArrayIterator<int, TypeName> */

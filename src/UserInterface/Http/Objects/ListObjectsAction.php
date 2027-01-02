@@ -29,7 +29,7 @@ final readonly class ListObjectsAction
     #[Route('/objects/{type}', name: 'list_objects', requirements: ['type' => TypeName::PATTERN], defaults: Door::BOTH, methods: ['GET'])]
     #[OA\Get(
         summary: 'Objects of a type, a page at a time.',
-        description: self::SELECT . ' "filter" is a condition on filterable fields, such as: status == \'open\' and total > 100. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.',
+        description: self::SELECT . ' "filter" is a condition on filterable fields, such as: status == \'open\' and total > 100, or on a part of a searchable text: title contains \'lodz\'. "sort" is "id" or a filterable field, with "-" in front for the reverse order. The "next" of a page is the "cursor" of the one after it, in the same order.',
         security: ReaderResolver::SECURITY,
     )]
     #[OA\Response(

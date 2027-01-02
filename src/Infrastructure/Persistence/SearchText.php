@@ -15,7 +15,13 @@ final readonly class SearchText
     /** For LIKE … ESCAPE '!': a backslash is read differently by each database. */
     public static function pattern(string $word): string
     {
-        return '%' . strtr(self::fold($word), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        return self::within(self::fold($word));
+    }
+
+    /** As pattern(), for a text that is folded already. */
+    public static function within(string $folded): string
+    {
+        return '%' . strtr($folded, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
     }
 
     private static function fold(string $text): string

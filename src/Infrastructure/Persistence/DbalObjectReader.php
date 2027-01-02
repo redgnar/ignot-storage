@@ -36,13 +36,13 @@ final readonly class DbalObjectReader implements ObjectReader
         $lists = array_any(iterator_to_array($query->fields), static fn(Field $field): bool => $field instanceof ListField);
 
         // Whoever changes an object has locked it, and one query is always of one state.
-        return $lists && !$this->connection->isTransactionActive() ? $this->atOnce($read) : $read();
+        return FormerColumn::mayBeGone(fn(): ObjectViews => $lists && !$this->connection->isTransactionActive() ? $this->atOnce($read) : $read());
     }
 
     public function snapshot(\Closure $work): mixed
     {
         try {
-            return $this->atOnce(fn(): mixed => $work(new DbalObjectSnapshot($this->connection, $this->compiler, microtime(true) + $this->seconds)));
+            return FormerColumn::mayBeGone(fn(): mixed => $this->atOnce(fn(): mixed => $work(new DbalObjectSnapshot($this->connection, $this->compiler, microtime(true) + $this->seconds))));
         } catch (DriverException $exception) {
             throw \in_array($exception->getSQLState(), self::TIMED_OUT, true) ? new ReadInterrupted($exception) : $exception;
         }

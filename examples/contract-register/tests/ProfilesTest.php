@@ -105,6 +105,19 @@ final class ProfilesTest extends TestCase
         }
     }
 
+    public function testANameIsFoundByAPartOfItAmongWhatIsSeen(): void
+    {
+        // GIVEN
+        self::counterparty(['kind' => 'person', 'name' => 'Żółwiński', 'first_name' => 'Ewa']);
+        self::counterparty(['kind' => 'person', 'name' => 'Zolwinska', 'first_name' => 'Ola', 'unit' => self::$theirs->text('unit')]);
+        $found = static fn(ReadingProfile $profile): array => self::page('/?name=' . rawurlencode('ÓŁWIŃ'), $profile)->filter('tbody tr td:first-child')->each(static fn(Crawler $cell): string => $cell->text());
+
+        // THEN
+        self::assertEqualsCanonicalizing(['Ewa Żółwiński', 'Ola Zolwinska'], $found(ReadingProfile::Everything));
+        self::assertSame(['Ewa Żółwiński'], $found(ReadingProfile::UnitStaff));
+        self::assertCount(0, self::page('/', ReadingProfile::Auditor)->filter('input[name=name]'));
+    }
+
     public function testAContractWithACounterpartyOfAnotherUnitDoesNotNameThem(): void
     {
         // GIVEN
@@ -200,12 +213,12 @@ final class ProfilesTest extends TestCase
         $path = '/counterparties/' . self::$ours->id;
         $before = self::reader()->one(ObjectType::Counterparty, self::$ours->id, '*');
 
-        foreach (['/counterparties/new', $path . '/edit', $path . '/delete', $path . '/erase'] as $form) {
+        foreach (['/counterparties/new', $path . '/edit', $path . '/delete', $path . '/erase', $path . '/handover'] as $form) {
             // THEN
             self::assertStringContainsString('does not show everything', self::page($form, $profile, 403)->filter('main')->text());
         }
 
-        foreach ([$path . '/edit', $path . '/delete', $path . '/erase', $path . '/history/1', '/counterparties/' . ObjectId::new()->value . '/edit'] as $sent) {
+        foreach ([$path . '/edit', $path . '/delete', $path . '/erase', $path . '/history/1', $path . '/handover', '/counterparties/' . ObjectId::new()->value . '/edit'] as $sent) {
             // THEN
             self::page($sent, $profile, 403, 'POST');
         }
@@ -242,7 +255,7 @@ final class ProfilesTest extends TestCase
     /** @param array<string, mixed> $content */
     private static function counterparty(array $content): StoredObject
     {
-        $id = self::store('counterparty', ['unit' => self::$unit] + $content);
+        $id = self::store('counterparty', $content + ['unit' => self::$unit]);
 
         return self::reader()->one(ObjectType::Counterparty, $id, '*');
     }

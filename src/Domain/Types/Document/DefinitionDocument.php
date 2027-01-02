@@ -10,6 +10,7 @@ final readonly class DefinitionDocument
     /**
      * @param list<FieldDocument> $fields
      * @param list<LookupDocument> $lookups
+     * @param list<list<string>> $unique
      */
     public function __construct(
         public string $name,
@@ -19,5 +20,6 @@ final readonly class DefinitionDocument
         public ?bool $audited = null,
         public ?bool $erasable = null,
         public array $lookups = [],
+        public array $unique = [],
     ) {}
 }

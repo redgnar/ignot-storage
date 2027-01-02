@@ -18,6 +18,7 @@ final class TextFieldTest extends FieldTestCase
         yield 'the lowest limits' => [['max_length' => 1]];
         yield 'one length' => [['max_length' => 5, 'min_length' => 5]];
         yield 'the longest filterable text' => [['max_length' => 255, 'filterable' => true]];
+        yield 'the longest searchable text' => [['max_length' => 255, 'searchable' => true]];
         yield 'a value in every object' => [['required' => true]];
     }
 
@@ -30,6 +31,8 @@ final class TextFieldTest extends FieldTestCase
         yield 'lengths the wrong way round' => [['max_length' => 5, 'min_length' => 6], ['max_length definition.max_below_min']];
         yield 'an index over too long a text' => [['max_length' => 256, 'filterable' => true], ['max_length definition.too_long_to_filter']];
         yield 'an index without a length' => [['filterable' => true], ['max_length definition.too_long_to_filter']];
+        yield 'a search in too long a text' => [['max_length' => 256, 'searchable' => true], ['max_length definition.too_long_to_search']];
+        yield 'a search without a length' => [['searchable' => true], ['max_length definition.too_long_to_search']];
         yield 'a range' => [['min' => 1], ['min schema.additionalProperties']];
     }
 

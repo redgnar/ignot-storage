@@ -5,7 +5,7 @@ written, versioned and read through a generic API. Requirements: [`docs/prd.md`]
 
 **Status:** in progress. Types can be defined, read and searched for, and objects can be written, read, listed
 and filtered. Every change of a versioned object is kept as a revision, and can be read and restored. An audit says who
-changed what, and other systems can ask what changed since they last did. Objects hold structures and lists and point at each other: one
+changed what, and other systems can ask what changed since they last did. Several objects can be written together, all of them or none. Objects hold structures and lists and point at each other: one
 request can read an object with those it points at, and a deletion follows the rule of each reference. Files are uploaded, named by an object and downloaded, and removed when nothing can need them any more. Reading needs an access token, and its
 profile says which types, objects and fields are there, and masks what some of them hold. A type can change: in place when no object has to be written again, and otherwise by a migration, while its objects are read as before. What comes next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
 

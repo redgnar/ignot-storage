@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Objects\Port;
 
+use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Domain\Types\TypeName;
 
@@ -18,11 +19,12 @@ interface WriteTransaction
      *
      * @param-immediately-invoked-callable $work
      *
-     * @param TypeName|null $type whose objects are written: its definition cannot change until the end, so it is read within the work
+     * @param TypeName ...$types whose objects are written: their definitions cannot change until the end, so they are read within the work
      *
      * @return T
      *
      * @throws WriteInterrupted
+     * @throws ValueTaken when it would give two objects a value that only one can have
      */
-    public function run(callable $work, ?TypeName $type = null): mixed;
+    public function run(callable $work, TypeName ...$types): mixed;
 }

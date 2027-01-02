@@ -8,6 +8,7 @@ use ContractRegister\Form\Conflict;
 use ContractRegister\Form\FormValues;
 use ContractRegister\Form\OtherCounterparties;
 use ContractRegister\Form\Rules;
+use ContractRegister\Form\TakenNumber;
 use ContractRegister\Register\ContractShape;
 use ContractRegister\Store\BeingChanged;
 use ContractRegister\Store\ObjectId;
@@ -32,6 +33,7 @@ final readonly class SaveAction
         private StoreReader $store,
         private StoreWriter $writer,
         private Rules $rules,
+        private TakenNumber $taken,
         private FormPage $page,
         private ShownTypes $shown,
         private UrlGeneratorInterface $urls,
@@ -55,7 +57,7 @@ final readonly class SaveAction
         }
 
         $others = OtherCounterparties::askedFor($values, $this->store);
-        $findings = [...$others->findings, ...$this->rules->findings($section->type(), $id, $values)];
+        $findings = [...$others->findings, ...$this->rules->findings($section->type(), $values)];
 
         if ($findings !== []) {
             return $this->page->show($section, $id, $revision, $others->values, $findings, $others->found, status: Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -68,6 +70,7 @@ final readonly class SaveAction
         } catch (StoreRefused $refusal) {
             return match ($refusal->status) {
                 Response::HTTP_UNPROCESSABLE_ENTITY => $this->page->show($section, $id, $revision, $values, $refusal->findings(), status: $refusal->status),
+                Response::HTTP_CONFLICT => $refusal->findings() === [] ? throw $refusal : $this->page->show($section, $id, $revision, $values, $this->taken->named($refusal->findings()), status: $refusal->status),
                 Response::HTTP_GONE => $this->page->show($section, $id, $revision, $values, notice: 'deleted', status: $refusal->status),
                 Response::HTTP_PRECONDITION_FAILED => $this->somebodyWasFaster($section, $id, $revision, $values),
                 default => throw $refusal,

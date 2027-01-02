@@ -12,6 +12,7 @@ services:
     App\Domain\Types\TypeDefinitionParser: ~
     App\Domain\Access\Document\AccessDocuments: ~
     App\Domain\Migrations\Document\MigrationDocuments: ~
+    App\Domain\Objects\Document\WritesDocuments: ~
     App\Domain\Migrations\FormulaReader: '@App\Application\Migrations\Formula\FormulaParser'
 
     App\Domain\Migrations\MigrationRepository: '@App\Infrastructure\Persistence\DbalMigrationRepository'
@@ -44,12 +45,15 @@ services:
     App\Application\Objects\Port\AuditReader: '@App\Infrastructure\Persistence\DbalAuditReader'
     App\Application\Objects\Port\ChangeReader: '@App\Infrastructure\Persistence\DbalChangeReader'
     App\Application\Objects\Port\FormerOwnerReader: '@App\Infrastructure\Persistence\DbalFormerOwnerReader'
+    App\Application\Objects\Port\DeletionMemory: '@App\Infrastructure\Persistence\DbalDeletionMemory'
     App\Application\Objects\Port\ObjectReader: '@App\Infrastructure\Persistence\DbalObjectReader'
     App\Application\Objects\Port\ObjectRegistry: '@App\Infrastructure\Persistence\DbalObjectRegistry'
     App\Application\Objects\Port\PointingFieldReader: '@App\Infrastructure\Persistence\DbalReferrerReader'
     App\Application\Objects\Port\ReferenceTargets: '@App\Infrastructure\Persistence\DbalReferenceTargets'
     App\Application\Objects\Port\ReferrerReader: '@App\Infrastructure\Persistence\DbalReferrerReader'
     App\Application\Objects\Port\RevisionReader: '@App\Infrastructure\Persistence\DbalRevisionReader'
+    App\Application\Objects\Port\TypeLinkReader: '@App\Infrastructure\Persistence\DbalTypeLinkReader'
+    App\Application\Objects\Port\ValueHolders: '@App\Infrastructure\Persistence\DbalValueHolders'
     App\Application\Objects\Port\WriteTransaction: '@App\Infrastructure\Persistence\DbalWriteTransaction'
 
     App\Application\Files\Port\FileReader: '@App\Infrastructure\Persistence\DbalFileReader'

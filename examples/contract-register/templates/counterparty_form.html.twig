@@ -34,7 +34,7 @@
             <div class="row">
                 {{ form.pick('relations/' ~ row ~ '/kind', 'They are the', {owner: 'owner', subsidiary: 'subsidiary', guarantor: 'guarantor', subcontractor: 'subcontractor'}, relation.kind ?? '', messages) }}
                 {{ form.pick('relations/' ~ row ~ '/other', 'Who', found[row] ?? {}, relation.other ?? '', messages, names) }}
-                {{ form.text('relations/' ~ row ~ '/find', 'Look for a name that begins with', relation.find ?? '', messages) }}
+                {{ form.text('relations/' ~ row ~ '/find', 'Look for a part of the last name, or of the name of a company', relation.find ?? '', messages) }}
                 {{ form.text('relations/' ~ row ~ '/since', 'Since', relation.since ?? '', messages, 'date') }}
             </div>
         {% endfor %}

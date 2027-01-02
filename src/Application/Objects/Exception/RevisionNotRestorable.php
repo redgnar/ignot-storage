@@ -17,12 +17,10 @@ final class RevisionNotRestorable extends \RuntimeException
 
     /**
      * @param ErrorReport $findings each at its place in the content of the revision
-     * @param bool $isDeleted whether the object is, and takes no write
+     * @param bool $isDeleted whether the object is, and takes no ordinary write
      */
     public static function for(RevisionNumber $revision, ErrorReport $findings, bool $isDeleted): self
     {
-        return new self(\sprintf('Revision %d cannot be restored: its content cannot be written as it is', $revision->value) . ($isDeleted
-            ? ', because of what is named here. The object is deleted, so it takes no other content either.'
-            : '. Read it, change what is named here, and write it as the content of the object.'), $findings);
+        return new self(\sprintf('Revision %d cannot be restored: its content cannot be written as it is. Read it, change what is named here, and write it as the content of the object%s.', $revision->value, $isDeleted ? ' with "restore=true", because the object is deleted' : ''), $findings);
     }
 }

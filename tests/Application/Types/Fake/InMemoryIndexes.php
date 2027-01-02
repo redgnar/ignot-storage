@@ -15,6 +15,8 @@ final class InMemoryIndexes implements TypeIndexes
 
     public bool $breaks = false;
 
+    public function refuseSharedValues(TypeDefinition $definition, MajorVersion $major): void {}
+
     public function build(TypeDefinition $definition, MajorVersion $major): void
     {
         if ($this->breaks) {

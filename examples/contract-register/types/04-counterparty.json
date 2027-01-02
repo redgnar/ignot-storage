@@ -25,7 +25,8 @@
       "classification": "pii",
       "description": "The last name of a person, or the name of a company.",
       "required": true,
-      "filterable": true
+      "filterable": true,
+      "searchable": true
     },
     {
       "name": "first_name",

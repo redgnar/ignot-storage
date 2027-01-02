@@ -80,7 +80,7 @@ final class RevisionsTest extends ApiTestCase
         $restored = $this->restore(self::PAGE . '/revisions/1/restore', ['Expected-Revision' => '3']);
 
         // THEN
-        self::assertSame([204, '', '4'], [$restored->getStatusCode(), $restored->getContent(), $restored->headers->get('Object-Revision')]);
+        self::assertSame([200, '{"not_restored":[]}', '4'], [$restored->getStatusCode(), $restored->getContent(), $restored->headers->get('Object-Revision')]);
         $object = self::json($this->send('GET', self::PAGE));
         self::assertSame([4, ['title' => 'a', 'note' => '<ż>']], [$object['revision'], $object['content']]);
         self::assertSame(1, self::json($this->send('GET', self::PAGE . '/revisions/4'))['restored_from']);
@@ -110,6 +110,13 @@ final class RevisionsTest extends ApiTestCase
         yield 'another revision than expected' => [self::PAGE . '/revisions/1/restore', ['Expected-Revision' => '2'], 412, []];
         yield 'an expectation that is no number' => [self::PAGE . '/revisions/1/restore', ['Expected-Revision' => 'a'], 400, [['header' => 'Expected-Revision', 'code' => 'header.not_valid']]];
         yield 'a revision that only begins with a number' => [self::PAGE . '/revisions/1a/restore', [], 400, [['parameter' => 'revision', 'code' => 'path.not_valid']]];
+        yield 'another thing to restore with it' => [self::PAGE . '/revisions/1/restore?with=all', [], 400, [['parameter' => 'with', 'code' => 'query.not_valid']]];
+        yield 'nothing to restore with it' => [self::PAGE . '/revisions/1/restore?with=', [], 400, [['parameter' => 'with', 'code' => 'query.not_valid']]];
+        yield 'an unknown parameter' => [self::PAGE . '/revisions/1/restore?erase=true', [], 400, [['parameter' => 'erase', 'code' => 'query.unknown_parameter']]];
+        yield 'a revision that is not there, with what was deleted' => [self::PAGE . '/revisions/4/restore?with=deleted', [], 404, []];
+        yield 'an object that is not there, with what was deleted' => ['/objects/page/0195c1a2-7b3e-7f10-9c44-000000000009/revisions/1/restore?with=deleted', [], 404, []];
+        yield 'a type that is not versioned, with what was deleted' => ['/objects/note/0195c1a2-7b3e-7f10-9c44-000000000001/revisions/1/restore?with=deleted', [], 409, []];
+        yield 'another revision than expected, with what was deleted' => [self::PAGE . '/revisions/1/restore?with=deleted', ['Expected-Revision' => '2'], 412, []];
         yield 'everything wrong at once' => ['/objects/page/1/revisions/0/restore', ['Caller-Identity' => ' ', 'Expected-Revision' => 'a'], 400, [
             ['parameter' => 'id', 'code' => 'path.not_valid'],
             ['parameter' => 'revision', 'code' => 'path.not_valid'],

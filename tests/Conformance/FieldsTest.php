@@ -21,7 +21,7 @@ final class FieldsTest extends ObjectsConformanceTestCase
 {
     /** What an object has in them, by the kind, and what is shown of it behind a mask. */
     private const array KINDS = [
-        'text' => ['Zanzibar-4711-żółć', '…żółć', ['max_length' => 30, 'filterable' => true]],
+        'text' => ['Zanzibar-4711-żółć', '…żółć', ['max_length' => 30, 'filterable' => true, 'searchable' => true]],
         'integer' => [778899112, null, ['filterable' => true]],
         'decimal' => [556677.25, null, ['precision' => 9, 'scale' => 2, 'filterable' => true]],
         'date' => ['1971-08-23', '1971', ['filterable' => true]],
@@ -116,6 +116,7 @@ final class FieldsTest extends ObjectsConformanceTestCase
         self::assertStringContainsString('"masked":true', $definition);
         // As many as without the masked fields.
         self::assertSame(substr_count($this->ask($token, '/types/other')['body'], '"filterable":true'), substr_count($definition, '"filterable":true'));
+        self::assertStringNotContainsString('"searchable":true', $definition);
         self::assertArrayNotHasKey('masked', $this->document($token, '/objects/paper/' . self::id(2)));
         self::assertArrayNotHasKey('masked', $this->document($token, '/objects/paper/' . self::id(1) . '?select=number'));
     }
@@ -354,15 +355,15 @@ final class FieldsTest extends ObjectsConformanceTestCase
 
     private function readerOf(string $place, string $visibility, bool $filtered): string
     {
-        $secret = match ($place) {
+        $text = str_replace('integer', 'text', $secret = match ($place) {
             'structure' => 'seat.secret_integer', 'entry' => 'parts.secret_integer', 'whole' => 'secret_seat.secret_integer', default => 'secret_integer'
-        };
+        });
         $rule = ['classifications' => self::SHOW + ['secret' => $visibility]];
 
         return StoredAccess::in(self::getContainer())->token('p' . $visibility, [
             'unit' => $rule,
             'holder' => $rule,
-            'paper' => $rule + ($filtered ? ['filter' => $secret . ' == 778899112 or number == 3'] : []),
+            'paper' => $rule + ($filtered ? ['filter' => \sprintf("%s == 778899112 and %s contains 'ZÓŁĆ' or number == 3", $secret, $text)] : []),
             'other' => $rule + ($filtered ? ['filter' => 'number > 0'] : []),
         ]);
     }
@@ -409,7 +410,7 @@ final class FieldsTest extends ObjectsConformanceTestCase
         $requests = [];
 
         foreach (self::paths($place) as $path) {
-            foreach ([$path, $path . ' == null', $path . " == 'Zanzi'", $path . ' == 778899112', $path . ' in [1, 2]', \sprintf('number == 1 and (%s != 1 or number == "a")', $path)] as $filter) {
+            foreach ([$path, $path . ' == null', $path . " == 'Zanzi'", $path . " contains 'zanzi'", $path . ' == 778899112', $path . ' in [1, 2]', \sprintf('number == 1 and (%s != 1 or number == "a")', $path)] as $filter) {
                 $requests[] = '/objects/paper?filter=' . rawurlencode($filter);
             }
 

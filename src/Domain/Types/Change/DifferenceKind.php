@@ -17,6 +17,7 @@ enum DifferenceKind
     /** The precision or the scale of a decimal number. */
     case Digits;
     case Filterable;
+    case Searchable;
     case Target;
     case OnDelete;
     case Description;
@@ -26,13 +27,15 @@ enum DifferenceKind
     /** Whether the type is versioned, audited or erasable. */
     case Option;
     case Lookups;
+    /** Which fields no two objects have the same values in. */
+    case Unique;
 
     /** Whether what is stored has to be written again, or may not fit any more. */
     public function needsMigration(): bool
     {
         return match ($this) {
             self::RequiredField, self::Removal, self::Kind, self::Required, self::NarrowerLimit, self::Digits, self::Target, self::OnDelete, self::Option => true,
-            self::Field, self::Optional, self::WiderLimit, self::Filterable, self::Description, self::Classification, self::Order, self::Lookups => false,
+            self::Field, self::Optional, self::WiderLimit, self::Filterable, self::Searchable, self::Description, self::Classification, self::Order, self::Lookups, self::Unique => false,
         };
     }
 

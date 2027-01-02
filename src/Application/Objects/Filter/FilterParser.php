@@ -21,9 +21,14 @@ use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\ReferenceField;
 use App\Domain\Types\Field\StructureField;
+use App\Domain\Types\Field\TextField;
+use App\Domain\Types\Field\TextMaxLength;
+use App\Domain\Types\Field\TextMinLength;
 use App\Domain\Types\Value\BooleanValue;
+use App\Domain\Types\Value\FoldedText;
 use App\Domain\Types\Value\ReferenceValue;
 use App\Domain\Types\Value\SimpleValue;
+use App\Domain\Types\Value\TextValue;
 use Symfony\Component\ExpressionLanguage\Node\ArrayNode;
 use Symfony\Component\ExpressionLanguage\Node\BinaryNode;
 use Symfony\Component\ExpressionLanguage\Node\ConstantNode;
@@ -159,6 +164,7 @@ final class FilterParser
             'or', '||' => $this->both($left, $right, $opposite, $opposite),
             'in' => $this->among($left, $right, $opposite),
             'not in' => $this->among($left, $right, !$opposite),
+            'contains' => $this->search($left, $right, $opposite),
             default => $this->comparison($left, ComparisonOperator::tryFrom($operator), $right, $opposite),
         };
     }
@@ -271,6 +277,40 @@ final class FilterParser
         };
     }
 
+    private function search(Node $left, Node $right, bool $opposite): ?ObjectFilter
+    {
+        $field = $this->field($left, true);
+
+        if ($field === null) {
+            return null;
+        }
+
+        ++$this->comparisons;
+        $text = $right instanceof ConstantNode ? $right->attributes['value'] : null;
+
+        if (!\is_string($text)) {
+            return $this->refuse('query.not_allowed', 'After "contains" comes a text in quotes.');
+        }
+
+        if (!mb_check_encoding($text, 'UTF-8')) {
+            return $this->refuse('query.not_valid', \sprintf('The value for the field "%s" is not UTF-8.', $field->path()));
+        }
+
+        try {
+            $part = new FoldedText(new TextValue($text, new TextMinLength(), new TextMaxLength(TextMaxLength::MAX_SEARCHABLE)));
+        } catch (ValueNotValid $refusal) {
+            return $this->refuse('query.not_valid', \sprintf('The field "%s" cannot contain this. %s', $field->path(), $refusal->getMessage()));
+        }
+
+        if ($part->value === '') {
+            return $this->refuse('query.not_valid', 'After "contains" comes a text of at least one character. An accent alone is none.');
+        }
+
+        return $field->part instanceof ListField
+            ? new EntryFilter($field->part, new TextSearch($field, $part, true), !$opposite)
+            : new TextSearch($field, $part, !$opposite);
+    }
+
     private static function presence(LocatedField $field, bool $present): ObjectFilter
     {
         return $field->part instanceof ListField ? new EntryFilter($field->part, new FieldPresence($field, true), $present) : new FieldPresence($field, $present);
@@ -281,7 +321,8 @@ final class FilterParser
         return $field->isRequired() ? $filter : new AnyFilter($filter, new FieldPresence($field, false));
     }
 
-    private function field(Node $node): ?LocatedField
+    /** @param bool $toSearch whether a part of its text is looked for, and not a value */
+    private function field(Node $node, bool $toSearch = false): ?LocatedField
     {
         $path = self::path($node);
 
@@ -297,7 +338,8 @@ final class FilterParser
 
         return match (true) {
             $field === null => $this->refuse('query.unknown_field', \sprintf('The type has no field "%s".', $path)),
-            $field instanceof StructureField, $field instanceof ListField => $this->refuse('query.not_filterable', LocatedField::refusalOf($field)),
+            $field instanceof StructureField, $field instanceof ListField => $this->refuse($toSearch ? 'query.not_searchable' : 'query.not_filterable', LocatedField::refusalOf($field)),
+            $toSearch => $field->field instanceof TextField && $field->field->searchable ? $field : $this->refuse('query.not_searchable', \sprintf('The field "%s" is not searchable.', $path)),
             !$field->field->filterable => $this->refuse('query.not_filterable', \sprintf('The field "%s" is not filterable.', $path)),
             default => $field,
         };
@@ -378,7 +420,7 @@ final class FilterParser
 
     private function notAllowed(): null
     {
-        return $this->refuse('query.not_allowed', 'A filter is made of comparisons (==, !=, <, <=, >, >=, in, not in), joined with "and", "or" and "not".');
+        return $this->refuse('query.not_allowed', 'A filter is made of comparisons (==, !=, <, <=, >, >=, in, not in, contains), joined with "and", "or" and "not".');
     }
 
     private function refuse(string $code, string $message): null

@@ -10,19 +10,31 @@ use App\Domain\Types\Lookup;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeName;
+use App\Domain\Types\UniqueFields;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\AbstractPlatform;
 
 final class TypeTableNames
 {
     /** The column with the place of an entry in its list, counted from 0. No field can have such a name. */
     public const string POSITION = '_position';
 
+    /** Before the name of a searchable field: the column with its text folded. No field can have such a name. */
+    public const string FOLDED = '_folded_';
+
     /** What the tables of all versions of a type end with. */
-    public const array SHARED = ['objects', 'changes', 'revisions', 'migrated', 'owners', 'files', 'rejected'];
+    public const array SHARED = ['objects', 'changes', 'revisions', 'migrated', 'owners', 'files', 'rejected', 'deletions'];
 
     /** One row for each object, whatever version its type is in. */
     public static function objects(TypeName $type): string
     {
         return \sprintf('data_%s_objects', $type->value);
+    }
+
+    /** As objects(), to lock some of them by their ids: MariaDB also locks the rows it passes on a way of its own. */
+    public static function lockable(TypeName $type, AbstractPlatform $platform): string
+    {
+        return self::objects($type) . ($platform instanceof AbstractMySQLPlatform ? ' FORCE INDEX (PRIMARY)' : '');
     }
 
     public static function changes(TypeName $type): string
@@ -45,6 +57,12 @@ final class TypeTableNames
     public static function owners(TypeName $type): string
     {
         return \sprintf('data_%s_owners', $type->value);
+    }
+
+    /** What each deletion changed: the objects that went, and those that lost a reference. */
+    public static function deletions(TypeName $type): string
+    {
+        return \sprintf('data_%s_deletions', $type->value);
     }
 
     public static function hasOwners(MajorVersion $major): bool
@@ -86,6 +104,22 @@ final class TypeTableNames
         return self::data($type, $major) . '_' . $part->value;
     }
 
+    public static function folded(FieldName $field): string
+    {
+        return self::FOLDED . $field->value;
+    }
+
+    public static function isFolded(string $column): bool
+    {
+        return str_starts_with($column, self::FOLDED);
+    }
+
+    /** The field a column of a data table belongs to. */
+    public static function fieldOf(string $column): FieldName
+    {
+        return new FieldName(self::isFolded($column) ? substr($column, \strlen(self::FOLDED)) : $column);
+    }
+
     /** No table can have such a name. PostgreSQL keeps the names of both in one place, and cuts them at 63 bytes. */
     public static function index(string $table, int $number): string
     {
@@ -95,9 +129,35 @@ final class TypeTableNames
     /** Named after its fields, so that a change of the other lookups leaves it alone. */
     public static function lookup(string $table, Lookup $lookup): string
     {
-        $names = array_map(static fn(FieldName $name): string => $name->value, iterator_to_array($lookup->fields(), false));
+        return self::afterFields('lk', $lookup->fields(), $table);
+    }
 
-        return \sprintf('lk%s_%s', hash('xxh64', implode(',', $names)), $table);
+    public static function unique(string $table, UniqueFields $fields): string
+    {
+        return self::afterFields('uq', $fields, $table);
+    }
+
+    /** @param iterable<FieldName> $fields */
+    private static function afterFields(string $kind, iterable $fields, string $table): string
+    {
+        $names = [];
+
+        foreach ($fields as $name) {
+            $names[] = $name->value;
+        }
+
+        return \sprintf('%s%s_%s', $kind, hash('xxh64', implode(',', $names)), $table);
+    }
+
+    public static function isUnique(string $index): bool
+    {
+        return str_starts_with($index, 'uq');
+    }
+
+    /** One that is not has a number, which may be that of another field. */
+    public static function isNamedAfterItsFields(string $index): bool
+    {
+        return self::isOfALookup($index) || self::isUnique($index);
     }
 
     public static function isOfALookup(string $index): bool
@@ -105,10 +165,10 @@ final class TypeTableNames
         return str_starts_with($index, 'lk');
     }
 
-    /** Of a field, a lookup or the store itself, and not the primary key. */
+    /** Of a field, a lookup, unique fields or the store itself, and not the primary key. */
     public static function isAnIndex(string $name): bool
     {
-        return preg_match('/^(ix\d+|lk[0-9a-f]+)_/', $name) === 1;
+        return preg_match('/^(ix\d+|(lk|uq)[0-9a-f]+)_/', $name) === 1;
     }
 
     public static function foreignKey(string $table): string

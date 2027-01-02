@@ -7,6 +7,7 @@ access to its database. The people, companies and contracts are made up.
 make install                       # once; all of them in the root of the repository
 make example                       # pages on http://localhost:8002, and their store on http://localhost:8001 with 2000 counterparties
 make example COUNTERPARTIES=200    # a smaller register
+make example LARGEST=2500          # one counterparty with so many more contracts
 make example-change DRY_RUN=1      # what would become of the contracts when their type is changed
 make example-change                # change it, while the pages are used
 make example-clean                 # start over, for example after a change in types/ of more than the lookups
@@ -44,19 +45,23 @@ There is no login, and the pages are served to this machine only. Whoever opens 
 
 Whoever changes something becomes the `Caller-Identity`. Writes need no token.
 
-- **Counterparties** by the beginning of the name, kind, unit and tag, and a card for each with addresses, contracts and issues.
+- **Counterparties** by a part of the last name or of the name of a company, whatever its case and accents, among those the profile shows. Also by kind, unit and tag, and a card for each with addresses, contracts and issues.
 - **Contracts** by unit, status and end.
 - **Addresses** by city and postal code, because a filter of the store does not reach them from their counterparty.
 - **Forms** for a counterparty and a contract. What is wrong is said at its field, and what was typed stays.
 - **When somebody else was faster**, the form comes back with their changes beside yours, and is saved only when you say so again.
+- **A number is given to one contract only.** The store sees to that, and the form names the counterparty of the contract that has it, when whoever types can see that.
+- **Handing a counterparty over** to another unit, with a new contact and the contracts of its unit. Contracts that other units concluded stay with those.
 - **The history** of a counterparty and a contract, with every revision to look at and to restore.
-- **Deleting** names what would go along and what is in the way. **Erasing** is asked for on a page of its own.
+- **Deleting** names what would go along and what is in the way. **What was deleted together comes back together**, and a page names what did not come back and why. **Erasing** is asked for on a page of its own.
 
 ## How the forms work
 
 - **The page makes the id of a new object**, so a form that is sent twice creates one object.
 - **Every write sends the revision it was decided on** as `Expected-Revision`. The changes of somebody faster are found by comparing three contents: the revision the form was opened
   with, the one that is there now, and what was typed.
+- **A handover is one request**, kept whole or not at all, as long as the counterparty has fewer than 1000 contracts to move. With more it takes several, and the counterparty goes with the last one.
+  When one of them fails, the page says how many contracts have gone. Handing over again goes on with the others, also later and from another browser.
 - **The checks a type cannot make** are in `CounterpartyRules` and `ContractRules`.
 - **A form is taken only from these pages**, by the `Origin` the browser sends with it. With `curl`, add `-H 'Origin: http://localhost:8002'`.
 

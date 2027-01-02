@@ -1,0 +1,36 @@
+{% extends 'base.html.twig' %}
+{% import 'macros.html.twig' as show %}
+{% set from = counterparty.content.unit %}
+{% block title %}Hand {{ name }} over{% endblock %}
+{% block main %}
+    <h1>Hand {{ name }} over to another unit</h1>
+    {% if reasons or moved is not null %}
+        <div class="notice" role="alert">
+            {% if moved is null %}
+                <p>Nothing has gone to another unit:</p>
+            {% else %}
+                <p><strong>The handover is not finished.</strong> Contracts that have gone to the new unit: {{ moved }}. They stay there. The counterparty and the other contracts are where they were. Hand over again to go on with them.</p>
+            {% endif %}
+            <ul>{% for reason in reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+        </div>
+    {% endif %}
+    <dl>
+        <dt>Unit</dt><dd>{{ unit_names[from] }}</dd>
+        {% if former_contact %}<dt>Contact</dt><dd>{{ former_contact }}</dd>{% endif %}
+        {% for id, count in contracts %}
+            <dt>Contracts of {{ unit_names[id] }}</dt><dd>{{ count }}, {{ id == from ? 'which go along' : 'which stay there' }}</dd>
+        {% else %}
+            <dt>Contracts</dt><dd>none</dd>
+        {% endfor %}
+    </dl>
+    <form class="edit" method="post">
+        <input type="hidden" name="revision" value="{{ counterparty.revision }}">
+        <label>New unit
+            <select name="unit"><option value=""></option>{% for id, title in units|filter((title, id) => id != from) %}<option value="{{ id }}"{{ id == unit ? ' selected' }}>{{ title }}</option>{% endfor %}</select>
+        </label>
+        <label>New contact, somebody of that unit
+            <select name="contact"><option value="">nobody yet</option>{% for id, title in employees %}<option value="{{ id }}"{{ id == contact ? ' selected' }}>{{ title }}</option>{% endfor %}</select>
+        </label>
+        <p><button>Hand over</button> <a href="{{ path('counterparty', {id: counterparty.id}) }}">Leave it as it is</a></p>
+    </form>
+{% endblock %}

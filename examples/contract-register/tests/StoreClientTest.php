@@ -6,7 +6,7 @@ namespace ContractRegister\Tests;
 
 use ContractRegister\Store\Batch;
 use ContractRegister\Store\Caller;
-use ContractRegister\Store\Created;
+use ContractRegister\Store\Filled;
 use ContractRegister\Store\NewObject;
 use ContractRegister\Store\ObjectId;
 use ContractRegister\Store\ObjectType;
@@ -23,15 +23,46 @@ final class StoreClientTest extends TestCase
     {
         // GIVEN
         $store = self::store(
+            new MockResponse('{}', ['http_code' => 422]),
             new MockResponse('{"errors": [{"pointer": "/counterparty", "code": "object.no_such_target"}]}', ['http_code' => 422]),
             new MockResponse('{"errors": [{"pointer": "/counterparty", "code": "object.required"}]}', ['http_code' => 422]),
         );
 
         // WHEN
-        $created = $store->create(self::batch(), new Caller('test'));
+        $filled = $store->create(self::batch(), new Caller('test'));
 
         // THEN
-        self::assertEquals(new Created(0, 1), $created);
+        self::assertEquals(new Filled(0, 1), $filled);
+    }
+
+    public function testAnObjectWhoseNumberSomebodyGaveAwayIsLeftOut(): void
+    {
+        // GIVEN
+        $taken = new MockResponse('{"errors": [{"pointer": "/number", "code": "object.value_taken", "ids": ["a"]}]}', ['http_code' => 409]);
+
+        // WHEN
+        $filled = self::store(new MockResponse('{}', ['http_code' => 409]), $taken)->create(self::batch(), new Caller('test'));
+
+        // THEN
+        self::assertEquals(new Filled(0, 1), $filled);
+    }
+
+    public function testNewObjectsAreWrittenTogetherInPartsTheStoreTakes(): void
+    {
+        // GIVEN
+        $answers = array_map(static fn(): MockResponse => new MockResponse('{}', ['http_code' => 200]), range(1, 3));
+        $object = self::batch()->at(0);
+
+        // WHEN
+        $filled = self::store(...$answers)->create(new Batch(...array_fill(0, 1001, $object)), new Caller('test'));
+
+        // THEN
+        self::assertEquals(new Filled(1001, 0), $filled);
+        self::assertSame([500, 500, 1], array_map(static function (MockResponse $one): int {
+            self::assertIsString($body = $one->getRequestOptions()['body'] ?? null);
+
+            return substr_count($body, '"put"');
+        }, $answers));
     }
 
     public function testAnObjectIsWrittenWithoutTheReferencesItCanDoWithout(): void
@@ -39,14 +70,14 @@ final class StoreClientTest extends TestCase
         // GIVEN
         $refusal = '{"errors": [{"pointer": "/contact", "code": "object.no_such_target"}, {"pointer": "/relations/1/other", "code": "object.no_such_target"}]}';
         $second = new MockResponse('', ['http_code' => 201]);
-        $store = self::store(new MockResponse($refusal, ['http_code' => 422]), $second);
+        $store = self::store(new MockResponse('{}', ['http_code' => 422]), new MockResponse($refusal, ['http_code' => 422]), $second);
         $relations = [['other' => 'a', 'kind' => 'owner'], ['other' => 'b', 'kind' => 'guarantor']];
 
         // WHEN
-        $created = $store->create(self::batch(['contact' => 'c', 'relations' => $relations]), new Caller('test'));
+        $filled = $store->create(self::batch(['contact' => 'c', 'relations' => $relations]), new Caller('test'));
 
         // THEN
-        self::assertEquals(new Created(1, 0), $created);
+        self::assertEquals(new Filled(1, 0), $filled);
         self::assertSame(
             '{"contact":null,"relations":[{"other":"a","kind":"owner"},{"other":null,"kind":"guarantor"}]}',
             $second->getRequestOptions()['body'],
@@ -59,7 +90,7 @@ final class StoreClientTest extends TestCase
     public function testAnyOtherRefusalStopsTheWriting(int $status, string $answer): void
     {
         // GIVEN
-        $store = self::store(...array_fill(0, 2, new MockResponse($answer, ['http_code' => $status])));
+        $store = self::store(new MockResponse('{}', ['http_code' => 409]), ...array_fill(0, 2, new MockResponse($answer, ['http_code' => $status])));
 
         // THEN
         $this->expectExceptionObject(new StoreRefused('PUT /objects/unit/0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b11', $status, $answer));
@@ -74,6 +105,7 @@ final class StoreClientTest extends TestCase
     {
         // GIVEN
         $store = self::store(
+            new MockResponse('{}', ['http_code' => 422]),
             new MockResponse('{"errors": [{"pointer": "/contact", "code": "object.no_such_target"}]}', ['http_code' => 422]),
             new MockResponse($answer, ['http_code' => $status]),
         );

@@ -53,5 +53,6 @@ abstract class FieldDocument
         public readonly array $mediaTypes = [],
         #[Key('max_size')]
         public readonly ?int $maxSize = null,
+        public readonly ?bool $searchable = null,
     ) {}
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ContractRegister\Tests;
 
 use ContractRegister\Kernel;
+use ContractRegister\Store\Change;
 use ContractRegister\Store\Filter;
 use ContractRegister\Store\ObjectId;
 use ContractRegister\Store\ObjectType;
@@ -255,14 +256,21 @@ final class WorkingTest extends TestCase
     {
         // GIVEN
         $browser = self::somebody();
-        $taken = self::activeContract();
-        $browser->request('GET', '/contracts/new');
+        [$id, $content] = self::contract('ONE/1');
+        $taken = new StoredObject($id, 1, $content, new Change(new \DateTimeImmutable(), 'test'));
+        $new = $browser->request('GET', '/contracts/new?counterparty=' . self::counterparty());
 
         // WHEN
-        $page = $browser->submitForm('Save', ['object[status]' => 'active', 'object[number]' => $taken->text('number')]);
+        $page = $browser->submitForm('Save', [
+            'object[status]' => 'active', 'object[number]' => " ONE/1\u{A0}", 'object[unit]' => self::option($new, 'unit', 5),
+            'object[category]' => self::option($new, 'category', 1), 'object[starts_on]' => '2026-01-01', 'object[subject]' => 'Typed',
+        ]);
 
         // THEN
-        self::assertStringContainsString('Another contract', $page->filter('#number .finding')->text());
+        self::assertSame(409, $browser->getResponse()->getStatusCode());
+        self::assertSame("The contract with Anna O'Neil <b> has this number already.", $page->filter('#number .finding')->text());
+        self::assertSame('/contracts/' . $id, $page->filter('.notice li a')->last()->attr('href'));
+        self::assertSame('Typed', $page->filter('input[name="object[subject]"]')->attr('value'));
 
         // WHEN the contract itself is saved with its number
         $browser->request('GET', \sprintf('/contracts/%s/edit', $taken->id));
@@ -298,7 +306,7 @@ final class WorkingTest extends TestCase
         // GIVEN
         $browser = self::somebody();
         $browser->request('GET', '/counterparties/new');
-        $begin = str_repeat('x', 200);
+        $begin = str_repeat('x', 256);
 
         // WHEN
         $page = $browser->submitForm('Save', self::PERSON + ['object[relations][0][find]' => $begin]);
@@ -320,7 +328,7 @@ final class WorkingTest extends TestCase
         $browser->request('GET', \sprintf('/counterparties/%s/edit', $id));
 
         // WHEN
-        $page = $browser->submitForm('Save', ['object[relations][0][kind]' => '', 'object[relations][0][other]' => '', 'object[relations][0][find]' => 'Looked']);
+        $page = $browser->submitForm('Save', ['object[relations][0][kind]' => '', 'object[relations][0][other]' => '', 'object[relations][0][find]' => 'lóOKed']);
 
         // THEN
         self::assertStringContainsString('Choose one', $page->filter('[id="relations/0/other"] .finding')->text());
@@ -477,11 +485,11 @@ final class WorkingTest extends TestCase
         $browser->request('GET', \sprintf('/contracts/%s/history/1', $id));
 
         // WHEN
-        $page = $browser->submitForm('Restore this revision');
+        $page = $browser->submitForm($deletedBefore ? 'Restore this revision alone' : 'Restore this revision');
 
         // THEN
         self::assertSame(409, $browser->getResponse()->getStatusCode());
-        self::assertStringContainsString('Number: Another contract has this number.', $page->filter('.notice')->text());
+        self::assertStringContainsString("Number: The contract with Anna O'Neil <b> has this number already.", $page->filter('.notice')->text());
         self::assertCount(1, self::reader()->page(ObjectType::Contract, 'number', new Filter()->equal('number', $number))->objects);
     }
 
@@ -500,7 +508,7 @@ final class WorkingTest extends TestCase
 
         // WHEN
         $browser->clickLink('1');
-        $browser->submitForm('Restore this revision');
+        $browser->submitForm('Restore this revision alone');
 
         // THEN
         self::assertSame('Contract DEL/1', $browser->getCrawler()->filter('h1')->text());
@@ -612,12 +620,14 @@ final class WorkingTest extends TestCase
         self::assertSame(200, self::store('GET', '/objects/counterparty/' . $contract->text('counterparty'))->getStatusCode());
     }
 
-    public function testADeletedCounterpartyCanBeBroughtBackWithoutTheirAddresses(): void
+    public function testADeletedCounterpartyComesBackWithWhatWasDeletedAlong(): void
     {
         // GIVEN
         $browser = self::somebody();
         $id = self::counterparty();
         $address = self::address($id);
+        $related = self::counterparty();
+        self::store('PUT', '/objects/counterparty/' . $related, ['relations' => [['kind' => 'owner', 'other' => $id]]] + self::content($related));
 
         // WHEN
         $question = $browser->request('GET', \sprintf('/counterparties/%s/delete', $id));
@@ -634,11 +644,45 @@ final class WorkingTest extends TestCase
 
         // WHEN
         $browser->clickLink('1');
-        $browser->submitForm('Restore this revision');
+        $browser->submitForm('Restore it with all that was deleted along');
 
         // THEN
-        self::assertSame("Anna O'Neil <b>", $browser->getCrawler()->filter('h1')->text());
-        self::assertSame(410, self::store('GET', $address)->getStatusCode());
+        self::assertStringContainsString('Lipowa 1, Lublin', $browser->getCrawler()->filter('main')->text());
+        self::assertSame(200, self::store('GET', $address)->getStatusCode());
+        self::assertEquals([['kind' => 'owner', 'other' => $id]], self::content($related)['relations']);
+    }
+
+    public function testWhatDoesNotComeBackIsShownAndCanFollow(): void
+    {
+        // GIVEN
+        $browser = self::somebody();
+        $id = self::counterparty();
+        [$address, $erased] = [self::address($id), self::address($id)];
+        $related = self::counterparty();
+        self::store('PUT', '/objects/counterparty/' . $related, ['relations' => [['kind' => 'owner', 'other' => $id]]] + self::content($related));
+        self::store('DELETE', '/objects/counterparty/' . $id);
+        self::store('DELETE', $erased . '?erase=true');
+        self::store('PUT', '/objects/counterparty/' . $related, ['name' => 'Renamed'] + self::content($related));
+        $browser->request('GET', \sprintf('/counterparties/%s/history/1', $id));
+
+        // WHEN
+        $page = $browser->submitForm('Restore this revision alone');
+
+        // THEN
+        self::assertSame("Anna O'Neil <b> is restored", $page->filter('h1')->text());
+        self::assertEqualsCanonicalizing([
+            'Counterparty address, 1: were deleted along with it, and are still deleted.',
+            'Counterparty address, 1: were erased since.',
+            'Counterparty, 1: were changed since, and are left as they are. Anna Renamed',
+        ], $page->filter('.notice li')->each(static fn(Crawler $one): string => $one->text()));
+
+        // WHEN
+        $page = $browser->submitForm('Bring back what can come back');
+
+        // THEN
+        self::assertSame([200, 410], [self::store('GET', $address)->getStatusCode(), self::store('GET', $erased)->getStatusCode()]);
+        self::assertCount(2, $page->filter('.notice li'));
+        self::assertCount(0, $page->filter('main form'));
     }
 
     public function testADeletionThatWasDecidedOnSomethingElseIsRefused(): void

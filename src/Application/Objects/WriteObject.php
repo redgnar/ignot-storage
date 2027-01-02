@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Objects;
 
+use App\Application\Objects\Exception\ValueTaken;
 use App\Application\Objects\Exception\WriteInterrupted;
 use App\Application\Objects\Port\WriteTransaction;
 use App\Application\Types\Exception\TypeNotFound;
@@ -36,16 +37,19 @@ final readonly class WriteObject
     /**
      * Repeating it with the same content changes nothing.
      *
+     * @param bool $restore whether it may bring a deleted object of a versioned type back
+     *
      * @throws TypeNotFound
      * @throws TypeIsMigrating
      * @throws ObjectNotValid
      * @throws ObjectIsDeleted
      * @throws UnexpectedRevision
+     * @throws ValueTaken
      * @throws WriteInterrupted
      */
-    public function __invoke(TypeName $typeName, ObjectId $id, ObjectDocument $document, CallerIdentity $caller, ?ExpectedRevision $expected = null): WriteOutcome
+    public function __invoke(TypeName $typeName, ObjectId $id, ObjectDocument $document, CallerIdentity $caller, ?ExpectedRevision $expected = null, bool $restore = false): WriteOutcome
     {
-        return $this->transaction->run(function () use ($typeName, $id, $document, $caller, $expected): WriteOutcome {
+        return $this->transaction->run(function () use ($typeName, $id, $document, $caller, $expected, $restore): WriteOutcome {
             $type = ($this->getType)($typeName);
             $type->refuseWhileMigrating();
             $content = ObjectContentParser::parse($type->definition->fields, $document->json);
@@ -61,7 +65,7 @@ final readonly class WriteObject
             }
 
             $before = $object->revision;
-            $object->change($content, $authorship, $expected);
+            $object->change($content, $authorship, $expected, $restore && $type->definition->versioned);
 
             if ($object->revision !== $before) {
                 $this->save($type, $object);

@@ -7,9 +7,11 @@ namespace ContractRegister\Store;
 /** Something wrong with an object, at a JSON Pointer into its content. */
 final readonly class Finding
 {
+    /** @param string|null $taken the id of the contract that has the value */
     public function __construct(
         public string $pointer,
         public string $message,
+        public ?string $taken = null,
     ) {}
 
     /** "/phones/0/number" as "phones 1 number". */

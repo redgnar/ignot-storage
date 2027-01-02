@@ -17,6 +17,9 @@ final readonly class GeneratedRegister
     private const int UNITS = 1 + self::DEPARTMENTS + self::DEPARTMENTS * self::TEAMS_OF_A_DEPARTMENT;
     private const int EMPLOYEES_OF_A_UNIT = 3;
     private const int COUNTERPARTIES_IN_A_BATCH = 100;
+    private const int COUNTERPARTIES_IN_A_LATER_BATCH = 1000;
+    /** Behind the contracts of all others. */
+    private const int FIRST_OF_THE_LARGEST = 1_000_000_000;
     /** More than anybody has addresses or contracts, so that their numbers do not meet. */
     private const int PARTS = 10;
 
@@ -51,7 +54,13 @@ final readonly class GeneratedRegister
     public function __construct(
         private int $counterparties,
         private int $seed,
+        private int $contractsOfTheLargest = 0,
+        private int $from = 0,
     ) {
+        if ($from % self::COUNTERPARTIES_IN_A_LATER_BATCH !== 0) {
+            throw new \InvalidArgumentException(\sprintf('It can go on behind a multiple of %d counterparties.', self::COUNTERPARTIES_IN_A_LATER_BATCH));
+        }
+
         if ($counterparties < 1) {
             throw new \InvalidArgumentException('A register has at least one counterparty.');
         }
@@ -67,8 +76,14 @@ final readonly class GeneratedRegister
         yield $this->batch($this->category(...), 0, self::FIRST_NARROW_CATEGORY);
         yield $this->batch($this->category(...), self::FIRST_NARROW_CATEGORY, \count(self::CATEGORIES) - self::FIRST_NARROW_CATEGORY);
 
-        for ($first = 0; $first < $this->counterparties; $first += self::COUNTERPARTIES_IN_A_BATCH) {
-            yield from $this->counterpartiesFrom($first, min(self::COUNTERPARTIES_IN_A_BATCH, $this->counterparties - $first));
+        for ($first = $this->from; $first < $this->counterparties; $first += $size) {
+            $size = $first < self::COUNTERPARTIES_IN_A_LATER_BATCH ? self::COUNTERPARTIES_IN_A_BATCH : self::COUNTERPARTIES_IN_A_LATER_BATCH;
+
+            yield from $this->counterpartiesFrom($first, min($size, $this->counterparties - $first));
+        }
+
+        for ($first = 0; $first < $this->contractsOfTheLargest; $first += self::COUNTERPARTIES_IN_A_LATER_BATCH) {
+            yield $this->batch($this->contractOfTheLargest(...), $first, min(self::COUNTERPARTIES_IN_A_LATER_BATCH, $this->contractsOfTheLargest - $first));
         }
     }
 
@@ -85,8 +100,7 @@ final readonly class GeneratedRegister
 
         for ($number = $first; $number < $first + $count; ++$number) {
             $dice = $this->dice(ObjectType::Counterparty, $number);
-            // Contracts begin at least 400 days ago, and go on for 12 years.
-            $knownSince = $dice->daysAgo(400, 4000);
+            $knownSince = self::knownSince($dice);
             $counterparties[] = $counterparty = $this->counterparty($number, $first, $knownSince, $dice);
 
             for ($part = 0, $parts = $dice->between(1, 3); $part < $parts; ++$part) {
@@ -115,6 +129,12 @@ final readonly class GeneratedRegister
                 yield new Batch(...$objects);
             }
         }
+    }
+
+    /** Contracts begin at least 400 days ago, and go on for 12 years. */
+    private static function knownSince(Dice $dice): \DateTimeImmutable
+    {
+        return $dice->daysAgo(400, 4000);
     }
 
     private function unit(int $number): NewObject
@@ -248,6 +268,20 @@ final readonly class GeneratedRegister
                 'on' => $dice->daysAgo(1, 300)->format('Y-m-d'),
             ],
         ]);
+    }
+
+    /** More contracts for the first counterparty, who has as many as anybody otherwise. */
+    private function contractOfTheLargest(int $number): NewObject
+    {
+        $dice = $this->dice(ObjectType::Counterparty, 0);
+        $knownSince = self::knownSince($dice);
+
+        return $this->contract(
+            self::FIRST_OF_THE_LARGEST + $number,
+            $this->counterparty(0, 0, $knownSince, $dice),
+            $knownSince,
+            self::FIRST_NARROW_CATEGORY + $number % (\count(self::CATEGORIES) - self::FIRST_NARROW_CATEGORY),
+        );
     }
 
     private function leaseTerms(int $contract, int $category): NewObject

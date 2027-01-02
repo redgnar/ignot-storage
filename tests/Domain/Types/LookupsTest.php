@@ -107,10 +107,10 @@ final class LookupsTest extends DefinitionTestCase
         yield 'an unknown field' => [[['equal' => ['a', 'x'], 'sort' => 'y']], ['/lookups/0/equal/1 definition.no_lookup_field', '/lookups/0/sort definition.no_lookup_field'], 'The type itself has no filterable field "x".'];
         yield 'a field that is not filterable' => [[['equal' => ['a', 'plain']]], ['/lookups/0/equal/1 definition.no_lookup_field']];
         yield 'a structure and a field in it' => [[['equal' => ['a', 'place']], ['equal' => ['a', 'city']]], ['/lookups/0/equal/1 definition.no_lookup_field', '/lookups/1/equal/1 definition.no_lookup_field']];
-        yield 'a field twice' => [[['equal' => ['a', 'b', 'a'], 'sort' => 'b']], ['/lookups/0/equal/2 definition.duplicate_lookup_field', '/lookups/0/sort definition.duplicate_lookup_field'], 'The lookup has the field "a" already.'];
+        yield 'a field twice' => [[['equal' => ['a', 'b', 'a'], 'sort' => 'b']], ['/lookups/0/equal/2 definition.duplicate_lookup_field', '/lookups/0/sort definition.duplicate_lookup_field'], 'The field "a" is named here already.'];
         yield 'one field' => [[['equal' => ['a']]], ['/lookups/0 definition.needless_lookup'], 'A lookup needs two fields: one alone is fast already.'];
         yield 'the same twice' => [[['equal' => ['a', 'b']], ['equal' => ['b', 'a']], ['equal' => ['a'], 'sort' => 'b']], ['/lookups/2 definition.duplicate_lookup'], 'It has the same fields in the same order as lookup 0.'];
-        yield 'too much text' => [[['equal' => ['long', 'longer', 'last'], 'sort' => 'ref']], ['/lookups/0 definition.too_much_lookup_text'], 'The fields of a lookup can have 650 characters together, counted as for "filterable"; these have 651.'];
+        yield 'too much text' => [[['equal' => ['long', 'longer', 'last'], 'sort' => 'ref']], ['/lookups/0 definition.too_much_lookup_text'], 'The fields named here can have 650 characters together, counted as for "filterable"; these have 651.'];
         yield 'too many fields' => [[['equal' => ['a', 'b', 'c', 'long']]], ['/lookups/0/equal schema.maxItems']];
         yield 'no field' => [[['equal' => [], 'sort' => 'a']], ['/lookups/0/equal schema.minItems']];
         yield 'too many' => [array_fill(0, 9, ['equal' => ['a', 'b']]), ['/lookups schema.maxItems']];

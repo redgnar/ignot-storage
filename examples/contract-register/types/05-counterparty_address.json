@@ -1,6 +1,7 @@
 {
   "name": "counterparty_address",
   "description": "One of the addresses of a counterparty.",
+  "versioned": true,
   "erasable": true,
   "fields": [
     {

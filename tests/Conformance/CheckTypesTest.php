@@ -25,7 +25,7 @@ final class CheckTypesTest extends ObjectsConformanceTestCase
             ['name' => 'note', 'kind' => 'text', 'required' => true],
             ['name' => 'price', 'kind' => 'decimal', 'precision' => 10, 'scale' => 2, 'filterable' => true],
             self::UNIT,
-            ['name' => 'place', 'kind' => 'structure', 'fields' => [['name' => 'town', 'kind' => 'text', 'max_length' => 50]]],
+            ['name' => 'place', 'kind' => 'structure', 'fields' => [['name' => 'town', 'kind' => 'text', 'max_length' => 50, 'searchable' => true]]],
         ], lookups: [['equal' => ['title'], 'sort' => 'price']], versioned: true);
         $this->write($this->connection, 'unit', 1, '{"title":"a"}');
         $this->write($this->connection, 'contract', 1, \sprintf('{"title":"a","note":"b","price":1.5,"unit":"%s"}', self::id(1)));
@@ -41,6 +41,7 @@ final class CheckTypesTest extends ObjectsConformanceTestCase
     #[TestWith(['ALTER TABLE data_contract_v1 DROP COLUMN note', ['Missing column data_contract_v1.note']])]
     #[TestWith(['ALTER TABLE data_contract_v1 RENAME COLUMN note TO notes', ['Missing column data_contract_v1.note', 'Left column data_contract_v1.notes']])]
     #[TestWith(['ALTER TABLE data_contract_v1 ADD COLUMN gone INTEGER', ['Left column data_contract_v1.gone']])]
+    #[TestWith(['ALTER TABLE data_contract_v1_place DROP COLUMN _folded_town', ['Missing column data_contract_v1_place._folded_town']])]
     #[TestWith(['ALTER TABLE data_contract_objects ADD COLUMN owner_v2_id INTEGER', ['Left column data_contract_objects.owner_v2_id']])]
     #[TestWith(['CREATE INDEX ix9_data_contract_v1 ON data_contract_v1 (price)', ['Left index ix9_data_contract_v1 of data_contract_v1 (price)']])]
     #[TestWith(['CREATE INDEX of_somebody_else ON data_contract_v1 (price)', []])]

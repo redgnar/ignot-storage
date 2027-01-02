@@ -94,6 +94,14 @@ final class FilterSqlTest extends DefinitionTestCase
         }
     }
 
+    public function testAPartOfATextIsLookedForInTheFoldedColumn(): void
+    {
+        $field = ['name' => 'f', 'kind' => 'text', 'max_length' => 9, 'searchable' => true];
+
+        self::assertSame("d.\"_folded_f\" LIKE '%a!!!_!%\\%' ESCAPE '!'", self::sql("f contains 'Ą!_%\\\\'", [$field]));
+        self::assertSame("(d.\"_folded_f\" LIKE '%a%' ESCAPE '!') IS NOT TRUE", self::sql("not (f contains 'a')", [$field]));
+    }
+
     #[DataProvider('joined')]
     public function testJoinedConditionsBecomeSql(string $filter, string $sql): void
     {
@@ -153,17 +161,19 @@ final class FilterSqlTest extends DefinitionTestCase
     }
 
     #[DataProvider('onLists')]
-    public function testAConditionOnAListAsksForAnEntry(string $filter, string $sql): void
+    public function testAConditionOnAListAsksForAnEntry(string $filter, string $sql, bool $ofTexts = false): void
     {
-        self::assertSame($sql, self::sql($filter, [['name' => 'l', 'kind' => 'list', 'of' => ['kind' => 'integer', 'filterable' => true]]]));
+        $entry = $ofTexts ? ['kind' => 'text', 'max_length' => 9, 'searchable' => true] : ['kind' => 'integer', 'filterable' => true];
+        self::assertSame($sql, self::sql($filter, [['name' => 'l', 'kind' => 'list', 'of' => $entry]]));
     }
 
-    /** @return iterable<array{string, string}> */
+    /** @return iterable<array{0: string, 1: string, 2?: bool}> */
     public static function onLists(): iterable
     {
         yield ['l < 1', 'd.id IN (SELECT e.parent_id FROM data_customer_v1_l e WHERE e."value" < 1)'];
         yield ['l != 1', '(SELECT 1 FROM data_customer_v1_l e WHERE e.parent_id = d.id AND e."value" = 1 LIMIT 1) IS NULL'];
         yield ['l in [1, 2]', 'd.id IN (SELECT e.parent_id FROM data_customer_v1_l e WHERE (e."value" = 1 OR e."value" = 2))'];
+        yield ['l contains "A!_%"', "d.id IN (SELECT e.parent_id FROM data_customer_v1_l e WHERE e.\"_folded_value\" LIKE '%a!!!_!%%' ESCAPE '!')", true];
         yield ['l == null', '(SELECT 1 FROM data_customer_v1_l e WHERE e.parent_id = d.id AND e."value" IS NOT NULL LIMIT 1) IS NULL'];
     }
 

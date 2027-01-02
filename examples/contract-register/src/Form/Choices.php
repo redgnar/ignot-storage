@@ -47,7 +47,7 @@ final readonly class Choices
      */
     public static function names(array $choices): array
     {
-        $choices['units'] = array_map(static fn(string $name): string => preg_replace('/^(– )+/u', '', $name) ?? $name, $choices['units']);
+        $choices['units'] = UnitTree::names($choices['units']);
 
         return array_merge(...array_values($choices));
     }

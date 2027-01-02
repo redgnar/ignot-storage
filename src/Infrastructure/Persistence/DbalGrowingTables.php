@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence;
 
 use App\Application\Types\Port\GrowingTables;
 use App\Application\Types\TypeGrowth;
+use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\StructureField;
 use App\Domain\Types\Field\TextMaxLength;
 use App\Domain\Types\Lookups;
@@ -30,15 +31,21 @@ final readonly class DbalGrowingTables implements GrowingTables
 
     private const array TEXTS = ['string', 'text'];
 
+    /** Changes that are caught up with while nobody writes, and how often it is tried to get there. */
+    private const int FEW_CHANGES = 500;
+    private const int ROUNDS = 10;
+
     private TypeSchema $schema;
 
     private ShortWaits $waits;
+    private FoldedColumns $folded;
 
     /** @param int $seconds how long it goes on asking for a lock */
     public function __construct(private Connection $connection, int $seconds = 10)
     {
         $this->schema = new TypeSchema($connection);
         $this->waits = new ShortWaits($connection, $seconds);
+        $this->folded = new FoldedColumns($connection, $this->waits);
     }
 
     public function prepare(TypeGrowth $growth): void
@@ -47,12 +54,19 @@ final readonly class DbalGrowingTables implements GrowingTables
         $new = $this->schema->of($growth->new, $growth->major, $growth->keepsFiles);
         $this->removeLeftovers($growth, $former);
         $longest = TypeSchema::longestTexts($growth->new, $growth->major);
+        $searchable = TypeSchema::searchable($growth->new, $growth->major);
 
         foreach ($new->getTables() as $table) {
             $name = self::nameOf($table);
 
             if ($former->hasTable($name)) {
-                $this->adapt($name, $table, $longest[$name] ?? []);
+                $present = $this->table($name);
+                $this->adapt($name, $table, $longest[$name] ?? [], false);
+                $fields = array_filter($searchable[$name] ?? [], static fn(FieldName $field): bool => $present->hasColumn($field->value) && !$present->hasColumn(TypeTableNames::folded($field)));
+
+                if ($fields !== []) {
+                    $this->folded->fill($name, ...$fields);
+                }
             } else {
                 $this->create($table);
             }
@@ -65,8 +79,11 @@ final readonly class DbalGrowingTables implements GrowingTables
 
     public function switch(TypeGrowth $growth, callable $save): void
     {
-        $this->waits->transaction(function () use ($growth, $save): void {
+        $this->outgrow($growth);
+        $since = $this->foldBesideOthers($growth);
+        $this->waits->transaction(function () use ($growth, $save, $since): void {
             new TypeGate($this->connection)->close($growth->new->name);
+            $this->foldSince($growth, $since);
 
             foreach (self::newStructures($growth) as $structure) {
                 $this->catchUp($structure, $growth);
@@ -76,17 +93,38 @@ final readonly class DbalGrowingTables implements GrowingTables
         });
     }
 
+    /** Does what takes an index that the former definition has its unique values by, now that nothing refuses the change any more. */
+    private function outgrow(TypeGrowth $growth): void
+    {
+        $former = $this->schema->of($growth->former, $growth->major, $growth->keepsFiles);
+        $longest = TypeSchema::longestTexts($growth->new, $growth->major);
+
+        foreach ($this->schema->of($growth->new, $growth->major, $growth->keepsFiles)->getTables() as $table) {
+            if ($former->hasTable(self::nameOf($table))) {
+                $this->adapt(self::nameOf($table), $table, $longest[self::nameOf($table)] ?? [], true);
+            }
+        }
+    }
+
     public function finish(TypeDefinition $definition, MajorVersion $major): void
     {
         $platform = $this->connection->getDatabasePlatform();
 
-        // SQLite has them from the beginning, because it cannot add them.
-        if ($platform instanceof SQLitePlatform) {
-            return;
-        }
-
         foreach ($this->schema->of($definition, $major)->getTables() as $table) {
             $name = self::nameOf($table);
+
+            // Those who wrote by the former definition needed it until the switch.
+            foreach ($this->table($name)->getColumns() as $column) {
+                if (TypeTableNames::isFolded(self::columnName($column)) && !$table->hasColumn(self::columnName($column))) {
+                    $this->dropColumn($name, self::columnName($column));
+                }
+            }
+
+            // SQLite has them from the beginning, because it cannot add them.
+            if ($platform instanceof SQLitePlatform) {
+                continue;
+            }
+
             $valid = new PresentForeignKeys($this->connection)->of($name);
 
             foreach ($table->getForeignKeys() as $key) {
@@ -146,10 +184,13 @@ final readonly class DbalGrowingTables implements GrowingTables
         }
     }
 
-    /** @param array<string, int> $longest how many characters a text can have, by its column */
-    private function adapt(string $name, Table $wanted, array $longest): void
+    /**
+     * @param array<string, int> $longest how many characters a text can have, by its column
+     * @param bool $withUnique whether what is unique by the former definition may lose its index
+     */
+    private function adapt(string $name, Table $wanted, array $longest, bool $withUnique): void
     {
-        $this->dropOutgrownLookups($this->table($name), $wanted, $longest);
+        $this->dropOutgrown($this->table($name), $wanted, $longest, $withUnique);
         $present = $this->table($name);
         $platform = $this->connection->getDatabasePlatform();
         $together = [];
@@ -166,6 +207,10 @@ final readonly class DbalGrowingTables implements GrowingTables
             $before = $present->getColumn($columnName);
             $type = $this->widerType($before, $column, $longest[$columnName] ?? 0);
             $loosened = $before->getNotnull() && !$column->getNotnull();
+
+            if (!$withUnique && ($longest[$columnName] ?? 0) > TextMaxLength::MAX_FILTERABLE && $this->isUnique($present, $columnName)) {
+                continue;
+            }
 
             if (($longest[$columnName] ?? 0) > TextMaxLength::MAX_FILTERABLE && $platform instanceof PostgreSQLPlatform) {
                 $this->dropIndexesWith($present, $columnName);
@@ -196,16 +241,20 @@ final readonly class DbalGrowingTables implements GrowingTables
      *
      * @param array<string, int> $longest how many characters a text can have, by its column
      */
-    private function dropOutgrownLookups(Table $present, Table $wanted, array $longest): void
+    private function dropOutgrown(Table $present, Table $wanted, array $longest, bool $withUnique): void
     {
-        if ($this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+        $platform = $this->connection->getDatabasePlatform();
+
+        if ($platform instanceof SQLitePlatform) {
             return;
         }
 
         foreach ($present->getIndexes() as $index) {
+            // MariaDB has room for the longest texts that are unique, because their index is without the id.
+            $canOutgrow = TypeTableNames::isOfALookup($index->getName()) || ($withUnique && $platform instanceof PostgreSQLPlatform && TypeTableNames::isUnique($index->getName()));
             $characters = array_sum(array_map(static fn(string $column): int => $longest[$column] ?? 0, $index->getUnquotedColumns()));
 
-            if (TypeTableNames::isOfALookup($index->getName()) && !$wanted->hasIndex($index->getName()) && $characters > Lookups::MAX_CHARACTERS) {
+            if ($canOutgrow && !$wanted->hasIndex($index->getName()) && $characters > Lookups::MAX_CHARACTERS) {
                 $this->dropIndex($present, $index->getName());
             }
         }
@@ -322,6 +371,44 @@ final readonly class DbalGrowingTables implements GrowingTables
         $this->connection->executeStatement(\sprintf('INSERT INTO %1$s (parent_id) SELECT d.id FROM %3$s d WHERE d.id IN (%2$s) AND NOT EXISTS (SELECT 1 FROM %1$s s WHERE s.parent_id = d.id)', $structure, $written, $data), $since);
     }
 
+    /**
+     * Whoever writes by the former definition does not fold anything.
+     *
+     * @return int the change up to which it is done
+     */
+    private function foldBesideOthers(TypeGrowth $growth): int
+    {
+        $since = $growth->since->value ?? 0;
+
+        for ($round = 0; $round < self::ROUNDS; ++$round) {
+            /** @var int|numeric-string $now */
+            $now = $this->connection->fetchOne('SELECT last_change FROM types WHERE name = ?', [$growth->new->name->value]);
+
+            if ((int) $now - $since <= self::FEW_CHANGES) {
+                break;
+            }
+
+            $this->foldSince($growth, $since);
+            $since = (int) $now;
+        }
+
+        return $since;
+    }
+
+    private function foldSince(TypeGrowth $growth, int $since): void
+    {
+        $former = $this->schema->of($growth->former, $growth->major);
+
+        foreach (TypeSchema::searchable($growth->new, $growth->major) as $table => $fields) {
+            $present = $former->hasTable($table) ? $former->getTable($table) : null;
+            $fields = array_filter($fields, static fn(FieldName $field): bool => $present?->hasColumn($field->value) === true && !$present->hasColumn(TypeTableNames::folded($field)));
+
+            if ($fields !== []) {
+                $this->folded->renew($table, TypeTableNames::changes($growth->new->name), $since, ...$fields);
+            }
+        }
+    }
+
     /** @param list<string> $changes */
     private function alter(string $table, array $changes, int $wait = 1): void
     {
@@ -339,6 +426,11 @@ final readonly class DbalGrowingTables implements GrowingTables
         return $this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform
             ? array_map(fn(string $index): string => 'DROP INDEX ' . $this->quoted($index), $this->indexesWith($table, $column))
             : [];
+    }
+
+    private function isUnique(Table $table, string $column): bool
+    {
+        return array_any($this->indexesWith($table, $column), TypeTableNames::isUnique(...));
     }
 
     /** @return list<string> */

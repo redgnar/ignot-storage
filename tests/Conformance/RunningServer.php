@@ -101,7 +101,7 @@ final readonly class RunningServer
     /**
      * Sends all of them at the same time.
      *
-     * @param list<array{string, string}> $writes an address and a body
+     * @param list<array{0: string, 1: string, 2?: non-empty-string}> $writes an address, a body and a method, PUT without one
      * @param callable(): void $meanwhile called again and again until all are answered
      *
      * @return list<int> the statuses
@@ -111,10 +111,11 @@ final readonly class RunningServer
         $all = curl_multi_init();
         $requests = [];
 
-        foreach ($writes as [$uri, $body]) {
+        foreach ($writes as $write) {
+            [$uri, $body] = $write;
             $request = curl_init(\sprintf('http://127.0.0.1:%d%s', self::PORT, $uri));
             curl_setopt_array($request, [
-                \CURLOPT_CUSTOMREQUEST => 'PUT',
+                \CURLOPT_CUSTOMREQUEST => $write[2] ?? 'PUT',
                 \CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Caller-Identity: somebody'],
                 \CURLOPT_POSTFIELDS => $body,
                 \CURLOPT_RETURNTRANSFER => true,

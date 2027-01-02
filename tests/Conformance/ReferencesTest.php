@@ -152,8 +152,7 @@ final class ReferencesTest extends ObjectsConformanceTestCase
         self::assertSame(4, $this->restore('order', 11, 2, 'anna', '13:00:00'));
     }
 
-    /** It is answered 410 to every write, so there is no advice to write something else. */
-    public function testOfADeletedObjectNobodyIsToldToWriteIt(): void
+    public function testOfADeletedObjectItIsSaidHowToWriteIt(): void
     {
         // GIVEN
         $this->write($this->connection, 'order', 11, self::json(customer: 1));
@@ -161,7 +160,7 @@ final class ReferencesTest extends ObjectsConformanceTestCase
         $this->markDeleted('customer', 1);
 
         // THEN
-        $this->expectExceptionObject(new \RuntimeException('Revision 1 cannot be restored: its content cannot be written as it is, because of what is named here. The object is deleted, so it takes no other content either.'));
+        $this->expectExceptionObject(new \RuntimeException('Revision 1 cannot be restored: its content cannot be written as it is. Read it, change what is named here, and write it as the content of the object with "restore=true", because the object is deleted.'));
 
         // WHEN
         $this->restore('order', 11, 1, 'anna', '13:00:00');
@@ -244,7 +243,7 @@ final class ReferencesTest extends ObjectsConformanceTestCase
         $other->rollBack();
         $define($definition);
         $tables->drop($definition->name, new MajorVersion(1));
-        $this->differences = ['Missing table data_visit_objects', 'Missing table data_visit_changes', 'Missing table data_visit_v1'];
+        $this->differences = ['Missing table data_visit_objects', 'Missing table data_visit_changes', 'Missing table data_visit_deletions', 'Missing table data_visit_v1'];
 
         // THEN
         self::assertSame($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform, $defined);

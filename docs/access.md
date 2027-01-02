@@ -122,13 +122,13 @@ The answer is `201`, and the only place where the token can be read:
 - **Without a filter**, a deleted object is `410`, and its revisions, its audit and its files can still be read.
 - **A type without a rule is missing from `GET /types`.** A reference to it is its id and cannot be opened: the braces of a `select` are then passed over, whatever is in them. In a definition such a field has no `to`.
 - `GET /types` also names a type with a rule that shows none of its fields, which every other way refuses with `403`.
-- **A refused deletion names everything that is in the way.** Only trusted applications delete, at the management door and without a profile. What they pass on to their users is up to them.
+- **The management door names what a profile hides.** There is no profile behind a deletion, a write, a restoring or a change of a type. So what they refuse, and what a restoring names as not restored, can say that a hidden object exists and give its id. Whoever guesses the value of a hidden field learns from a `unique` one whether it is taken. Only trusted applications use this door, and what they pass on to their users is up to them.
 
 ### Hidden fields
 
 **For this profile the type has no such field.** Whoever names it in a `select`, a filter or an order gets the same refusal as for a name nobody has used.
 
-- It is missing from every object, from revisions, and from the definition, with every lookup it is in.
+- It is missing from every object, from revisions, and from the definition, with every lookup and every entry of `unique` it is in.
 - **A hidden reference says nothing about the other side either**: the objects that have it are missing from the [referrers](reading-objects.md) of the object it points at, and from the dependent ones a `select` can add.
 - The file of a hidden field is `404`.
 - **The audit leaves its name out.** An entry stays when only hidden fields were changed, with an empty `fields`: the number of the revision has grown, and says as much. A structure or a list is named when anything in it was
@@ -157,7 +157,7 @@ The object says beside its content which values are not the real ones, with a JS
 - Characters are Unicode code points, so an accent that is written as a character of its own counts as one.
 - `masked` also points into what a `select` opens, such as `/unit/name`. It is missing when nothing is masked.
 - **A masked field can be named in a `select`, and nowhere else.** For a filter and an order it does not exist. What stands in braces after it is passed over, and its file is `404`. References that are masked are in no referrers.
-- In the definition it has `"masked": true`, and is not `filterable`.
+- In the definition it has `"masked": true`, and is neither `filterable` nor `searchable`.
 - **Never write back what was read with a mask**: it would be stored as the value. Read with a profile that shows everything first.
 
 ### When a type changes
