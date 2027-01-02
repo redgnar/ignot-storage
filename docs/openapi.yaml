@@ -181,6 +181,48 @@ paths:
                 type: object
         '400':
           $ref: '#/components/responses/Problem'
+  /definitions:
+    get:
+      summary: 'Every type and every access profile as it can be sent back: all types by name, and then all profiles by name.'
+      description: 'The "next" of a page is the "cursor" of the one after it. A page ends before its "limit" when its definitions are large.'
+      operationId: get_get_definitions
+      parameters:
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
+            minimum: 1
+        -
+          name: cursor
+          in: query
+          required: false
+          schema:
+            type:
+              - string
+              - 'null'
+            pattern: '^(types|profiles)\/[a-z][a-z0-9_]{0,23}$'
+            default: null
+      responses:
+        '200':
+          description: 'One page.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - types
+                  - profiles
+                  - next
+                properties:
+                  types: { type: array, items: { required: [name, version, definition], properties: { name: { type: string }, version: { type: string, example: '1.0' }, definition: { $ref: '#/components/schemas/TypeDefinition' } }, type: object } }
+                  profiles: { type: array, items: { required: [name, profile], properties: { name: { type: string }, profile: { $ref: '#/components/schemas/ProfileDocument' } }, type: object } }
+                  next: { description: 'Null on the last page.', type: [string, 'null'] }
+                type: object
+        '400':
+          $ref: '#/components/responses/Problem'
   '/files/{type}/{id}':
     get:
       summary: 'The bytes of a file that an object has, or had in an earlier revision.'
@@ -2983,6 +3025,20 @@ components:
             - 'null'
           default: null
           maxLength: 24
+      type: object
+    GetDefinitionsQuery:
+      properties:
+        limit:
+          type: integer
+          default: 50
+          maximum: 100
+          minimum: 1
+        cursor:
+          type:
+            - string
+            - 'null'
+          pattern: '^(types|profiles)\/[a-z][a-z0-9_]{0,23}$'
+          default: null
       type: object
     UploadFileQuery:
       required:

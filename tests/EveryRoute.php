@@ -50,6 +50,11 @@ final readonly class EveryRoute
         'PUT save_profile' => [['address' => '/profiles/clerk', 'body' => self::PROFILE, 'status' => 201, 'answer' => '{"name":"clerk"}'], ['address' => '/profiles/clerk', 'body' => self::PROFILE, 'status' => 204, 'answer' => '']],
         'GET get_profile' => [['address' => '/profiles/clerk', 'status' => 200, 'answer' => self::PROFILE]],
         'GET list_profiles' => [['address' => '/profiles', 'status' => 200, 'answer' => '{"profiles":[{"name":"clerk","description":"Reads."}],"next":null}']],
+        // Whoever gets here can save a profile that shows every type.
+        'GET get_definitions' => [
+            ['address' => '/definitions?limit=1', 'status' => 200, 'answer' => '{"types":[{"name":"ghost",%s}],"profiles":[],"next":"types/ghost"}'],
+            ['address' => '/definitions?cursor=profiles/aaa', 'status' => 200, 'answer' => '{"types":[],"profiles":[{"name":"clerk","profile":' . self::PROFILE . '}],"next":null}'],
+        ],
         'POST issue_access_token' => [['address' => '/access-tokens', 'body' => '{"profile":"clerk","actor":"u-17"}', 'status' => 201, 'answer' => '{"token":"%s","ends_at":"%s"}']],
         'DELETE withdraw_access_token' => [['address' => '/access-tokens', 'status' => 204, 'answer' => '']],
         'DELETE delete_profile' => [['address' => '/profiles/clerk', 'status' => 204, 'answer' => '']],

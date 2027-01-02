@@ -316,7 +316,7 @@ The service is started twice, each time with a port of its own, and the setting 
 | `public`, also when it is not set | whoever only reads | `GET` on `/objects`, `/files` and `/types`; everything else is `404`, also what exists at the other door |
 | `management` | applications inside the network | everything |
 
-- **At both doors reading needs a [token](access.md).**
+- **At both doors reading needs a [token](access.md)**, except for [`/definitions`](definitions.md).
 - **The management door asks who calls**, before every request but `/health`. `TRUSTED_CALLERS` says how:
   - `network` believes everybody who reaches it, so only the network protects it;
   - `key` asks for the header `Application-Key`, and answers `401` without a known one. `APPLICATION_KEYS` holds the name of each application and the SHA-256 of its key:
