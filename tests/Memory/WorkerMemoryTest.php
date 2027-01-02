@@ -33,7 +33,10 @@ final class WorkerMemoryTest extends ObjectsConformanceTestCase
     {
         // GIVEN
         $numbers = array_map(static fn(int $number): array => ['name' => 'n' . $number, 'kind' => 'integer', 'filterable' => true], range(1, self::NUMBERS));
-        $this->define('contract', [['name' => 'title', 'kind' => 'text', 'max_length' => 50, 'filterable' => true], ...$numbers], versioned: true);
+        $fields = [['name' => 'title', 'kind' => 'text', 'max_length' => 50, 'filterable' => true, 'searchable' => true], ...$numbers];
+        $this->define('contract', $fields, versioned: true);
+        $field = ['classification' => 'public', 'description' => 'A field.'];
+        $definition = json_encode(['name' => 'contract', 'description' => 'Changed %d times.', 'versioned' => true, 'fields' => array_map(static fn(array $one): array => $one + $field, $fields)], \JSON_THROW_ON_ERROR);
 
         for ($number = 1; $number <= self::OBJECTS; ++$number) {
             $this->write($this->connection, 'contract', $number, \sprintf('{"title": "Contract %d", "n1": %d}', $number, $number));
@@ -57,7 +60,7 @@ final class WorkerMemoryTest extends ObjectsConformanceTestCase
                 fwrite(\STDERR, \sprintf("After %d requests: worker %.1f MB, upkeep %.1f MB\n", $request, $sizes[$request]['worker'], $sizes[$request]['upkeep']));
             }
 
-            [$expected, $method, $address, $body, $hasToken] = self::request($request);
+            [$expected, $method, $address, $body, $hasToken] = self::request($request, $definition);
             [$status] = $this->server->answer($method, $address, $body, token: $hasToken ? $token : null);
 
             if ($status !== $expected) {
@@ -73,12 +76,12 @@ final class WorkerMemoryTest extends ObjectsConformanceTestCase
     }
 
     /** @return array{int, non-empty-string, string, string|null, bool} the status it should get, the request, and whether it has a token */
-    private static function request(int $number): array
+    private static function request(int $number, string $definition): array
     {
-        $round = intdiv($number, 12);
+        $round = intdiv($number, 15);
         $object = '/objects/contract/' . self::id($round % self::OBJECTS + 1);
 
-        return match ($number % 12) {
+        return match ($number % 15) {
             0 => [200, 'GET', $object, null, true],
             1 => [200, 'GET', '/objects/contract?sort=-title&filter=' . rawurlencode(\sprintf('n1 > %d', $round)), null, true],
             2, 3, 4 => [200, 'GET', '/objects/contract?' . self::newShape($number), null, true],
@@ -88,6 +91,10 @@ final class WorkerMemoryTest extends ObjectsConformanceTestCase
             8 => [400, 'GET', '/objects/contract?filter=' . rawurlencode(\sprintf('nothing%d == 1', $round)), null, true],
             9 => [401, 'GET', $object, null, false],
             10 => $round % 2 === 0 ? [404, 'GET', '/objects/missing' . $round, null, true] : [404, 'GET', '/nowhere/' . $round, null, true],
+            11 => [200, 'POST', '/writes', \sprintf('{"writes": [{"put": {"type": "contract", "id": "%s", "content": {"title": "Written %d"}}}, {"put": {"type": "contract", "id": "%s", "content": {"n2": %2$d}}}]}', self::id($round % self::OBJECTS + 1), $round, self::id(($round + 1) % self::OBJECTS + 1)), false],
+            12 => [200, 'GET', '/objects/contract?filter=' . rawurlencode(\sprintf('title contains "%d"', $round)), null, true],
+            // Its text is another one each time, and a worker keeps what it has read of the last ones.
+            13 => [204, 'PUT', '/types/contract', \sprintf($definition, $round), false],
             default => [422, 'PUT', $object, \sprintf('{"title": %d, "other%1$d": 1}', $round), false],
         };
     }

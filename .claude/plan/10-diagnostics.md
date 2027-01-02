@@ -183,6 +183,9 @@ What stage 6 changed here, when it was merged into this branch:
 - **The fields of `unique` have to stay `filterable`**, and a list that compares all of them with one value needs no lookup: its index leaves one object at most.
 - **`saveAll()` says how many objects it changed.** One request writes several, and some of them are as they were. Nobody else knows that without reading them again, and their contents would not fit in the memory together.
 - **`/writes` has no `type` in the metrics**, like every address that names none. To name each of its types would count one request several times.
+- **A field nobody searches is named like one nobody compares**: every write also pays for `searchable`. It is only named, as no request of `app:diagnose` has a whole definition.
+- **The wait for the end of an `ALTER TABLE` on MariaDB is time of the database, not of the locks.** Any statement that reads the table first can wait there, so its SQL does not tell. With the table locked for 2 s, a `PUT` and a `/writes` took 2.0 s, and the metrics had them in the seconds of the database.
+- **The large requests of the example need nothing of their own.** Filling its register took 79 of them for 17 782 objects, none over 500 objects, with 4.6 queries for each object. Six took over 1 s and are in the log as slow, which is true.
 
 Found by the review of this block:
 
@@ -192,3 +195,5 @@ Found by the review of this block:
 
 Asked for by the owner on the same day, **whether a worker leaks**: `make test-memory` sends 20 000 requests of twelve kinds to one worker in the mode for production, a quarter of them lists with a new shape. The worker had 31.6 MB before the first, 49.6 after 2 500, 51.1 after 10 000 and 51.1 after 20 000.
 The process that measures migrations and files had 39.1 MB at all three, measuring every second. With a leak put into the worker on purpose, one small object for each list, it grew by 10.5 MB and the test failed.
+
+Since stage 6 a worker keeps the definitions it has read, so the test also changes the type, each time to another text, writes several objects at once and searches. On PostgreSQL the worker had 31.5 MB before the first request, 54.6 after 2 500, 54.8 after 10 000 and 55.7 after 20 000; the other process had 40.4 at all three. It takes 13 minutes instead of 4, because each of the 1 333 changes of the type reads the whole schema.
