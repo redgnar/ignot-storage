@@ -15,7 +15,7 @@ use App\Domain\Types\Field\MaskedPart;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeName;
 
-/** What a profile sees of one type. A classification without a rule is hidden. */
+/** What a profile sees and may change of one type. A classification without a rule is hidden. */
 final readonly class TypeRule
 {
     /**
@@ -28,6 +28,7 @@ final readonly class TypeRule
         public ClassificationRules $classifications,
         public FieldRules $fields,
         public MajorVersion $checked,
+        public Permissions $may = new Permissions(),
     ) {}
 
     /**
@@ -38,7 +39,7 @@ final readonly class TypeRule
     public function shown(Fields $fields): ?Fields
     {
         return new FieldCut(fn(string $path, Field $field, Field $part): ?Field => match ($this->visibilityOf($path, $field)) {
-            Visibility::Show => $part,
+            Visibility::Write, Visibility::Show => $part,
             Visibility::Mask => new MaskedField($part),
             Visibility::Hide => null,
         })->of($fields);
@@ -47,7 +48,7 @@ final readonly class TypeRule
     /** Whether nothing of these fields is hidden or masked. */
     public function showsAllOf(Fields $fields): bool
     {
-        return array_all(iterator_to_array(PlacedFields::of($fields)), fn(PlacedField $placed): bool => $this->visibilityOf($placed->path->value, $placed->field) === Visibility::Show);
+        return array_all(iterator_to_array(PlacedFields::of($fields)), fn(PlacedField $placed): bool => $this->visibilityOf($placed->path->value, $placed->field)->showsAll());
     }
 
     /** Of a field where it is: of one in a structure or a list nobody sees more than of the whole. */
@@ -87,7 +88,7 @@ final readonly class TypeRule
     {
         $visibility = $this->visibilityAt($placed);
         // Nothing is left of what is in a masked structure.
-        $isMaskedAlone = $visibility === Visibility::Mask && ($placed->part === null || $this->visibilityAt($placed->part) === Visibility::Show);
+        $isMaskedAlone = $visibility === Visibility::Mask && ($placed->part === null || $this->visibilityAt($placed->part)->showsAll());
 
         return new SeenPart($visibility, $isMaskedAlone ? new MaskedField($placed->field)->shows() : MaskedPart::Nothing);
     }

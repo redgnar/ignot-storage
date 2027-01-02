@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Http\Types;
 
-use App\Application\Access\VisibleType;
+use App\Application\Access\WritableType;
 use App\Domain\Types\Field\Field;
+use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\ListField;
 use App\Domain\Types\Field\MaskedField;
@@ -20,12 +21,12 @@ final readonly class VisibleDefinition
 
     public function __construct(private TypeDefinitionParser $definitions) {}
 
-    public function write(VisibleType $visible): string
+    public function write(WritableType $type): string
     {
-        $definition = $visible->type->definition;
+        $definition = $type->visible->type->definition;
         /** @var \stdClass&object{fields: list<\stdClass>} $document */
         $document = json_decode($this->definitions->write($definition->showing(self::withoutMasks($definition->fields))), flags: self::FLAGS);
-        self::mark($visible, $definition->fields, $document->fields, false);
+        self::mark($type, $definition->fields, $document->fields, false);
 
         return json_encode($document, self::FLAGS);
     }
@@ -49,11 +50,15 @@ final readonly class VisibleDefinition
      * @param array<\stdClass> $documents of the same fields
      * @param bool $within whether they are in something that is masked
      */
-    private static function mark(VisibleType $visible, Fields $fields, array $documents, bool $within): void
+    private static function mark(WritableType $type, Fields $fields, array $documents, bool $within, string $path = ''): void
     {
         foreach ($fields as $index => $field) {
             $document = $documents[$index];
             $masked = $field instanceof MaskedField;
+
+            if ($type->isWritable(new FieldPath($path . $field->name->value))) {
+                $document->writable = true;
+            }
 
             if ($masked) {
                 $document->masked = true;
@@ -68,12 +73,12 @@ final readonly class VisibleDefinition
                 unset($inside->filterable, $inside->searchable);
             }
 
-            if ($holds instanceof ReferenceField && !$visible->knows($holds->to)) {
+            if ($holds instanceof ReferenceField && !$type->visible->knows($holds->to)) {
                 unset($inside->to);
             }
 
             if ($holds instanceof StructureField) {
-                self::mark($visible, $holds->fields, $inside->fields ?? [], $masked || $within);
+                self::mark($type, $holds->fields, $inside->fields ?? [], $masked || $within, $path . $field->name->value . '.');
             }
         }
     }

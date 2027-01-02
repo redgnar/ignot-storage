@@ -91,6 +91,16 @@ final class AccessTokensTest extends AccessTestCase
         yield 'a list of files' => [self::forFile('contract', 'photos'), ['/only/file token.not_one_file "photos"']];
     }
 
+    public function testAValueHasToFitWhatItIsComparedWithInAWriteToo(): void
+    {
+        // GIVEN
+        $this->save('writer', '{"description": "A.", "parameters": ["n"], "types": {"contract": {"classifications": {"public": "write"}, "may": {"change": {"filter": "number == given.n"}}}}}');
+
+        // THEN
+        self::assertRefused(['/values/n token.value_not_valid 100'], fn(): IssuedToken => $this->issue('{"profile": "writer", "actor": "u-17", "values": {"n": 100}}'));
+        self::assertNotSame('', $this->issue('{"profile": "writer", "actor": "u-17", "values": {"n": 99}}')->text->value);
+    }
+
     public function testAnApplicationNamesAnActorOfItsOwn(): void
     {
         // GIVEN

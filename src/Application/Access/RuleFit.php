@@ -48,7 +48,7 @@ final class RuleFit
         return ErrorReport::of(...$findings);
     }
 
-    private static function otherField(JsonPointer $at, string $input): MappingError
+    public static function otherField(JsonPointer $at, string $input): MappingError
     {
         return new MappingError($at, 'profile.other_field', 'A migration has put another field under a name that is used here. Save the profile again when it is right for that one.', $input);
     }

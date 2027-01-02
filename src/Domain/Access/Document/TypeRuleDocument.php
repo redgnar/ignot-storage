@@ -9,8 +9,10 @@ use App\Domain\Access\ClassificationRule;
 use App\Domain\Access\ClassificationRules;
 use App\Domain\Access\FieldRule;
 use App\Domain\Access\FieldRules;
+use App\Domain\Access\Permissions;
 use App\Domain\Access\RowFilter;
 use App\Domain\Access\TypeRule;
+use App\Domain\Access\WriteAction;
 use App\Domain\Types\Field\Classification;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\TypeName;
@@ -27,7 +29,20 @@ final readonly class TypeRuleDocument
         public ?RowFilter $filter = null,
         public array $classifications = [],
         public array $fields = [],
+        public ?PermissionsDocument $may = null,
     ) {}
+
+    /** @return array<string, RowFilter> by the places of their members, such as "filter" and "may/create/filter" */
+    public function filters(): array
+    {
+        $filters = ['filter' => $this->filter];
+
+        foreach (WriteAction::cases() as $action) {
+            $filters['may/' . $action->value . '/filter'] = $this->may?->for($action)?->filter;
+        }
+
+        return array_filter($filters, static fn(?RowFilter $filter): bool => $filter !== null);
+    }
 
     public function of(string $type, CheckedVersions $checked): TypeRule
     {
@@ -43,6 +58,6 @@ final readonly class TypeRuleDocument
 
         $name = new TypeName($type);
 
-        return new TypeRule($name, $this->filter, new ClassificationRules(...$classifications), new FieldRules(...$fields), $checked->of($name));
+        return new TypeRule($name, $this->filter, new ClassificationRules(...$classifications), new FieldRules(...$fields), $checked->of($name), $this->may?->permissions() ?? new Permissions());
     }
 }

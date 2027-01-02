@@ -6,12 +6,16 @@ namespace App\Application\Access;
 
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Filter\FilterParser;
+use App\Application\Objects\Filter\ParameterUse;
 use App\Application\Objects\LocatedField;
 use App\Application\Types\GetType;
 use App\Domain\Access\Document\AccessTokenRequestDocument;
 use App\Domain\Access\FileScope;
 use App\Domain\Access\Profile;
+use App\Domain\Access\TypeRule;
+use App\Domain\Access\WriteAction;
 use App\Domain\Types\Exception\ValueNotValid;
+use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Field\FileField;
 use App\Domain\Types\Field\ListField;
 use Ingot\Error\ErrorReport;
@@ -81,7 +85,7 @@ final readonly class CheckAccessTokenRequest
                 yield new MappingError(JsonPointer::fromSegments(['profile']), 'token.profile_does_not_fit', \sprintf('The profile does not fit the type "%s" any more. Send the profile again to learn what is wrong.', $rule->type->value), $profile->name->value);
             }
 
-            foreach ($uses ?? [] as $use) {
+            foreach ([...$uses ?? [], ...self::ofWrites($rule, $fields)] as $use) {
                 $name = $use->parameter->value;
 
                 if (!\array_key_exists($name, $values)) {
@@ -98,6 +102,20 @@ final readonly class CheckAccessTokenRequest
                         $values[$name],
                     );
                 }
+            }
+        }
+    }
+
+    /** @return \Generator<int, ParameterUse> none of a filter that does not fit the type any more: then nothing is written, and reading goes on */
+    private static function ofWrites(TypeRule $rule, Fields $fields): \Generator
+    {
+        foreach (WriteAction::cases() as $action) {
+            $filter = $rule->may->of($action)?->filter;
+
+            try {
+                yield from $filter === null ? [] : iterator_to_array(FilterParser::parameters($filter->expression, $fields), false);
+            } catch (QueryNotValid) {
+                continue;
             }
         }
     }

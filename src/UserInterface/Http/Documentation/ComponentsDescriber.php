@@ -112,7 +112,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
         $entries = ['ListEntry' => ['anyOf' => self::entries($schemas)]];
 
         foreach (Field::KINDS as $class) {
-            $schemas = array_replace_recursive($schemas, [self::nameOf($class) => ['properties' => ['masked' => ['type' => 'boolean', 'readOnly' => true, 'description' => 'True when who reads sees a part of the values at most, and can compare nothing with them.']]]]);
+            $schemas = array_replace_recursive($schemas, [self::nameOf($class) => ['properties' => ['masked' => ['type' => 'boolean', 'readOnly' => true, 'description' => 'True when who reads sees a part of the values at most, and can compare nothing with them.'], 'writable' => ['type' => 'boolean', 'readOnly' => true, 'description' => 'True when who reads can change the value.']]]]);
         }
 
         return $schemas + $entries;
@@ -272,8 +272,9 @@ final readonly class ComponentsDescriber implements DescriberInterface
         return self::listOf([
             'name' => ['type' => 'string'],
             'findings' => self::listOf(['pointer' => ['type' => 'string', 'description' => 'A JSON Pointer into the profile.'], 'code' => ['type' => 'string'], 'message' => ['type' => 'string']], 'Why it opens nothing of the type until it is corrected. Empty when it does.'),
-            'shows_more' => self::listOf(['field' => ['type' => 'string', 'description' => 'Its path in the new definition.'], 'from' => $seen, 'to' => $seen, 'message' => ['type' => 'string', 'description' => 'What is seen of it before and after. From "mask" to "mask", it says what each of them leaves.']], 'What it begins to show. A field that is new was hidden before.'),
-        ], 'The access profiles that open nothing of the type any more with the new definition, or begin to show something.');
+            'shows_more' => self::listOf(['field' => ['type' => 'string', 'description' => 'Its path in the new definition.'], 'from' => $seen, 'to' => $seen, 'message' => ['type' => 'string', 'description' => 'What is seen of it before and after. From "mask" to "mask", it says what each of them leaves.']], 'What it begins to show, or to let somebody write. A field that is new was hidden before.'),
+            'no_longer_writes' => self::listOf(['pointer' => ['type' => 'string', 'description' => 'A JSON Pointer into the profile.'], 'code' => ['type' => 'string'], 'message' => ['type' => 'string']], 'Why what it allows cannot be done any more until it is corrected.'),
+        ], 'The access profiles that open nothing of the type any more with the new definition, begin to show something, or cannot write any more.');
     }
 
     /** @return array<string, mixed> */

@@ -42,6 +42,7 @@ final readonly class ProfileDocument
                 $rule->filter,
                 array_column(array_map(static fn(ClassificationRule $one): array => [$one->classification->value, $one->visibility], iterator_to_array($rule->classifications)), 1, 0),
                 array_column(array_map(static fn(FieldRule $one): array => [$one->field->value, $one->visibility], iterator_to_array($rule->fields)), 1, 0),
+                PermissionsDocument::of($rule->may),
             );
         }
 
@@ -66,7 +67,7 @@ final readonly class ProfileDocument
         return new Profile($name, $this->description, new ParameterNames(...$this->parameters), new TypeRules(...$rules), $revision);
     }
 
-    /** @return array{string, list<string>, array<array-key, array{string|null, array<array-key, Visibility>, array<array-key, Visibility>}>} */
+    /** @return array{string, list<string>, array<array-key, array{string|null, array<array-key, Visibility>, array<array-key, Visibility>, array<string, string>}>} */
     private function sorted(): array
     {
         $parameters = array_map(static fn(ParameterName $one): string => $one->value, $this->parameters);
@@ -76,7 +77,7 @@ final readonly class ProfileDocument
             ksort($classifications);
             ksort($fields);
 
-            return [$rule->filter?->expression, $classifications, $fields];
+            return [$rule->filter?->expression, $classifications, $fields, $rule->may?->described() ?? []];
         }, $this->types);
         ksort($types);
 

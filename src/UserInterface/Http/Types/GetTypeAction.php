@@ -6,6 +6,7 @@ namespace App\UserInterface\Http\Types;
 
 use App\Application\Access\Reader;
 use App\Application\Types\ShowType;
+use App\Domain\Access\WriteAction;
 use App\Domain\Types\TypeName;
 use App\UserInterface\Http\Access\ReaderResolver;
 use App\UserInterface\Http\Door\Door;
@@ -29,6 +30,7 @@ final readonly class GetTypeAction
             properties: [
                 new OA\Property(property: 'version', type: 'string', example: '1.0'),
                 new OA\Property(property: 'definition', ref: '#/components/schemas/TypeDefinition'),
+                new OA\Property(property: 'may', description: 'What can be done with the objects of the type with this token. Left out for nothing. Which objects it is for is not said.', type: 'array', items: new OA\Items(type: 'string', enum: WriteAction::class)),
             ],
         ),
     )]
@@ -37,12 +39,14 @@ final readonly class GetTypeAction
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
     public function __invoke(Reader $reader, TypeName $name): JsonResponse
     {
-        $visible = ($this->showType)($reader, $name);
+        $type = ($this->showType)($reader, $name);
+        $may = array_values(array_filter(WriteAction::cases(), $type->may(...)));
 
         return JsonResponse::fromJsonString(\sprintf(
-            '{"version":"%s","definition":%s}',
-            $visible->type->version->toString(),
-            $this->definitions->write($visible),
+            '{"version":"%s","definition":%s%s}',
+            $type->visible->type->version->toString(),
+            $this->definitions->write($type),
+            $may === [] ? '' : ',"may":' . json_encode($may, \JSON_THROW_ON_ERROR),
         ));
     }
 }

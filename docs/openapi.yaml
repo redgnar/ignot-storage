@@ -1496,6 +1496,7 @@ paths:
                 properties:
                   version: { type: string, example: '1.0' }
                   definition: { $ref: '#/components/schemas/TypeDefinition' }
+                  may: { description: 'What can be done with the objects of the type with this token. Left out for nothing. Which objects it is for is not said.', type: array, items: { type: string, enum: [create, change, delete] } }
                 type: object
         '401':
           $ref: '#/components/responses/Problem'
@@ -1772,6 +1773,10 @@ components:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
           readOnly: true
+        writable:
+          description: 'True when who reads can change the value.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     FieldName:
@@ -1825,6 +1830,10 @@ components:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
           readOnly: true
+        writable:
+          description: 'True when who reads can change the value.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     IntegerValue:
@@ -1868,6 +1877,10 @@ components:
               type: 'null'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
+        writable:
+          description: 'True when who reads can change the value.'
           type: boolean
           readOnly: true
       type: object
@@ -1917,6 +1930,10 @@ components:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
           readOnly: true
+        writable:
+          description: 'True when who reads can change the value.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     DateValue:
@@ -1956,6 +1973,10 @@ components:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
           readOnly: true
+        writable:
+          description: 'True when who reads can change the value.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     DateTimeValue:
@@ -1981,6 +2002,10 @@ components:
           type: boolean
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
+        writable:
+          description: 'True when who reads can change the value.'
           type: boolean
           readOnly: true
       type: object
@@ -2009,6 +2034,10 @@ components:
           $ref: '#/components/schemas/ChoiceOptions'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
+        writable:
+          description: 'True when who reads can change the value.'
           type: boolean
           readOnly: true
       type: object
@@ -2044,6 +2073,10 @@ components:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
           readOnly: true
+        writable:
+          description: 'True when who reads can change the value.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     ReferenceField:
@@ -2077,6 +2110,10 @@ components:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
           readOnly: true
+        writable:
+          description: 'True when who reads can change the value.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     FileField:
@@ -2104,6 +2141,10 @@ components:
           $ref: '#/components/schemas/FileMaxSize'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
+        writable:
+          description: 'True when who reads can change the value.'
           type: boolean
           readOnly: true
       type: object
@@ -2146,6 +2187,10 @@ components:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
           type: boolean
           readOnly: true
+        writable:
+          description: 'True when who reads can change the value.'
+          type: boolean
+          readOnly: true
       type: object
       additionalProperties: false
     ListField:
@@ -2172,6 +2217,10 @@ components:
           $ref: '#/components/schemas/MaxItems'
         masked:
           description: 'True when who reads sees a part of the values at most, and can compare nothing with them.'
+          type: boolean
+          readOnly: true
+        writable:
+          description: 'True when who reads can change the value.'
           type: boolean
           readOnly: true
       type: object
@@ -2456,6 +2505,7 @@ components:
           type: object
           additionalProperties:
             enum:
+              - write
               - show
               - mask
               - hide
@@ -2463,14 +2513,33 @@ components:
           type: object
           additionalProperties:
             enum:
+              - write
               - show
               - mask
               - hide
+        may:
+          $ref: '#/components/schemas/PermissionsDocument'
       type: object
       additionalProperties: false
     RowFilter:
       type: string
       pattern: \S
+    PermissionsDocument:
+      properties:
+        create:
+          $ref: '#/components/schemas/PermissionDocument'
+        change:
+          $ref: '#/components/schemas/PermissionDocument'
+        delete:
+          $ref: '#/components/schemas/PermissionDocument'
+      type: object
+      additionalProperties: false
+    PermissionDocument:
+      properties:
+        filter:
+          $ref: '#/components/schemas/RowFilter'
+      type: object
+      additionalProperties: false
     ParameterName:
       type: string
       pattern: '^[a-z][a-z0-9_]*$'
@@ -3095,13 +3164,14 @@ components:
             type: object
       type: object
     AffectedProfiles:
-      description: 'The access profiles that open nothing of the type any more with the new definition, or begin to show something.'
+      description: 'The access profiles that open nothing of the type any more with the new definition, begin to show something, or cannot write any more.'
       type: array
       items:
         required:
           - name
           - findings
           - shows_more
+          - no_longer_writes
         properties:
           name:
             type: string
@@ -3123,7 +3193,7 @@ components:
                   type: string
               type: object
           shows_more:
-            description: 'What it begins to show. A field that is new was hidden before.'
+            description: 'What it begins to show, or to let somebody write. A field that is new was hidden before.'
             type: array
             items:
               required:
@@ -3137,12 +3207,29 @@ components:
                   type: string
                 from:
                   type: string
-                  enum: [show, mask, hide]
+                  enum: [write, show, mask, hide]
                 to:
                   type: string
-                  enum: [show, mask, hide]
+                  enum: [write, show, mask, hide]
                 message:
                   description: 'What is seen of it before and after. From "mask" to "mask", it says what each of them leaves.'
+                  type: string
+              type: object
+          no_longer_writes:
+            description: 'Why what it allows cannot be done any more until it is corrected.'
+            type: array
+            items:
+              required:
+                - pointer
+                - code
+                - message
+              properties:
+                pointer:
+                  description: 'A JSON Pointer into the profile.'
+                  type: string
+                code:
+                  type: string
+                message:
                   type: string
               type: object
         type: object

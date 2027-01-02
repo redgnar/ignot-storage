@@ -13,7 +13,10 @@ use App\Domain\Access\Document\ProfileDocument;
 use App\Domain\Access\Document\TypeRuleDocument;
 use App\Domain\Access\ParameterName;
 use App\Domain\Access\Visibility;
+use App\Domain\Access\WriteAction;
+use App\Domain\Types\Change\FieldBeginnings;
 use App\Domain\Types\Exception\NameNotValid;
+use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Fields;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeName;
@@ -39,31 +42,40 @@ final readonly class CheckProfile
 
             if ($fields === null) {
                 $findings[] = new MappingError($at, 'profile.unknown_type', \sprintf('There is no type "%s". It has to be defined first.', $name), $name);
-                $everyFilterIsRead = $everyFilterIsRead && $rule->filter === null;
+                $everyFilterIsRead = $everyFilterIsRead && $rule->filters() === [];
 
                 continue;
             }
 
-            array_push($findings, ...self::fields($fields, $rule, $at->append('fields')));
+            $ofFields = [...self::fields($fields, $rule, $at->append('fields'))];
+            array_push($findings, ...$ofFields, ...self::writes($rule, $at));
 
-            try {
-                $parameters = $rule->filter === null ? [] : iterator_to_array(FilterParser::parameters($rule->filter->expression, $fields));
-            } catch (QueryNotValid $refusal) {
-                foreach ($refusal->findings as $finding) {
-                    $findings[] = new MappingError($at->append('filter'), $finding->code, $finding->message, $rule->filter->expression);
+            foreach ($rule->filters() as $member => $filter) {
+                $place = JsonPointer::fromSegments(['types', $name, ...explode('/', $member)]);
+
+                try {
+                    $parameters = iterator_to_array(FilterParser::parameters($filter->expression, $fields));
+                } catch (QueryNotValid $refusal) {
+                    foreach ($refusal->findings as $finding) {
+                        $findings[] = new MappingError($place, $finding->code, $finding->message, $filter->expression);
+                    }
+
+                    $everyFilterIsRead = false;
+
+                    continue;
                 }
 
-                $everyFilterIsRead = false;
+                foreach (array_unique(array_map(static fn(ParameterUse $use): string => $use->parameter->value, $parameters)) as $parameter) {
+                    $used[] = $parameter;
 
-                continue;
+                    if (!\in_array($parameter, $declared, true)) {
+                        $findings[] = new MappingError($place, 'profile.unknown_parameter', \sprintf('"%s" is not one of the "parameters" of the profile.', $parameter), $parameter);
+                    }
+                }
             }
 
-            foreach (array_unique(array_map(static fn(ParameterUse $use): string => $use->parameter->value, $parameters)) as $parameter) {
-                $used[] = $parameter;
-
-                if (!\in_array($parameter, $declared, true)) {
-                    $findings[] = new MappingError($at->append('filter'), 'profile.unknown_parameter', \sprintf('"%s" is not one of the "parameters" of the profile.', $parameter), $parameter);
-                }
+            if ($ofFields === []) {
+                array_push($findings, ...self::impossible((string) $name, $rule, $fields));
             }
         }
 
@@ -106,6 +118,40 @@ final readonly class CheckProfile
         }
 
         return $found?->isActive() === true ? $found : null;
+    }
+
+    /** @return \Generator<int, MappingError> */
+    private static function writes(TypeRuleDocument $rule, JsonPointer $at): \Generator
+    {
+        if ($rule->may?->create !== null || $rule->may?->change !== null) {
+            return;
+        }
+
+        foreach (['classifications' => $rule->classifications, 'fields' => $rule->fields] as $member => $visibilities) {
+            foreach (array_keys($visibilities, Visibility::Write, true) as $name) {
+                yield new MappingError($at->append($member)->append($name), 'profile.write_without_may', 'Nothing can be written: "may" says neither "create" nor "change".', 'write');
+            }
+        }
+    }
+
+    /** @return \Generator<int, MappingError> */
+    private static function impossible(string $type, TypeRuleDocument $document, Fields $fields): \Generator
+    {
+        try {
+            $rule = $document->of($type, new CheckedVersions());
+        } catch (ValueNotValid|NameNotValid) {
+            // What is wrong with it is a finding already.
+            return;
+        }
+
+        foreach ([WriteAction::Create, WriteAction::Change] as $action) {
+            foreach (WriteFit::findings($rule, $fields, new FieldBeginnings(), $action)->errors as $finding) {
+                // The filters were read with their parameters.
+                if (str_starts_with($finding->code, 'profile.')) {
+                    yield $finding;
+                }
+            }
+        }
     }
 
     /** @return \Generator<int, MappingError> */

@@ -12,6 +12,7 @@ use App\Domain\Access\GivenValues;
 use App\Domain\Access\ParameterName;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\TypeRules;
+use App\Domain\Objects\CallerIdentity;
 
 final class Readers
 {
@@ -26,13 +27,13 @@ final class Readers
      * @param array<string, string|array<string, mixed>> $types a filter, or what differs from a rule that shows everything
      * @param array<string, string|int> $values
      */
-    public static function with(array $types, array $values = [], ?FileScope $only = null): Reader
+    public static function with(array $types, array $values = [], ?FileScope $only = null, ?string $writesAs = null): Reader
     {
         return new Reader(new ProfileName('reader'), self::rules($types, array_keys($values)), new GivenValues(...array_map(
             static fn(string $name, string|int $value): GivenValue => new GivenValue(new ParameterName($name), $value),
             array_keys($values),
             $values,
-        )), $only);
+        )), $only, $writesAs === null ? null : new CallerIdentity($writesAs));
     }
 
     /**

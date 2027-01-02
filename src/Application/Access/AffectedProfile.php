@@ -14,6 +14,12 @@ final readonly class AffectedProfile
     /**
      * @param ErrorReport $findings why it opens nothing of the type any more, each with its place in the document of the profile
      * @param WidenedFields $shown what it begins to show, nothing when it opens nothing
+     * @param ErrorReport $unwritable why it can write less than before, nothing when it opens nothing
      */
-    public function __construct(public ProfileName $name, public ErrorReport $findings, public WidenedFields $shown) {}
+    public function __construct(public ProfileName $name, public ErrorReport $findings, public WidenedFields $shown, public ErrorReport $unwritable) {}
+
+    public function isAffected(): bool
+    {
+        return !$this->findings->isEmpty() || \count($this->shown) > 0 || !$this->unwritable->isEmpty();
+    }
 }

@@ -6,6 +6,7 @@ namespace App\Tests\Application\Access;
 
 use App\Application\Access\AffectedProfile;
 use App\Application\Access\FindAffectedProfiles;
+use App\Application\Access\SavedProfile;
 use App\Domain\Access\WidenedField;
 use App\Domain\Types\Change\FieldBeginnings;
 use App\Domain\Types\Change\FieldSuccession;
@@ -54,6 +55,38 @@ final class FindAffectedProfilesTest extends AccessTestCase
         // THEN
         self::assertSame(['closing', 'filtered'], array_keys(self::described($found)));
         self::assertCount(2, $found);
+    }
+
+    public function testAProfileThatCanWriteLessOrMoreIsNamed(): void
+    {
+        // GIVEN
+        $save = fn(string $name, string $rule): SavedProfile => $this->save($name, \sprintf('{"description": "A.", "types": {"contract": %s}}', $rule));
+        $save('changes', '{"classifications": {"public": "write"}, "may": {"change": {}}}');
+        $save('creates', '{"classifications": {"public": "write"}, "fields": {"unit": "write"}, "may": {"create": {}, "change": {"filter": "number == 1"}}}');
+        $save('cannot_already', '{"classifications": {"public": "show"}, "may": {"create": {"filter": "place.city == \'x\'"}}}');
+
+        // WHEN
+        $found = new FindAffectedProfiles($this->profiles)(
+            self::definition(['unit' => 'public', 'number' => 'public']),
+            self::definition(['unit' => 'public', 'note' => 'public', 'must' => 'secret'], ['must']),
+            new FieldSuccession(),
+            new FieldBeginnings(),
+            new FieldBeginnings(),
+        );
+
+        // THEN
+        $described = [];
+
+        foreach ($found as $profile) {
+            $described[$profile->name->value] = array_map(static fn(MappingError $error): string => $error->pointer->toString() . ' ' . $error->code, $profile->unwritable->errors);
+        }
+
+        self::assertSame([
+            'cannot_already' => [],
+            'changes' => [],
+            'creates' => ['/types/contract/may/create profile.required_not_writable', '/types/contract/may/change/filter query.unknown_field'],
+        ], $described);
+        self::assertSame([[], ['note hide write']], self::described($found)['changes']);
     }
 
     public function testAProfileThatShowsNothingAnyMoreIsNamed(): void
@@ -109,10 +142,13 @@ final class FindAffectedProfilesTest extends AccessTestCase
         return $described;
     }
 
-    /** @param array<string, string> $fields the classification of each, all of them numbers that can be filtered by */
-    private static function definition(array $fields): TypeDefinition
+    /**
+     * @param array<string, string> $fields the classification of each, all of them numbers that can be filtered by
+     * @param list<string> $required
+     */
+    private static function definition(array $fields, array $required = []): TypeDefinition
     {
-        $described = array_map(static fn(string $name, string $classification): array => ['name' => $name, 'kind' => 'integer', 'filterable' => true, 'classification' => $classification, 'description' => 'A field.'], array_keys($fields), $fields);
+        $described = array_map(static fn(string $name, string $classification): array => ['name' => $name, 'kind' => 'integer', 'filterable' => true, 'classification' => $classification, 'description' => 'A field.', 'required' => \in_array($name, $required, true)], array_keys($fields), $fields);
 
         return new TypeDefinitionParser()->parse(json_encode(['name' => 'contract', 'description' => 'A contract.', 'fields' => $described], \JSON_THROW_ON_ERROR));
     }

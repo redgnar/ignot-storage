@@ -43,6 +43,7 @@ Profiles and tokens are set up at the management door only.
 
 | Word | What is seen of a field |
 |---|---|
+| `write` | the value, and it [can be changed](#what-can-be-written) |
 | `show` | the value |
 | `mask` | that there is one, and [a part of it](#masked-fields) at most |
 | `hide` | nothing, not even that there is such a field |
@@ -107,6 +108,38 @@ The answer is `201`, and the only place where the token can be read:
 ### Ending one early
 
 `DELETE /access-tokens` with the token in `Authorization: Bearer …` ends it. The answer is `204` also when it had ended or never existed, so the request can be repeated.
+
+## What can be written
+
+**Nothing, unless a rule says so.** Two things say it: the word `write` for a field, and `may` for what can be done with the objects.
+
+```json
+{
+  "description": "Changes the drafts of one unit.",
+  "parameters": ["unit"],
+  "types": {
+    "contract": {
+      "filter": "unit == given.unit",
+      "classifications": {"internal": "write"},
+      "fields": {"number": "show"},
+      "may": {
+        "change": {"filter": "status == 'draft'"},
+        "delete": {"filter": "status == 'draft'"}
+      }
+    }
+  }
+}
+```
+
+- **`may`** has `create`, `change` and `delete`. One that is missing is not allowed. `{}` allows it for every object the `filter` of the type lets through, and a `filter` of its own for fewer of them.
+- **`write` also shows the field**, so nobody changes what they do not see. Of a field in a structure or a list, the stricter of the two holds here too.
+- **What cannot be done is refused when the profile is saved**:
+  - `write` without `create` or `change`;
+  - `create` without `write` for every field that has to have a value;
+  - `write` for a part of a structure without `write` for every part that has to have a value;
+  - `write` for a list of structures without `write` for everything in it. Its entries are written together, and have no name by which the store could keep a part of one.
+- **A change of the type can bring that about later.** Then reading goes on, and what cannot be done is not allowed any more. The [answer to the change](#when-a-type-changes) names the profile in `no_longer_writes`.
+- **`GET /types/{name}` says what the token may do**: `"may": ["change", "delete"]` beside the definition, and `"writable": true` at a field. What the filters are is not said.
 
 ## What a token opens
 
@@ -174,13 +207,13 @@ The object says beside its content which values are not the real ones, with a JS
 
 ```
 {"profiles": [
-  {"name": "reader", "findings": [{"pointer": "/types/contract/fields/note", "code": "profile.unknown_field", "message": "…"}], "shows_more": []},
-  {"name": "clerk", "findings": [{"pointer": "/types/contract/filter", "code": "profile.other_field", "message": "…"}], "shows_more": []},
-  {"name": "unit_worker", "findings": [], "shows_more": [{"field": "phone", "from": "mask", "to": "show", "message": "It was masked except for the end of its text, and is shown now."}]}
+  {"name": "reader", "findings": [{"pointer": "/types/contract/fields/note", "code": "profile.unknown_field", "message": "…"}], "shows_more": [], "no_longer_writes": []},
+  {"name": "clerk", "findings": [{"pointer": "/types/contract/filter", "code": "profile.other_field", "message": "…"}], "shows_more": [], "no_longer_writes": []},
+  {"name": "unit_worker", "findings": [], "shows_more": [{"field": "phone", "from": "mask", "to": "show", "message": "It was masked except for the end of its text, and is shown now."}], "no_longer_writes": []}
 ]}
 ```
 
-- `findings` are the places in the profile that do not fit, and `shows_more` the fields it would show, or show more of, than before.
+- `findings` are the places in the profile that do not fit, and `shows_more` the fields it would show, or show more of, than before. One that becomes `write` is named there too. `no_longer_writes` says which part of `may` does not fit any more, while reading goes on.
   A mask leaves another part of a field of another kind: a date that becomes a text goes from `mask` to `mask`, and the `message` says that the end of the text is seen instead of the year.
 - **What was written before a change is shown by the stricter rule of then and now.** A field of an older revision, its name in the audit and its file are shown only as far as its classification then and that of the field it has become allow, through every
   migration. A rule for a field counts for its former names too.

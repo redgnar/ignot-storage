@@ -57,6 +57,10 @@ final class AccessDocumentsTest extends TestCase
         $whole = '{"description":"Żółć / ok.","types":{"contract":{"filter":"unit == given.unit","classifications":{"internal":"show","pii":"mask"},"fields":{"name":"hide","place.city":"show"}},"unit":{}},"parameters":["unit"]}';
 
         yield 'everything' => [$whole, $whole];
+        $writes = '{"description":"Writes.","types":{"contract":{"filter":"unit == given.unit","classifications":{"internal":"write"},"may":{"create":{"filter":"status == \'draft\'"},"change":{}}}}}';
+        yield 'what may be written' => [$writes, $writes];
+        yield 'what may be deleted' => ['{"description":"Deletes.","types":{"unit":{"may":{"delete":{}}}}}', '{"description":"Deletes.","types":{"unit":{"may":{"delete":{}}}}}'];
+        yield 'nothing may be written' => ['{"description":"Reads.","types":{"unit":{"may":{}}}}', '{"description":"Reads.","types":{"unit":{}}}'];
         yield 'the same rule for two types' => ['{"description":"Two.","types":{"contract":{"fields":{"name":"hide"}},"unit":{"fields":{"name":"hide"}}}}', '{"description":"Two.","types":{"contract":{"fields":{"name":"hide"}},"unit":{"fields":{"name":"hide"}}}}'];
         yield 'members that say nothing' => [
             '{"parameters": [], "types": {"unit": {"classifications": {}, "fields": {}}}, "description": "Units."}',

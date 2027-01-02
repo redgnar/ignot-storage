@@ -27,13 +27,14 @@ final class DocumentedAccessTest extends AccessTestCase
     public function testTheDocumentedProfileAndTokensAreAccepted(): void
     {
         // GIVEN
-        [$profile, $token, $forAFile] = self::examples();
+        [$profile, $writing, $token, $forAFile] = self::examples();
 
         // WHEN
         $new = $this->save('unit_worker', $profile);
 
         // THEN
         self::assertTrue($new->isNew);
+        self::assertTrue($this->save('unit_writer', $writing)->isNew);
         self::assertSame('2026-12-31 12:15:00', $this->issue($token)->endsAt->format('Y-m-d H:i:s'));
         self::assertSame('2026-12-31 12:01:00', $this->issue($forAFile)->endsAt->format('Y-m-d H:i:s'));
     }
@@ -61,7 +62,7 @@ final class DocumentedAccessTest extends AccessTestCase
     /** @return list<string> */
     private static function examples(): array
     {
-        self::assertSame(3, preg_match_all('/```json\n(.+?)```/s', self::read('docs/access.md'), $examples));
+        self::assertSame(4, preg_match_all('/```json\n(.+?)```/s', self::read('docs/access.md'), $examples));
 
         return $examples[1];
     }

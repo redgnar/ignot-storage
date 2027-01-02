@@ -191,3 +191,9 @@ POST /profiles/unit_staff/explain
 - **The revision of profiles and the expected versions came with [plan 15](15-definitions-from-a-directory.md)**, which needed them first. They are as this plan has them. The author was left, and is built here.
 - **When it was changed is kept too**, because a name without a day helps nobody who looks for a reason.
 - **A migration keeps whoever started it**, and not the command that switches the type.
+
+### Block 3
+
+- **The notation is the one of this plan.** That a profile writes less after a change of the type is named in a list of its own, `no_longer_writes`, because `findings` already means that nothing is opened any more.
+- **A token has to have an author to write with.** `Reader` has `writesAs`, and without it nothing is writable, whatever the profile says. So another way to make a reader begins without rights to write.
+- **A token is checked against the values of the filters in `may` too**, when it is issued. Where such a filter does not fit the type any more, tokens are still issued: they read.

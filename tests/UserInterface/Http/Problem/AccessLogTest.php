@@ -46,7 +46,7 @@ final class AccessLogTest extends ApiTestCase
         // THEN
         self::assertSame([401, 401, 401, 401, 401, 403, 403, 401, 401, 403], array_map(static fn(Response $response): int => $response->getStatusCode(), $refused));
         rewind($file);
-        $lines = array_map(static fn(string $line): string => (string) preg_replace('/^\S+ \[info\] /', '', $line), explode("\n", trim((string) stream_get_contents($file))));
+        $lines = array_map(static fn(string $line): string => (string) preg_replace('/^\S+ \[info\] /', '', $line), array_values(array_filter(explode("\n", trim((string) stream_get_contents($file))), static fn(string $line): bool => !str_contains($line, '] Definitions: '))));
         self::assertSame([
             'Access refused with 401: no token, or a malformed one. Profile: not known.',
             'Access refused with 401: no token, or a malformed one. Profile: not known.',

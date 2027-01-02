@@ -66,7 +66,7 @@ final class MigrateTypeTest extends ApiTestCase
         self::assertSame([['name' => 'clerk', 'findings' => [], 'shows_more' => [
             ['field' => 'published_on', 'from' => 'mask', 'to' => 'mask', 'message' => 'It was masked except for its year, and is masked except for the end of its text now.'],
             ['field' => 'pages', 'from' => 'mask', 'to' => 'mask', 'message' => 'It was masked as a whole, and is masked except for the end of its text now.'],
-        ]]], self::json($response)['profiles'] ?? $response->getContent());
+        ], 'no_longer_writes' => []]], self::json($response)['profiles'] ?? $response->getContent());
     }
 
     public function testWhatIsWrongWithAnObjectAsAWholeHasNoField(): void

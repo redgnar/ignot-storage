@@ -53,6 +53,7 @@ final class WhatAProfileShowsTest extends DefinitionTestCase
         $rule = static fn(array $classifications, array $fields = []): string => json_encode(['classifications' => (object) $classifications, 'fields' => (object) $fields], \JSON_THROW_ON_ERROR);
 
         yield 'everything' => [$rule($show), 'name seat!(note! colour) phones!(note! colour) tags'];
+        yield 'what can be written is seen' => [$rule(['plain' => 'write', 'whole' => 'write', 'part' => 'write', 'entry' => 'write', 'tag' => 'write']), 'name seat!(note! colour) phones!(note! colour) tags'];
         yield 'nothing' => ['{}', null];
         yield 'the last thing inside of the last' => [$rule([], ['seat' => 'show']), null];
         yield 'a plain classification is hidden' => [$rule(['plain' => 'hide'] + $show), 'seat!(note!) phones!(note!) tags'];

@@ -54,11 +54,14 @@ final class WhoChangedTest extends ApiTestCase
             ['POST', '/types/unit/migrations', $migration, 202, 'migration started, unit'],
         ];
 
+        $address = '';
+
         foreach ($requests as [$method, $path, $body, $status, $line]) {
             // WHEN
             $answer = $this->send($method, $path, $body, caller: $sent, headers: ['Application-Key' => 'right']);
 
             // THEN
+            $address = (string) $answer->headers->get('Location');
             self::assertSame($status, $answer->getStatusCode(), $line . $answer->getContent());
             self::assertStringEndsWith(\sprintf("[info] Definitions: %s. By: %s.\n", $line, $kept), $logged = $this->logged());
             self::assertSame(1, substr_count($logged, 'Definitions: '));
@@ -79,7 +82,6 @@ final class WhoChangedTest extends ApiTestCase
         }
 
         // WHEN
-        $address = (string) $answer->headers->get('Location');
         $this->send('DELETE', $address, caller: $sent, headers: ['Application-Key' => 'right']);
         $this->send('DELETE', $address, caller: $sent, headers: ['Application-Key' => 'right']);
 

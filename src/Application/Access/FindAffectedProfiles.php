@@ -8,6 +8,7 @@ use App\Domain\Access\Profile;
 use App\Domain\Access\ProfileRepository;
 use App\Domain\Access\TypeRule;
 use App\Domain\Access\WidenedFields;
+use App\Domain\Access\WriteAction;
 use App\Domain\Types\Change\FieldBeginnings;
 use App\Domain\Types\Change\FieldSuccession;
 use App\Domain\Types\Field\Fields;
@@ -39,9 +40,9 @@ final readonly class FindAffectedProfiles
                 continue;
             }
 
-            $one = self::affected($profile, $rule, $former->fields, $new->fields, $became, $beginnings);
+            $one = self::affected($profile, $rule, $former->fields, $new->fields, $became, $before, $beginnings);
 
-            if (!$one->findings->isEmpty() || \count($one->shown) > 0) {
+            if ($one->isAffected()) {
                 $affected[] = $one;
             }
         }
@@ -49,11 +50,23 @@ final readonly class FindAffectedProfiles
         return new AffectedProfiles(...$affected);
     }
 
-    private static function affected(Profile $profile, TypeRule $rule, Fields $former, Fields $new, FieldSuccession $became, FieldBeginnings $beginnings): AffectedProfile
+    private static function affected(Profile $profile, TypeRule $rule, Fields $former, Fields $new, FieldSuccession $became, FieldBeginnings $before, FieldBeginnings $beginnings): AffectedProfile
     {
         $findings = self::findings($rule, $former, $new, $beginnings);
 
-        return new AffectedProfile($profile->name, $findings, $findings->isEmpty() ? $rule->widenedBy($former, $became, $new) : new WidenedFields());
+        if (!$findings->isEmpty()) {
+            return new AffectedProfile($profile->name, $findings, new WidenedFields(), ErrorReport::of());
+        }
+
+        $unwritable = [];
+
+        foreach (WriteAction::cases() as $action) {
+            if (WriteFit::findings($rule, $former, $before, $action)->isEmpty()) {
+                array_push($unwritable, ...WriteFit::findings($rule, $new, $beginnings, $action)->errors);
+            }
+        }
+
+        return new AffectedProfile($profile->name, $findings, $rule->widenedBy($former, $became, $new), ErrorReport::of(...$unwritable));
     }
 
     private static function findings(TypeRule $rule, Fields $former, Fields $new, FieldBeginnings $beginnings): ErrorReport

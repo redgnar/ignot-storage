@@ -35,7 +35,7 @@ final readonly class FindReader
         };
 
         return $reason === null
-            ? new Reader($grant->profile, $access->profile->types, $grant->values, $grant->only)
+            ? new Reader($grant->profile, $access->profile->types, $grant->values, $grant->only, $grant->actor)
             : throw new AccessTokenRefused($reason, $grant->profile);
     }
 }

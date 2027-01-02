@@ -48,6 +48,61 @@ final class SaveProfileTest extends AccessTestCase
         $this->save('worker', $two, new ExpectedRevision(2));
     }
 
+    #[DataProvider('writingRules')]
+    public function testWhatCannotBeWrittenIsNotPromised(string $rule, string ...$expected): void
+    {
+        // GIVEN
+        $inside = static fn(string $name, bool $required = false): string => \sprintf('{"name": "%s", "kind": "text", "max_length": 9, "filterable": true, "classification": "public", "description": "A.", "required": %s}', $name, json_encode($required));
+        $this->define(\sprintf('{"name": "sale", "description": "A sale.", "fields": [%s, %s, {"name": "place", "kind": "structure", "classification": "public", "description": "A.", "fields": [%s, %s]}, {"name": "rows", "kind": "list", "classification": "public", "description": "A.", "of": {"kind": "structure", "fields": [%s, %s]}}]}', $inside('number', true), $inside('note'), $inside('city', true), $inside('street'), $inside('colour'), $inside('size')));
+        $save = fn(): SavedProfile => $this->save('worker', \sprintf('{"description": "A.", "types": {"sale": %s}}', $rule));
+
+        // THEN
+        if ($expected === []) {
+            self::assertTrue($save()->isNew);
+        } else {
+            self::assertRefused(array_values($expected), $save);
+        }
+    }
+
+    /** @return iterable<string, list<string>> */
+    public static function writingRules(): iterable
+    {
+        $at = '/types/sale/may/';
+
+        yield 'everything' => ['{"classifications": {"public": "write"}, "may": {"create": {}, "change": {"filter": "note == \'a\'"}, "delete": {}}}'];
+        yield 'only deleting' => ['{"classifications": {"public": "show"}, "may": {"delete": {"filter": "note == \'a\'"}}}'];
+        yield 'nothing says what may be done' => ['{"classifications": {"public": "write"}, "fields": {"note": "write", "number": "show"}, "may": {"delete": {}}}', '/types/sale/classifications/public profile.write_without_may "write"', '/types/sale/fields/note profile.write_without_may "write"'];
+        yield 'a new object without what it needs' => ['{"classifications": {"public": "write"}, "fields": {"number": "show"}, "may": {"create": {}, "change": {}}}', $at . 'create profile.required_not_writable "number"'];
+        yield 'an object that is there has it' => ['{"classifications": {"public": "write"}, "fields": {"number": "hide"}, "may": {"change": {}}}'];
+        yield 'a structure without what it needs' => ['{"classifications": {"public": "write"}, "fields": {"place.city": "mask"}, "may": {"change": {}, "create": {}}}', $at . 'create profile.required_not_writable "place.city"', $at . 'change profile.required_not_writable "place.city"'];
+        yield 'a structure in which nothing is written' => ['{"classifications": {"public": "write"}, "fields": {"place.city": "show", "place.street": "show"}, "may": {"change": {}}}'];
+        yield 'a structure that is only seen' => ['{"classifications": {"public": "write"}, "fields": {"place": "show"}, "may": {"change": {}}}'];
+        yield 'a structure of which a part that can be empty is hidden' => ['{"classifications": {"public": "write"}, "fields": {"place.street": "hide"}, "may": {"change": {}}}'];
+        yield 'a list with a hidden part' => ['{"classifications": {"public": "write"}, "fields": {"rows.size": "hide"}, "may": {"change": {}}}', $at . 'change profile.part_not_writable "rows.size"'];
+        yield 'a list that is only seen' => ['{"classifications": {"public": "write"}, "fields": {"rows": "show", "rows.size": "hide"}, "may": {"change": {}}}'];
+        yield 'filters with mistakes' => ['{"classifications": {"public": "write"}, "may": {"create": {"filter": "total == 1"}, "delete": {"filter": "note == given.note"}}}', $at . 'create/filter query.unknown_field "total == 1"', $at . 'delete/filter profile.unknown_parameter "note"'];
+    }
+
+    public function testAParameterCanBeUsedByAWriteAlone(): void
+    {
+        self::assertTrue($this->save('worker', '{"description": "A.", "parameters": ["n"], "types": {"contract": {"classifications": {"public": "write"}, "may": {"change": {"filter": "number == given.n"}}}}}')->isNew);
+    }
+
+    public function testAnotherRightToWriteIsAnotherProfile(): void
+    {
+        // GIVEN
+        $profile = static fn(string $may): string => \sprintf('{"description": "A.", "types": {"contract": {"classifications": {"public": "write"}, "may": %s}}}', $may);
+        $revisions = [];
+
+        // WHEN
+        foreach (['{"change": {}}', '{"change": {}}', '{"change": {"filter": "number == 1"}}', '{"change": {"filter": "number == 2"}}', '{"change": {"filter": "number == 2"}, "delete": {}}'] as $may) {
+            $revisions[] = $this->save('worker', $profile($may))->revision->value;
+        }
+
+        // THEN
+        self::assertSame([1, 1, 2, 3, 4], $revisions);
+    }
+
     public function testEveryNotationOfAFieldIsAccepted(): void
     {
         self::assertTrue($this->save('worker', '{"description": "A.", "types": {"contract": {"classifications": {"not_there_yet": "show", "public": "mask"}, "fields": {"unit": "show", "place.city": "mask", "place.plan": "hide", "clauses": "show", "clauses.level": "show", "tags": "show"}}}}')->isNew);

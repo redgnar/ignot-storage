@@ -43,7 +43,7 @@ final readonly class PastRule
             $former = $then->at(new FieldPath($path));
 
             return match ($former === null ? $now : $now->orStricter($this->rule->visibilityOf($path, $former->field))) {
-                Visibility::Show => $part,
+                Visibility::Write, Visibility::Show => $part,
                 Visibility::Mask => new MaskedField($part),
                 Visibility::Hide => null,
             };
@@ -74,7 +74,7 @@ final readonly class PastRule
             // What a rule says of a field by its name, it says of the field under its former name too.
             $before = $this->rule->fields->of($present->path)->visibility ?? $this->rule->classifications->of($field->classification)->visibility ?? Visibility::Hide;
 
-            return self::left($part, $this->rule->visibilityAt($present), $before->orStricter($this->rule->fields->of($path)->visibility ?? $before), $whole === Visibility::Show ? $present->field : null);
+            return self::left($part, $this->rule->visibilityAt($present), $before->orStricter($this->rule->fields->of($path)->visibility ?? $before), $whole->showsAll() ? $present->field : null);
         })->of($then);
     }
 
@@ -87,7 +87,7 @@ final readonly class PastRule
 
         return match (true) {
             $seen === Visibility::Hide => null,
-            $seen === Visibility::Show => $part,
+            $seen->showsAll() => $part,
             // Two kinds of field show other parts of the same value, and together they would show both.
             $now === Visibility::Mask && ($present === null || new MaskedField($present)->shows() !== new MaskedField($part)->shows()) => new MaskedField($part, MaskedPart::Nothing),
             default => new MaskedField($part),
