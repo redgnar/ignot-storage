@@ -435,5 +435,7 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
 `make test-scale DB=postgresql` fills a type with a million objects and another one with a million changes, prints the plan and
 the time of several pages, and fails when one of them does not use an index. It also migrates a million objects, and prints how long others wait beside it. It takes minutes, so it is run by hand.
 
+`make image-check` builds the image for production and uses it as a stranger would: with an empty database, both doors, an object with a file, every command, and nothing but `/files` and `/tmp` that can be written. It takes about a minute, and less when the image is built already.
+
 `make test-memory` sends 20 000 requests of many kinds to one worker, with ever new shapes of lists and names of types that do not exist, and fails when the worker, or the process that measures migrations and files,
 needs over 4 MB more after them than after the first 2 500. It takes minutes too. Run it after a change to what stays in memory between requests.
