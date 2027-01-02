@@ -20,6 +20,9 @@ interface ProfileRepository
     public function replaced(ProfileName $name): ?ReplacedProfile;
 
     /** Replaces the one of the same name. */
+    /** One whose name nobody has. When somebody was faster, the work of the transaction begins again. */
+    public function add(Profile $profile): void;
+
     public function save(Profile $profile): void;
 
     /**

@@ -41,7 +41,8 @@ final readonly class StoredAccess
     public function token(string $profile, array $types, array $values = [], string $end = '+1 hour'): string
     {
         $document = new AccessDocuments()->profile(json_encode(['description' => 'Reads.', 'parameters' => array_keys($values), 'types' => array_map(static fn(mixed $rule): object => (object) $rule, $types)], \JSON_THROW_ON_ERROR));
-        $this->profiles->save($document->named(new ProfileName($profile), $this->checkProfile->versions($document)));
+        $named = $document->named(new ProfileName($profile), $this->checkProfile->versions($document));
+        $this->profiles->find($named->name) === null ? $this->profiles->add($named) : $this->profiles->save($named);
         $text = AccessTokenText::random();
         $given = new GivenValues(...array_map(static fn(string $name, string|int $value): GivenValue => new GivenValue(new ParameterName($name), $value), array_keys($values), $values));
         $this->tokens->add(new AccessToken($text->hash(), new AccessGrant(new ProfileName($profile), $given, new CallerIdentity('u-17')), new \DateTimeImmutable($end)));

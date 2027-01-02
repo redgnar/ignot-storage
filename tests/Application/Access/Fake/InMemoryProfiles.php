@@ -46,6 +46,11 @@ final class InMemoryProfiles implements ProfileCatalogue, ProfileRepository
         return $profile === null ? null : new ReplacedProfile($profile->revision, $profile);
     }
 
+    public function add(Profile $profile): void
+    {
+        $this->profiles[$profile->name->value] = $profile;
+    }
+
     public function save(Profile $profile): void
     {
         $this->profiles[$profile->name->value] = $profile;

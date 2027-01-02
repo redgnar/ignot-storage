@@ -81,28 +81,32 @@ final readonly class DbalProfileRepository implements ProfileRepository
         }
     }
 
+    public function add(Profile $profile): void
+    {
+        $this->connection->insert('profiles', ['name' => $profile->name->value] + $this->row($profile));
+    }
+
     public function save(Profile $profile): void
     {
-        $name = ['name' => $profile->name->value];
-        $checked = [];
-
-        foreach ($profile->types as $rule) {
-            $checked[$rule->type->value] = $rule->checked->value;
-        }
-
-        $row = ['description' => $profile->description->value, 'document' => $this->documents->write($profile), 'checked' => json_encode($checked, \JSON_THROW_ON_ERROR), 'revision' => $profile->revision->value];
-
-        if ($this->connection->fetchOne('SELECT 1 FROM profiles WHERE name = ?', [$profile->name->value]) === false) {
-            $this->connection->insert('profiles', $name + $row);
-        } else {
-            $this->connection->update('profiles', $row, $name);
-        }
+        $this->connection->update('profiles', $this->row($profile), ['name' => $profile->name->value]);
     }
 
     public function remove(ProfileName $name): bool
     {
         // The foreign key of the tokens takes them with it.
         return $this->connection->delete('profiles', ['name' => $name->value]) > 0;
+    }
+
+    /** @return array<string, string|int> */
+    private function row(Profile $profile): array
+    {
+        $checked = [];
+
+        foreach ($profile->types as $rule) {
+            $checked[$rule->type->value] = $rule->checked->value;
+        }
+
+        return ['description' => $profile->description->value, 'document' => $this->documents->write($profile), 'checked' => json_encode($checked, \JSON_THROW_ON_ERROR), 'revision' => $profile->revision->value];
     }
 
     private function read(ProfileName $name, string $lock): ?Profile

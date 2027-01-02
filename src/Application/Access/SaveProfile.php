@@ -44,7 +44,7 @@ final readonly class SaveProfile
             }
 
             $expected?->check($replaced?->revision);
-            $this->profiles->save($profile);
+            $replaced === null ? $this->profiles->add($profile) : $this->profiles->save($profile);
 
             return new SavedProfile($replaced === null, $profile->revision);
         });

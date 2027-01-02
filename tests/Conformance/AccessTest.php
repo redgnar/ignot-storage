@@ -45,7 +45,7 @@ final class AccessTest extends ConformanceTestCase
         $second = new AccessDocuments()->profile('{"description": "B.", "types": {"unit": {}}}')->named(new ProfileName('worker'), revision: new RevisionNumber(2));
 
         // WHEN
-        $profiles->save($first);
+        $profiles->add($first);
         $found = $profiles->find($first->name);
         $profiles->save($second);
 
@@ -79,7 +79,7 @@ final class AccessTest extends ConformanceTestCase
     {
         // GIVEN
         foreach (['orders', 'a_b', 'order_line', 'a1'] as $name) {
-            self::profiles($this->connection)->save(self::profile($name, \sprintf('{"description": "About %s.", "types": {"unit": {}}}', $name)));
+            self::profiles($this->connection)->add(self::profile($name, \sprintf('{"description": "About %s.", "types": {"unit": {}}}', $name)));
         }
 
         // WHEN
@@ -106,7 +106,7 @@ final class AccessTest extends ConformanceTestCase
     public function testATokenIsReadAsItWasIssued(): void
     {
         // GIVEN
-        self::profiles($this->connection)->save(self::profile('worker'));
+        self::profiles($this->connection)->add(self::profile('worker'));
         $tokens = new DbalAccessTokenRepository($this->connection);
         $access = new DbalAccessReader($this->connection, new AccessDocuments());
         $values = new GivenValues(...array_map(
@@ -132,7 +132,7 @@ final class AccessTest extends ConformanceTestCase
     public function testATokenAndItsProfileTakeOneQuery(): void
     {
         // GIVEN
-        self::profiles($this->connection)->save(self::profile('worker'));
+        self::profiles($this->connection)->add(self::profile('worker'));
         new DbalAccessTokenRepository($this->connection)->add(self::token('a', 'worker', '2026-12-31 13:00:00 UTC'));
         $connection = DriverManager::getConnection(['wrapperClass' => InterruptedConnection::class] + $this->connection->getParams());
 
@@ -154,7 +154,7 @@ final class AccessTest extends ConformanceTestCase
     {
         // GIVEN
         self::assertIsArray($columns);
-        self::profiles($this->connection)->save(self::profile('worker'));
+        self::profiles($this->connection)->add(self::profile('worker'));
         new DbalAccessTokenRepository($this->connection)->add(self::token('a', 'worker', '2026-12-31 13:00:00 UTC'));
         $table = $where === 'tokens' ? 'access_tokens' : 'profiles';
 
@@ -172,8 +172,8 @@ final class AccessTest extends ConformanceTestCase
     public function testTokensGoOneByOneByTheirEndOrWithTheirProfile(): void
     {
         // GIVEN
-        self::profiles($this->connection)->save(self::profile('worker'));
-        self::profiles($this->connection)->save(self::profile('auditor'));
+        self::profiles($this->connection)->add(self::profile('worker'));
+        self::profiles($this->connection)->add(self::profile('auditor'));
         $tokens = new DbalAccessTokenRepository($this->connection);
 
         foreach ([['1', 'worker', '12:00:00'], ['2', 'worker', '12:00:01'], ['3', 'worker', '13:00:00'], ['4', 'auditor', '13:00:00'], ['5', 'auditor', '13:00:00']] as [$digit, $profile, $end]) {
@@ -205,7 +205,7 @@ final class AccessTest extends ConformanceTestCase
     {
         // GIVEN
         $worker = new ProfileName('worker');
-        self::profiles($this->connection)->save(self::profile('worker'));
+        self::profiles($this->connection)->add(self::profile('worker'));
         $other = DriverManager::getConnection($this->connection->getParams());
 
         if ($other->getDatabasePlatform() instanceof SQLitePlatform) {
@@ -243,7 +243,7 @@ final class AccessTest extends ConformanceTestCase
     {
         // GIVEN
         $worker = new ProfileName('worker');
-        self::profiles($this->connection)->save(self::profile('worker'));
+        self::profiles($this->connection)->add(self::profile('worker'));
         $other = DriverManager::getConnection($this->connection->getParams());
 
         // WHEN
