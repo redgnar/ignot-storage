@@ -8,6 +8,7 @@ use App\Domain\Types\TypeName;
 use App\Tests\EveryRoute;
 use App\Tests\StoredAccess;
 use App\UserInterface\Http\Door\Door;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Route;
@@ -58,16 +59,19 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
         }
     }
 
-    public function testNothingTellsWhetherSomethingIsHidden(): void
+    /** @param bool $everyType whether the profile has a rule for every type, which then are all there */
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testNothingTellsWhetherSomethingIsHidden(bool $everyType): void
     {
         // GIVEN
-        $this->plant(true);
-        $with = $this->answers();
+        $this->plant(true, !$everyType);
+        $with = $this->answers($everyType);
         $this->forget();
         $this->plant(false);
 
         // WHEN
-        $without = $this->answers();
+        $without = $this->answers($everyType);
 
         // THEN
         self::assertSame(array_keys($without), array_keys($with));
@@ -127,8 +131,11 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
         self::assertSame([404, 404, 403, 404], array_column(array_map($answer, ['/files/note/' . EveryRoute::SECRET_FILE, '/files/note/' . EveryRoute::FILE_OF_HIDDEN, '/objects/note/' . self::id(1), '/profiles']), 'status'));
     }
 
-    /** @param bool $hidden whether there is anything the profile does not show */
-    private function plant(bool $hidden): void
+    /**
+     * @param bool $hidden whether there is anything the profile does not show
+     * @param bool $types whether a type is among it
+     */
+    private function plant(bool $hidden, bool $types = true): void
     {
         $text = ['kind' => 'text', 'max_length' => 20, 'filterable' => true];
         $toUnit = ['kind' => 'reference', 'to' => 'unit', 'filterable' => true];
@@ -165,6 +172,9 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
             $this->store('note', 3, ['number' => 0, 'unit' => self::id(1), 'scan' => EveryRoute::FILE_OF_HIDDEN]);
             $this->store('note', 4, ['number' => 5, 'unit' => self::id(1)]);
             $this->delete($this->connection, 'note', 4);
+        }
+
+        if ($hidden && $types) {
             $this->define('ghost', [self::field('number', ['kind' => 'integer'], 'public'), self::field('unit', $toUnit + ['on_delete' => 'refuse'], 'public'), self::field('note', ['kind' => 'reference', 'to' => 'note'], 'public')], versioned: true, audited: true);
             $this->store('ghost', 1, ['number' => 1, 'unit' => self::id(1), 'note' => self::id(1)]);
         }
@@ -194,9 +204,9 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
     }
 
     /** @return array<string, array{status: int, headers: array<mixed>, body: string}> by the door, the method and the address */
-    private function answers(): array
+    private function answers(bool $everyType): array
     {
-        $token = $this->token();
+        $token = $this->token($everyType);
         $answers = [];
 
         foreach (Door::cases() as $door) {
@@ -217,11 +227,11 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
     }
 
     /** @return string of a profile for which the planted things are hidden */
-    private function token(): string
+    private function token(bool $everyType = false): string
     {
         $rule = ['classifications' => ['public' => 'show', 'pii' => 'mask']];
 
-        return StoredAccess::in(self::getContainer())->token('reader', ['unit' => $rule, 'note' => $rule + ['filter' => 'number > 0'], 'leaflet' => $rule]);
+        return StoredAccess::in(self::getContainer())->token('reader', ['note' => $rule + ['filter' => 'number > 0']] + ($everyType ? ['*' => $rule] : ['unit' => $rule, 'leaflet' => $rule]));
     }
 
     private static function at(Door $door): void

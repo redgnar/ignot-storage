@@ -134,7 +134,7 @@ final readonly class VisibleTypes
      * @throws TypeNotReadable
      * @throws AccessTokenRefused
      */
-    private function visible(Reader $reader, TypeRule $rule, Type $type, TypeNames $known): VisibleType
+    private function visible(Reader $reader, TypeRule $rule, Type $type, ?TypeNames $known): VisibleType
     {
         if (!RuleFit::findings($rule, $type->definition->fields, $type->beginnings)->isEmpty()) {
             throw TypeNotReadable::named($rule->type, $reader->profile);

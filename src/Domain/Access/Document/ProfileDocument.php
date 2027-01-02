@@ -6,11 +6,13 @@ namespace App\Domain\Access\Document;
 
 use App\Domain\Access\CheckedVersions;
 use App\Domain\Access\ClassificationRule;
+use App\Domain\Access\ClassificationRules;
 use App\Domain\Access\FieldRule;
 use App\Domain\Access\ParameterNames;
 use App\Domain\Access\Profile;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\TypeRules;
+use App\Domain\Access\Visibility;
 use App\Domain\Types\Description;
 use Ingot\Attribute\Constraints;
 
@@ -32,12 +34,12 @@ final readonly class ProfileDocument
 
     public static function of(Profile $profile): self
     {
-        $types = [];
+        $types = $profile->types->others === null ? [] : [TypeRules::EVERY_TYPE => new TypeRuleDocument(classifications: self::classifications($profile->types->others))];
 
         foreach ($profile->types as $rule) {
             $types[$rule->type->value] = new TypeRuleDocument(
                 $rule->filter,
-                array_column(array_map(static fn(ClassificationRule $one): array => [$one->classification->value, $one->visibility], iterator_to_array($rule->classifications)), 1, 0),
+                self::classifications($rule->classifications),
                 array_column(array_map(static fn(FieldRule $one): array => [$one->field->value, $one->visibility], iterator_to_array($rule->fields)), 1, 0),
             );
         }
@@ -45,15 +47,26 @@ final readonly class ProfileDocument
         return new self($profile->description, $types, [...$profile->parameters]);
     }
 
+    /** @return array<string, Visibility> */
+    private static function classifications(ClassificationRules $rules): array
+    {
+        return array_column(array_map(static fn(ClassificationRule $one): array => [$one->classification->value, $one->visibility], iterator_to_array($rules)), 1, 0);
+    }
+
     /** Refuses the first thing wrong. */
     public function named(ProfileName $name, CheckedVersions $checked = new CheckedVersions()): Profile
     {
         $rules = [];
+        $others = null;
 
         foreach ($this->types as $type => $rule) {
-            $rules[] = $rule->of((string) $type, $checked);
+            if ($type === TypeRules::EVERY_TYPE) {
+                $others = $rule->everywhere();
+            } else {
+                $rules[] = $rule->of((string) $type, $checked);
+            }
         }
 
-        return new Profile($name, $this->description, new ParameterNames(...$this->parameters), new TypeRules(...$rules));
+        return new Profile($name, $this->description, new ParameterNames(...$this->parameters), new TypeRules($others, ...$rules));
     }
 }

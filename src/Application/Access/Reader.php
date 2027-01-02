@@ -35,11 +35,19 @@ final readonly class Reader
         return $this->rules->of($type);
     }
 
-    /** @throws TokenForOneFile */
-    public function types(): TypeNames
+    /**
+     * @return TypeNames|null null when every type exists for them
+     *
+     * @throws TokenForOneFile
+     */
+    public function types(): ?TypeNames
     {
-        return $this->only === null
+        if ($this->only !== null) {
+            throw new TokenForOneFile($this->profile);
+        }
+
+        return $this->rules->others === null
             ? new TypeNames(...array_map(static fn(TypeRule $rule): TypeName => $rule->type, iterator_to_array($this->rules, false)))
-            : throw new TokenForOneFile($this->profile);
+            : null;
     }
 }

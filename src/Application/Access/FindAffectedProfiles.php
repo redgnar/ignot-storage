@@ -7,6 +7,7 @@ namespace App\Application\Access;
 use App\Domain\Access\Profile;
 use App\Domain\Access\ProfileRepository;
 use App\Domain\Access\TypeRule;
+use App\Domain\Access\TypeRules;
 use App\Domain\Access\WidenedFields;
 use App\Domain\Types\Change\FieldBeginnings;
 use App\Domain\Types\Change\FieldSuccession;
@@ -43,17 +44,18 @@ final readonly class FindAffectedProfiles
 
     private static function affected(Profile $profile, TypeRule $rule, Fields $former, Fields $new, FieldSuccession $became, FieldBeginnings $beginnings): AffectedProfile
     {
-        $findings = self::findings($rule, $former, $new, $beginnings);
+        $findings = self::findings($rule, $profile->types->named($rule->type) === null ? TypeRules::EVERY_TYPE : $rule->type->value, $former, $new, $beginnings);
 
         return new AffectedProfile($profile->name, $findings, $findings->isEmpty() ? $rule->widenedBy($former, $became, $new) : new WidenedFields());
     }
 
-    private static function findings(TypeRule $rule, Fields $former, Fields $new, FieldBeginnings $beginnings): ErrorReport
+    /** @param string $at under which name the rule is in the profile */
+    private static function findings(TypeRule $rule, string $at, Fields $former, Fields $new, FieldBeginnings $beginnings): ErrorReport
     {
         $findings = RuleFit::findings($rule, $new, $beginnings);
 
         return $findings->isEmpty() && $rule->shown($new) === null && $rule->shown($former) !== null
-            ? ErrorReport::of(new MappingError(JsonPointer::fromSegments(['types', $rule->type->value]), 'profile.shows_nothing', 'The profile shows no field of the type any more.', $rule->type->value))
+            ? ErrorReport::of(new MappingError(JsonPointer::fromSegments(['types', $at]), 'profile.shows_nothing', 'The profile shows no field of the type any more.', $rule->type->value))
             : $findings;
     }
 }

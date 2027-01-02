@@ -21,4 +21,5 @@ The first release.
 - **[`/changes`](docs/reading-objects.md#what-changed-since) is at the public door too**, brings the objects along with `select`, and names every type with something new.
 - `GET /types/{name}/schema`: what an object looks like for who reads, as a [JSON Schema](docs/reading-objects.md#the-schema-of-a-type).
 - A field can say that it is [`deprecated`](docs/type-definition.md#every-field), and what to use instead.
+- **A profile can have [a rule for every type](docs/access.md#a-rule-for-every-type)**, those that are defined later included. What it opens is in the answer to saving it, and to defining a type.
 - A page on [installing, upgrading and bringing a copy back](docs/installing.md).

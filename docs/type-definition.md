@@ -4,6 +4,8 @@
 that failed on the way can simply be repeated. A different definition under the name of an existing type is refused with `409`:
 that is a [change](#changing-a-type), sent to `PUT /types/{name}`.
 
+`201` names the access `profiles` that see something of the new type at once, when there are any. They have [a rule for every type](access.md#a-rule-for-every-type).
+
 Before defining a type, look for one that exists: `GET /types?search=invoice customer` finds those
 whose name or description contains every word. It needs an [access token](access.md) and finds only the types its profile names, so a type
 no profile names yet is found by nobody.

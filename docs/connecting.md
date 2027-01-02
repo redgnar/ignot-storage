@@ -67,6 +67,8 @@ Content-Type: application/json
 }}
 ```
 
+Who keeps a copy of everything can have [a rule for every type](access.md#a-rule-for-every-type), and then finds new ones in `GET /changes`.
+
 **4. Ask for a token and read.** It is valid for 15 minutes, unless `valid_for` says otherwise.
 
 ```http

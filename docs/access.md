@@ -30,7 +30,7 @@ Profiles and tokens are set up at the management door only.
 ```
 
 - **What is not named is not there.** A type without a rule does not exist for the profile, and a field whose classification has no rule is hidden.
-- **`types`** has at least one type, and every one of them has to be defined already.
+- **`types`** has at least one type, and every one of them has to be defined already. `*` stands for [all others](#a-rule-for-every-type).
 - **`filter`** is a [filter as in a list](reading-objects.md#filters), over the fields of this type alone and not of one it points at. Without one, the rule is about every object of the type.
 - **Objects that are their own condition are named by their id**: `id == given.unit` at the type `unit`. The value of the token has to be the bare id then.
 - **`parameters`** are the values a profile leaves open. A filter writes them as `given.unit`, only in the place of a value: compared with a field or the `id`, or in the list after
@@ -56,6 +56,27 @@ A structure or a list of which every field is hidden is hidden too.
 - `GET /profiles/{name}` answers with the document as it can be sent back. What says nothing, such as an empty list of parameters, is left out.
 - `GET /profiles` lists names and descriptions, with `limit` and `cursor` as in every list.
 - **`DELETE /profiles/{name}` ends every token of the profile.**
+
+### A rule for every type
+
+**Whoever reads with the rule `*` learns the name and the description of every type**, in `GET /types`, and sees at once what is defined later:
+
+```
+{
+  "description": "Everything that is public, whatever is defined later.",
+  "parameters": ["unit"],
+  "types": {
+    "*": {"classifications": {"public": "show"}},
+    "contract": {"filter": "unit == given.unit", "classifications": {"public": "show", "internal": "show"}},
+    "payroll": {}
+  }
+}
+```
+
+- **It has `classifications` only.** A filter and `fields` name fields, and no field is in every type.
+- **A type that is named has its own rule alone**, and nothing of `*` is added to it. So nobody reads `payroll` with this profile, and its name and description are still there.
+- **A classification chosen without care opens a new type to everybody with such a profile.** So the answer to `POST /types` names the `profiles` that see something of the type, as the answer to [a change](#when-a-type-changes) does.
+- **Saving such a profile answers with the types it `opens` now**, those of which something is seen: `{"name": "everybody", "opens": ["contract", "unit"]}`, with `201`, or `200` when it existed. Look through them.
 
 ## Access tokens
 

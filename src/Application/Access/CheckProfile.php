@@ -12,6 +12,7 @@ use App\Domain\Access\CheckedVersions;
 use App\Domain\Access\Document\ProfileDocument;
 use App\Domain\Access\Document\TypeRuleDocument;
 use App\Domain\Access\ParameterName;
+use App\Domain\Access\TypeRules;
 use App\Domain\Access\Visibility;
 use App\Domain\Types\Exception\NameNotValid;
 use App\Domain\Types\Field\Fields;
@@ -34,6 +35,12 @@ final readonly class CheckProfile
         $everyFilterIsRead = true;
 
         foreach ($profile->types as $name => $rule) {
+            if ($name === TypeRules::EVERY_TYPE) {
+                $everyFilterIsRead = $everyFilterIsRead && $rule->filter === null;
+
+                continue;
+            }
+
             $at = JsonPointer::fromSegments(['types', $name]);
             $fields = $this->type((string) $name)?->definition->fields;
 

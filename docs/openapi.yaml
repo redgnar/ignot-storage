@@ -58,9 +58,22 @@ paths:
                   - name
                 properties:
                   name: { type: string }
+                  opens: { description: 'Only with a rule for every type: those of which something is seen now.', type: array, items: { type: string } }
+                type: object
+        '200':
+          description: 'The profile existed, and is what was sent. It has a rule for every type, and "opens" names those of which something is seen now.'
+          content:
+            application/json:
+              schema:
+                required:
+                  - name
+                  - opens
+                properties:
+                  name: { type: string }
+                  opens: { type: array, items: { type: string } }
                 type: object
         '204':
-          description: 'The profile existed, and is what was sent.'
+          description: 'The profile existed, and is what was sent. It names each of its types.'
         '400':
           $ref: '#/components/responses/Problem'
         '413':
@@ -1525,7 +1538,7 @@ paths:
           application: []
     post:
       summary: 'Defines a type.'
-      description: 'The same definition can be sent again, and gets the same answer.'
+      description: 'The same definition can be sent again, and gets the same answer. "profiles" are the access profiles that see something of the type, and is missing when none does.'
       operationId: post_define_type
       requestBody:
         required: true
@@ -1548,6 +1561,7 @@ paths:
                   - name
                 properties:
                   name: { type: string }
+                  profiles: { $ref: '#/components/schemas/AffectedProfiles' }
                 type: object
         '400':
           $ref: '#/components/responses/Problem'

@@ -61,13 +61,14 @@ final readonly class TypeRule
     /**
      * What is seen after a change that was not seen before. Nothing was seen of a field that is new.
      *
+     * @param Fields|null $former null of a type that is new
      * @param FieldSuccession $became what the former fields have become
      */
-    public function widenedBy(Fields $former, FieldSuccession $became, Fields $new): WidenedFields
+    public function widenedBy(?Fields $former, FieldSuccession $became, Fields $new): WidenedFields
     {
         $before = $widened = [];
 
-        foreach (PlacedFields::of($former) as $placed) {
+        foreach ($former === null ? [] : PlacedFields::of($former) as $placed) {
             $before[$became->of($placed->path)->value ?? ''] = $this->seenOf($placed);
         }
 

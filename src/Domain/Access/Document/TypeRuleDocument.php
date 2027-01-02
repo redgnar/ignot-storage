@@ -11,6 +11,7 @@ use App\Domain\Access\FieldRule;
 use App\Domain\Access\FieldRules;
 use App\Domain\Access\RowFilter;
 use App\Domain\Access\TypeRule;
+use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\Classification;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\TypeName;
@@ -31,11 +32,7 @@ final readonly class TypeRuleDocument
 
     public function of(string $type, CheckedVersions $checked): TypeRule
     {
-        $classifications = $fields = [];
-
-        foreach ($this->classifications as $classification => $visibility) {
-            $classifications[] = new ClassificationRule(new Classification((string) $classification), $visibility);
-        }
+        $fields = [];
 
         foreach ($this->fields as $path => $visibility) {
             $fields[] = new FieldRule(new FieldPath((string) $path), $visibility);
@@ -43,6 +40,23 @@ final readonly class TypeRuleDocument
 
         $name = new TypeName($type);
 
-        return new TypeRule($name, $this->filter, new ClassificationRules(...$classifications), new FieldRules(...$fields), $checked->of($name));
+        return new TypeRule($name, $this->filter, $this->classifications(), new FieldRules(...$fields), $checked->of($name));
+    }
+
+    /** What it says of types that are not named. */
+    public function everywhere(): ClassificationRules
+    {
+        return $this->filter === null && $this->fields === [] ? $this->classifications() : throw new ValueNotValid('A rule for every type has classifications only.');
+    }
+
+    private function classifications(): ClassificationRules
+    {
+        $classifications = [];
+
+        foreach ($this->classifications as $classification => $visibility) {
+            $classifications[] = new ClassificationRule(new Classification((string) $classification), $visibility);
+        }
+
+        return new ClassificationRules(...$classifications);
     }
 }

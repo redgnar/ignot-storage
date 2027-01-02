@@ -31,7 +31,7 @@ final readonly class VisibleType
      *
      * @return self|null null when nothing of it is shown
      */
-    public static function by(TypeRule $rule, Type $type, ?ObjectFilter $rows, TypeNames $known): ?self
+    public static function by(TypeRule $rule, Type $type, ?ObjectFilter $rows, ?TypeNames $known): ?self
     {
         $shown = $rule->shown($type->definition->fields);
 

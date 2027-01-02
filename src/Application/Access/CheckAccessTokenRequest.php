@@ -7,6 +7,7 @@ namespace App\Application\Access;
 use App\Application\Objects\Exception\QueryNotValid;
 use App\Application\Objects\Filter\FilterParser;
 use App\Application\Objects\LocatedField;
+use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\GetType;
 use App\Domain\Access\Document\AccessTokenRequestDocument;
 use App\Domain\Access\FileScope;
@@ -106,13 +107,19 @@ final readonly class CheckAccessTokenRequest
 
         $rule = $profile->types->of($only->type);
 
-        if ($rule === null) {
+        try {
+            $type = $rule === null ? null : ($this->getType)($only->type);
+        } catch (TypeNotFound) {
+            $type = null;
+        }
+
+        if ($rule === null || $type === null) {
             yield new MappingError(JsonPointer::fromSegments(['only', 'type']), 'token.unknown_type', \sprintf('The profile has no type "%s".', $only->type->value), $only->type->value);
 
             return;
         }
 
-        $shown = $rule->shown(($this->getType)($only->type)->definition->fields);
+        $shown = $rule->shown($type->definition->fields);
         $field = $shown === null ? null : LocatedField::find($shown, $only->file->value);
 
         // The entries of a list hold a file each, and a hidden or masked field is refused in the same words as an unknown one.

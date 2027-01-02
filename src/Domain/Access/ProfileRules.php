@@ -16,7 +16,7 @@ final class ProfileRules
 {
     public static function check(ProfileDocument $profile): ErrorReport
     {
-        return ErrorReport::of(...self::parameters($profile), ...self::classifications($profile));
+        return ErrorReport::of(...self::parameters($profile), ...self::classifications($profile), ...self::everyType($profile));
     }
 
     /** @return \Generator<int, MappingError> */
@@ -30,6 +30,18 @@ final class ProfileRules
             }
 
             $seen[$parameter->value] ??= $index;
+        }
+    }
+
+    /** @return \Generator<int, MappingError> */
+    private static function everyType(ProfileDocument $profile): \Generator
+    {
+        $rule = $profile->types[TypeRules::EVERY_TYPE] ?? null;
+
+        foreach (['filter' => $rule?->filter?->expression, 'fields' => $rule === null || $rule->fields === [] ? null : $rule->fields] as $member => $input) {
+            if ($input !== null) {
+                yield new MappingError(JsonPointer::fromSegments(['types', TypeRules::EVERY_TYPE, $member]), 'profile.not_for_every_type', 'It names fields, and no field is in every type. The rule for every type has "classifications" only.', $input);
+            }
         }
     }
 
