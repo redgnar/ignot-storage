@@ -14,7 +14,10 @@ interface IssuerRepository
     /** Who has it already. */
     public function calledSo(IssuerIdentifier $identifier): ?IssuerName;
 
-    /** Replaces the one of the same name. */
+    /** One whose name nobody has. When somebody was faster, the work of the transaction begins again. */
+    public function add(Issuer $issuer): void;
+
+    /** Replaces the one of the same name, which replaced() has found. */
     public function save(Issuer $issuer): void;
 
     public function remove(IssuerName $name): void;

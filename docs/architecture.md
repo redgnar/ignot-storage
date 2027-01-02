@@ -352,8 +352,9 @@ The service is started twice, each time with a port of its own, and the setting 
 
 - **The library sees a token twice and the registration never**: `LcobucciSignedTokens` reads the text, and checks the signature with the key and the algorithm of the registration. What is in `iss` and `kid` is used before that, to find the key, and nothing else is.
 - **`CheckClaims` is the only place that decides what the claims stand for.** It allows the clocks 30 seconds in each direction.
+- **`LcobucciSignedTokens` looks at a key before the library does**, when it is registered and with every token: the library takes every curve of 256 bits, and keys for RSA with which everybody can sign.
 - **Nothing is kept between requests**, so a change of a registration counts with the next one.
-- **A read with a signed token takes 2.5 ms more**: 8.0 ms in the middle against 5.5 ms, for a list without objects, with PostgreSQL and a worker on a busy machine. Most of it is reading the registration (2 ms). The check of a signature takes 0.3 to 0.6 ms with either algorithm.
+- **A read with a signed token takes 2.5 ms more**: 8.0 ms in the middle against 5.5 ms, for a list without objects, with PostgreSQL and a worker on a busy machine. Most of it is reading the registration (2 ms). The check of a signature takes 0.3 to 0.6 ms with either algorithm, and looking at its key 0.1 ms.
 - **An unknown issuer, an unknown key and a wrong signature take the same time**: 4.7, 5.0 and 5.0 ms. Where there is nothing to read or to check, `DbalIssuerReader` reads a registration of nobody, and `LcobucciSignedTokens` checks with a key of nobody. An issuer with many keys and profiles takes longer than that one.
 
 ### Who reads

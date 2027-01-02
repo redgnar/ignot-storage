@@ -115,12 +115,15 @@ When it fails, the keys of before go on for a day, and `app:diagnose` says so.
 
 - **The author is in the table and in the log, and not in the document.** `GET /issuers/{name}` answers with what can be sent back, and with the revision in `Object-Revision`. So `Caller-Identity` has to be there for `PUT` and `DELETE`, other than for a profile.
 - **The expected revision works for `DELETE` too.** It has the names and answers that plan 15 gives a profile.
+- **The library takes more keys than it should**: any curve of 256 bits, and for RSA an exponent of 1, with which everybody can sign. With an Ed25519 key it ends in an error. So the key is looked at before the library sees it, when it is registered and with every token.
+- **Two who registered the same issuer at once could both hear `201`**, and the second key replaced the first. Creating and replacing are two methods now, so the second one begins again and hears `412`.
 - There is no list of issuers, because the blocks name none.
 - **What the plan left open**: 1 to 20 profiles; a fixed value is checked against the fields it is compared with when the registration is saved; a name of a claim, an audience and an `issuer` have at most 200 printable characters without spaces.
 - **A profile that is deleted stays in the registration.** A foreign key would have let whoever deletes a profile change what an issuer may do. Its tokens are refused, and open again when a profile of that name is saved.
 
 **The token**
 
+- **`issued_after` has to be 30 seconds ahead to end everything.** Set to now, as the table above has it, it leaves a token whose clock was ahead.
 - **The library reads the text and checks the signature, and nothing else.** Times and audience are checked by `CheckClaims`, with the rest: the constraint of the library that allows a token without `nbf` also allows one without `exp`, so it would have been two places.
 - **The library does not look at the key when the algorithm differs**, or when a signature of `ES256` has another length. So the time of an answer said whether a key exists. An unknown issuer took 2.9 ms, an unknown key 4.9 and a wrong signature 5.4.
   Now a registration and a key that are nobody's stand in, and it is 4.7, 5.0 and 5.0 ms.

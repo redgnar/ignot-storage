@@ -30,7 +30,7 @@ final readonly class CheckIssuer
 
         foreach ($issuer->keys as $index => $key) {
             if (!$this->tokens->canCheckWith($key)) {
-                $findings[] = new MappingError(JsonPointer::fromSegments(['keys', $index, 'public_key']), 'issuer.key_not_valid', \sprintf('It is not a public key for %s: an EC key of 256 bits for ES256, and an RSA key of at least 2048 for RS256.', $key->algorithm->value));
+                $findings[] = new MappingError(JsonPointer::fromSegments(['keys', $index, 'public_key']), 'issuer.key_not_valid', \sprintf('It is not a public key for %s. ES256 takes a key of the curve P-256, and RS256 one for RSA with at least 2048 bits and a usual exponent, such as 65537.', $key->algorithm->value));
             }
         }
 

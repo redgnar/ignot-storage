@@ -46,7 +46,7 @@ final readonly class SaveIssuer
             }
 
             $expected?->check($replaced?->revision);
-            $this->issuers->save($issuer);
+            $replaced === null ? $this->issuers->add($issuer) : $this->issuers->save($issuer);
 
             return new SavedIssuer($replaced === null, $issuer->revision);
         });

@@ -54,6 +54,25 @@ final readonly class TokenSigner
         return $signed . '.' . self::encoded($this->algorithm === 'ES256' ? self::twoNumbers($signature) : $signature);
     }
 
+    /** @return array{string, string} the modulus and the exponent of a key for RSA */
+    public function numbers(): array
+    {
+        $details = openssl_pkey_get_details($this->key);
+        \assert(\is_array($details) && \is_array($details['rsa']) && \is_string($details['rsa']['n']) && \is_string($details['rsa']['e']));
+
+        return [$details['rsa']['n'], $details['rsa']['e']];
+    }
+
+    /** A public key for RSA with any two numbers, as OpenSSL would not make it. */
+    public static function rsaKeyOf(string $modulus, string $exponent): string
+    {
+        $der = static fn(string $tag, string $bytes): string => $tag . (\strlen($bytes) < 128 ? \chr(\strlen($bytes)) : "\x82" . pack('n', \strlen($bytes))) . $bytes;
+        $numbers = $der("\x30", $der("\x02", "\0" . $modulus) . $der("\x02", \ord($exponent[0]) > 127 ? "\0" . $exponent : $exponent));
+        $key = $der("\x30", $der("\x30", $der("\x06", "\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01") . "\x05\0") . $der("\x03", "\0" . $numbers));
+
+        return "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($key), 64, "\n") . '-----END PUBLIC KEY-----';
+    }
+
     /**
      * @param array<array-key, mixed>|string $claims
      * @param array<string, mixed> $header

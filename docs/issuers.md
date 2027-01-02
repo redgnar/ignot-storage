@@ -36,7 +36,7 @@ Caller-Identity: operations/anna
 |---|---|
 | `issuer` | the `iss` of its tokens, letter for letter. No two registrations have the same |
 | `audience` | what has to be in `aud`, letter for letter. Choose a name that only this store has, or a token for another application of the same service opens the store too |
-| `keys` | 1 to 5 **public** keys. `id` is the `kid` of the tokens, `algorithm` is `ES256`, or `RS256` with 2048 bits or more, and `public_key` is PEM |
+| `keys` | 1 to 5 **public** keys. `id` is the `kid` of the tokens, `algorithm` is `ES256`, with a key of the curve P-256, or `RS256`, with one of 2048 bits or more. `public_key` is PEM |
 | `profiles` | 1 to 20 profiles it may give, and no other |
 | `profile_claim` | the claim that names one of them. It can be missing when there is a single one |
 | `values` | where the value of each parameter comes from: `{"claim": "…"}`, or `{"fixed": …}`, which no token can change. Every parameter of every profile has to be there |
@@ -44,7 +44,7 @@ Caller-Identity: operations/anna
 | `longest_life` | how many seconds a token may be valid: 900 unless it is given, and 3600 at most |
 | `issued_after` | a time, such as `2027-01-02T12:00:00Z`. Tokens issued until then are refused |
 
-- The answer is `201` for a new issuer and `204` for a changed one, with its revision in `Object-Revision`. `GET /issuers/login` shows all of it, with who changed it last and when.
+- The answer is `201` for a new issuer and `204` for a changed one, with its revision in `Object-Revision`. `GET /issuers/login` answers with the document as it can be sent back. Who changed it last is in the log.
 - **`Expected-Revision` keeps two people from undoing each other**: `412` says that somebody was faster, and `0` that there must be none yet. It works for `PUT` and `DELETE`.
 - Every change is a line in the log, with the name of the issuer and the caller.
 - **A private key is refused and not kept.** It has still been sent over the network, so make a new pair.
@@ -110,7 +110,7 @@ A signed token cannot be ended by itself, because the store does not know which 
 
 | What happened | What to do |
 |---|---|
-| a token was stolen | wait for its end, or set `issued_after` to now: every older token of this issuer ends, and its people need new ones |
+| a token was stolen | wait for its end, or set `issued_after` to 30 seconds from now: every token this issuer has signed ends, and its people need new ones. Those of these 30 seconds are refused too. With an earlier time, a token from a clock that is ahead can stay valid |
 | a key was stolen | take it out of the registration |
 | the issuer is not to be trusted any more | `DELETE /issuers/{name}` |
 | one person has to go | the issuer stops signing for them, and their last token ends by itself |

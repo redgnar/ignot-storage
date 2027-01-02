@@ -32,8 +32,15 @@ final class InMemoryIssuers implements IssuerRepository
         return array_find($this->issuers, static fn(Issuer $issuer): bool => $issuer->identifier->value === $identifier->value)?->name;
     }
 
+    public function add(Issuer $issuer): void
+    {
+        \assert(!isset($this->issuers[$issuer->name->value]));
+        $this->issuers[$issuer->name->value] = $issuer;
+    }
+
     public function save(Issuer $issuer): void
     {
+        \assert(isset($this->issuers[$issuer->name->value]));
         $this->issuers[$issuer->name->value] = $issuer;
     }
 

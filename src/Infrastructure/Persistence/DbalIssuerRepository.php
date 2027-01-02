@@ -21,6 +21,8 @@ use Doctrine\DBAL\Types\Types;
 /** @phpstan-type IssuerRow array{document: string, revision: int|string, changed_at: string, changed_by: string} */
 final readonly class DbalIssuerRepository implements IssuerRepository
 {
+    private const array TYPES = ['changed_at' => Types::DATETIME_IMMUTABLE];
+
     public function __construct(private Connection $connection, private AccessDocuments $documents) {}
 
     public function find(IssuerName $name): ?Issuer
@@ -52,29 +54,17 @@ final readonly class DbalIssuerRepository implements IssuerRepository
         return \is_string($name) ? new IssuerName($name) : null;
     }
 
+    public function add(Issuer $issuer): void
+    {
+        $this->connection->insert('issuers', ['name' => $issuer->name->value] + $this->columns($issuer), self::TYPES);
+        $this->give($issuer);
+    }
+
     public function save(Issuer $issuer): void
     {
-        $name = ['name' => $issuer->name->value];
-        $row = [
-            'identifier' => $issuer->identifier->value,
-            'document' => $this->documents->writeIssuer($issuer),
-            'revision' => $issuer->revision->value,
-            'changed_at' => $issuer->changed->at->setTimezone(new \DateTimeZone('UTC')),
-            'changed_by' => $issuer->changed->by->value,
-        ];
-        $types = ['changed_at' => Types::DATETIME_IMMUTABLE];
-
-        if ($this->connection->fetchOne('SELECT 1 FROM issuers WHERE name = ?', [$issuer->name->value]) === false) {
-            $this->connection->insert('issuers', $name + $row, $types);
-        } else {
-            $this->connection->update('issuers', $row, $name, $types);
-        }
-
+        $this->connection->update('issuers', $this->columns($issuer), ['name' => $issuer->name->value], self::TYPES);
         $this->connection->delete('issuer_profiles', ['issuer' => $issuer->name->value]);
-
-        foreach ($issuer->profiles as $profile) {
-            $this->connection->insert('issuer_profiles', ['issuer' => $issuer->name->value, 'profile' => $profile->value]);
-        }
+        $this->give($issuer);
     }
 
     public function remove(IssuerName $name): void
@@ -102,6 +92,25 @@ final readonly class DbalIssuerRepository implements IssuerRepository
         $changed = new Authorship(new CallerIdentity($row['changed_by']), new \DateTimeImmutable($row['changed_at'], new \DateTimeZone('UTC')));
 
         return $documents->issuer($row['document'])->named($name, new RevisionNumber((int) $row['revision']), $changed);
+    }
+
+    /** @return array<string, mixed> */
+    private function columns(Issuer $issuer): array
+    {
+        return [
+            'identifier' => $issuer->identifier->value,
+            'document' => $this->documents->writeIssuer($issuer),
+            'revision' => $issuer->revision->value,
+            'changed_at' => $issuer->changed->at->setTimezone(new \DateTimeZone('UTC')),
+            'changed_by' => $issuer->changed->by->value,
+        ];
+    }
+
+    private function give(Issuer $issuer): void
+    {
+        foreach ($issuer->profiles as $profile) {
+            $this->connection->insert('issuer_profiles', ['issuer' => $issuer->name->value, 'profile' => $profile->value]);
+        }
     }
 
     /** @return IssuerRow|null */

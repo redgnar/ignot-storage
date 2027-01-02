@@ -77,6 +77,18 @@ final class IssuersTest extends AccessApiTestCase
         self::assertProblem(404, [], $this->send('GET', '/issuers/north'));
     }
 
+    public function testAKeyOfAnotherKindIsAFinding(): void
+    {
+        // GIVEN
+        $ed25519 = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAhGu/o2AofHkBnwg9EszUQ3oYH/r2hmaOaS1/FJPtGoc=\n-----END PUBLIC KEY-----\n";
+
+        // WHEN
+        $response = $this->register($this->document(['keys' => [['public_key' => $ed25519] + $this->signer->registered()]]));
+
+        // THEN
+        self::assertProblem(422, [['pointer' => '/keys/0/public_key', 'code' => 'issuer.key_not_valid']], $response);
+    }
+
     public function testARequestThatCannotBeReadIsRefused(): void
     {
         // GIVEN
