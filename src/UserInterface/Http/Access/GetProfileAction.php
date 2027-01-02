@@ -20,11 +20,13 @@ final readonly class GetProfileAction
 
     #[Route('/profiles/{name}', name: 'get_profile', defaults: Door::MANAGEMENT_ONLY, methods: ['GET'])]
     #[OA\Get(summary: 'One access profile, as it can be sent back. What says nothing is left out.')]
-    #[OA\Response(response: 200, description: 'The profile.', content: new OA\JsonContent(ref: '#/components/schemas/ProfileDocument'))]
+    #[OA\Response(response: 200, description: 'The profile.', headers: [new OA\Header(header: 'Object-Revision', description: 'The revision the profile is at.', schema: new OA\Schema(type: 'integer'))], content: new OA\JsonContent(ref: '#/components/schemas/ProfileDocument'))]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 404, ref: '#/components/responses/Problem')]
     public function __invoke(ProfileName $name): JsonResponse
     {
-        return JsonResponse::fromJsonString($this->documents->write(($this->getProfile)($name)));
+        $profile = ($this->getProfile)($name);
+
+        return JsonResponse::fromJsonString($this->documents->write($profile), headers: ['Object-Revision' => (string) $profile->revision->value]);
     }
 }

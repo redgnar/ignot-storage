@@ -70,7 +70,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
             'steps' => ['type' => 'array', 'description' => 'In their order. A "definition" is there when it is to be sent instead of the one in the document.', 'items' => ['oneOf' => [
                 $step('define', 'type', $definition, 'POST /types'),
                 $step('change', 'type', ['version' => ['type' => 'string', 'description' => 'The one that is changed.'], 'differences' => $names, 'profiles' => ['description' => 'Those the store has now that open nothing of the type afterwards, or show more.'] + $names] + $definition, 'PUT /types/{name}'),
-                $step('save', 'profile', ['new' => ['type' => 'boolean']], 'PUT /profiles/{name}'),
+                $step('save', 'profile', ['revision' => ['type' => 'integer', 'description' => 'The one that is replaced, 0 when there is none.']], 'PUT /profiles/{name}'),
             ]]],
             'lookups' => ['type' => 'object', 'description' => 'Types whose documents have no "lookups".', 'required' => ['kept', 'lost'], 'properties' => ['kept' => ['description' => 'They keep those of the store.'] + $names, 'lost' => ['description' => 'Some of the store do not go with the fields any more.'] + $names]],
             'only_in_the_store' => ['type' => 'object', 'description' => 'What is not in the document. It stays.', 'required' => ['types', 'profiles'], 'properties' => ['types' => $names, 'profiles' => $names]],

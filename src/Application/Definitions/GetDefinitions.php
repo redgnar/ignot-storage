@@ -73,7 +73,7 @@ final readonly class GetDefinitions
             $profile = $this->profiles->find($name);
 
             if ($profile !== null) {
-                yield new StoredProfile($name, new DefinitionJson($this->documents->write($profile)));
+                yield new StoredProfile($name, $profile->revision, new DefinitionJson($this->documents->write($profile)));
             }
         }
     }

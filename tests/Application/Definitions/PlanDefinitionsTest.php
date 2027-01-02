@@ -367,7 +367,7 @@ final class PlanDefinitionsTest extends TestCase
     {
         return array_map(static function (PlanStep $step): string {
             if ($step instanceof SaveProfileStep) {
-                return \sprintf('save %s%s', $step->name->value, $step->isNew ? ', new' : '');
+                return \sprintf('save %s%s', $step->name->value, $step->revision->value === 0 ? ', new' : '');
             }
 
             if ($step instanceof DefineTypeStep) {

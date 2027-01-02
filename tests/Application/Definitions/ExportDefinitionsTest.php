@@ -18,6 +18,7 @@ use App\Application\Definitions\StoredType;
 use App\Application\Types\TypeNames;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\ProfileName;
+use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeVersion;
@@ -174,7 +175,7 @@ final class ExportDefinitionsTest extends TestCase
 
     private static function export(InMemoryDirectory $directory, string $type, string $profile = self::PROFILE, bool $withLookups = false): ExportReport
     {
-        $store = new OneStore(new StoredType(new TypeName('unit'), TypeVersion::first(), new DefinitionJson($type)), new StoredProfile(new ProfileName('staff'), new DefinitionJson($profile)));
+        $store = new OneStore(new StoredType(new TypeName('unit'), TypeVersion::first(), new DefinitionJson($type)), new StoredProfile(new ProfileName('staff'), new RevisionNumber(1), new DefinitionJson($profile)));
 
         return new ExportDefinitions($store, $directory, new TypeDefinitionParser(), new AccessDocuments())(new StoreAddress('http://store'), new DirectoryPath('/definitions'), $withLookups);
     }

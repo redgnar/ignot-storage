@@ -11,6 +11,8 @@ use App\Domain\Access\Profile;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\ProfileRepository;
 use App\Domain\Access\Profiles;
+use App\Domain\Access\ReplacedProfile;
+use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeName;
 use Doctrine\DBAL\Connection;
@@ -28,13 +30,13 @@ final readonly class DbalProfileRepository implements ProfileRepository
 
     public function withRuleFor(TypeName $type): Profiles
     {
-        /** @var list<array{name: string, document: string, checked: string|null}> $stored */
-        $stored = $this->connection->fetchAllAssociative('SELECT name, document, checked FROM profiles ORDER BY name');
+        /** @var list<array{name: string, document: string, checked: string|null, revision: int|string}> $stored */
+        $stored = $this->connection->fetchAllAssociative('SELECT name, document, checked, revision FROM profiles ORDER BY name');
         $found = [];
 
-        foreach ($stored as ['name' => $name, 'document' => $document, 'checked' => $checked]) {
+        foreach ($stored as ['name' => $name, 'document' => $document, 'checked' => $checked, 'revision' => $revision]) {
             try {
-                $profile = $this->documents->profile($document)->named(new ProfileName($name), self::versions($checked));
+                $profile = $this->documents->profile($document)->named(new ProfileName($name), self::versions($checked), new RevisionNumber((int) $revision));
             } catch (ProfileNotValid) {
                 continue;
             }
@@ -58,7 +60,28 @@ final readonly class DbalProfileRepository implements ProfileRepository
         });
     }
 
-    public function save(Profile $profile): bool
+    public function replaced(ProfileName $name): ?ReplacedProfile
+    {
+        /** @var array{document: string, checked: string|null, revision: int|string}|false $row */
+        $row = $this->connection->fetchAssociative(
+            'SELECT document, checked, revision FROM profiles WHERE name = ?' . ($this->connection->getDatabasePlatform() instanceof SQLitePlatform ? '' : ' FOR UPDATE'),
+            [$name->value],
+        );
+
+        if ($row === false) {
+            return null;
+        }
+
+        $revision = new RevisionNumber((int) $row['revision']);
+
+        try {
+            return new ReplacedProfile($revision, $this->documents->profile($row['document'])->named($name, self::versions($row['checked']), $revision));
+        } catch (ProfileNotValid) {
+            return new ReplacedProfile($revision, null);
+        }
+    }
+
+    public function save(Profile $profile): void
     {
         $name = ['name' => $profile->name->value];
         $checked = [];
@@ -67,17 +90,13 @@ final readonly class DbalProfileRepository implements ProfileRepository
             $checked[$rule->type->value] = $rule->checked->value;
         }
 
-        $row = ['description' => $profile->description->value, 'document' => $this->documents->write($profile), 'checked' => json_encode($checked, \JSON_THROW_ON_ERROR)];
+        $row = ['description' => $profile->description->value, 'document' => $this->documents->write($profile), 'checked' => json_encode($checked, \JSON_THROW_ON_ERROR), 'revision' => $profile->revision->value];
 
         if ($this->connection->fetchOne('SELECT 1 FROM profiles WHERE name = ?', [$profile->name->value]) === false) {
             $this->connection->insert('profiles', $name + $row);
-
-            return true;
+        } else {
+            $this->connection->update('profiles', $row, $name);
         }
-
-        $this->connection->update('profiles', $row, $name);
-
-        return false;
     }
 
     public function remove(ProfileName $name): bool
@@ -88,16 +107,16 @@ final readonly class DbalProfileRepository implements ProfileRepository
 
     private function read(ProfileName $name, string $lock): ?Profile
     {
-        /** @var array{document: string, checked: string|null}|false $row */
-        $row = $this->connection->fetchAssociative('SELECT document, checked FROM profiles WHERE name = ?' . $lock, [$name->value]);
+        /** @var array{document: string, checked: string|null, revision: int|string}|false $row */
+        $row = $this->connection->fetchAssociative('SELECT document, checked, revision FROM profiles WHERE name = ?' . $lock, [$name->value]);
 
-        return $row === false ? null : self::stored($this->documents, $name, $row['document'], $row['checked']);
+        return $row === false ? null : self::stored($this->documents, $name, $row['document'], $row['checked'], new RevisionNumber((int) $row['revision']));
     }
 
-    public static function stored(AccessDocuments $documents, ProfileName $name, string $document, ?string $checked): Profile
+    public static function stored(AccessDocuments $documents, ProfileName $name, string $document, ?string $checked, RevisionNumber $revision): Profile
     {
         try {
-            return $documents->profile($document)->named($name, self::versions($checked));
+            return $documents->profile($document)->named($name, self::versions($checked), $revision);
         } catch (ProfileNotValid $exception) {
             throw new \LogicException(\sprintf('The stored profile "%s" is not valid.', $name->value), previous: $exception);
         }

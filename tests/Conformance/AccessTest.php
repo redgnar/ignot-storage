@@ -17,8 +17,10 @@ use App\Domain\Access\GivenValues;
 use App\Domain\Access\ParameterName;
 use App\Domain\Access\Profile;
 use App\Domain\Access\ProfileName;
+use App\Domain\Access\ReplacedProfile;
 use App\Domain\Objects\CallerIdentity;
 use App\Domain\Objects\ObjectId;
+use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\TypeName;
 use App\Infrastructure\Persistence\DbalAccessReader;
@@ -40,7 +42,7 @@ final class AccessTest extends ConformanceTestCase
         // GIVEN
         $profiles = self::profiles($this->connection);
         $first = self::profile('worker', '{"description": "Żółć 🙂", "parameters": ["unit"], "types": {"contract": {"filter": "unit == given.unit and city != \'ł\'", "classifications": {"pii": "mask"}, "fields": {"place.city": "hide"}}, "unit": {}}}');
-        $second = self::profile('worker', '{"description": "B.", "types": {"unit": {}}}');
+        $second = new AccessDocuments()->profile('{"description": "B.", "types": {"unit": {}}}')->named(new ProfileName('worker'), revision: new RevisionNumber(2));
 
         // WHEN
         $profiles->save($first);
@@ -51,6 +53,7 @@ final class AccessTest extends ConformanceTestCase
         self::assertEquals($first, $found);
         self::assertEquals($second, $profiles->find($first->name));
         self::assertEquals($second, $profiles->hold($first->name));
+        self::assertEquals(new ReplacedProfile(new RevisionNumber(2), $second), $profiles->replaced($first->name));
         self::assertNull($profiles->find(new ProfileName('nobody')));
         self::assertSame([true, false], [$profiles->remove($first->name), $profiles->remove($first->name)]);
         self::assertNull($profiles->find($first->name));
@@ -64,10 +67,11 @@ final class AccessTest extends ConformanceTestCase
         $this->connection->insert('profiles', ['name' => 'worker', 'description' => 'A.', 'document' => '{}']);
 
         // WHEN
-        $new = $profiles->save($profile);
+        $replaced = $profiles->replaced($profile->name);
+        $profiles->save($profile);
 
         // THEN
-        self::assertFalse($new);
+        self::assertEquals(new ReplacedProfile(new RevisionNumber(1), null), $replaced);
         self::assertEquals($profile, $profiles->find($profile->name));
     }
 
@@ -232,6 +236,31 @@ final class AccessTest extends ConformanceTestCase
         self::assertSame(['1'], $this->left());
         self::assertTrue($delete());
         self::assertSame([], $this->left());
+        $other->close();
+    }
+
+    public function testOfTwoWhoSaveAProfileOneWaitsForTheOther(): void
+    {
+        // GIVEN
+        $worker = new ProfileName('worker');
+        self::profiles($this->connection)->save(self::profile('worker'));
+        $other = DriverManager::getConnection($this->connection->getParams());
+
+        // WHEN
+        $refused = new DbalWriteTransaction($this->connection)->run(function () use ($worker, $other): bool {
+            self::profiles($this->connection)->replaced($worker);
+
+            try {
+                new DbalWriteTransaction($other, 1)->run(static fn(): ?ReplacedProfile => self::profiles($other)->replaced($worker));
+            } catch (WriteInterrupted) {
+                return true;
+            }
+
+            return false;
+        });
+
+        // THEN
+        self::assertTrue($refused);
         $other->close();
     }
 

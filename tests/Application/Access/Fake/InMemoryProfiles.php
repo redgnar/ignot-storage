@@ -12,6 +12,7 @@ use App\Domain\Access\Profile;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\ProfileRepository;
 use App\Domain\Access\Profiles;
+use App\Domain\Access\ReplacedProfile;
 use App\Domain\Types\TypeName;
 
 final class InMemoryProfiles implements ProfileCatalogue, ProfileRepository
@@ -38,12 +39,16 @@ final class InMemoryProfiles implements ProfileCatalogue, ProfileRepository
         return $this->find($name);
     }
 
-    public function save(Profile $profile): bool
+    public function replaced(ProfileName $name): ?ReplacedProfile
     {
-        $new = !isset($this->profiles[$profile->name->value]);
-        $this->profiles[$profile->name->value] = $profile;
+        $profile = $this->find($name);
 
-        return $new;
+        return $profile === null ? null : new ReplacedProfile($profile->revision, $profile);
+    }
+
+    public function save(Profile $profile): void
+    {
+        $this->profiles[$profile->name->value] = $profile;
     }
 
     public function remove(ProfileName $name): bool

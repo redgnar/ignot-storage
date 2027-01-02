@@ -18,6 +18,11 @@ paths:
       responses:
         '200':
           description: 'The profile.'
+          headers:
+            Object-Revision:
+              description: 'The revision the profile is at.'
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -31,6 +36,14 @@ paths:
       description: 'It says which objects of which types can be reached with it, and what is seen of them. What it does not name is not there.'
       operationId: put_save_profile
       parameters:
+        -
+          name: Expected-Revision
+          in: header
+          description: 'The revision the profile has to be at, and 0 when there is to be none yet. Without it, the last one wins.'
+          schema:
+            type: integer
+            maximum: 2147483647
+            minimum: 0
         -
           name: name
           in: path
@@ -51,6 +64,10 @@ paths:
               description: 'Where to read the profile.'
               schema:
                 type: string
+            Object-Revision:
+              description: 'The revision the profile is at.'
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -61,6 +78,13 @@ paths:
                 type: object
         '204':
           description: 'The profile existed, and is what was sent.'
+          headers:
+            Object-Revision:
+              description: 'The revision the profile is at.'
+              schema:
+                type: integer
+        '412':
+          $ref: '#/components/responses/Problem'
         '400':
           $ref: '#/components/responses/Problem'
         '413':
@@ -218,7 +242,7 @@ paths:
                   - next
                 properties:
                   types: { type: array, items: { required: [name, version, definition], properties: { name: { type: string }, version: { type: string, example: '1.0' }, definition: { $ref: '#/components/schemas/TypeDefinition' } }, type: object } }
-                  profiles: { type: array, items: { required: [name, profile], properties: { name: { type: string }, profile: { $ref: '#/components/schemas/ProfileDocument' } }, type: object } }
+                  profiles: { type: array, items: { required: [name, revision, profile], properties: { name: { type: string }, revision: { type: integer }, profile: { $ref: '#/components/schemas/ProfileDocument' } }, type: object } }
                   next: { description: 'Null on the last page.', type: [string, 'null'] }
                 type: object
         '400':
@@ -568,6 +592,13 @@ paths:
       operationId: post_migrate_type
       parameters:
         -
+          name: Expected-Version
+          in: header
+          description: 'The version the type has to be at, also for a dry run.'
+          schema:
+            type: string
+            example: '2.1'
+        -
           name: name
           in: path
           required: true
@@ -607,6 +638,8 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '412':
           $ref: '#/components/responses/Problem'
         '413':
           $ref: '#/components/responses/Problem'
@@ -1355,6 +1388,13 @@ paths:
       operationId: put_change_lookups
       parameters:
         -
+          name: Expected-Version
+          in: header
+          description: 'The version the type has to be at. Lookups alone do not change it.'
+          schema:
+            type: string
+            example: '2.1'
+        -
           name: name
           in: path
           required: true
@@ -1381,6 +1421,8 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '412':
           $ref: '#/components/responses/Problem'
         '413':
           $ref: '#/components/responses/Problem'
@@ -1433,6 +1475,13 @@ paths:
       operationId: put_change_type
       parameters:
         -
+          name: Expected-Version
+          in: header
+          description: 'The version the type has to be at. Without it, the definition replaces whatever somebody else has just changed.'
+          schema:
+            type: string
+            example: '2.1'
+        -
           name: name
           in: path
           required: true
@@ -1463,6 +1512,8 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '412':
           $ref: '#/components/responses/Problem'
         '413':
           $ref: '#/components/responses/Problem'
@@ -3095,11 +3146,11 @@ components:
                 required:
                   - do
                   - profile
-                  - new
+                  - revision
                 properties:
                   do: { type: string, enum: [save] }
                   profile: { type: string }
-                  new: { type: boolean }
+                  revision: { description: 'The one that is replaced, 0 when there is none.', type: integer }
                 type: object
         lookups:
           description: 'Types whose documents have no "lookups".'

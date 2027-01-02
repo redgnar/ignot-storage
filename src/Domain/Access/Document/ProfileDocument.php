@@ -13,6 +13,7 @@ use App\Domain\Access\Profile;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\TypeRules;
 use App\Domain\Access\Visibility;
+use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Description;
 use Ingot\Attribute\Constraints;
 
@@ -54,7 +55,7 @@ final readonly class ProfileDocument
     }
 
     /** Refuses the first thing wrong. */
-    public function named(ProfileName $name, CheckedVersions $checked = new CheckedVersions()): Profile
+    public function named(ProfileName $name, CheckedVersions $checked = new CheckedVersions(), RevisionNumber $revision = new RevisionNumber(1)): Profile
     {
         $rules = [];
 
@@ -62,7 +63,7 @@ final readonly class ProfileDocument
             $rules[] = $rule->of((string) $type, $checked);
         }
 
-        return new Profile($name, $this->description, new ParameterNames(...$this->parameters), new TypeRules(...$rules));
+        return new Profile($name, $this->description, new ParameterNames(...$this->parameters), new TypeRules(...$rules), $revision);
     }
 
     /** @return array{string, list<string>, array<array-key, array{string|null, array<array-key, Visibility>, array<array-key, Visibility>}>} */

@@ -53,7 +53,7 @@ final readonly class EveryRoute
         // Whoever gets here can save a profile that shows every type.
         'GET get_definitions' => [
             ['address' => '/definitions?limit=1', 'status' => 200, 'answer' => '{"types":[{"name":"ghost",%s}],"profiles":[],"next":"types/ghost"}'],
-            ['address' => '/definitions?cursor=profiles/aaa', 'status' => 200, 'answer' => '{"types":[],"profiles":[{"name":"clerk","profile":' . self::PROFILE . '}],"next":null}'],
+            ['address' => '/definitions?cursor=profiles/aaa', 'status' => 200, 'answer' => '{"types":[],"profiles":[{"name":"clerk","revision":1,"profile":' . self::PROFILE . '}],"next":null}'],
         ],
         'POST plan_definitions' => [[
             'address' => '/definitions/plan',

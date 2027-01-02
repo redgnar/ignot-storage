@@ -13,9 +13,9 @@ use App\Application\Definitions\StoredProfile;
 use App\Application\Definitions\StoredType;
 use App\Application\PageSize;
 use App\Domain\Access\ProfileName;
+use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\Exception\NameNotValid;
-use App\Domain\Types\MajorVersion;
-use App\Domain\Types\MinorVersion;
+use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeVersion;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
@@ -34,13 +34,13 @@ final readonly class HttpRemoteStore implements RemoteStore
 
             try {
                 foreach ($answer->lists('types') as $type) {
-                    yield new StoredType(new TypeName($type->text('name')), self::version($type->text('version')), new DefinitionJson($type->json('definition')));
+                    yield new StoredType(new TypeName($type->text('name')), TypeVersion::parse($type->text('version')), new DefinitionJson($type->json('definition')));
                 }
 
                 foreach ($answer->lists('profiles') as $profile) {
-                    yield new StoredProfile(new ProfileName($profile->text('name')), new DefinitionJson($profile->json('profile')));
+                    yield new StoredProfile(new ProfileName($profile->text('name')), new RevisionNumber($profile->number('revision')), new DefinitionJson($profile->json('profile')));
                 }
-            } catch (NameNotValid) {
+            } catch (NameNotValid|ValueNotValid) {
                 throw StoreRefused::another(200, 'GET /definitions');
             }
 
@@ -70,14 +70,5 @@ final readonly class HttpRemoteStore implements RemoteStore
         }
 
         return RemoteAnswer::of($status, $request, $body);
-    }
-
-    private static function version(string $text): TypeVersion
-    {
-        if (preg_match('/^(\d{1,9})\.(\d{1,9})$/D', $text, $parts) !== 1) {
-            throw StoreRefused::another(200, 'GET /definitions');
-        }
-
-        return new TypeVersion(new MajorVersion((int) $parts[1]), new MinorVersion((int) $parts[2]));
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\UserInterface\Http\Access;
 
 use App\Domain\Access\Document\AccessDocuments;
+use Symfony\Component\HttpFoundation\Response;
 
 final class ProfilesTest extends AccessApiTestCase
 {
@@ -30,6 +31,25 @@ final class ProfilesTest extends AccessApiTestCase
         // THEN
         self::assertSame([204, ''], [$replaced->getStatusCode(), $replaced->getContent()]);
         self::assertSame('{"description":"Sees units.","types":{"unit":{}}}', $this->send('GET', '/profiles/unit_worker')->getContent());
+    }
+
+    public function testAProfileIsNotSavedOverTheChangeOfSomebodyElse(): void
+    {
+        // GIVEN
+        $other = '{"description": "Sees units.", "types": {"unit": {}}}';
+        $save = fn(string $profile, string $expected): Response => $this->send('PUT', '/profiles/unit_worker', $profile, headers: ['Expected-Revision' => $expected]);
+
+        // WHEN
+        $created = $save(self::PROFILE, '0');
+        $replaced = $save($other, '1');
+        $late = $save(self::PROFILE, '1');
+
+        // THEN
+        self::assertSame([201, '1'], [$created->getStatusCode(), $created->headers->get('Object-Revision')]);
+        self::assertSame([204, '2'], [$replaced->getStatusCode(), $replaced->headers->get('Object-Revision')]);
+        self::assertProblem(412, [], $late);
+        self::assertSame('2', $this->send('GET', '/profiles/unit_worker')->headers->get('Object-Revision'));
+        self::assertProblem(400, [['header' => 'Expected-Revision', 'code' => 'header.not_valid']], $save($other, 'x'));
     }
 
     public function testEveryFindingIsAtItsPointer(): void

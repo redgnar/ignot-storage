@@ -45,7 +45,7 @@ final readonly class PlanJson
                 'differences' => \count($step->differences) === 0 ? ['its tables are not what the definition says'] : array_map(DifferenceWords::of(...), iterator_to_array($step->differences, false)),
                 'profiles' => array_map(static fn(AffectedProfile $one): string => $one->name->value, iterator_to_array($step->profiles, false)),
             ] + $this->toSend($step->definition, $step->isTheFile),
-            $step instanceof SaveProfileStep => ['do' => 'save', 'profile' => $step->name->value, 'new' => $step->isNew],
+            $step instanceof SaveProfileStep => ['do' => 'save', 'profile' => $step->name->value, 'revision' => $step->revision->value],
             default => throw new \LogicException(\sprintf('No JSON for "%s".', $step::class)),
         };
     }

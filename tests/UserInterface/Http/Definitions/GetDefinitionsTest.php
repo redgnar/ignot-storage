@@ -27,7 +27,7 @@ final class GetDefinitionsTest extends ApiTestCase
 
         // THEN
         self::assertSame(\sprintf('{"types":[{"name":"note","version":"1.0","definition":%s}],"profiles":[],"next":"types/note"}', \sprintf(self::TYPE, 'note')), $first->getContent());
-        self::assertSame(\sprintf('{"types":[{"name":"unit","version":"1.0","definition":%s}],"profiles":[{"name":"staff","profile":%s}],"next":null}', \sprintf(self::TYPE, 'unit'), $profile), $second->getContent());
+        self::assertSame(\sprintf('{"types":[{"name":"unit","version":"1.0","definition":%s}],"profiles":[{"name":"staff","revision":1,"profile":%s}],"next":null}', \sprintf(self::TYPE, 'unit'), $profile), $second->getContent());
     }
 
     #[TestWith(['limit=0', 'limit'])]

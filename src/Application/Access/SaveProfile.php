@@ -11,18 +11,22 @@ use App\Domain\Access\Exception\ProfileNotValid;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\ProfileRepository;
 use App\Domain\Access\ProfileRules;
+use App\Domain\Objects\Exception\UnexpectedRevision;
+use App\Domain\Objects\ExpectedRevision;
+use App\Domain\Objects\RevisionNumber;
 
 final readonly class SaveProfile
 {
     public function __construct(private CheckProfile $checkProfile, private WriteTransaction $transaction, private ProfileRepository $profiles) {}
 
     /**
-     * @return bool whether it is new
+     * The same profile changes nothing, whatever revision was expected: it may be sent again.
      *
      * @throws ProfileNotValid with everything that is wrong
+     * @throws UnexpectedRevision
      * @throws WriteInterrupted
      */
-    public function __invoke(ProfileName $name, ProfileDocument $document): bool
+    public function __invoke(ProfileName $name, ProfileDocument $document, ?ExpectedRevision $expected = null): SavedProfile
     {
         $versions = $this->checkProfile->versions($document);
         $findings = ProfileRules::check($document)->merge(($this->checkProfile)($document));
@@ -31,8 +35,18 @@ final readonly class SaveProfile
             throw new ProfileNotValid($findings);
         }
 
-        $profile = $document->named($name, $versions);
+        return $this->transaction->run(function () use ($name, $document, $versions, $expected): SavedProfile {
+            $replaced = $this->profiles->replaced($name);
+            $profile = $document->named($name, $versions, $replaced?->revision->next() ?? new RevisionNumber(1));
 
-        return $this->transaction->run(fn(): bool => $this->profiles->save($profile));
+            if ($replaced?->saysTheSameAs($profile) === true) {
+                return new SavedProfile(false, $replaced->revision);
+            }
+
+            $expected?->check($replaced?->revision);
+            $this->profiles->save($profile);
+
+            return new SavedProfile($replaced === null, $profile->revision);
+        });
     }
 }

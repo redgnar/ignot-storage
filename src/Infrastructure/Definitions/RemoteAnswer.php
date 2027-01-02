@@ -49,6 +49,13 @@ final readonly class RemoteAnswer
         return \is_string($value) || $value === null ? $value : throw $this->another();
     }
 
+    public function number(string $name): int
+    {
+        $value = $this->members->{$name} ?? null;
+
+        return \is_int($value) ? $value : throw $this->another();
+    }
+
     public function json(string $name): string
     {
         $value = $this->members->{$name} ?? null;

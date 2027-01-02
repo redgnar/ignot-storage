@@ -42,7 +42,7 @@ The key is the name of the file without `.json`, and the value what is in it. Th
   "steps": [
     {"do": "define", "type": "supplier"},
     {"do": "change", "type": "unit", "version": "1.3", "differences": ["the field \"phone\" is new"], "profiles": ["auditor"]},
-    {"do": "save", "profile": "unit_staff", "new": false}
+    {"do": "save", "profile": "unit_staff", "revision": 4}
   ],
   "lookups": {"kept": ["unit"], "lost": []},
   "only_in_the_store": {"types": ["payroll"], "profiles": []},
@@ -50,7 +50,7 @@ The key is the name of the file without `.json`, and the value what is in it. Th
 }
 ```
 
-- **Each step is a request**, and in this order each is accepted: `POST /types`, `PUT /types/{name}`, `PUT /profiles/{name}`. Its body is the file, unless the step has a `definition`: then send that.
+- **Each step is a request**, and in this order each is accepted: `POST /types`, `PUT /types/{name}`, `PUT /profiles/{name}`. Its body is the file, unless the step has a `definition`: then send that. `version` and `revision` are what the store has now, 0 for a new profile: sent as [`Expected-Version`](type-definition.md#changing-a-type) and [`Expected-Revision`](access.md#profiles), they refuse the step when somebody else was faster.
 - **The directory wins.** What somebody changed in the store by hand is a difference like any other, and the plan shows it before it is undone.
 - **Nothing is removed because its file is missing.** `only_in_the_store` names it.
 - **A type without `lookups` in its file keeps those of the store**, and `kept` names it. `"lookups": []` is how a file says that there are none. `lost` names types of which a lookup cannot be kept, because one of its fields is not `filterable` any more.

@@ -7,7 +7,11 @@ namespace App\Tests\Application\Access;
 use App\Application\Access\DeleteProfile;
 use App\Application\Access\Exception\ProfileNotFound;
 use App\Application\Access\GetProfile;
+use App\Application\Access\SavedProfile;
 use App\Domain\Access\ProfileName;
+use App\Domain\Objects\Exception\UnexpectedRevision;
+use App\Domain\Objects\ExpectedRevision;
+use App\Domain\Objects\RevisionNumber;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -20,16 +24,33 @@ final class SaveProfileTest extends AccessTestCase
         $second = $this->save('worker', '{"description": "Two.", "types": {"unit": {}}}');
 
         // THEN
-        self::assertSame([true, false], [$first, $second]);
+        self::assertSame([true, false], [$first->isNew, $second->isNew]);
         $profile = new GetProfile($this->profiles)(new ProfileName('worker'));
         self::assertSame('Two.', $profile->description->value);
         self::assertCount(0, iterator_to_array($profile->parameters));
         self::assertCount(1, iterator_to_array($profile->types));
     }
 
+    public function testAProfileIsSavedOnlyOverTheOneThatWasSeen(): void
+    {
+        // GIVEN
+        $one = '{"description": "One.", "types": {"unit": {}, "contract": {}}}';
+        $two = '{"description": "Two.", "types": {"unit": {}}}';
+        $number = static fn(SavedProfile $saved): int => $saved->revision->value;
+
+        // THEN
+        self::assertSame(1, $number($this->save('worker', $one, new ExpectedRevision(0))));
+        // The same may be sent again, also in another order.
+        self::assertSame(1, $number($this->save('worker', '{"types": {"contract": {}, "unit": {}}, "description": "One."}', new ExpectedRevision(0))));
+        self::assertSame(2, $number($this->save('worker', $two, new ExpectedRevision(1))));
+        self::assertSame(3, $number($this->save('worker', $one)));
+        $this->expectExceptionObject(UnexpectedRevision::of(new ExpectedRevision(2), new RevisionNumber(3)));
+        $this->save('worker', $two, new ExpectedRevision(2));
+    }
+
     public function testEveryNotationOfAFieldIsAccepted(): void
     {
-        self::assertTrue($this->save('worker', '{"description": "A.", "types": {"contract": {"classifications": {"not_there_yet": "show", "public": "mask"}, "fields": {"unit": "show", "place.city": "mask", "place.plan": "hide", "clauses": "show", "clauses.level": "show", "tags": "show"}}}}'));
+        self::assertTrue($this->save('worker', '{"description": "A.", "types": {"contract": {"classifications": {"not_there_yet": "show", "public": "mask"}, "fields": {"unit": "show", "place.city": "mask", "place.plan": "hide", "clauses": "show", "clauses.level": "show", "tags": "show"}}}}')->isNew);
     }
 
     /** @param list<string> $expected */
@@ -40,7 +61,7 @@ final class SaveProfileTest extends AccessTestCase
         $this->define('{"name": "draft", "description": "Not finished.", "fields": [{"name": "a", "kind": "text", "classification": "public", "description": "A."}]}', active: false);
 
         // WHEN / THEN
-        self::assertRefused($expected, fn(): bool => $this->save('worker', \sprintf('{"description": "A.", %s}', $members)));
+        self::assertRefused($expected, fn(): SavedProfile => $this->save('worker', \sprintf('{"description": "A.", %s}', $members)));
         self::assertNull($this->profiles->find(new ProfileName('worker')));
     }
 

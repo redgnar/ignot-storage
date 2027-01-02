@@ -8,12 +8,14 @@ use App\Application\Access\CheckAccessTokenRequest;
 use App\Application\Access\CheckProfile;
 use App\Application\Access\IssueAccessToken;
 use App\Application\Access\IssuedToken;
+use App\Application\Access\SavedProfile;
 use App\Application\Access\SaveProfile;
 use App\Application\Types\GetType;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\Exception\AccessTokenRequestNotValid;
 use App\Domain\Access\Exception\ProfileNotValid;
 use App\Domain\Access\ProfileName;
+use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Tests\Application\Access\Fake\InMemoryProfiles;
@@ -65,10 +67,9 @@ abstract class AccessTestCase extends TestCase
         $this->types->save($type);
     }
 
-    /** @return bool whether it is new */
-    protected function save(string $name, string $profile): bool
+    protected function save(string $name, string $profile, ?ExpectedRevision $expected = null): SavedProfile
     {
-        return new SaveProfile(new CheckProfile($this->types), new ImmediateTransaction(), $this->profiles)(new ProfileName($name), new AccessDocuments()->profile($profile));
+        return new SaveProfile(new CheckProfile($this->types), new ImmediateTransaction(), $this->profiles)(new ProfileName($name), new AccessDocuments()->profile($profile), $expected);
     }
 
     protected function issue(string $request): IssuedToken

@@ -18,6 +18,7 @@ use App\Domain\Access\ProfileRepository;
 use App\Domain\Access\ProfileRules;
 use App\Domain\Access\TypeRule;
 use App\Domain\Migrations\MigrationRepository;
+use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Types\Change\Difference;
 use App\Domain\Types\Exception\DefinitionNotValid;
 use App\Domain\Types\TypeName;
@@ -61,7 +62,7 @@ final readonly class PlanDefinitions
             $stored = $this->profiles->find($profile);
 
             if ($stored === null || !ProfileDocument::of($stored)->saysTheSameAs($document) || !self::fits($stored, $planned)) {
-                $saves[] = new SaveProfileStep($profile, $stored === null);
+                $saves[] = new SaveProfileStep($profile, new ExpectedRevision($stored->revision->value ?? 0));
             }
         }
 

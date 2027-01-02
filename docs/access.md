@@ -51,7 +51,9 @@ A structure or a list of which every field is hidden is hidden too.
 
 `201` with a `Location` answers a new profile, and `204` one that existed. A refusal is `422` and has a finding at the pointer of each wrong entry. A document has at most 256 KiB.
 
-- **The last `PUT` wins**, also over a restriction somebody else has just added: read the profile right before you change it.
+- **The last `PUT` wins**, also over a restriction somebody else has just added. To prevent that, send `Expected-Revision: 4` with the `Object-Revision` that `GET` and `PUT` answer, and 0 when the profile is to be new. The answer is `412` when it is at another one.
+- **The same profile sent again changes nothing** and is a success, whatever was expected. Only when a type was [migrated](#when-a-type-changes) in between is it a new revision, because it is then meant for the new version.
+- A profile that was deleted and is created again starts at revision 1.
 - `GET /profiles/{name}` answers with the document as it can be sent back. What says nothing, such as an empty list of parameters, is left out.
 - `GET /profiles` lists names and descriptions, with `limit` and `cursor` as in every list.
 - **`DELETE /profiles/{name}` ends every token of the profile.**

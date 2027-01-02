@@ -33,7 +33,7 @@ final class DocumentedAccessTest extends AccessTestCase
         $new = $this->save('unit_worker', $profile);
 
         // THEN
-        self::assertTrue($new);
+        self::assertTrue($new->isNew);
         self::assertSame('2026-12-31 12:15:00', $this->issue($token)->endsAt->format('Y-m-d H:i:s'));
         self::assertSame('2026-12-31 12:01:00', $this->issue($forAFile)->endsAt->format('Y-m-d H:i:s'));
     }

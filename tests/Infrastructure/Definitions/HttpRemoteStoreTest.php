@@ -24,7 +24,7 @@ final class HttpRemoteStoreTest extends TestCase
         $asked = [];
         $pages = [
             \sprintf('{"types":[%s],"profiles":[],"next":"types/unit"}', \sprintf(self::TYPE, 'unit')),
-            \sprintf('{"types":[%s],"profiles":[{"name":"staff","profile":{"description":"Ä/b"}}],"next":null}', \sprintf(self::TYPE, 'work')),
+            \sprintf('{"types":[%s],"profiles":[{"name":"staff","revision":4,"profile":{"description":"Ä/b"}}],"next":null}', \sprintf(self::TYPE, 'work')),
         ];
         $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$asked, $pages): MockResponse {
             $asked[] = [$method, $url, ((array) $options['normalized_headers'])['application-key'] ?? null];

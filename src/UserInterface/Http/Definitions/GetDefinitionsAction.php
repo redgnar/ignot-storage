@@ -38,9 +38,10 @@ final readonly class GetDefinitionsAction
                     ],
                 )),
                 new OA\Property(property: 'profiles', type: 'array', items: new OA\Items(
-                    required: ['name', 'profile'],
+                    required: ['name', 'revision', 'profile'],
                     properties: [
                         new OA\Property(property: 'name', type: 'string'),
+                        new OA\Property(property: 'revision', type: 'integer'),
                         new OA\Property(property: 'profile', ref: '#/components/schemas/ProfileDocument'),
                     ],
                 )),
@@ -60,7 +61,7 @@ final readonly class GetDefinitionsAction
             if ($one instanceof StoredType) {
                 $types[] = \sprintf('{"name":"%s","version":"%s","definition":%s}', $one->name->value, $one->version->toString(), $one->definition->text);
             } else {
-                $profiles[] = \sprintf('{"name":"%s","profile":%s}', $one->name->value, $one->profile->text);
+                $profiles[] = \sprintf('{"name":"%s","revision":%d,"profile":%s}', $one->name->value, $one->revision->value, $one->profile->text);
             }
         }
 

@@ -30,7 +30,7 @@ final class PlanDefinitionsTest extends ApiTestCase
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(
             '{"steps":[{"do":"change","type":"unit","version":"1.0","differences":["the field \"year\" is new"],"profiles":["staff"],"definition":' . \sprintf(self::TYPE, $fields, ',"lookups":[{"equal":["size"],"sort":"rank"}]')
-            . '},{"do":"save","profile":"auditor","new":true}],"lookups":{"kept":["unit"],"lost":[]},"only_in_the_store":{"types":["payroll"],"profiles":["staff"]},"findings":[]}',
+            . '},{"do":"save","profile":"auditor","revision":0}],"lookups":{"kept":["unit"],"lost":[]},"only_in_the_store":{"types":["payroll"],"profiles":["staff"]},"findings":[]}',
             $response->getContent(),
         );
         self::assertSame($before, $this->send('GET', '/definitions')->getContent());
