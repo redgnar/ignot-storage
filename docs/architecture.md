@@ -102,7 +102,7 @@ So a release with other rules has to say so, and name the characters. Those who 
 
 ### Checking the tables
 
-**Run `bin/console app:types:check` once a day.** It compares the tables, columns, indexes and foreign keys of every type with its definition, changes no table of a type, writes a line for each difference and for each blocked migration, whose type nobody can write to, and ends with `1` when there is one.
+**`bin/console app:types:check`** compares the tables, columns, indexes and foreign keys of every type with its definition, changes no table of a type, writes a line for each difference and for each blocked migration, whose type nobody can write to, and ends with `1` when there is one.
 
 - **It knows what may be there**: a column that takes more than it has to, the tables of a migration that runs, and those of the former version until they are dropped. Tables and indexes of others are passed over, when their names are not of this kind.
 - **What an interrupted change left is a difference**, and goes away when the change is sent again. So is a type whose creation was interrupted.
@@ -126,7 +126,7 @@ So a release with other rules has to say so, and name the characters. Those who 
 Before the first `PUT /types/{name}` and the first migration, **every server and the command run a version that knows both**. A server of an earlier one goes on writing while objects are copied, and those writes are lost.
 
 1. **Room**: as much free space as the tables `data_book_v1…` of the version have, and what the database needs for its log. The objects are there twice for a week; the registry, the revisions and the changes are not. `app:types:check` finds no difference.
-2. **The program that migrates runs**: `app:migrations:run`, from cron every minute or with `--watch`, as the database user of the service. Without it a migration stays `waiting`, and its type cannot be written.
+2. **The program that migrates [runs](#what-has-to-run)**: `app:migrations:run`. Without it a migration stays `waiting`, and its type cannot be written.
 3. **A dry run.** It looks at the first 10 000 objects at most, so later ones can still be in the way. Look at `emptied`, at the findings, and at `profiles`: what they close stays closed until each of them is saved again after the switch.
 4. **Whoever writes the type is told**: nothing of it can be written from the `202` until the end, and how long that is depends on the number of objects.
 5. `POST …/migrations`, and `GET …/migrations/{id}` until it is `switched`. When it is `blocked`, or `obstacle` says the same for long, read on below.
@@ -135,8 +135,7 @@ Before the first `PUT /types/{name}` and the first migration, **every server and
 
 #### What to know about it
 
-- **Start `bin/console app:migrations:run` from cron every minute, or keep it running with `--watch`**, as the database user of the service. Without it every migration stays `waiting`, and its type cannot be written.
-  Several can run at once: each type is worked on by one of them, held by a lock that is free again when the process dies.
+- **Several `app:migrations:run` can run at once**: each type is worked on by one of them, held by a lock that is free again when the process dies.
 - **It can be stopped at any moment.** `SIGTERM` ends it after what it is doing, a portion of objects or one index, and with `0`. Killed, it loses the portion it was at. The next run goes on from there.
 - **One that breaks off is tried again by the next run**, after those that did not. The command writes why to its error output, without the messages of the database, which can have values in them, and ends with `1`, and `obstacle` of the migration says it too until the next step works. So it does when the process died without a word.
 - **The command gives itself 256 MB**, as a worker has, when PHP would give it less. With `--watch` it goes on after a lost connection.
@@ -185,6 +184,22 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
 - **There is no access log.** It would have whole addresses, with the values in filters and with [tokens for a file](access.md#for-one-file). Whoever sets `logs.channels.http.level` to `info`, or logs in
   a proxy, has to leave the query out.
 - What RoadRunner refuses itself, such as a body above `max_request_size`, is answered in plain text. So is an upload when the temporary directory is full, and that with `400`.
+
+## What has to run
+
+Each command is started with `bin/console`, as the user the service runs as, and with its database and its storage of files. How often is up to whoever schedules them, and this is what fits:
+
+| Command | How often | Missed after | Without it |
+|---|---|---|---|
+| `app:migrations:run` | every minute, or kept running with `--watch` | 10 minutes | a [migration](#migrating-a-type) stays `waiting`, and its type cannot be written |
+| `app:files:purge` | every few minutes | 1 hour | the bytes of [files that were removed](#files-that-go-away) stay |
+| `app:tables:refresh` | once a night | 2 days | the database may choose [the wrong index](#databases) |
+| `app:access-tokens:purge` | once a night | 2 days | [tokens](#access-tokens) that have ended stay in their table |
+| `app:types:check` | once a day | 2 days | nobody learns that [a table differs](#checking-the-tables) from its type |
+| `app:files:check` | once a day | 2 days | nobody learns that [bytes are missing](#files-that-go-away) |
+| `app:metrics:upkeep` | RoadRunner keeps it running | 10 minutes | the [metrics](#metrics) of migrations and files stand still |
+
+[`app:diagnose`](#what-to-do-about-it) names those that were missed or ended with an error.
 
 ## Metrics
 
@@ -294,7 +309,7 @@ PUT /types/contract/lookups
 
 ## Two doors
 
-The same image is started twice, each time with a port of its own, and the setting `DOOR` says which of the two it is:
+The service is started twice, each time with a port of its own, and the setting `DOOR` says which of the two it is:
 
 | `DOOR` | For | What it answers |
 |---|---|---|
@@ -315,7 +330,7 @@ The same image is started twice, each time with a port of its own, and the setti
 
 `profiles` holds the [profiles](access.md) as documents, and `access_tokens` the SHA-256 of each token with what it stands for. A foreign key removes the tokens of a profile that is deleted.
 
-**Run `bin/console app:access-tokens:purge` once a night.** It removes the tokens that have ended. They open nothing before that either.
+**`bin/console app:access-tokens:purge`** removes the tokens that have ended. They open nothing before that either.
 
 **The clocks of all machines that share a database have to agree**: one sets the end of a token, and another compares it.
 
@@ -358,11 +373,11 @@ The database knows everything else about a file. **The variable has to be set**:
 A file [nothing can need any more](writing-objects.md#files) is `removing` from that moment: nobody can download it or name it. **Its bytes go with the next purge**, at the earliest 2 hours after the upload,
 because the same file, sent twice, could still be on its way.
 
-- **Run `bin/console app:files:purge` from cron every few minutes, as the user of the service** and with the same storage. It removes the bytes, and then the row. It can be stopped at any moment, and be run twice at once.
+- **`bin/console app:files:purge`** removes the bytes, and then the row. It can be stopped at any moment, and be run twice at once.
   It ends early, with an error, when failures have taken a minute.
 - With SQLite, every write waits while the purge removes a file, and is refused with `503` after 5 seconds. So prefer a directory there.
 - It also removes files no object has named within 24 hours of their upload. It writes a line about each, because afterwards nobody can tell whose it was.
-- **Run `bin/console app:files:check` once a day.** It changes nothing. It keeps the path of every file in memory: a million took 185 MB, and PHP gives a
+- **`bin/console app:files:check`** changes nothing. It keeps the path of every file in memory: a million took 185 MB, and PHP gives a
   command 128 MB, so start it with `php -d memory_limit=1G bin/console …` where there are many. It finds:
   - files no object has named yet. Many from one caller are a mistake in that system;
   - files that should have been removed over a day ago: the purge does not run, or the storage refuses to delete;
@@ -386,7 +401,7 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
   five. `in` asks for several values of one field at once.
 - SQLite has one writer at a time for the whole file. Reading does not hold it up, because a migration sets the journal to `WAL`;
   the files `-wal` and `-shm` next to the database belong to it.
-- **Run `bin/console app:tables:refresh` from cron once a night, as the database user of the service.** It renews the statistics by which a database chooses an index, and writes a line for each type
+- **`bin/console app:tables:refresh`** renews the statistics by which a database chooses an index, and writes a line for each type
   with the time it took. It changes no data, and can be stopped at any moment. SQLite never does this by itself: among a million objects, one filtered and sorted
   page took 7.3 s without statistics and 0.24 s with them. There, every write waits while a table is counted, and **the workers have to be restarted afterwards**, because a connection
   that is open does not see the new statistics. On PostgreSQL, a table whose index is being built is left out.
