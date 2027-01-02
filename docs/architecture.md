@@ -288,7 +288,7 @@ PUT /types/contract/lookups
 - **A list with [`contains`](reading-objects.md#a-part-of-a-text) gets none**, because no index finds a part of a text. What makes it faster is another condition that few objects meet, and the order of the ids.
 - **Of several fields that are compared with one value, the one comes first that costs most in all lists of the type**, because the lookup then may serve more of them.
 - **"Nobody uses it" is said after 30 days in which all lists of the type were counted**, and not while it is migrated. For a lookup they begin when the lookups change, for a field with each version of the type. What a profile, a lookup, a reference or `unique` needs is used. What a worker counted and could not write before it stopped is missing, so look twice before you give up something that is used once a month.
-- A lookup nobody uses is left out of the request.
+- A lookup nobody uses is left out of the request. A field that is `filterable` or `searchable` for nobody is only named, because changing it takes the whole definition.
 
 **It knows from `command_runs` when each command of the store ran last**, and says so when that is too long ago, or when it ended with an error. Commands that go on leave their time once a minute. After an update from a version without this table, those that run once a day are missed until they have run.
 

@@ -46,6 +46,7 @@ final class DiagnoseCommandTest extends ApiTestCase
             No list has used these for 30 days, and every write pays for them:
             - contract: the lookup of year in the order of ends_on. The request below leaves it out.
             - contract: "filterable" of name. Without it, PUT /types/contract makes them cheaper to write, and refuses lists that compare them.
+            - contract: "searchable" of name. Without it, PUT /types/contract makes them cheaper to write, and refuses a "contains" on them.
 
             To be sent to the management door. Each has all the lookups of its type:
 
@@ -73,8 +74,8 @@ final class DiagnoseCommandTest extends ApiTestCase
         self::assertSame(['at', 'works', 'troubles', 'types'], array_keys($facts));
         self::assertSame([true, []], [$facts['works'], $facts['troubles']]);
         $type = (array) ((array) $facts['types'])[0];
-        self::assertSame(['contract', 2, 1243, 0.5, 1, [['equal' => ['year'], 'sort' => 'ends_on']], ['name'], ['method' => 'PUT', 'path' => '/types/contract/lookups', 'body' => ['lookups' => []]]], [
-            $type['type'], $type['lists'], $type['calls'], $type['slowest_typical_seconds'], $type['slow_lists_with_too_few_calls'], $type['unused_lookups'], $type['unused_filterable'], $type['request'],
+        self::assertSame(['contract', 2, 1243, 0.5, 1, [['equal' => ['year'], 'sort' => 'ends_on']], ['name'], ['name'], ['method' => 'PUT', 'path' => '/types/contract/lookups', 'body' => ['lookups' => []]]], [
+            $type['type'], $type['lists'], $type['calls'], $type['slowest_typical_seconds'], $type['slow_lists_with_too_few_calls'], $type['unused_lookups'], $type['unused_filterable'], $type['unused_searchable'], $type['request'],
         ]);
         self::assertSame([
             'filter' => 'status == ?',

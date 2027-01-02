@@ -18,6 +18,7 @@ use App\Domain\Types\Exception\ValueNotValid;
 use App\Domain\Types\Field\FieldName;
 use App\Domain\Types\Field\FieldPath;
 use App\Domain\Types\Field\ReferenceField;
+use App\Domain\Types\Field\TextField;
 use App\Domain\Types\Lookup;
 use App\Domain\Types\Lookups;
 use App\Domain\Types\Type;
@@ -53,7 +54,7 @@ final readonly class AdviseOnType
         $fieldUseKnown = self::knownFrom($counted, $type->versionCreatedAt);
         $canTell = $type->migration === null;
         $unusedLookups = $canTell && $lookupUseKnown !== null && $lookupUseKnown <= $now ? self::unusedLookups($definition, $asked, $filters) : new Lookups();
-        $unusedFields = $canTell && $fieldUseKnown !== null && $fieldUseKnown <= $now ? self::unusedFields($definition, $asked, $filters) : [];
+        $isFieldUseKnown = $canTell && $fieldUseKnown !== null && $fieldUseKnown <= $now;
 
         $staying = array_values(array_filter(iterator_to_array($definition->lookups, false), static fn(Lookup $one): bool => !\in_array($one, iterator_to_array($unusedLookups, false), true)));
         [$slowLists, $lookups] = $this->advise($type, $often, $lists, $staying);
@@ -65,7 +66,8 @@ final readonly class AdviseOnType
             $slowLists,
             \count($slow) - \count($often),
             $unusedLookups,
-            $unusedFields,
+            $isFieldUseKnown ? self::unusedFields($definition, $asked, $filters) : [],
+            $isFieldUseKnown ? self::unusedSearchable($definition, $asked, $filters) : [],
             $lookups->equals($definition->lookups) ? null : $lookups,
             $lookupUseKnown,
             $fieldUseKnown,
@@ -210,6 +212,20 @@ final readonly class AdviseOnType
         }
 
         return $unused;
+    }
+
+    /**
+     * @param list<CountedShape> $asked
+     * @param list<list<string>> $filters
+     *
+     * @return list<FieldPath>
+     */
+    private static function unusedSearchable(TypeDefinition $definition, array $asked, array $filters): array
+    {
+        $used = array_merge(...$filters, ...array_map(static fn(CountedShape $one): array => FieldUses::searched($one->shape), $asked));
+        $searchable = array_filter([...LocatedField::all($definition->fields)], static fn(LocatedField $one): bool => $one->field instanceof TextField && $one->field->searchable && !\in_array($one->path(), $used, true));
+
+        return array_map(static fn(LocatedField $one): FieldPath => new FieldPath($one->path()), array_values($searchable));
     }
 
     /** @return list<string> the fields that something in the definition itself needs to be filterable */

@@ -266,6 +266,30 @@ final class AdviseOnTypeTest extends TestCase
         self::assertSame(['status|ends_on'], self::sent($advice));
     }
 
+    public function testWhatNobodySearchesIsNamed(): void
+    {
+        // GIVEN
+        $this->since = '2026-12-01';
+        $unused = fn(CountedShape $list): array => array_map(static fn(FieldPath $one): string => $one->value, $this->advise(self::type(), $list)->unusedSearchable);
+
+        // THEN
+        self::assertSame(['title'], $unused($this->shape("title == 'a'", '', typical: 0.01)));
+        self::assertSame([], $unused($this->shape("title contains 'a'", '', typical: 0.01)));
+
+        // WHEN
+        $this->saveProfile("title contains 'x'");
+
+        // THEN
+        self::assertSame([], $unused($this->shape("title == 'a'", '', typical: 0.01)));
+
+        // WHEN
+        $this->setUp();
+        $this->since = '2026-12-22';
+
+        // THEN
+        self::assertSame([], $unused($this->shape("title == 'a'", '', typical: 0.01)));
+    }
+
     #[TestWith(['2026-12-21 12:00:00', null, null, '2026-12-01', 2])]
     #[TestWith(['2026-12-21 12:00:01', null, null, '2026-12-01', 0])]
     #[TestWith(['2026-12-01', '2026-12-21 12:00:01', null, '2026-12-01', 0])]

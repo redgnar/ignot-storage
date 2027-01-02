@@ -18,6 +18,7 @@ final readonly class TypeAdvice
      * @param int $tooFew how many others were slow, and were asked for too few times to tell
      * @param Lookups $unusedLookups nobody used
      * @param list<FieldPath> $unusedFields that are filterable, and nobody and nothing uses that
+     * @param list<FieldPath> $unusedSearchable that are searchable, and nobody searches
      * @param Lookups|null $toSend all the type should have from now on, null when it has them
      * @param \DateTimeImmutable|null $lookupUseKnown from when on it can be said which lookups nobody uses, null when no list was counted
      * @param \DateTimeImmutable|null $fieldUseKnown the same of its fields
@@ -30,6 +31,7 @@ final readonly class TypeAdvice
         public int $tooFew,
         public Lookups $unusedLookups,
         public array $unusedFields,
+        public array $unusedSearchable,
         public ?Lookups $toSend,
         public ?\DateTimeImmutable $lookupUseKnown,
         public ?\DateTimeImmutable $fieldUseKnown,

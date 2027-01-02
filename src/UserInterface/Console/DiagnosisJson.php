@@ -46,6 +46,7 @@ final class DiagnosisJson
             'slow_lists_with_too_few_calls' => $type->tooFew,
             'unused_lookups' => array_map(LookupJson::one(...), iterator_to_array($type->unusedLookups, false)),
             'unused_filterable' => array_map(static fn(FieldPath $path): string => $path->value, $type->unusedFields),
+            'unused_searchable' => array_map(static fn(FieldPath $path): string => $path->value, $type->unusedSearchable),
             'use_of_lookups_known_from' => self::moment($type->lookupUseKnown),
             'use_of_filterable_known_from' => self::moment($type->fieldUseKnown),
             'request' => $type->toSend === null ? null : ['method' => 'PUT', 'path' => LookupJson::path($type->type), 'body' => LookupJson::all($type->toSend)],

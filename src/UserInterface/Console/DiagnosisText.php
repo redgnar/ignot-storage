@@ -148,6 +148,10 @@ final class DiagnosisText
             if ($type->unusedFields !== []) {
                 $lines[] = \sprintf('%s: "filterable" of %s. Without it, PUT /types/%1$s makes them cheaper to write, and refuses lists that compare them.', $type->type->value, Words::and(array_map(static fn(FieldPath $one): string => $one->value, $type->unusedFields)));
             }
+
+            if ($type->unusedSearchable !== []) {
+                $lines[] = \sprintf('%s: "searchable" of %s. Without it, PUT /types/%1$s makes them cheaper to write, and refuses a "contains" on them.', $type->type->value, Words::and(array_map(static fn(FieldPath $one): string => $one->value, $type->unusedSearchable)));
+            }
         }
 
         return $lines === [] ? [] : [self::list(\sprintf('No list has used these for %d days, and every write pays for them:', CountLists::DAYS), $lines)];
