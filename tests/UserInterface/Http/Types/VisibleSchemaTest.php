@@ -94,13 +94,13 @@ final class VisibleSchemaTest extends TestCase
     {
         // GIVEN
         $field = static fn(string $name, string $kind, string $more = ''): string => \sprintf('{"name": "%s", "kind": "%s", "classification": "public", "description": "Inside."%s}', $name, $kind, $more);
-        $about = \sprintf('"of": {"kind": "structure", "fields": [%s]}', implode(', ', [$field('level', 'integer', ', "required": true'), $field('note', 'text', ', "max_length": 9'), $field('born_on', 'date'), $field('sum', 'integer')]));
+        $about = \sprintf('"of": {"kind": "structure", "fields": [%s]}', implode(', ', [$field('level', 'integer', ', "required": true'), $field('note', 'text', ', "max_length": 9'), $field('born_on', 'date'), $field('sum', 'integer'), $field('mail', 'text')]));
 
         // WHEN
         $schema = self::schemaOf('list', $about, false, static function (Field $list): Field {
             self::assertInstanceOf(ListField::class, $list);
 
-            return $list->showing(new Fields(...array_map(static fn(Field $inside): Field => \in_array($inside->name->value, ['born_on', 'sum'], true) ? new MaskedField($inside) : $inside, iterator_to_array($list->fields()))));
+            return $list->showing(new Fields(...array_map(static fn(Field $inside): Field => \in_array($inside->name->value, ['born_on', 'sum', 'mail'], true) ? new MaskedField($inside) : $inside, iterator_to_array($list->fields()))));
         });
 
         // THEN
@@ -109,7 +109,8 @@ final class VisibleSchemaTest extends TestCase
                 "level": {"type": "integer", "description": "Inside."},
                 "note": {"type": "string", "maxLength": 9, "description": "Inside."},
                 "born_on": {"type": "string", "pattern": "^[0-9]{4}$", "description": "Inside."},
-                "sum": {"type": "null", "description": "Inside."}
+                "sum": {"type": "null", "description": "Inside."},
+                "mail": {"type": ["string", "null"], "pattern": "^…[\\s\\S]{4}$", "description": "Inside."}
             }, "required": ["level"]}}
             JSON, $schema);
     }
