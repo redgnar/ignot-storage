@@ -178,13 +178,25 @@ final readonly class RunningServer
 
         // A child is listed under the thread that started it.
         foreach (new \GlobIterator(\sprintf('/proc/%d/task/*/children', $this->process->getPid() ?? 0), \FilesystemIterator::CURRENT_AS_PATHNAME) as $children) {
-            preg_match_all('/\d+/', (string) file_get_contents((string) $children), $ids);
+            preg_match_all('/\d+/', self::ofProcess((string) $children), $ids);
             array_push($processes, ...array_map(intval(...), $ids[0]));
         }
 
-        $processes = array_values(array_filter($processes, static fn(int $id): bool => str_contains((string) file_get_contents(\sprintf('/proc/%d/cmdline', $id)), $command)));
+        $processes = array_values(array_filter($processes, static fn(int $id): bool => str_contains(self::ofProcess(\sprintf('/proc/%d/cmdline', $id)), $command)));
         sort($processes);
 
         return $processes;
+    }
+
+    /** @return string nothing for a process or a thread that is gone since it was listed */
+    private static function ofProcess(string $path): string
+    {
+        $text = @file_get_contents($path);
+
+        return match (true) {
+            \is_string($text) => $text,
+            file_exists($path) => throw new \LogicException(\sprintf('%s cannot be read.', $path)),
+            default => '',
+        };
     }
 }
