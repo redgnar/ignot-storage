@@ -22,4 +22,5 @@ The first release.
 - `GET /types/{name}/schema`: what an object looks like for who reads, as a [JSON Schema](docs/reading-objects.md#the-schema-of-a-type).
 - A field can say that it is [`deprecated`](docs/type-definition.md#every-field), and what to use instead.
 - **A profile can have [a rule for every type](docs/access.md#a-rule-for-every-type)**, those that are defined later included. What it opens is in the answer to saving it, and to defining a type.
+- **Web pages of other origins can read at the public door**, those that [`ALLOWED_ORIGINS`](docs/architecture.md#two-doors) names.
 - A page on [installing, upgrading and bringing a copy back](docs/installing.md).

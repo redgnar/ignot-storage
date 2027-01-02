@@ -87,10 +87,10 @@ The query has to be percent-encoded. What can be asked for: [`reading-objects.md
 
 ## A web page
 
-**A browser cannot call the store from a page of another origin**, because the store sends no CORS headers. Serve both from one origin: your server, or the proxy in front of it, hands an address such as `/store/…` on to the public door, with its `Authorization`.
+**A browser lets a page read the store when the store names the origin of the page**: `ALLOWED_ORIGINS=https://register.example.org` at the [public door](architecture.md#two-doors). Or serve both from one origin: your server, or the proxy in front of it, hands an address such as `/store/…` on to the public door, with its `Authorization`.
 
 1. Your server knows who is signed in. It asks the management door for a token for that person, and gives it to the page.
-2. The page reads through `/store/…`, and asks your server for another token when it gets `401`.
+2. The page reads with that token, and asks your server for another token when it gets `401`.
 3. `GET /types/inspection` says what this profile sees, the options of each choice included. Build columns and filters from it. What an answer looks like is there as a [JSON Schema](reading-objects.md#the-schema-of-a-type), for a generator of code:
 
 ```http

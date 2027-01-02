@@ -13,6 +13,7 @@ final class DoorSettingsTest extends ConformanceTestCase
     #[TestWith([['DOOR' => 'both'], 'DOOR'])]
     #[TestWith([['DOOR' => 'management', 'TRUSTED_CALLERS' => ''], 'TRUSTED_CALLERS'])]
     #[TestWith([['DOOR' => 'management', 'TRUSTED_CALLERS' => 'key', 'APPLICATION_KEYS' => ''], 'APPLICATION_KEYS'])]
+    #[TestWith([['DOOR' => 'public', 'ALLOWED_ORIGINS' => '*'], 'ALLOWED_ORIGINS'])]
     public function testTheServiceDoesNotStartWithASettingItCannotUse(array $settings, string $named): void
     {
         // GIVEN

@@ -3,6 +3,7 @@ parameters:
     env(DOOR): ''
     env(TRUSTED_CALLERS): ''
     env(APPLICATION_KEYS): ''
+    env(ALLOWED_ORIGINS): ''
     # RoadRunner sets it for its workers. Without it nothing is measured.
     env(RR_RPC): ''
     slow_request_seconds: 1
@@ -106,12 +107,19 @@ services:
     App\UserInterface\Http\Metrics\RequestMeter:
         arguments: {$logger: '@access_log'}
 
+    # An enum that is autoconfigured counts as excluded, and the setting is then never read.
+    app.door:
+        autoconfigure: false
+        class: App\UserInterface\Http\Door\Door
+        factory: ['App\UserInterface\Http\Door\Door', fromSetting]
+        arguments: ['%env(DOOR)%']
     App\UserInterface\Http\Door\DoorKeeper:
-        arguments:
-            $door: !service
-                class: App\UserInterface\Http\Door\Door
-                factory: ['App\UserInterface\Http\Door\Door', fromSetting]
-                arguments: ['%env(DOOR)%']
+        arguments: {$door: '@app.door'}
+    App\UserInterface\Http\Door\PagesOfOtherOrigins:
+        arguments: {$door: '@app.door'}
+    App\UserInterface\Http\Door\AllowedOrigins:
+        factory: ['App\UserInterface\Http\Door\AllowedOrigins', fromSetting]
+        arguments: ['%env(ALLOWED_ORIGINS)%']
 
     App\UserInterface\Http\Problem\ProblemListener:
         arguments: ['@access_log']

@@ -21,6 +21,7 @@
         <env name="DOOR" value="management" force="true"/>
         <env name="TRUSTED_CALLERS" value="network" force="true"/>
         <env name="APPLICATION_KEYS" value="" force="true"/>
+        <env name="ALLOWED_ORIGINS" value="" force="true"/>
         <env name="DATABASE_URL" value="sqlite:///:memory:"/>
         <!-- Gone with the container of the run. -->
         <env name="FILE_STORAGE_URL" value="file:///tmp/files" force="true"/>

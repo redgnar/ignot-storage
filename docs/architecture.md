@@ -341,7 +341,13 @@ The service is started twice, each time with a port of its own, and the setting 
   - `network` believes everybody who reaches it, so only the network protects it;
   - `key` asks for the header `Application-Key`, and answers `401` without a known one. `APPLICATION_KEYS` holds the name of each application and the SHA-256 of its key:
     `billing:9f86d0…,archive:60303a…`. Make a key with `openssl rand -hex 32`, and its hash with `printf %s "$KEY" | sha256sum`. A key has to be random, because its hash is a fast one.
-- **The service does not start with a setting it cannot use**: another door, a management door without `TRUSTED_CALLERS`, `key` without keys, or keys with `network`.
+- **The service does not start with a setting it cannot use**: another door, a management door without `TRUSTED_CALLERS`, `key` without keys, or keys with `network`, or an entry of `ALLOWED_ORIGINS` that no browser sends.
+- **A page of another origin reads at the public door when `ALLOWED_ORIGINS` names it**, as the browser writes it: `https://register.example.org`, without a path and without the usual port. `*` is refused, and so is a part of a name.
+  - Every answer of the application has `Access-Control-Allow-Origin` with that one origin, refusals included. What RoadRunner answers alone, such as to a body that is too large, has none, and the page sees only that the request failed.
+  - A browser asks with `OPTIONS` first, and gets the same answer for every address. It remembers it for ten minutes.
+  - Cookies are never allowed: the page sends its token itself.
+  - **The management door never answers such a page**, and does not read the setting.
+  - **It protects nobody from a stolen token**: whoever is no browser ignores origins.
 - **Whoever upgrades from a version without doors has to set `DOOR=management` and `TRUSTED_CALLERS`.** Without the first the store answers `/health` and refuses every write, and without the second it does not start.
 - **Every route says which door it belongs to** in its `defaults`, and `DoorKeeper` is the only place that reads it. `DoorsTest` fails for a route that says nothing.
 - **`/changes` is at both doors**, because it names every object of a type only to a profile that [reaches them all](access.md#what-a-token-opens).

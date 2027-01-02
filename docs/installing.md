@@ -22,6 +22,7 @@ All of them are environment variables. The image has no `.env`.
 | `DOOR` | `public`, which only reads, or `management` | `public` |
 | `TRUSTED_CALLERS` | `key`, or `network` to believe everybody who reaches the management door | the management door does not start |
 | `APPLICATION_KEYS` | for `key`: the name of each application and the SHA-256 of its key, [`billing:9f86d0…,archive:60303a…`](architecture.md#two-doors) | the same |
+| `ALLOWED_ORIGINS` | which [web pages of other origins](architecture.md#two-doors) may read at the public door: `https://register.example.org,https://partner.example.net` | no such page reads |
 | `METRICS_ADDRESS` | where the [metrics](architecture.md#metrics) are | `127.0.0.1:9180` |
 | `HEALTH_ADDRESS` | where it says whether it is [alive and ready](architecture.md#alive-and-ready) | `127.0.0.1:2114` |
 | `RPC_ADDRESS` | where workers hand over what they measured. Whoever reaches it controls RoadRunner | `tcp://127.0.0.1:6001` |

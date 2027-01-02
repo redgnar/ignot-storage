@@ -12,6 +12,7 @@ services:
       DOOR: ${DOOR:-management}
       TRUSTED_CALLERS: ${TRUSTED_CALLERS:-network}
       APPLICATION_KEYS: ${APPLICATION_KEYS:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       FILE_STORAGE_URL: ${FILE_STORAGE_URL:-file:///app/var/files}
       METRICS_ADDRESS: 0.0.0.0:9180
     # A new worker for each request, so that changed code is seen at once.
