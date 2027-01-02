@@ -143,7 +143,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
         $object = ['$ref' => '#/components/schemas/NamedObjectDocument'];
         /** @var array{properties: array<string, mixed>, required: list<string>, ...<string, mixed>} $put */
         $put = self::namedObject()['NamedObjectDocument'];
-        $put['properties']['content'] = ['type' => 'object', 'description' => 'The whole content, as it would be put alone.'];
+        $put['properties']['content'] = ['type' => 'object', 'additionalProperties' => true, 'description' => 'The whole content, as it would be put alone.'];
         $put['required'][] = 'content';
 
         return ['type' => 'object', 'required' => ['writes'], 'additionalProperties' => false, 'properties' => ['writes' => [
@@ -257,7 +257,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     /** @return array<string, mixed> */
     private static function content(): array
     {
-        return ['type' => 'object', 'description' => 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out. With "select", an opened reference and a file are objects with their "id" and what was selected of them, and the objects that depend on this one are at the name of their type: "objects", and "next" for the list that goes on.'];
+        return ['type' => 'object', 'additionalProperties' => true, 'description' => 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out. With "select", an opened reference and a file are objects with their "id" and what was selected of them, and the objects that depend on this one are at the name of their type: "objects", and "next" for the list that goes on.'];
     }
 
     /** @return array<string, mixed> */
@@ -270,7 +270,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     private static function revision(bool $withContent): array
     {
         $number = ['revision' => ['type' => 'integer'], 'changed' => self::authorship(), 'restored_from' => ['type' => ['integer', 'null'], 'description' => 'The revision whose content was restored.']];
-        $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['has_migrated' => ['type' => 'boolean', 'description' => 'Whether "content=migrated" gives what a migration of the type made of this content.'], 'content' => ['type' => ['object', 'null'], 'description' => 'As in an object. Null when the change deleted the object, or when it was erased.'], 'masked' => self::masked()] : $number + ['has_content' => ['type' => 'boolean', 'description' => 'Whether it still has its content.']];
+        $properties = $withContent ? ['id' => ['type' => 'string', 'format' => 'uuid']] + $number + ['has_migrated' => ['type' => 'boolean', 'description' => 'Whether "content=migrated" gives what a migration of the type made of this content.'], 'content' => ['type' => ['object', 'null'], 'additionalProperties' => true, 'description' => 'As in an object. Null when the change deleted the object, or when it was erased.'], 'masked' => self::masked()] : $number + ['has_content' => ['type' => 'boolean', 'description' => 'Whether it still has its content.']];
 
         return ['type' => 'object', 'required' => array_values(array_diff(array_keys($properties), ['masked'])), 'properties' => $properties];
     }

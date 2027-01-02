@@ -654,6 +654,7 @@ paths:
           application/json:
             schema:
               type: object
+              additionalProperties: true
       responses:
         '201':
           description: 'The object is new.'
@@ -2476,6 +2477,7 @@ components:
         content:
           description: 'The values, by the name of the field. Null for a field without one, an empty array for a list. An entry of a list leaves such fields out. With "select", an opened reference and a file are objects with their "id" and what was selected of them, and the objects that depend on this one are at the name of their type: "objects", and "next" for the list that goes on.'
           type: object
+          additionalProperties: true
         masked:
           description: 'JSON Pointers into the content, to each value that is there and masked: null, or the part that is shown. Left out when there is none.'
           type: array
@@ -2520,6 +2522,7 @@ components:
           type:
             - object
             - 'null'
+          additionalProperties: true
         masked:
           description: 'JSON Pointers into the content, to each value that is there and masked: null, or the part that is shown. Left out when there is none.'
           type: array
@@ -2702,7 +2705,7 @@ components:
                   type: { $ref: '#/components/schemas/TypeName' }
                   id: { $ref: '#/components/schemas/ObjectId' }
                   expected_revision: { type: integer, maximum: 2147483647, minimum: 0 }
-                  content: { description: 'The whole content, as it would be put alone.', type: object }
+                  content: { description: 'The whole content, as it would be put alone.', type: object, additionalProperties: true }
                 type: object
                 additionalProperties: false
               delete:
