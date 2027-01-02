@@ -12,7 +12,7 @@ final class UnexpectedRevision extends \RuntimeException
     public static function of(ExpectedRevision $expected, ?RevisionNumber $actual): self
     {
         return new self($actual === null
-            ? \sprintf('Revision %d was expected, and there is no such object.', $expected->value)
-            : \sprintf('Revision %d was expected, and the object is at revision %d.', $expected->value, $actual->value));
+            ? \sprintf('Revision %d was expected, and there is none.', $expected->value)
+            : \sprintf('Revision %d was expected, and it is at revision %d.', $expected->value, $actual->value));
     }
 }

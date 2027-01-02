@@ -82,7 +82,7 @@ final class DataObjectTest extends ObjectsTestCase
             self::fail('The change was accepted.');
         } catch (UnexpectedRevision $refusal) {
             // THEN
-            self::assertSame('Revision 2 was expected, and the object is at revision 1.', $refusal->getMessage());
+            self::assertSame('Revision 2 was expected, and it is at revision 1.', $refusal->getMessage());
         }
 
         self::assertSame([$content, []], [$object->content, self::events($object)]);

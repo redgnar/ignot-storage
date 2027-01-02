@@ -170,7 +170,7 @@ final class WriteObjectTest extends ObjectsConformanceTestCase
             self::fail('The write was accepted.');
         } catch (UnexpectedRevision $refusal) {
             // THEN
-            self::assertSame('Revision 1 was expected, and the object is at revision 2.', $refusal->getMessage());
+            self::assertSame('Revision 1 was expected, and it is at revision 2.', $refusal->getMessage());
         }
 
         self::assertTrue($waited);

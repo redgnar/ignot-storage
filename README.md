@@ -72,6 +72,7 @@ curl -G http://localhost:8000/objects/book -H "Authorization: Bearer $TOKEN" --d
 - How an object is written: [`docs/writing-objects.md`](docs/writing-objects.md).
 - How objects are read and listed: [`docs/reading-objects.md`](docs/reading-objects.md).
 - Who sees what, profiles and access tokens: [`docs/access.md`](docs/access.md).
+- Tokens signed by your own login service or a partner: [`docs/issuers.md`](docs/issuers.md).
 - The endpoint reference, written by `make docs`: [`docs/openapi.yaml`](docs/openapi.yaml).
 - **How it is installed, upgraded and brought back from a copy**: [`docs/installing.md`](docs/installing.md).
 - What each version asks for and brings: [`CHANGELOG.md`](CHANGELOG.md).

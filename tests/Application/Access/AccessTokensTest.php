@@ -7,6 +7,8 @@ namespace App\Tests\Application\Access;
 use App\Application\Access\Exception\AccessTokenRefused;
 use App\Application\Access\FindReader;
 use App\Application\Access\IssuedToken;
+use App\Application\Access\Issuer\CheckClaims;
+use App\Application\Access\Issuer\FindSignedAccess;
 use App\Application\Access\Reader;
 use App\Application\Access\RefusalReason;
 use App\Application\Access\RemoveEndedTokens;
@@ -16,7 +18,10 @@ use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\GivenValue;
 use App\Domain\Access\ProfileName;
 use App\Domain\Types\TypeName;
+use App\Infrastructure\Access\LcobucciSignedTokens;
 use App\Tests\Application\Access\Fake\InMemoryAccess;
+use App\Tests\Application\Access\Issuer\Fake\InMemoryIssuerReader;
+use App\Tests\Application\Access\Issuer\Fake\InMemoryIssuers;
 use App\Tests\Application\Objects\Fake\ImmediateTransaction;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -222,7 +227,7 @@ final class AccessTokensTest extends AccessTestCase
 
     private function find(AccessTokenText $text, bool $inAddress = false): Reader
     {
-        return new FindReader(new InMemoryAccess($this->tokens, $this->profiles), $this->clock)($text, $inAddress);
+        return new FindReader(new InMemoryAccess($this->tokens, $this->profiles), new FindSignedAccess(new LcobucciSignedTokens(), new InMemoryIssuerReader(new InMemoryIssuers(), $this->profiles), new CheckClaims($this->clock)), $this->clock)($text, $inAddress);
     }
 
     private static function forFile(string $type, string $file, int $seconds = 0): string

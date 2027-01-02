@@ -7,6 +7,7 @@ namespace App\Tests\Conformance;
 use App\Domain\Types\TypeName;
 use App\Tests\EveryRoute;
 use App\Tests\StoredAccess;
+use App\Tests\TokenSigner;
 use App\UserInterface\Http\Door\Door;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
@@ -87,6 +88,27 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
         // Otherwise both worlds could be alike because nothing was found in either.
         foreach (EveryRoute::READING as $name => $addresses) {
             self::assertSame(200, $with['management ' . explode(' ', $name)[0] . ' ' . $addresses[0]]['status'], $name);
+        }
+    }
+
+    public function testASignedTokenAnswersAsOneOfTheStore(): void
+    {
+        // GIVEN
+        $this->plant(true);
+        $issued = $this->answers();
+        $signer = TokenSigner::es256();
+        self::at(Door::Management);
+        $registered = $this->ask('PUT', '/issuers/north', json_encode(['description' => 'Signs.', 'issuer' => 'north', 'audience' => 'store', 'keys' => [$signer->registered()], 'profiles' => ['reader'], 'actor_claim' => 'sub'], \JSON_THROW_ON_ERROR));
+        self::assertSame(201, $registered['status'], $registered['body']);
+
+        // WHEN
+        $signed = $this->answers($signer->sign(['iss' => 'north', 'aud' => 'store', 'iat' => time(), 'exp' => time() + 900, 'sub' => 'u-17']));
+
+        // THEN
+        self::assertSame(array_keys($issued), array_keys($signed));
+
+        foreach ($signed as $asked => $answer) {
+            self::assertSame($issued[$asked], $answer, $asked);
         }
     }
 
@@ -194,9 +216,9 @@ final class EveryRouteTest extends ObjectsConformanceTestCase
     }
 
     /** @return array<string, array{status: int, headers: array<mixed>, body: string}> by the door, the method and the address */
-    private function answers(): array
+    private function answers(?string $token = null): array
     {
-        $token = $this->token();
+        $token ??= $this->token();
         $answers = [];
 
         foreach (Door::cases() as $door) {

@@ -93,6 +93,7 @@ The query has to be percent-encoded. What can be asked for: [`reading-objects.md
 
 - `next` is the `cursor` of the next page. **Nothing says how many objects there are**, so offer "more" and no page numbers.
 - A link to a file takes a [token for that one file](access.md#for-one-file).
+- **With a login service that signs tokens the page needs no server of yours for reading**, only the one origin: [`issuers.md`](issuers.md).
 - Writing goes through your server, because the public door only reads.
 
 ## A service that keeps a copy

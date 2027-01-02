@@ -8,6 +8,7 @@ use App\Application\Access\Exception\TokenForOneFile;
 use App\Application\Types\TypeNames;
 use App\Domain\Access\FileScope;
 use App\Domain\Access\GivenValues;
+use App\Domain\Access\Issuer\IssuerName;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\TypeRule;
 use App\Domain\Access\TypeRules;
@@ -16,8 +17,11 @@ use App\Domain\Types\TypeName;
 /** Who reads. VisibleTypes says what is there for them. */
 final readonly class Reader
 {
-    /** @param FileScope|null $only null when more than one file is opened */
-    public function __construct(public ProfileName $profile, private TypeRules $rules, public GivenValues $values = new GivenValues(), public ?FileScope $only = null) {}
+    /**
+     * @param FileScope|null $only null when more than one file is opened
+     * @param IssuerName|null $issuer null when the store issued the token
+     */
+    public function __construct(public ProfileName $profile, private TypeRules $rules, public GivenValues $values = new GivenValues(), public ?FileScope $only = null, public ?IssuerName $issuer = null) {}
 
     /**
      * @return TypeRule|null null when the type does not exist for them

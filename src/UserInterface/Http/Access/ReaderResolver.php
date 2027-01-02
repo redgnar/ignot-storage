@@ -9,6 +9,7 @@ use App\Application\Access\FindReader;
 use App\Application\Access\Reader;
 use App\Application\Access\RefusalReason;
 use App\Domain\Access\AccessTokenText;
+use App\Domain\Access\Issuer\SignedTokenText;
 use App\Domain\Types\Exception\ValueNotValid;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -62,13 +63,12 @@ final readonly class ReaderResolver implements ValueResolverInterface
             throw new AccessTokenRefused(RefusalReason::TokenInTwoPlaces);
         }
 
+        $sent = \is_string($inAddress) ? $inAddress : AccessTokenTextResolver::inHeader($header);
+
         try {
-            $text = new AccessTokenText(match (true) {
-                \is_string($inAddress) => $inAddress,
-                default => AccessTokenTextResolver::inHeader($header),
-            });
+            $text = SignedTokenText::isMeant($sent) ? new SignedTokenText($sent) : new AccessTokenText($sent);
         } catch (ValueNotValid) {
-            throw new AccessTokenRefused(RefusalReason::NoToken);
+            throw new AccessTokenRefused(SignedTokenText::isTooLong($sent) ? RefusalReason::TokenTooLarge : RefusalReason::NoToken);
         }
 
         return [($this->findReader)($text, $inAddress !== null)];

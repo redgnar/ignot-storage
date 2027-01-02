@@ -20,11 +20,12 @@ final readonly class WithdrawAccessTokenAction
     #[Route('/access-tokens', name: 'withdraw_access_token', defaults: Door::MANAGEMENT_ONLY, methods: ['DELETE'])]
     #[OA\Delete(
         summary: 'Ends an access token before its time.',
-        description: 'The token to end is in the header "Authorization", as "Bearer", a space and the token, and never in the address. It can be sent again, and also for a token that has ended or never existed.',
+        description: 'The token to end is in the header "Authorization", as "Bearer", a space and the token, and never in the address. It can be sent again, and also for a token that has ended or never existed. One that an issuer has signed is refused, because the store cannot end it.',
         security: [['token' => []], ['token' => [], 'application' => []]],
     )]
     #[OA\Response(response: 204, description: 'The token opens nothing any more.')]
     #[OA\Response(response: 400, ref: '#/components/responses/Problem')]
+    #[OA\Response(response: 409, ref: '#/components/responses/Problem')]
     #[OA\Response(response: 503, ref: '#/components/responses/Problem')]
     public function __invoke(AccessTokenText $token): Response
     {

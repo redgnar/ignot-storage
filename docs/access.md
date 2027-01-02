@@ -6,7 +6,7 @@ reads, and an application gets one before that person does.
 **Everything that shows a type, an object or a file needs a token**, at both [doors](architecture.md#two-doors). Writing needs none: only applications write, at the management door,
 and decide themselves what each of their users may change. Before writing an object back, read it with a profile that shows everything of its type.
 
-Profiles and tokens are set up at the management door only.
+Profiles and tokens are set up at the management door only. A page with a login service of its own, or a partner, can also [sign tokens themselves](issuers.md), and everything below about what a token opens holds for those too.
 
 ## Profiles
 
@@ -54,7 +54,7 @@ A structure or a list of which every field is hidden is hidden too.
 - **The last `PUT` wins**, also over a restriction somebody else has just added: read the profile right before you change it.
 - `GET /profiles/{name}` answers with the document as it can be sent back. What says nothing, such as an empty list of parameters, is left out.
 - `GET /profiles` lists names and descriptions, with `limit` and `cursor` as in every list.
-- **`DELETE /profiles/{name}` ends every token of the profile.**
+- **`DELETE /profiles/{name}` ends every token of the profile.** One that [an issuer signed](issuers.md) opens nothing while there is no profile of that name.
 
 ## Access tokens
 
@@ -103,7 +103,7 @@ The answer is `201`, and the only place where the token can be read:
 
 ### Ending one early
 
-`DELETE /access-tokens` with the token in `Authorization: Bearer …` ends it. The answer is `204` also when it had ended or never existed, so the request can be repeated.
+`DELETE /access-tokens` with the token in `Authorization: Bearer …` ends it. The answer is `204` also when it had ended or never existed, so the request can be repeated. A [signed one](issuers.md#when-something-goes-wrong) cannot be ended, and is `409`.
 
 ## What a token opens
 
