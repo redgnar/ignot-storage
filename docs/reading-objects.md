@@ -192,10 +192,10 @@ For an `audited` type, `GET /objects/{type}/{id}/audit` says who changed an obje
 
 ## What changed since
 
-`GET /changes/{type}?after=120` answers with the next changes of a type, oldest first, for any type and for a profile without a filter on it. Only the [management door](architecture.md#two-doors) does.
+`GET /changes/{type}?after=v2.120` answers with the next changes of a type, oldest first, for any type and for a profile without a filter on it. Only the [management door](architecture.md#two-doors) does.
 Step by step: [a service that keeps a copy](connecting.md#a-service-that-keeps-a-copy).
 
-`{"changes": [{"operation": "update", "id": "…", "revision": 7, "at": "…"}, …], "last": "220", "more": true}`
+`{"changes": [{"operation": "update", "id": "…", "revision": 7, "at": "…"}, …], "last": "v2.220", "more": true}`
 
 - **The changes are numbered across the whole type**, while each object counts its own revisions. So one `last` says how far a reader
   got with all the objects, new ones included.
@@ -208,11 +208,16 @@ Step by step: [a service that keeps a copy](connecting.md#a-service-that-keeps-a
   its current state can skip the changes up to the `revision` of that state.
 - `operation` is `create`, `update`, `restore`, `delete` or `erase`. Treat one you do not know as an `update`: there may be others.
 - **After `delete` and `erase` the object is gone**, and after `restore` it may be back. Whoever keeps copies of the revisions has to remove them after `erase`.
-- **A [migration](type-definition.md#migrating-a-type) of the type is not here**, though it changes the content of objects. Whoever keeps copies compares the number before the point of `version` in `GET /types/{type}`, and copies everything again when it is another one.
 - `limit` is from 1 to 100, by default 100.
-- **An `after` the type has not reached is refused** with `409`: it comes from another store, or from a later state of this one.
-- **After the database is [brought back from a copy](installing.md#bringing-a-copy-back), every reader has to start again.** The refusal is no protection: it ends as soon
-  as new changes reach the old number.
+- **`409` means: begin again**, with `after=latest` and the whole list. An `after` belongs to one version of the type and to one state of the store, and its code says which of them is another one:
+
+| Code | Why |
+|---|---|
+| `changes.other_version` | the type was [migrated](type-definition.md#migrating-a-type), which changes objects and is not among the changes |
+| `changes.other_store` | the database was [brought back from a copy](installing.md#bringing-a-copy-back) |
+| `changes.not_reached` | the type has not reached this change: the `after` comes from another store, or from a later state of this one |
+
+- **A number alone is still taken**, as one of the version there is now, until the database is brought back for the first time. `0` and `latest` always are.
 
 ## Refusals
 
@@ -222,5 +227,5 @@ Step by step: [a service that keeps a copy](connecting.md#a-service-that-keeps-a
 | `401`, `403` | the token opens nothing, or [not this](access.md#when-it-is-refused) |
 | `404` | there is no such type, object, revision or file, or none that this profile reaches |
 | `410` | the object was deleted, or the file removed |
-| `409` | revisions are asked of a type that is not `versioned`, or the audit of one that is not `audited`; or the changes after one that has not happened |
+| `409` | revisions are asked of a type that is not `versioned`, or the audit of one that is not `audited`; or [the changes have to be read from the beginning](#what-changed-since) |
 | `503` | the list, or what was opened, took too long. SQLite has no such limit |

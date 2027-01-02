@@ -17,7 +17,7 @@ names the implementation of a port.
 
 ## How data is stored
 
-`types` and `type_versions` hold the definitions, each version with the changes that were made before it and what became of the fields of the one before, `type_references` says which field of which type points at which type, `migration_jobs` how far each migration is, and `list_shapes` and `list_counts` [what lists compare](#what-lists-compare). Everything that grows with objects is generated for each type:
+`types` and `type_versions` hold the definitions, each version with the changes that were made before it and what became of the fields of the one before, `type_references` says which field of which type points at which type, `migration_jobs` how far each migration is, `store_mark` what [tells a store that was brought back](#a-store-that-was-brought-back) from what it was before, and `list_shapes` and `list_counts` [what lists compare](#what-lists-compare). Everything that grows with objects is generated for each type:
 
 | Table of a type `book` | One row for |
 |---|---|
@@ -318,6 +318,14 @@ PUT /types/contract/lookups
 - A lookup nobody uses is left out of the request. A field that is `filterable` or `searchable` for nobody is only named, because changing it takes the whole definition.
 
 **It knows from `command_runs` when each command of the store ran last**, and says so when that is too long ago, or when it ended with an error. Commands that go on leave their time once a minute. After an update from a version without this table, those that run once a day are missed until they have run.
+
+## A store that was brought back
+
+A `last` of `/changes` is the mark of the store, the version of the type before the point and the number of the change: `v2.222`, or `3f09a1c7.v2.222`. A store has no mark until `app:changes:restart` gives it one, and another one with each run.
+
+- **The mark and the version are read before the number, and the objects after them.** So what ends in between is found by the next request, which is refused.
+- There is one mark for all types, because a copy of a database brings them back together.
+- **Nothing in a database says that it was brought back**, so the command is [a step for whoever does it](installing.md#bringing-a-copy-back).
 
 ## Two doors
 

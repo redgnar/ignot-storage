@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Domain\Objects\StoreMark;
+use App\Infrastructure\Persistence\DbalStoreMarks;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
@@ -38,6 +40,22 @@ final class SystemTablesTest extends ConformanceTestCase
 
         // WHEN
         $this->connection->insert('type_versions', ['type_id' => '0195c1a2-7b3e-7f10-9c44-2a6d5e8f0b12', 'major' => 1, 'minor' => 0, 'definition' => '{}', 'state' => 'active', 'created_at' => '2026-12-28 12:00:00']);
+    }
+
+    public function testAStoreHasOneMarkOrNone(): void
+    {
+        // GIVEN
+        $marks = new DbalStoreMarks($this->connection);
+        $none = $marks->current();
+
+        // WHEN
+        $marks->put(new StoreMark('0123abcd'));
+        $marks->put(new StoreMark('0123abce'));
+
+        // THEN
+        self::assertNull($none);
+        self::assertSame('0123abce', $marks->current()?->value);
+        self::assertEquals([1], $this->connection->fetchFirstColumn('SELECT COUNT(*) FROM store_mark'));
     }
 
     public function testAMigrationReadsTheSchemaWhateverTheDatabaseCounted(): void

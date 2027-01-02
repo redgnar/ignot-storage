@@ -101,14 +101,8 @@ It needs a profile without a filter that shows all it copies, such as `reads_eve
 
 **To begin**, and to begin again:
 
-1. Ask for the version of the type, and keep the `version`.
-2. Ask for the place in the changes, and keep the `last`.
-3. Read every page of the objects, and put them in the place of the whole copy.
-
-```http
-GET /types/inspection
-Authorization: Bearer {token of reads_everything}
-```
+1. Ask for the place in the changes, and keep the `last`.
+2. Read every page of the objects, and put them in the place of the whole copy.
 
 ```http
 GET /changes/inspection?after=latest
@@ -122,9 +116,9 @@ Authorization: Bearer {token of reads_everything}
 
 **Then, every time:**
 
-1. Ask for the version again. **When the number before the point is another one, begin again.** A [migration](type-definition.md#migrating-a-type) changes the objects and is not in `/changes`, so nothing else tells you that your copy has the fields of before.
-2. Ask for the changes after your `last`. Read each object they name, once. `200`: keep it. `410`: remove it.
-3. Keep the new `last` together with the objects. While `more` is true, go on with 2.
+1. Ask for the changes after your `last`. **`409` means: begin again.** The type was migrated, or the store was brought back from a copy.
+2. Read each object they name, once. `200`: keep it. `410`: remove it.
+3. Keep the new `last` together with the objects. While `more` is true, go on with 1.
 
 ```http
 GET /changes/inspection?after=0
@@ -136,8 +130,7 @@ GET /objects/inspection/0195c1a2-7b3e-7f10-9c44-000000000002
 Authorization: Bearer {token of reads_everything}
 ```
 
-- **The order matters**: the version, then the changes, then the objects. Whatever happens in between is then found by the next round.
-- `409` to an `after` means: begin again. So does [a database that was brought back from a copy](reading-objects.md#what-changed-since), and that somebody has to tell you.
+- **The order matters**: the changes, then the objects. Whatever happens in between is then found by the next round.
 - `401` needs another token. At any other refusal stop and call somebody, and do not take it for a deletion.
 - A change of the profile is not in `/changes` either.
 
@@ -167,7 +160,7 @@ Authorization: Bearer {token of partner}
 
 - **A filter cannot go along a reference**: `machine.workshop` is refused, in a profile and in a list. That is why an inspection has a `workshop` of its own. **Who moves a machine writes its inspections too**, in the same [`POST /writes`](writing-objects.md#several-objects-at-once), or the former partner goes on seeing them.
 - **A token lasts a day at most, and only the management door gives one.** So a partner needs a small service of yours, which knows who they are and hands them tokens.
-- **A profile with a filter gets no `/changes`.** A partner who keeps a copy reads the whole list again, and the version of the type. Objects with another `revision` have changed, and those that are missing are gone.
+- **A profile with a filter gets no `/changes`.** A partner who keeps a copy reads the whole list again. Objects with another `revision` have changed, and those that are missing are gone.
 
 ## An application that writes
 
@@ -227,4 +220,4 @@ Content-Type: application/json
 ]}, "steps": [{"remove": {"field": "result"}}, {"set": {"field": "outcome", "value": "old.outcome ?? old.result"}}], "dry_run": false}
 ```
 
-After each of the two, a [copy](#a-service-that-keeps-a-copy) begins again by itself.
+After each of the two, a follower is told `409`, and a [copy](#a-service-that-keeps-a-copy) begins again by itself.

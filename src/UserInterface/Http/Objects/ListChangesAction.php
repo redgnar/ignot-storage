@@ -6,11 +6,11 @@ namespace App\UserInterface\Http\Objects;
 
 use App\Application\Access\Reader;
 use App\Application\Objects\ChangeOperation;
+use App\Application\Objects\ChangePosition;
 use App\Application\Objects\GetLatestChange;
 use App\Application\Objects\ListChanges;
 use App\Application\Objects\ObjectChange;
 use App\Application\PageSize;
-use App\Domain\Objects\ChangeNumber;
 use App\Domain\Types\TypeName;
 use App\UserInterface\Http\Access\ReaderResolver;
 use App\UserInterface\Http\Door\Door;
@@ -29,7 +29,7 @@ final readonly class ListChangesAction
     #[Route('/changes/{type}', name: 'list_changes', requirements: ['type' => TypeName::PATTERN], defaults: Door::MANAGEMENT_ONLY, methods: ['GET'])]
     #[OA\Get(
         summary: 'What changed in a type after a change its reader has already seen, oldest first.',
-        description: 'The "last" of an answer is the "after" of the next request. After "latest" there are no changes: it tells where to start for whoever does not need the earlier ones.',
+        description: 'The "last" of an answer is the "after" of the next request. After "latest" there are no changes: it tells where to start for whoever does not need the earlier ones. A 409 means: begin again. Its code says whether the type was migrated, the store was brought back from a copy, or the change has not happened.',
         security: ReaderResolver::SECURITY,
     )]
     #[OA\Response(
@@ -47,7 +47,7 @@ final readonly class ListChangesAction
                         new OA\Property(property: 'at', type: 'string', format: 'date-time'),
                     ],
                 )),
-                new OA\Property(property: 'last', type: 'string', description: 'Everything up to here has been answered.'),
+                new OA\Property(property: 'last', type: 'string', description: 'Everything up to here has been answered.', example: 'v2.220'),
                 new OA\Property(property: 'more', type: 'boolean', description: 'Whether the next request has something to answer already.'),
             ],
         ),
@@ -65,7 +65,7 @@ final readonly class ListChangesAction
     ): JsonResponse {
         $page = $query->after === ListChangesQuery::LATEST
             ? ($this->getLatestChange)($reader, $type)
-            : ($this->listChanges)($reader, $type, new PageSize($query->limit), $query->after === '0' ? null : new ChangeNumber((int) $query->after));
+            : ($this->listChanges)($reader, $type, new PageSize($query->limit), $query->after === '0' ? null : ChangePosition::read($query->after));
 
         return new JsonResponse([
             'changes' => array_map(static fn(ObjectChange $change): array => [
@@ -74,7 +74,7 @@ final readonly class ListChangesAction
                 'revision' => $change->revision->value,
                 'at' => ObjectJson::moment($change->at),
             ], iterator_to_array($page->changes)),
-            'last' => (string) ($page->last->value ?? 0),
+            'last' => $page->last?->toString() ?? '0',
             'more' => $page->more,
         ]);
     }

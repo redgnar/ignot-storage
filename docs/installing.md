@@ -130,6 +130,6 @@ What is erased later stays in the copy. So keep a list, outside everything that 
 
    `204` is done, also the second time, and `404` is an object the copy does not have. **`409` needs a person**: in the copy something still points at the object, its type is not `erasable` there, or it is being migrated.
 6. **End the access tokens that were ended early since**, because those that are in the copy open the store again. Deleting a profile and creating it again ends all of its tokens. When the copy is older than a day, none is left. Look at the profiles too: they are those of the copy.
-7. **Tell every program that follows [`/changes`](reading-objects.md#what-changed-since) to start again**, also the one that keeps the list. It keeps the old list. Nothing notices it for them, because new changes get numbers that were already given out.
+7. **Run `bin/console app:changes:restart`**, before anybody else gets in. Whoever follows [`/changes`](reading-objects.md#what-changed-since) then gets `409` and begins again. Without it they miss changes, because new ones get numbers that were already given out. The program that keeps the list of what was erased keeps the old list too.
 8. Open the management door to the applications, and let them repeat what they wrote since the copy. Open the public door.
 9. **Start the purge last.** Files that were named after the copy are unnamed in it, and the purge removes those that are older than 24 hours.

@@ -10,10 +10,12 @@ The first release.
 
 1. Two doors on one machine without containers: give one of them a `HEALTH_ADDRESS` of its own, as with `METRICS_ADDRESS`. [Nothing refuses](docs/installing.md#starting) the same one twice, and then either of them answers.
 2. Move probes from `GET /health`, which waits for a free worker, to the [new addresses](docs/architecture.md#alive-and-ready).
+3. With several servers: a follower that has a `last` from a new server gets `400` for it from one of before. Nothing is lost, and it goes on when all of them are replaced.
 
 **New**
 
 - An image with the application in it, which runs as a user without rights.
 - RoadRunner says at a port of its own whether a server is alive and ready, also while every worker is busy.
 - A filter can name the `id` of objects, [in a list](docs/reading-objects.md#filters) and [in a profile](docs/access.md#profiles).
+- `last` of `/changes` says [in which version of the type and in which store](docs/reading-objects.md#what-changed-since) it is true. After a migration, and after `app:changes:restart`, a follower is told to begin again. What followers keep today goes on being taken.
 - A page on [installing, upgrading and bringing a copy back](docs/installing.md).

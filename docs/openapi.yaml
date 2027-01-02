@@ -955,7 +955,7 @@ paths:
   '/changes/{type}':
     get:
       summary: 'What changed in a type after a change its reader has already seen, oldest first.'
-      description: 'The "last" of an answer is the "after" of the next request. After "latest" there are no changes: it tells where to start for whoever does not need the earlier ones.'
+      description: 'The "last" of an answer is the "after" of the next request. After "latest" there are no changes: it tells where to start for whoever does not need the earlier ones. A 409 means: begin again. Its code says whether the type was migrated, the store was brought back from a copy, or the change has not happened.'
       operationId: get_list_changes
       parameters:
         -
@@ -993,7 +993,7 @@ paths:
                   - more
                 properties:
                   changes: { type: array, items: { required: [operation, id, revision, at], properties: { operation: { type: string, enum: [create, update, restore, delete, erase] }, id: { description: 'The object that changed.', type: string, format: uuid }, revision: { description: 'The one the change made.', type: integer }, at: { type: string, format: date-time } }, type: object } }
-                  last: { description: 'Everything up to here has been answered.', type: string }
+                  last: { description: 'Everything up to here has been answered.', type: string, example: v2.220 }
                   more: { description: 'Whether the next request has something to answer already.', type: boolean }
                 type: object
         '400':
