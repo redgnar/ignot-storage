@@ -65,6 +65,7 @@ curl -G http://localhost:8000/objects/book -H "Authorization: Bearer $TOKEN" --d
 - Who sees what, profiles and access tokens: [`docs/access.md`](docs/access.md).
 - The endpoint reference, written by `make docs`: [`docs/openapi.yaml`](docs/openapi.yaml).
 - **How it is installed, upgraded and brought back from a copy**: [`docs/installing.md`](docs/installing.md).
+- What each version asks for and brings: [`CHANGELOG.md`](CHANGELOG.md).
 - How it is built and checked: [`docs/architecture.md`](docs/architecture.md).
 - An example of a client, a register of contracts: [`examples/contract-register`](examples/contract-register/README.md).
 - The rules the code keeps: [`CLAUDE.md`](CLAUDE.md).

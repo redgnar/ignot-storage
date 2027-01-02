@@ -435,3 +435,11 @@ the time of several pages, and fails when one of them does not use an index. It 
 
 `make test-memory` sends 20 000 requests of many kinds to one worker, with ever new shapes of lists and names of types that do not exist, and fails when the worker, or the process that measures migrations and files,
 needs over 4 MB more after them than after the first 2 500. It takes minutes too. Run it after a change to what stays in memory between requests.
+
+## Releases
+
+- **A version is three numbers, and the first is 0 for now.** The middle one grows when whoever upgrades has to do something, or when something that worked is refused. The last one grows for everything else.
+- **[`CHANGELOG.md`](../CHANGELOG.md) is written with each change**, under "Next": first what has to be done, in its order, then what is new.
+- **The database migrations of a release only add.** Servers of the release before go on working with the new tables while they are [replaced](installing.md#upgrading). What nothing needs any more is dropped one release later.
+- **Before a release**, "Next" becomes the version and its date, and the version goes into `config/packages/nelmio_api_doc.yaml` and, with `make docs`, into `docs/openapi.yaml`. `make release-check VERSION=0.2.0` says what is missing, and publishes nothing.
+- **A tag such as `v0.2.0` publishes.** `release.yml` checks the version, runs everything `ci.yml` runs, tries the image, and then pushes that very image to the registry of the repository.
