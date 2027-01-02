@@ -4,10 +4,10 @@ A standalone service where data types are defined at runtime, and objects of tho
 written, versioned and read through a generic API. Requirements: [`docs/prd.md`](docs/prd.md).
 
 **Status:** in progress. Types can be defined, read and searched for, and objects can be written, read, listed
-and filtered. Every change of a versioned object is kept as a revision, and can be read and restored. An audit says who
-changed what, and other systems can ask what changed since they last did. Several objects can be written together, all of them or none. Objects hold structures and lists and point at each other: one
+and filtered, also by a part of a text. Every change of a versioned object is kept as a revision, and can be read and restored. An audit says who
+changed what, and other systems can ask what changed since they last did. Several objects can be written together, all of them or none, and the values of a field can be unique. Objects hold structures and lists and point at each other: one
 request can read an object with those it points at, and a deletion follows the rule of each reference. Files are uploaded, named by an object and downloaded, and removed when nothing can need them any more. Reading needs an access token, and its
-profile says which types, objects and fields are there, and masks what some of them hold. A type can change: in place when no object has to be written again, and otherwise by a migration, while its objects are read as before. What comes next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
+profile says which types, objects and fields are there, and masks what some of them hold. A type can change: in place when no object has to be written again, and otherwise by a migration, while its objects are read as before. Metrics say how the store is doing, and `app:diagnose` what does not run and which lists are slow. What comes next is in [`.claude/plan/00-roadmap.md`](.claude/plan/00-roadmap.md).
 
 ## From an empty checkout to a listed object
 
@@ -16,7 +16,7 @@ You need Docker with Compose, and `make`. Every tool runs in the image.
 ```sh
 make install   # build the image, install the locked dependencies
 make up        # serve on http://localhost:8000
-make migrate   # create the tables of the store
+make migrate   # create the tables of the store; starts MariaDB too, which only the tests use
 ```
 
 Define a type:
@@ -58,6 +58,7 @@ curl -G http://localhost:8000/objects/book -H "Authorization: Bearer $TOKEN" --d
 
 ## Where to read on
 
+- **How to connect an application**, by tasks: [`docs/connecting.md`](docs/connecting.md).
 - How a type is described: [`docs/type-definition.md`](docs/type-definition.md).
 - How an object is written: [`docs/writing-objects.md`](docs/writing-objects.md).
 - How objects are read and listed: [`docs/reading-objects.md`](docs/reading-objects.md).

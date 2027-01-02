@@ -41,7 +41,7 @@ final readonly class WriteObjectAction
         description: 'The revision the object has to be at, 0 for one that must not exist yet. Without it, the last write wins.',
         schema: new OA\Schema(type: 'integer', maximum: RevisionNumber::MAX, minimum: 0),
     )]
-    #[OA\RequestBody(required: true, description: 'The values, by the name of the field.', content: new OA\JsonContent(type: 'object'))]
+    #[OA\RequestBody(required: true, description: 'The values, by the name of the field.', content: new OA\JsonContent(type: 'object', additionalProperties: true))]
     #[OA\Response(
         response: 201,
         description: 'The object is new.',

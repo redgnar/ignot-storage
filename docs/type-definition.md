@@ -5,7 +5,8 @@ that failed on the way can simply be repeated. A different definition under the 
 that is a [change](#changing-a-type), sent to `PUT /types/{name}`.
 
 Before defining a type, look for one that exists: `GET /types?search=invoice customer` finds those
-whose name or description contains every word.
+whose name or description contains every word. It needs an [access token](access.md) and finds only the types its profile names, so a type
+no profile names yet is found by nobody.
 
 ```json
 {
@@ -117,7 +118,7 @@ What can be changed later is said [below](#changing-a-type).
 
 | Member | | Meaning |
 |---|---|---|
-| `name` | mandatory | a lowercase letter, then lowercase letters, digits and underscores; unique in the type |
+| `name` | mandatory | a lowercase letter, then lowercase letters, digits and underscores, 24 characters at most; unique in the type |
 | `kind` | mandatory | see below |
 | `classification` | mandatory | a word of your own, written like a name; access rules refer to it |
 | `description` | mandatory | what somebody searching for a type needs to know |
@@ -503,7 +504,7 @@ The answer is `202`, with the `id` of the migration and its address in `Location
 - **In any other state `obstacle` says why the last run got no further.** The next one tries it again. When the same is said for long, somebody has to look into it, or abandon the migration.
 - **`blocked` has other reasons too**: another type was changed so that the new definition does not fit it any more, or an object was deleted that a computed reference would point at.
 - **`emptied` says what is lost**, as in a dry run, and is counted while objects are copied. Look at it before the switch, or in the dry run, because afterwards there is no way back but another migration.
-- **It changes the content of an object and nothing else about it.** Its revision, who wrote it and when stay, and nothing new is in `/changes`. Whoever keeps copies sees the new `version` of the type.
+- **It changes the content of an object and nothing else about it.** Its revision, who wrote it and when stay, and nothing new is in `/changes`. Whoever keeps copies has to [compare the `version` of the type](connecting.md#a-service-that-keeps-a-copy).
 - **Older revisions stay as they were written**, and are shown by the definition of their time. One that does not fit the new definition cannot be restored: the answer names every finding, and the way out is to read it, to change what is named, and to write it, [with `restore=true`](writing-objects.md#writing-a-deleted-object-again) when the object is deleted.
   A deleted object has no such way out: one that was deleted before a field gets another name cannot be brought back afterwards. Restore first what may still be needed.
 - **What the migration made of an object can be restored too.** The first change afterwards keeps it beside the newest revision, under the same number: [`content=migrated`](reading-objects.md#revisions).
