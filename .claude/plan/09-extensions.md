@@ -190,7 +190,7 @@ One pull request for the whole stage.
 - **The group is computed before the locks**, because it says what to lock, and each revision is compared after them. When one is another, the answer is `503`: try again.
 - **`?restore=true` for an object that is not deleted is an ordinary write.** A refusal would have made the second of two identical requests fail.
 - **Measured with 1000 objects that are restored together** (`make test-scale`, through the service, on a shared development machine): 4.7 s on PostgreSQL and 4.1 s on MariaDB, about twice as long as their deletion. The longest write of another object of the type took 0.08 s meanwhile.
-- **Most of the time of a restoring was reading the same definition again**, 6 ms for each object, and more once for each revision of a former version. An object that 990 others point at took 9.5 s to restore alone, and 1.4 s since the parsed definitions are kept in the memory of a worker, by their text and at most 64 of them. With the references it was 21 s, and is 5 s. A restoring of the revisions in portions would save the rest and is not built: nobody else waits meanwhile but who writes these very objects.
+- **Most of the time of a restoring was reading the same definition again**, 6 ms for each object, and more once for each revision of a former version. An object that 990 others point at took 9.5 s to restore alone, and 1.4 s since the parsed definitions are kept in the memory of a worker, by their text, at most 64 of them and 1 MiB of text: 100 fields with 100 options each took 22 times their length. With the references it was 21 s, and is 5 s. A restoring of the revisions in portions would save the rest and is not built: nobody else waits meanwhile but who writes these very objects.
 
 ### Block 4
 

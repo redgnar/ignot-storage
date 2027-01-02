@@ -29,14 +29,14 @@ use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Types\Types;
 use Symfony\Component\Uid\Uuid;
 
-final class DbalTypeRepository implements TypeRepository
+final readonly class DbalTypeRepository implements TypeRepository
 {
-    private const int MAX_PARSED = 64;
+    private ParsedDefinitions $definitions;
 
-    /** @var array<string, TypeDefinition> by the text, so that a changed one is never taken for the former */
-    private array $parsed = [];
-
-    public function __construct(private readonly Connection $connection, private readonly TypeDefinitionParser $parser) {}
+    public function __construct(private Connection $connection, private TypeDefinitionParser $parser)
+    {
+        $this->definitions = new ParsedDefinitions($parser);
+    }
 
     public function nextId(): TypeId
     {
@@ -203,16 +203,8 @@ final class DbalTypeRepository implements TypeRepository
 
     private function definition(TypeName $name, string $json): TypeDefinition
     {
-        if (isset($this->parsed[$json])) {
-            return $this->parsed[$json];
-        }
-
-        if (\count($this->parsed) >= self::MAX_PARSED) {
-            unset($this->parsed[array_key_first($this->parsed)]);
-        }
-
         try {
-            return $this->parsed[$json] = $this->parser->parse($json);
+            return $this->definitions->of($json);
         } catch (DefinitionNotValid $exception) {
             throw new \LogicException(\sprintf('The stored definition of the type "%s" is not valid.', $name->value), previous: $exception);
         }
