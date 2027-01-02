@@ -69,8 +69,11 @@ services:
         arguments: ['%env(FILE_STORAGE_URL)%']
 
     App\Domain\Access\AccessTokenRepository: '@App\Infrastructure\Persistence\DbalAccessTokenRepository'
+    App\Domain\Access\Issuer\IssuerRepository: '@App\Infrastructure\Persistence\DbalIssuerRepository'
     App\Domain\Access\ProfileRepository: '@App\Infrastructure\Persistence\DbalProfileRepository'
     App\Application\Access\Port\AccessReader: '@App\Infrastructure\Persistence\DbalAccessReader'
+    App\Application\Access\Issuer\Port\IssuerReader: '@App\Infrastructure\Persistence\DbalIssuerReader'
+    App\Application\Access\Issuer\Port\SignedTokens: '@App\Infrastructure\Access\LcobucciSignedTokens'
     App\Application\Access\Port\ProfileCatalogue: '@App\Infrastructure\Persistence\DbalProfileCatalogue'
 
     App\Application\Access\Port\TrustedCallers:
@@ -113,6 +116,8 @@ services:
                 arguments: ['%env(DOOR)%']
 
     App\UserInterface\Http\Problem\ProblemListener:
+        arguments: ['@access_log']
+    App\UserInterface\Http\Access\Issuer\IssuerChangeLog:
         arguments: ['@access_log']
 
     # The logger of the framework leaves "info" and "warning" out, and would write whole addresses with it.

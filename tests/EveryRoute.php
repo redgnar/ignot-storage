@@ -52,6 +52,9 @@ final readonly class EveryRoute
         'GET list_profiles' => [['address' => '/profiles', 'status' => 200, 'answer' => '{"profiles":[{"name":"clerk","description":"Reads."}],"next":null}']],
         'POST issue_access_token' => [['address' => '/access-tokens', 'body' => '{"profile":"clerk","actor":"u-17"}', 'status' => 201, 'answer' => '{"token":"%s","ends_at":"%s"}']],
         'DELETE withdraw_access_token' => [['address' => '/access-tokens', 'status' => 204, 'answer' => '']],
+        'PUT save_issuer' => [['address' => '/issuers/south', 'body' => self::ISSUER, 'status' => 201, 'answer' => '{"name":"south"}'], ['address' => '/issuers/south', 'body' => self::ISSUER, 'status' => 204, 'answer' => '']],
+        'GET get_issuer' => [['address' => '/issuers/south', 'status' => 200, 'answer' => self::ISSUER]],
+        'DELETE delete_issuer' => [['address' => '/issuers/south', 'status' => 204, 'answer' => '']],
         'DELETE delete_profile' => [['address' => '/profiles/clerk', 'status' => 204, 'answer' => '']],
         'POST define_type' => [['address' => '/types', 'body' => self::TYPE, 'status' => 201, 'answer' => '{"name":"fresh"}']],
         'PUT change_lookups' => [['address' => '/types/note/lookups', 'body' => '{"lookups":[]}', 'status' => 204, 'answer' => '']],
@@ -108,6 +111,11 @@ final readonly class EveryRoute
     private const string GHOST = '/objects/ghost/' . self::ONE;
 
     private const string PROFILE = '{"description":"Reads.","types":{"unit":{"classifications":{"public":"show"}}}}';
+
+    private const string ISSUER = '{"description":"Signs.","issuer":"south","audience":"store","keys":[{"id":"a","algorithm":"ES256","public_key":"' . self::TEST_KEY . '"}],"profiles":["clerk"],"actor_claim":"sub","longest_life":900}';
+
+    /** Made for the tests. Nobody has the other half. */
+    private const string TEST_KEY = '-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE2vN74/F5lN4050IJr3mJieKrc8km\n1veMissmyuqtNjvdX5QUlZv8vLS+EEtoteOuIQcd1ptk9rL8K5B+5nu9PA==\n-----END PUBLIC KEY-----\n';
 
     private const string MIGRATION = '{"definition":{"name":"fresh","description":"A type.","fields":[{"name":"title","kind":"text","classification":"public","description":"A field."}]},"steps":[{"rename":{"from":"name","to":"title"}}],"dry_run":true}';
 

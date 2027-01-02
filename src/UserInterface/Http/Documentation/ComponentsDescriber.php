@@ -11,6 +11,7 @@ use App\Application\Objects\ObjectReferrers;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\Document\AccessTokenRequestDocument;
 use App\Domain\Access\Document\ProfileDocument;
+use App\Domain\Access\Issuer\Document\IssuerDocument;
 use App\Domain\Access\Visibility;
 use App\Domain\Migrations\Document\StepsDocument;
 use App\Domain\Migrations\MigrationState;
@@ -37,7 +38,7 @@ final readonly class ComponentsDescriber implements DescriberInterface
     public function describe(OpenApi $api): void
     {
         new ExternalDocDescriber(['components' => [
-            'schemas' => self::definition() + self::shapeOf(ProfileDocument::class) + self::shapeOf(AccessTokenRequestDocument::class) + self::steps() + self::namedObject() + ['Object' => self::object(), 'Revision' => self::revision(true), 'Restored' => self::restored(), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem(), 'Writes' => self::writes(), 'WrittenObjects' => self::writtenObjects(), 'Migration' => self::migration(), 'DryRunReport' => self::dryRunReport(), 'MigrationJob' => self::migrationJob(), 'FailedObject' => self::failedObject(), 'AffectedProfiles' => self::affectedProfiles()],
+            'schemas' => self::definition() + self::shapeOf(ProfileDocument::class) + self::shapeOf(AccessTokenRequestDocument::class) + self::issuer() + self::steps() + self::namedObject() + ['Object' => self::object(), 'Revision' => self::revision(true), 'Restored' => self::restored(), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem(), 'Writes' => self::writes(), 'WrittenObjects' => self::writtenObjects(), 'Migration' => self::migration(), 'DryRunReport' => self::dryRunReport(), 'MigrationJob' => self::migrationJob(), 'FailedObject' => self::failedObject(), 'AffectedProfiles' => self::affectedProfiles()],
             'responses' => ['Problem' => [
                 'description' => 'The request was refused, and why.',
                 'content' => ['application/problem+json' => ['schema' => ['$ref' => '#/components/schemas/Problem']]],
@@ -118,6 +119,12 @@ final readonly class ComponentsDescriber implements DescriberInterface
     private static function steps(): array
     {
         return array_replace_recursive(array_diff_key(self::shapeOf(StepsDocument::class), ['StepsDocument' => true]), ['StepDocument' => ['minProperties' => 1, 'maxProperties' => 1]]);
+    }
+
+    /** @return array<mixed> */
+    private static function issuer(): array
+    {
+        return array_replace_recursive(self::shapeOf(IssuerDocument::class), ['ValueSourceDocument' => ['minProperties' => 1, 'maxProperties' => 1, 'properties' => ['fixed' => ['type' => ['string', 'number', 'boolean']]]]]);
     }
 
     /** @return array<string, mixed> */

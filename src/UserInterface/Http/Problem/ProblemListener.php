@@ -10,6 +10,7 @@ use App\Application\Access\Exception\ChangesNotReadable;
 use App\Application\Access\Exception\ProfileNotFound;
 use App\Application\Access\Exception\TokenForOneFile;
 use App\Application\Access\Exception\TypeNotReadable;
+use App\Application\Access\Issuer\Exception\IssuerNotFound;
 use App\Application\Files\Exception\FileNotFound;
 use App\Application\Migrations\Exception\MigrationNotFound;
 use App\Application\Objects\Exception\ChangeNotReached;
@@ -39,6 +40,7 @@ use App\Application\Types\Exception\TypeNotFound;
 use App\Application\Types\Exception\ValuesShared;
 use App\Domain\Access\Exception\AccessTokenRequestNotValid;
 use App\Domain\Access\Exception\ProfileNotValid;
+use App\Domain\Access\Issuer\Exception\IssuerNotValid;
 use App\Domain\Files\Exception\FileIdTaken;
 use App\Domain\Files\Exception\FileIsRemoved;
 use App\Domain\Files\Exception\FileNotAccepted;
@@ -76,7 +78,7 @@ final readonly class ProblemListener
     {
         $exception = $event->getThrowable();
         $response = match (true) {
-            $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid, $exception instanceof ProfileNotValid, $exception instanceof AccessTokenRequestNotValid, $exception instanceof MigrationNotValid, $exception instanceof WritesNotValid => self::bodyNotValid($exception)->toResponse(),
+            $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid, $exception instanceof ProfileNotValid, $exception instanceof AccessTokenRequestNotValid, $exception instanceof IssuerNotValid, $exception instanceof MigrationNotValid, $exception instanceof WritesNotValid => self::bodyNotValid($exception)->toResponse(),
             $exception instanceof AccessTokenRefused => new Problem(Response::HTTP_UNAUTHORIZED, $exception->getMessage())->toResponse(['WWW-Authenticate' => 'Bearer']),
             $exception instanceof TokenForOneFile, $exception instanceof TypeNotReadable, $exception instanceof ChangesNotReadable => new Problem(Response::HTTP_FORBIDDEN, $exception->getMessage())->toResponse(),
             $exception instanceof RevisionNotRestorable, $exception instanceof TypeNeedsMigration => new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), self::errors($exception->findings))->toResponse(),
@@ -90,7 +92,7 @@ final readonly class ProblemListener
             $exception instanceof FileTooLarge => new Problem(Response::HTTP_REQUEST_ENTITY_TOO_LARGE, $exception->getMessage())->toResponse(),
             $exception instanceof FileNotAccepted => new Problem(Response::HTTP_UNPROCESSABLE_ENTITY, 'The file is not accepted.', [['part' => 'file', 'code' => $exception->finding, 'message' => $exception->getMessage()]])->toResponse(),
             $exception instanceof FileIdTaken, $exception instanceof DeletionNotKnown, $exception instanceof RestoringTooLarge, $exception instanceof TypeIsMigrating, $exception instanceof MigrationAlreadySwitched, $exception instanceof TypeAlreadyDefined, $exception instanceof ChangeNotReached, $exception instanceof TypeNotAudited, $exception instanceof TypeNotVersioned, $exception instanceof TypeNotErasable, $exception instanceof DeletionTooLarge, $exception instanceof RevisionWithoutContent => new Problem(Response::HTTP_CONFLICT, $exception->getMessage())->toResponse(),
-            $exception instanceof FileNotFound, $exception instanceof MigrationNotFound, $exception instanceof ProfileNotFound, $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound, $exception instanceof RevisionNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
+            $exception instanceof FileNotFound, $exception instanceof IssuerNotFound, $exception instanceof MigrationNotFound, $exception instanceof ProfileNotFound, $exception instanceof TypeNotFound, $exception instanceof ObjectNotFound, $exception instanceof RevisionNotFound => new Problem(Response::HTTP_NOT_FOUND, $exception->getMessage())->toResponse(),
             $exception instanceof ObjectIsDeleted, $exception instanceof FileIsRemoved => new Problem(Response::HTTP_GONE, $exception->getMessage())->toResponse(),
             $exception instanceof UnexpectedRevision => new Problem(Response::HTTP_PRECONDITION_FAILED, $exception->getMessage())->toResponse(),
             $exception instanceof DefinitionLockTaken, $exception instanceof WriteInterrupted, $exception instanceof TypeChangedMeanwhile => new Problem(Response::HTTP_SERVICE_UNAVAILABLE, $exception->getMessage())->toResponse(['Retry-After' => '5']),
@@ -124,13 +126,17 @@ final readonly class ProblemListener
     private function log(int $status, AccessRefusal $refusal): void
     {
         try {
-            $this->refusals->info('Access refused with {status}: {reason}. Profile: {profile}.', ['status' => $status, 'reason' => $refusal->reason->value, 'profile' => $refusal->profile->value ?? 'not known']);
+            $issuer = $refusal instanceof AccessTokenRefused ? $refusal->issuer : null;
+            $about = ['status' => $status, 'reason' => $refusal->reason->value, 'profile' => $refusal->profile->value ?? 'not known'];
+            $issuer === null
+                ? $this->refusals->info('Access refused with {status}: {reason}. Profile: {profile}.', $about)
+                : $this->refusals->info('Access refused with {status}: {reason}. Profile: {profile}. Issuer: {issuer}.', $about + ['issuer' => $issuer->value]);
         } catch (\Throwable) {
             // The answer matters more than the line.
         }
     }
 
-    private static function bodyNotValid(DefinitionNotValid|ObjectNotValid|ProfileNotValid|AccessTokenRequestNotValid|MigrationNotValid|WritesNotValid $exception): Problem
+    private static function bodyNotValid(DefinitionNotValid|ObjectNotValid|ProfileNotValid|AccessTokenRequestNotValid|IssuerNotValid|MigrationNotValid|WritesNotValid $exception): Problem
     {
         $errors = self::errors($exception->findings);
         $malformed = ($errors[0]['code'] ?? null) === 'source.malformed_json';

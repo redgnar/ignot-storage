@@ -141,6 +141,144 @@ paths:
         -
           token: []
           application: []
+  '/issuers/{name}':
+    get:
+      summary: 'One issuer, as it can be sent back. What says nothing is left out.'
+      operationId: get_get_issuer
+      parameters:
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'The issuer.'
+          headers:
+            Object-Revision:
+              description: 'The revision the issuer is at.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuerDocument'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    put:
+      summary: 'Registers an issuer of access tokens, or replaces it as a whole.'
+      description: 'It says with which keys the tokens of the issuer are checked, which profiles they can be for, and where the values of these profiles come from.'
+      operationId: put_save_issuer
+      parameters:
+        -
+          name: Caller-Identity
+          in: header
+          description: 'Who registers it. It is kept and not checked.'
+          required: true
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
+        -
+          name: Expected-Revision
+          in: header
+          description: 'The revision the issuer has to be at, and 0 when there is to be none yet. Without it, the last one wins.'
+          schema:
+            type: integer
+            maximum: 2147483647
+            minimum: 0
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssuerDocument'
+      responses:
+        '201':
+          description: 'The issuer is new.'
+          headers:
+            Location:
+              description: 'Where to read the issuer.'
+              schema:
+                type: string
+            Object-Revision:
+              description: 'The revision the issuer is at.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                required:
+                  - name
+                properties:
+                  name: { type: string }
+                type: object
+        '204':
+          description: 'The issuer existed, and is what was sent.'
+          headers:
+            Object-Revision:
+              description: 'The revision the issuer is at.'
+              schema:
+                type: integer
+        '400':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+    delete:
+      summary: 'Deletes an issuer. Its tokens open nothing any more.'
+      operationId: delete_delete_issuer
+      parameters:
+        -
+          name: Caller-Identity
+          in: header
+          description: 'Who deletes it. It is written to the log and not checked.'
+          required: true
+          schema:
+            type: string
+            maxLength: 200
+            minLength: 1
+        -
+          name: Expected-Revision
+          in: header
+          description: 'The revision the issuer has to be at. Without it, the issuer is deleted whatever was saved last.'
+          schema:
+            type: integer
+            maximum: 2147483647
+            minimum: 0
+        -
+          name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: 'The issuer is deleted.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /profiles:
     get:
       summary: 'Access profiles, by name.'
@@ -2350,6 +2488,100 @@ components:
       type: string
       pattern: '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$'
       maxLength: 49
+    IssuerDocument:
+      required:
+        - description
+        - issuer
+        - audience
+        - keys
+        - profiles
+        - actor_claim
+      properties:
+        description:
+          $ref: '#/components/schemas/Description'
+        issuer:
+          $ref: '#/components/schemas/IssuerIdentifier'
+        audience:
+          $ref: '#/components/schemas/TokenAudience'
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssuerKey'
+          maxItems: 5
+          minItems: 1
+        profiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfileName'
+          maxItems: 20
+          minItems: 1
+        actor_claim:
+          $ref: '#/components/schemas/ClaimName'
+        profile_claim:
+          $ref: '#/components/schemas/ClaimName'
+        values:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ValueSourceDocument'
+        longest_life:
+          $ref: '#/components/schemas/LongestLife'
+        issued_after:
+          $ref: '#/components/schemas/DateTimeValue'
+      type: object
+      additionalProperties: false
+    IssuerIdentifier:
+      type: string
+      pattern: '^[!-~]+$'
+      maxLength: 200
+    TokenAudience:
+      type: string
+      pattern: '^[!-~]+$'
+      maxLength: 200
+    IssuerKey:
+      required:
+        - id
+        - algorithm
+        - public_key
+      properties:
+        id:
+          $ref: '#/components/schemas/KeyId'
+        algorithm:
+          enum:
+            - ES256
+            - RS256
+        public_key:
+          $ref: '#/components/schemas/PublicKey'
+      type: object
+      additionalProperties: false
+    KeyId:
+      type: string
+      pattern: '^[!-~]+$'
+      maxLength: 200
+    PublicKey:
+      type: string
+      pattern: '^-----BEGIN PUBLIC KEY-----\s[A-Za-z0-9+/=\s]+-----END PUBLIC KEY-----\s*$'
+      maxLength: 2000
+    ClaimName:
+      type: string
+      pattern: '^[!-~]+$'
+      maxLength: 200
+    ValueSourceDocument:
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        fixed:
+          type:
+            - string
+            - number
+            - boolean
+        claim:
+          $ref: '#/components/schemas/ClaimName'
+      type: object
+      additionalProperties: false
+    LongestLife:
+      type: integer
+      maximum: 3600
+      minimum: 1
     StepDocument:
       maxProperties: 1
       minProperties: 1

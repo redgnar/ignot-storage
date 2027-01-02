@@ -6,6 +6,9 @@ namespace App\Domain\Access\Document;
 
 use App\Domain\Access\Exception\AccessTokenRequestNotValid;
 use App\Domain\Access\Exception\ProfileNotValid;
+use App\Domain\Access\Issuer\Document\IssuerDocument;
+use App\Domain\Access\Issuer\Exception\IssuerNotValid;
+use App\Domain\Access\Issuer\Issuer;
 use App\Domain\Access\Profile;
 use Ingot\Error\MappingFailed;
 use Ingot\MapperBuilder;
@@ -60,6 +63,28 @@ final readonly class AccessDocuments
         } catch (MappingFailed $refusal) {
             throw new AccessTokenRequestNotValid($refusal->report());
         }
+    }
+
+    /** @throws IssuerNotValid */
+    public function issuer(#[\SensitiveParameter] string $json): IssuerDocument
+    {
+        $repeated = RepeatedKeys::check($json);
+
+        if (!$repeated->isEmpty()) {
+            throw new IssuerNotValid($repeated);
+        }
+
+        try {
+            return $this->mapper->map(IssuerDocument::class, Source::json($json));
+        } catch (MappingFailed $refusal) {
+            throw new IssuerNotValid($refusal->report());
+        }
+    }
+
+    /** The shortest document that says the same. */
+    public function writeIssuer(Issuer $issuer): string
+    {
+        return json_encode($this->mapper->normalize(IssuerDocument::of($issuer)), \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_PRESERVE_ZERO_FRACTION);
     }
 
     /** @param class-string $document */

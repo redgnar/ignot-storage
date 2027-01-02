@@ -43,7 +43,7 @@ final class ObjectValuesTest extends TestCase
 
         // THEN
         $this->expectException(UnexpectedRevision::class);
-        $this->expectExceptionMessage('Revision 1 was expected, and there is no such object.');
+        $this->expectExceptionMessage('Revision 1 was expected, and there is none.');
 
         // WHEN
         new ExpectedRevision(1)->check(null);
