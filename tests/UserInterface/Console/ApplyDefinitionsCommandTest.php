@@ -133,6 +133,19 @@ final class ApplyDefinitionsCommandTest extends TestCase
         self::assertSame(['supplier {"a":1}'], $store->done);
     }
 
+    public function testWhatComesBackAfterItWasDoneIsNoSuccess(): void
+    {
+        // GIVEN
+        $store = new PlannedStore(PlannedStore::planned(new StepsToDo(...self::steps())), comesBack: true);
+
+        // WHEN
+        [$status, $text] = self::apply($store, yes: true);
+
+        // THEN
+        self::assertSame([2, 4], [$status, \count($store->done)]);
+        self::assertStringEndsWith("app:types:check says what is wrong with them.\n" . self::PLAN, $text);
+    }
+
     public function testAMigrationIsTriedAndWaitedFor(): void
     {
         // GIVEN

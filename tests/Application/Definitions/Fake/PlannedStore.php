@@ -43,8 +43,13 @@ final class PlannedStore implements RemoteStore, RemoteStores
 
     public ?SentFiles $files = null;
 
-    /** @param string $changed the name of what somebody else changes before its step */
-    public function __construct(private readonly StorePlan $plan, private readonly string $changed = '') {}
+    private bool $isPlanned = false;
+
+    /**
+     * @param string $changed the name of what somebody else changes before its step
+     * @param bool $comesBack whether the same is planned again when it was done
+     */
+    public function __construct(private readonly StorePlan $plan, private readonly string $changed = '', private readonly bool $comesBack = false) {}
 
     public static function with(StepToDo ...$steps): self
     {
@@ -75,7 +80,10 @@ final class PlannedStore implements RemoteStore, RemoteStores
     {
         $this->files = $files;
 
-        return $this->plan;
+        $plan = $this->isPlanned && !$this->comesBack ? self::planned(new StepsToDo()) : $this->plan;
+        $this->isPlanned = true;
+
+        return $plan;
     }
 
     public function define(TypeName $name, DefinitionJson $definition): void

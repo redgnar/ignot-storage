@@ -94,8 +94,17 @@ final readonly class ApplyDefinitionsCommand
                     sleep($this->secondsBetweenLooks);
                 }
             }
+
+            $left = ($this->planDirectory)($address, new DirectoryPath($directory));
         } catch (DirectoryNotUsable|MigrationDoesNotPass|MigrationStopped|StoreHasChanged|StoreNotReached|StoreRefused|ValueNotValid $failure) {
             $io->getErrorStyle()->writeln(StorePlanText::plain($failure->getMessage()));
+
+            return self::IN_THE_WAY;
+        }
+
+        if (\count($left->steps) + \count($left->findings) > 0) {
+            $io->writeln('Every step was made, and this is still there. When the tables of a type were changed by hand, app:types:check says what is wrong with them.');
+            StorePlanText::write($io, $left);
 
             return self::IN_THE_WAY;
         }
