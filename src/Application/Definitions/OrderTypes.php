@@ -50,12 +50,16 @@ final readonly class OrderTypes
         }
 
         while ($new !== [] || $ahead !== []) {
-            $next = array_find($new, static fn(WantedType $one): bool => self::refusalOf($one->definition, $now) === null);
+            $waiting = \count($new);
 
-            if ($next !== null) {
-                $steps[] = $this->define($next->definition, $now, true);
-                unset($new[$next->definition->name->value]);
+            foreach ($new as $name => $one) {
+                if (self::refusalOf($one->definition, $now) === null) {
+                    $steps[] = $this->define($one->definition, $now, true);
+                    unset($new[$name]);
+                }
+            }
 
+            if (\count($new) < $waiting) {
                 continue;
             }
 
