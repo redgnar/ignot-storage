@@ -108,6 +108,7 @@ abstract class PlanTestCase extends TestCase
         }
 
         $tables = self::createStub(TablesInspector::class);
+        $tables->method('together')->willReturnSelf();
         $tables->method('inspect')->willReturnCallback(fn(TypeName $name): TablesFindings => \in_array($name->value, $this->broken, true) ? new TablesFindings(new TablesFinding(TablesProblem::Missing, 'an index')) : new TablesFindings());
         $repository = self::createStub(MigrationRepository::class);
         $repository->method('ofType')->willReturn(new Migrations());

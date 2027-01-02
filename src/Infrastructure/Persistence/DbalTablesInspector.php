@@ -24,11 +24,15 @@ use Doctrine\DBAL\Schema\Table;
 
 final readonly class DbalTablesInspector implements TablesInspector
 {
+    /** More would not go into the memory of a worker. */
+    private const int MOST_TOGETHER = 3000;
+
     private const array TEXTS = ['string', 'text'];
 
     private TypeSchema $schema;
 
-    public function __construct(private Connection $connection)
+    /** @param PresentTables|null $together null to ask the database for each table */
+    public function __construct(private Connection $connection, private ?PresentTables $together = null)
     {
         $this->schema = new TypeSchema($connection);
     }
@@ -48,9 +52,15 @@ final readonly class DbalTablesInspector implements TablesInspector
         return new TypeNames(...array_map(static fn(string $name): TypeName => new TypeName($name), $names));
     }
 
+    public function together(): self
+    {
+        return \count($this->tables()) > self::MOST_TOGETHER ? $this : new self($this->connection, new PresentTables($this->connection));
+    }
+
     public function inspect(TypeName $name, ?Type $type, Migrations $migrations): TablesFindings
     {
-        $present = array_values(array_filter($this->tables(), static fn(string $table): bool => (TypeTableNames::parse($table)[0] ?? null) === $name->value));
+        $present = $this->together?->names($name->value)
+            ?? array_values(array_filter($this->tables(), static fn(string $table): bool => (TypeTableNames::parse($table)[0] ?? null) === $name->value));
 
         if ($type === null) {
             return new TablesFindings(...array_map(static fn(string $table): TablesFinding => new TablesFinding(TablesProblem::Left, 'table ' . $table), $present));
@@ -89,7 +99,7 @@ final readonly class DbalTablesInspector implements TablesInspector
     private function compare(Type $type, string $name, Table $wanted, array $beside): array
     {
         $schema = $this->connection->createSchemaManager();
-        $present = $schema->introspectTable($name);
+        $present = $this->together?->table($name) ?? $schema->introspectTable($name);
         $difference = $schema->createComparator(new ComparatorConfig()->withDetectRenamedColumns(false))->compareTables($present, $wanted);
         $kept = $name === TypeTableNames::objects($type->definition->name) ? array_map(static fn(int $major): string => TypeTableNames::owner(new MajorVersion($major)), $beside) : [];
         $longest = TypeSchema::longestTexts($type->definition, $type->version->major)[$name] ?? null;
@@ -159,7 +169,7 @@ final readonly class DbalTablesInspector implements TablesInspector
 
         $all = $missing;
 
-        foreach (new PresentIndexes($this->connection)->of($name) as $index => [$columns, $isUsed]) {
+        foreach ($this->together?->indexes($name) ?? new PresentIndexes($this->connection)->of($name) as $index => [$columns, $isUsed]) {
             $problem = match (true) {
                 array_intersect(explode(',', $columns), $kept) !== [] => null,
                 !isset($all[$columns]) => TablesProblem::Left,
@@ -191,7 +201,7 @@ final readonly class DbalTablesInspector implements TablesInspector
             ...array_map(static fn(string $key): TablesFinding => new TablesFinding(TablesProblem::Left, $key), array_values(array_diff($now, $before))),
         ];
 
-        foreach (new PresentForeignKeys($this->connection)->of($name) as $key => $isValid) {
+        foreach ($this->together?->foreignKeys($name) ?? new PresentForeignKeys($this->connection)->of($name) as $key => $isValid) {
             if (!$isValid) {
                 $findings[] = new TablesFinding(TablesProblem::Unfinished, \sprintf('foreign key %s of %s', $key, $name));
             }

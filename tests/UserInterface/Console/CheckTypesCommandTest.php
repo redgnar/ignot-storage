@@ -8,7 +8,9 @@ use App\Application\Types\CheckTypes;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Port\DefinitionLock;
 use App\Application\Types\Port\TablesInspector;
+use App\Application\Types\TablesFinding;
 use App\Application\Types\TablesFindings;
+use App\Application\Types\TablesProblem;
 use App\Application\Types\TypeNames;
 use App\Domain\Migrations\Migration;
 use App\Domain\Migrations\MigrationId;
@@ -69,8 +71,9 @@ final class CheckTypesCommandTest extends ApiTestCase
         $lock = self::createStub(DefinitionLock::class);
         $isLocked ? $lock->method('holdForLong')->willThrowException(new DefinitionLockTaken()) : $lock->method('holdForLong')->willReturnCallback(static fn(\Closure $inside): mixed => $inside());
         $inspector = self::createStub(TablesInspector::class);
+        $inspector->method('together')->willReturnSelf();
         $inspector->method('names')->willReturn(new TypeNames(new TypeName('note')));
-        $inspector->method('inspect')->willReturn(new TablesFindings());
+        $inspector->method('inspect')->willReturn($isLocked ? new TablesFindings(new TablesFinding(TablesProblem::Missing, 'an index')) : new TablesFindings());
         $output = new BufferedOutput();
 
         // WHEN
@@ -92,6 +95,7 @@ final class CheckTypesCommandTest extends ApiTestCase
         $lock = self::createStub(DefinitionLock::class);
         $lock->method('holdForLong')->willThrowException(new DefinitionLockTaken());
         $inspector = self::createStub(TablesInspector::class);
+        $inspector->method('together')->willReturnSelf();
         $inspector->method('names')->willReturn(new TypeNames(new TypeName('note')));
         $command = new CheckTypesCommand(new CheckTypes($inspector, $lock, self::createStub(TypeRepository::class), self::createStub(MigrationRepository::class)));
         $output = new BufferedOutput();

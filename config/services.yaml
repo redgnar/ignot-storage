@@ -36,6 +36,8 @@ services:
 
     App\Infrastructure\:
         resource: ../src/Infrastructure/
+        # As a service it would show the tables of the first request to all after it.
+        exclude: ../src/Infrastructure/Persistence/PresentTables.php
 
     App\Domain\Types\TypeRepository: '@App\Infrastructure\Metrics\MeasuredTypeRepository'
     App\Application\Types\Port\DefinitionLock: '@App\Infrastructure\Persistence\DbalDefinitionLock'

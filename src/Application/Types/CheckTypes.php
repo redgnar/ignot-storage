@@ -22,9 +22,20 @@ final readonly class CheckTypes
     /** @return \Generator<int, CheckedType> */
     public function __invoke(): \Generator
     {
+        $together = $this->inspector->together();
+
         foreach ($this->inspector->names() as $name) {
-            yield new CheckedType($name, $this->check($name), $this->blocked($name));
+            yield new CheckedType($name, $this->look($together, $name) ?? $this->check($name), $this->blocked($name));
         }
+    }
+
+    /** @return TablesFindings|null null when it has to be looked at with nobody changing it */
+    private function look(TablesInspector $together, TypeName $name): ?TablesFindings
+    {
+        $type = $this->types->find($name);
+        $findings = $type === null ? null : $together->inspect($name, $type, $this->migrations->ofType($type));
+
+        return $findings !== null && \count($findings) === 0 ? $findings : null;
     }
 
     private function blocked(TypeName $name): ?Migration

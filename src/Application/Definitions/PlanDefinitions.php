@@ -98,6 +98,7 @@ final readonly class PlanDefinitions
     private function unfinished(TypeRoutes $routes): array
     {
         $steps = [];
+        $tables = null;
 
         foreach ($routes as $one) {
             $current = $one->wanted->current;
@@ -106,9 +107,10 @@ final readonly class PlanDefinitions
                 continue;
             }
 
+            $tables ??= $this->tables->together();
             $migrations = $this->migrations->ofType($current);
 
-            if (\count(iterator_to_array($this->tables->inspect($one->name(), $current, $migrations))) > 0) {
+            if (\count($tables->inspect($one->name(), $current, $migrations)) > 0 && \count($this->tables->inspect($one->name(), $current, $migrations)) > 0) {
                 $steps[] = new ChangeTypeStep($current->definition, $current->version, new Differences(), new AffectedProfiles(), $current->definition->lookups->equals($one->wanted->definition->lookups));
             }
         }
