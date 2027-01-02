@@ -1,6 +1,6 @@
 # Architecture
 
-What somebody needs to work on the service and to run it. The rules the code keeps are in [`CLAUDE.md`](../CLAUDE.md),
+What somebody needs to work on the service and to understand how it runs. How it is installed and upgraded is in [`installing.md`](installing.md). The rules the code keeps are in [`CLAUDE.md`](../CLAUDE.md),
 the reasons behind them in [`.claude/plan/`](../.claude/plan/).
 
 ## Layers
@@ -177,8 +177,8 @@ RoadRunner keeps PHP workers running, and each of them answers many requests one
 - **A setting can be changed at the start**, such as `rr serve -o http.pool.num_workers=16`.
 - `make up` starts a new worker for each request, so that changed code is seen at once. That is slow, and for
   development only.
-- With `APP_ENV=prod`, clear and warm up `var/cache` with every release: nothing notices that the code has changed.
-- **After the first `PUT /types/{name}` or migration there is no going back to a version without them**: it does not know the tables and columns of a later version of a type. Only a backup from before helps.
+- The [image](installing.md) has its cache in it, and its user can write to `/files` and `/tmp` only.
+- **After the first `PUT /types/{name}` or migration there is no going back to a version without them**: it does not know the tables and columns of a later version of a type. Only a [copy](installing.md#making-a-copy) from before helps.
 - `GET /health` says that the application starts and a worker answers, and nothing about the database. **It waits for a free worker like any other request**, so it is no probe: [another port](#alive-and-ready) has those.
 - **There is no access log.** It would have whole addresses, with the values in filters and with [tokens for a file](access.md#for-one-file). Whoever sets `logs.channels.http.level` to `info`, or logs in
   a proxy, has to leave the query out.
@@ -199,7 +199,7 @@ RoadRunner answers at a port of its own, `2114`, without asking a worker. `HEALT
 
 ## What has to run
 
-Each command is started with `bin/console`, as the user the service runs as, and with its database and its storage of files. How often is up to whoever schedules them, and this is what fits:
+Each command is started with `bin/console`, as the user the service runs as, and with its database and its storage of files. [Lines for cron](installing.md#scheduling) are in `installing.md`. How often is up to whoever schedules them, and this is what fits:
 
 | Command | How often | Missed after | Without it |
 |---|---|---|---|
@@ -419,11 +419,7 @@ PostgreSQL, MariaDB and SQLite are held to the same behaviour by the conformance
   that is open does not see the new statistics. On PostgreSQL, a table whose index is being built is left out.
 - **Indexes are not rebuilt**, because it saves space and no time. After a third of 1.5 million contracts had changed on PostgreSQL, the index of a lookup had grown from 97 to 151 MB,
   and its list still took 0.1 ms. To get the space back, use `REINDEX INDEX CONCURRENTLY`.
-- **After a database is brought back from a copy, tell every reader of the [changes](reading-objects.md#what-changed-since) to start
-  again.** New changes get numbers that were already given out, and nothing notices it for them.
-- **Stop the purge before a database is brought back from a copy**, and start it again when the callers have repeated their writes since then.
-  Files that were named after the copy are unnamed in it, and the first purge would remove those older than 24 hours.
-- **Stop the purge while copies are made too**, and copy the database first, and the files after it. Otherwise a file the copied database still names can be in neither copy.
+- **Making a copy and bringing it back** has an order: [`installing.md`](installing.md#making-a-copy).
 
 ## Checks
 
