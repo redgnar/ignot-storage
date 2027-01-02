@@ -151,14 +151,14 @@ final class DiagnoseCommandTest extends ApiTestCase
         self::assertSame(2, $this->diagnose('xml')[0]);
     }
 
-    /** Whoever adds a command that has to be run regularly finds it missing here. */
+    /** Whoever adds a command that has to be run regularly finds it missing here. Nobody schedules a restart of the changes. */
     public function testEveryOtherCommandOfTheStoreLeavesItsTimeBehind(): void
     {
         // WHEN
         $this->runEveryCommand();
 
         // THEN
-        $commands = array_diff(array_filter(array_keys($this->application()->all()), static fn(string $name): bool => str_starts_with($name, 'app:')), ['app:diagnose']);
+        $commands = array_diff(array_filter(array_keys($this->application()->all()), static fn(string $name): bool => str_starts_with($name, 'app:')), ['app:diagnose', 'app:changes:restart']);
         sort($commands);
         self::assertSame($commands, $this->connection()->fetchFirstColumn('SELECT command FROM command_runs ORDER BY command'));
     }

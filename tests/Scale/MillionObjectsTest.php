@@ -31,9 +31,12 @@ use App\Infrastructure\Persistence\DbalTypeRepository;
 use App\Infrastructure\Persistence\ObjectQueryCompiler;
 use App\Tests\Application\Access\Readers;
 use App\Tests\Conformance\ObjectsConformanceTestCase;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Types\Type as ColumnType;
 
 /** Prints what it measured: the times depend on the machine, so only the plans are asserted. */
 final class MillionObjectsTest extends ObjectsConformanceTestCase
@@ -52,6 +55,9 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         ["status == 'lost'", 'total'],
         ["status != 'closed' and placed_on >= '2026-06-01'", '-placed_on'],
         ["total == 1234.5 or placed_on == '2026-02-02'", '-id'],
+        ["id in ['0195c1a2-7b3e-7f10-9c44-100000000007', '0195c1a2-7b3e-7f10-9c44-100000009973', '0195c1a2-7b3e-7f10-9c44-100000700000']", 'id'],
+        ["id in ['0195c1a2-7b3e-7f10-9c44-100000000007', '0195c1a2-7b3e-7f10-9c44-100000009973', '0195c1a2-7b3e-7f10-9c44-100000700000'] and status != 'lost'", 'placed_on'],
+        ["id != '0195c1a2-7b3e-7f10-9c44-100000000007'", '-total'],
         ['', 'address.city'],
         ['', '-address.city'],
         ["address.city == 'city 00103'", 'id'],
@@ -86,6 +92,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
     private const array PROFILES = [
         ['', 'id', "buyer == '0195c1a2-7b3e-7f10-9c44-100000000007'"],
         ['total > 100', '-total', "status == 'open'"],
+        ['', '-total', "id == '0195c1a2-7b3e-7f10-9c44-100000000007'"],
         ['', 'placed_on', "tags == 'word 00103'"],
         ["tags == 'common'", 'id', "address.city != 'nowhere'"],
         ["status == 'closed'", 'placed_on', "buyer == '0195c1a2-7b3e-7f10-9c44-100000000001'"],
@@ -147,7 +154,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
                 fwrite(\STDERR, \sprintf("\n%-50s by %-10s %-6s %3d objects %7.1f ms\n", $filter . ($rows === '' ? '' : ' | ' . $rows), $sort, $page, \count($answer->objects), $milliseconds));
 
                 foreach (new ObjectQueryCompiler($this->connection)->compile($reader->asked ?? self::fail('Nothing was read.')) as $part) {
-                    $plan = $this->plan($part->setMaxResults(51)->getSQL(), $part->getParameters());
+                    $plan = $this->plan($part->setMaxResults(51)->getSQL(), $part->getParameters(), $part->getParameterTypes());
                     fwrite(\STDERR, '    ' . str_replace("\n", "\n    ", $plan) . "\n");
 
                     if (!$this->usesAnIndex($plan) || (\in_array([$filter, $sort], self::LOOKUPS, true) && !str_contains($plan, 'lk'))) {
@@ -259,7 +266,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
                 $query = ObjectQuery::page(VisibleType::everything($type), $type->definition->fields, null, new ObjectSort(new LocatedField($city, $structure), $descending), new PageSize(50), $after);
 
                 foreach (new ObjectQueryCompiler($this->connection)->compile($query) as $part) {
-                    $plan = $this->plan($part->setMaxResults(51)->getSQL(), $part->getParameters());
+                    $plan = $this->plan($part->setMaxResults(51)->getSQL(), $part->getParameters(), $part->getParameterTypes());
                     fwrite(\STDERR, "\n    " . str_replace("\n", "\n    ", $plan) . "\n");
 
                     if (!$this->usesAnIndex($plan) || str_contains($plan, 'filesort')) {
@@ -322,8 +329,11 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
         }
     }
 
-    /** @param array<int<0, max>|string, mixed> $parameters */
-    private function plan(string $sql, array $parameters): string
+    /**
+     * @param array<int<0, max>|string, mixed> $parameters
+     * @param array<int<0, max>|string, ArrayParameterType|ParameterType|string|ColumnType> $types
+     */
+    private function plan(string $sql, array $parameters, array $types = []): string
     {
         $platform = $this->connection->getDatabasePlatform();
         $explain = match (true) {
@@ -334,7 +344,7 @@ final class MillionObjectsTest extends ObjectsConformanceTestCase
 
         return implode("\n", array_map(
             static fn(array $row): string => implode(' ', array_filter($row, \is_scalar(...))),
-            $this->connection->fetchAllNumeric($explain . $sql, $parameters),
+            $this->connection->fetchAllNumeric($explain . $sql, $parameters, $types),
         ));
     }
 
