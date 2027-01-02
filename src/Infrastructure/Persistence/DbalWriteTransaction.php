@@ -61,7 +61,8 @@ final readonly class DbalWriteTransaction implements WriteTransaction
         }
 
         $holders = new DbalValueHolders($this->connection);
-        $taken = TakenValues::find($holders, $exception->type, $exception->id, $exception->content, $holders->checks($exception->type));
+        // Nobody changes the table between the two in a transaction.
+        $taken = $this->connection->transactional(static fn(): TakenValues => TakenValues::find($holders, $exception->type, $exception->id, $exception->content, $holders->checks($exception->type)));
 
         if (\count($taken) > 0) {
             throw ValueTaken::by($taken, new ObjectKey($exception->type->definition->name, $exception->id));

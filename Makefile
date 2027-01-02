@@ -14,13 +14,15 @@ SUITE             := conformance
 EXAMPLE           := docker compose run --rm --no-deps -T -w /app/examples/contract-register php
 EXAMPLE_STORE     := docker compose run --rm --no-deps -T example-store
 COUNTERPARTIES    ?= 2000
+LARGEST           ?= 0
+FROM              ?= 0
 
 INFECTION_THREADS ?= 4
 
 .DEFAULT_GOAL := help
 .PHONY: help image install update require up down shell console migrate databases \
 	test test-unit test-integration test-storage test-conformance test-conformance-all test-scale test-memory test-filter test-file \
-	example example-change example-clean example-check mutation docs openapi stan cs cs-fix deptrac validate audit check ci
+	example example-more example-change example-clean example-check example-test mutation docs openapi stan cs cs-fix deptrac validate audit check ci
 
 help: ## List the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-22s %s\n", $$1, $$2}'
@@ -100,7 +102,7 @@ test-file: ## make test-file FILE=tests/Domain (unit and integration)
 	@[ -n "$(FILE)" ] || { echo 'Set FILE'; exit 1; }
 	$(RUN) $(PHPUNIT) '$(FILE)'
 
-example: databases ## A store of its own with a made-up register, and pages to look at it: make example [COUNTERPARTIES=2000]
+example: databases ## A store of its own with a made-up register, and pages to look at it: make example [COUNTERPARTIES=2000] [LARGEST=2500]
 	@docker compose exec -T postgresql sh -c \
 		"psql -U app -d storage -tAc \"SELECT 1 FROM pg_database WHERE datname = 'contract_register'\" | grep -q 1 || createdb -U app contract_register"
 	$(EXAMPLE_STORE) bin/console cache:clear
@@ -108,13 +110,16 @@ example: databases ## A store of its own with a made-up register, and pages to l
 	docker compose up -d --wait --force-recreate --no-deps example-store example-migrations
 	$(EXAMPLE) bin/console register:types
 	$(EXAMPLE) bin/console register:profiles
-	$(EXAMPLE) bin/console register:generate --counterparties=$(COUNTERPARTIES)
+	$(EXAMPLE) bin/console register:generate --counterparties=$(COUNTERPARTIES) --largest=$(LARGEST)
 	$(EXAMPLE) env APP_ENV=prod bin/console cache:clear
 	docker compose up -d --force-recreate --no-deps example
 	@echo 'The pages are on http://localhost:$(or $(EXAMPLE_PORT),8002)'
 
 example-change: ## Change the type of the contracts while the pages are used: make example-change [DRY_RUN=1]
 	$(EXAMPLE) bin/console register:change $(if $(DRY_RUN),--dry-run)
+
+example-more: ## More of the register, while the pages are used: make example-more FROM=2000 COUNTERPARTIES=4000
+	$(EXAMPLE) bin/console register:generate --counterparties=$(COUNTERPARTIES) --largest=$(LARGEST) --from=$(FROM)
 
 example-clean: databases ## Stop the example and its store, and drop its database
 	docker compose rm --stop --force example example-migrations example-store
@@ -125,6 +130,9 @@ example-check: ## Every check of the example, against a store it starts itself
 	$(EXAMPLE) vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 	$(EXAMPLE) vendor/bin/phpunit
 	$(EXAMPLE) composer audit --abandoned=report
+
+example-test: ## make example-test FILTER=Handover, or the whole suite of the example
+	$(EXAMPLE) vendor/bin/phpunit $(if $(FILTER),--filter '$(FILTER)')
 
 mutation: ## Mutation testing over src/Domain
 	$(RUN) php -d memory_limit=1G vendor/bin/infection --threads=$(INFECTION_THREADS) --no-progress --test-framework-options="--testsuite=unit"

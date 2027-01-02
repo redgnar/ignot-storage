@@ -31,7 +31,12 @@ use Symfony\Component\Uid\Uuid;
 
 final readonly class DbalTypeRepository implements TypeRepository
 {
-    public function __construct(private Connection $connection, private TypeDefinitionParser $parser) {}
+    private ParsedDefinitions $definitions;
+
+    public function __construct(private Connection $connection, private TypeDefinitionParser $parser)
+    {
+        $this->definitions = new ParsedDefinitions($parser);
+    }
 
     public function nextId(): TypeId
     {
@@ -199,7 +204,7 @@ final readonly class DbalTypeRepository implements TypeRepository
     private function definition(TypeName $name, string $json): TypeDefinition
     {
         try {
-            return $this->parser->parse($json);
+            return $this->definitions->of($json);
         } catch (DefinitionNotValid $exception) {
             throw new \LogicException(\sprintf('The stored definition of the type "%s" is not valid.', $name->value), previous: $exception);
         }

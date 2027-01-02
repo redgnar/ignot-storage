@@ -7,7 +7,7 @@ namespace ContractRegister\Command;
 use ContractRegister\Register\ContractShape;
 use ContractRegister\Register\GeneratedRegister;
 use ContractRegister\Store\Caller;
-use ContractRegister\Store\Created;
+use ContractRegister\Store\Filled;
 use ContractRegister\Store\ObjectType;
 use ContractRegister\Store\ShownTypes;
 use ContractRegister\Store\StoreClient;
@@ -26,16 +26,20 @@ final readonly class GenerateCommand
         int $counterparties = 2000,
         #[Option('Another one gives another register')]
         int $seed = 1,
+        #[Option('How many contracts the first counterparty has besides their own few')]
+        int $largest = 0,
+        #[Option('Leave out so many counterparties, which are there already')]
+        int $from = 0,
     ): int {
         $caller = new Caller('register/generator');
-        $created = new Created();
+        $filled = new Filled();
         $contract = ContractShape::of($this->shown->of(ObjectType::Contract));
 
-        foreach (new GeneratedRegister($counterparties, $seed)->batches() as $batch) {
-            $created = $created->plus($this->store->create($batch->fitting($contract), $caller));
+        foreach (new GeneratedRegister($counterparties, $seed, $largest, $from)->batches() as $batch) {
+            $filled = $filled->plus($this->store->create($batch->fitting($contract), $caller));
         }
 
-        $io->success(\sprintf('%d objects are new, %d were left as they are.', $created->new, $created->left));
+        $io->success(\sprintf('%d objects are there as they were made up, %d were left as they are now.', $filled->there, $filled->left));
 
         return 0;
     }

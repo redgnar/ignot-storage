@@ -152,6 +152,7 @@
         "description": "Why and when the contract was terminated."
       }
     ],
+    "unique": [["number"]],
     "lookups": [
       {
         "equal": [

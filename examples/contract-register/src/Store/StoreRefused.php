@@ -31,7 +31,12 @@ final class StoreRefused extends \RuntimeException
 
         foreach ($this->errors() as $error) {
             if (\is_string($error['pointer'] ?? null) && \is_string($error['message'] ?? null)) {
-                $findings[] = new Finding($error['pointer'], $error['message']);
+                $ids = \is_array($error['ids'] ?? null) ? $error['ids'] : [];
+                $findings[] = new Finding(
+                    $error['pointer'],
+                    $error['message'],
+                    ($error['code'] ?? null) === 'object.value_taken' && \is_string($ids[0] ?? null) ? $ids[0] : null,
+                );
             }
         }
 
@@ -51,6 +56,12 @@ final class StoreRefused extends \RuntimeException
         }
 
         return $referrers;
+    }
+
+    /** @param string $code of one of the findings */
+    public function has(string $code): bool
+    {
+        return array_any($this->errors(), static fn(array $error): bool => ($error['code'] ?? null) === $code);
     }
 
     /** Whether nothing but the filter was wrong, such as a value its field cannot have. */

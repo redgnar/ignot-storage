@@ -183,11 +183,14 @@ One pull request for the whole stage.
 - **It is known when the last deletion that is remembered is the last revision without content.** So types from before the upgrade need nothing but the database migration, and an object deleted before it is told from one that took nothing along.
 - **Nothing is removed by an erasure.** What is remembered are ids, revision numbers and names of types. The registry and the changes keep the first two as well, and without them the answer could not say that something was erased.
 - **A migration must not be undone by a reference that comes back.** The former content is from before the migration. It is taken only when it is the present one but for the references, otherwise the object counts as changed.
+  This is looked at before anything is restored: at first the former content of an object that only lost a reference had to fit, and one migration made `with=deleted` a `409` for good.
+- **A lost reference can stay lost though its object is untouched**, when its target was erased or changed since. It has a reason of its own, `restore.target_not_back`. An object that is not `versioned` is named `restore.nothing_kept` without knowing whether it lost anything to this group: what it lost is not stored.
 - **The contents have a limit of their own, 16 MiB together.** Unlike in a deletion they are all in the memory, and 1000 objects of 4 MiB would fit the other two limits.
 - **Two cleared references of one object come back in the reverse order only**, the last deletion first. The plan asked for an object that was not changed since, and the second deletion is a change.
 - **The group is computed before the locks**, because it says what to lock, and each revision is compared after them. When one is another, the answer is `503`: try again.
 - **`?restore=true` for an object that is not deleted is an ordinary write.** A refusal would have made the second of two identical requests fail.
 - **Measured with 1000 objects that are restored together** (`make test-scale`, through the service, on a shared development machine): 4.7 s on PostgreSQL and 4.1 s on MariaDB, about twice as long as their deletion. The longest write of another object of the type took 0.08 s meanwhile.
+- **Most of the time of a restoring was reading the same definition again**, 6 ms for each object, and more once for each revision of a former version. An object that 990 others point at took 9.5 s to restore alone, and 1.4 s since the parsed definitions are kept in the memory of a worker, by their text, at most 64 of them and 1 MiB of text: 100 fields with 100 options each took 22 times their length. With the references it was 21 s, and is 5 s. A restoring of the revisions in portions would save the rest and is not built: nobody else waits meanwhile but who writes these very objects.
 
 ### Block 4
 
@@ -218,10 +221,49 @@ One pull request for the whole stage.
 - **The structures of an object are read before its registry row.** The other way round MariaDB took 5 s by `id` and 15 s by another field for a text in a structure. To look for it in the structure alone, as in a list, is undone by MariaDB, and forcing it makes a frequent text slow instead.
 - **Three fields of a million objects become searchable together in about 110 s** on PostgreSQL and MariaDB, and in 45 to 75 s on SQLite, where nobody writes meanwhile.
 
+### Block 5
+
+- **The largest counterparty is asked for**: `make example LARGEST=2500`. Without it nobody has more than a few contracts, and a handover is one request.
+- **The counterparty goes with the last contracts.** So a handover that breaks off is continued by asking for it again, from any browser, and nothing has to be remembered. The same form sent twice leads to the card, and when the store goes away in the middle the page still says how many contracts went.
+- **Contracts of other units stay with them.** The plan said "everything that has to move", and a contract another unit concluded does not.
+- **The name of the contract that has the number is read with the profile of whoever types**, in a request of its own. The store names only the id.
+- **Addresses became `versioned`**, or they could not come back with their counterparty. An existing register of the example has to be made anew for that: `make example-clean`.
+- **The register is made with `POST /writes`**, 500 objects at a time, several requests side by side. 1100 to 2500 objects a second were written on a shared development machine.
+- **More than 65 535 files cannot be asked for.** A page that opens more than 10 000 is refused with `400` before they are read, and a write names missing files and targets with `422`: tried with 70 000 of each on PostgreSQL.
+
+Measured through HTTP with 1.5 million contracts and 600 000 counterparties, after the service was started again, on a machine that others used too. MariaDB had a buffer pool of 2 GB, and its database 9 GB; that of PostgreSQL had 7.8 GB. Medians, in seconds:
+
+| | PostgreSQL | MariaDB |
+|---|---|---|
+| the lists and cards the example shows | 0.04 to 0.10 | 0.04 to 0.08 |
+| the page before a handover of 2500 contracts, which counts them | 0.48 | 0.41 |
+| search for a part of a name nobody has, by name, by `id` | 0.07, 0.06 | 1.0, 0.2 |
+| a whole name that a few have, by name, by `id` | 0.07, 0.07 | 1.2, 0.2 |
+| a part many have, by name | 0.04 to 0.09 | 0.07 to 0.16 |
+| the same search by somebody who sees one unit | 0.01 to 0.07 | 0.01 to 1.0 |
+| a create refused for a taken number | 0.009 | 0.006 |
+| a handover with 2500 contracts, three requests, through the page | 6.8 | 4.2 |
+| the longest write of another contract meanwhile | 0.11 | 0.04 |
+| deleting a counterparty with 998 addresses, restoring all of it | 1.6, 1.6 | 0.9, 1.0 |
+| the longest write of another counterparty meanwhile | 0.09 | 0.05 |
+| deleting one that 990 others point at | 2.6 | 1.9 |
+| restoring it alone, then setting the references again | 1.3, 4.2 | 0.9, 3.0 |
+| 1000 new contracts in one `POST /writes`, with and without `unique` | 1.5, 1.5 | 0.9, 0.7 |
+| 1000 contracts given new numbers, with and without `unique` | 2.7, 2.7 | 1.3, 1.2 |
+| `unique` switched on for the contracts, the longest write meanwhile | 3.3 to 3.9, 0.04 | 7.2, 0.10 |
+| `searchable` switched on for the counterparties, the longest write meanwhile | 58, 0.59 | 26, 0.15 |
+
+- **No write failed beside any of this**, and `app:types:check` found no difference afterwards.
+- **`unique` costs a large write next to nothing**: less than the runs differ among themselves on PostgreSQL, and 0.1 to 0.2 s for 1000 contracts on MariaDB.
+- **The size of the register hardly matters for anything but a rare search.** With 100 000 contracts all other numbers were nearly the same, and the search for what nobody has took 0.02 s on PostgreSQL and 0.05 s on MariaDB.
+- **On MariaDB a rare text takes five times as long in the order of the name as by `id`.** The example keeps the order of the name, because a second is bearable.
+- **What was slow was not the database** but the definition of a type, parsed for each object that lost a reference ([block 3](#block-3)). Restoring a counterparty with 998 addresses took 5 s before that was mended.
+
 ### Putting the blocks together
 
 - **The blocks write through one place** (`ObjectRows`), so many writes at once and a restoring fold their texts without a line of their own. The look at all folded columns after each conformance test did not see it, because the new tests had no searchable field. With every text of those tests made searchable, once and by hand, all of them still passed. `SearchUniqueAndRestoringTest` keeps what matters.
 - **What comes back follows the definition of now**: it is found by a field that became searchable since, and a value that is to be unique since and that somebody else has refuses the whole group.
+- **MariaDB does not list a table at the moment an `ALTER TABLE` ends**, found by the last review: many writes at once and a restoring look for its indexes before they touch it, and 8 of 3000 were answered with `500` while `searchable` was switched on and off. They read a row of it first now, so the change waits for them, and 5600 went through.
 - **A page is read in two steps now: the ids, then the objects.** MariaDB looked up each object while it searched and sorted. A rare text in a structure, in the order of another field, took 6 s and takes less than 3. Ordinary lists take as long as before where that was a few milliseconds, and a third less where many objects are sorted: a tag that nine hundred thousand have, by another field, 3.4 s instead of 5.9.
 - **The registry stays in the query for the ids**, though nothing is read from it. Without it MariaDB begins with the objects and not with the entries: a frequent text in a list, in the order of another field, came within 0.01 s instead of 12, but a rare one took 3 to 5 s instead of 0.5. `EXISTS` in place of `IN` did the same. Most searches are for something rare, so neither was taken.
 - **Left out: to look first whether a text in a list is frequent.** Up to 1000 matches are found within 0.6 s, and with that the right way is known. It costs every search that time, also one that another condition has made small already, and about 50 lines.

@@ -14,7 +14,7 @@
         {{ _self.objects(kept_by) }}
     {% endif %}
     {% if go_along %}
-        <p>These go along with it, and do not come back with it:</p>
+        <p>These go along with it{{ erase ? '' : ', and can come back with it' }}:</p>
         {{ _self.objects(go_along) }}
     {% endif %}
     {% if lose_it %}

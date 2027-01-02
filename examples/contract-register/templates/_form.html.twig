@@ -35,7 +35,7 @@
     {% if findings %}
         <div class="notice" role="alert">
             <p>Nothing is saved yet:</p>
-            <ul>{% for finding in findings %}<li><a href="#{{ finding.pointer|slice(1) }}">{{ finding.place|capitalize }}</a>: {{ finding.message }}</li>{% endfor %}</ul>
+            <ul>{% for finding in findings %}<li><a href="#{{ finding.pointer|slice(1) }}">{{ finding.place|capitalize }}</a>: {{ finding.message }}{% if finding.taken %} <a href="{{ path('contract', {id: finding.taken}) }}" target="_blank">Look at it</a>{% endif %}</li>{% endfor %}</ul>
         </div>
     {% endif %}
     <form class="edit" method="post" action="{{ path('save', {section: section.value, id: id}) }}">

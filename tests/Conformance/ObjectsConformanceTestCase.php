@@ -382,8 +382,8 @@ abstract class ObjectsConformanceTestCase extends ConformanceTestCase
         $getType = new GetType($types);
         $revisions = new DbalRevisionReader($this->connection, new ObjectQueryCompiler($this->connection), $types);
         $memory = new DbalDeletionMemory($this->connection, $types);
-        $lookBack = new LookBackAtDeletion($getType, $meanwhile === null ? $memory : new HookedMemory($memory, $meanwhile(...)), $revisions);
         $fit = new FitRevision($revisions, $types);
+        $lookBack = new LookBackAtDeletion($getType, $meanwhile === null ? $memory : new HookedMemory($memory, $meanwhile(...)), $revisions, $fit, self::reader($this->connection));
         $objects = self::repository($this->connection);
         $locks = new LockObjects($getType, $objects, new DbalReferenceTargets($this->connection), new LockingOrder(new DbalTypeLinkReader($this->connection)));
         $together = new RestoreTogether($getType, $lookBack, $fit, $locks, $objects, self::saveObjects($this->connection), new CheckValues(new DbalValueHolders($this->connection)));

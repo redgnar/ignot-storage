@@ -35,6 +35,12 @@ final readonly class Batch implements \Countable, \IteratorAggregate
         ));
     }
 
+    /** @return list<self> with at most so many objects each */
+    public function parts(int $size): array
+    {
+        return array_map(static fn(array $part): self => new self(...$part), array_chunk($this->objects, max(1, $size)));
+    }
+
     public function count(): int
     {
         return \count($this->objects);

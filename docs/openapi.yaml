@@ -2555,6 +2555,7 @@ components:
                   - restore.changed_since
                   - restore.nothing_kept
                   - restore.without_owner
+                  - restore.target_not_back
                   - restore.not_known
               message:
                 type: string

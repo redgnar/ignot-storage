@@ -12,13 +12,13 @@ final class FilterTest extends TestCase
     public function testConditionsAreJoinedAndEmptyValuesAreLeftOut(): void
     {
         // GIVEN
-        $filter = new Filter()->equal('name', '')->beginsWith('name', '')->atMost('ends_on', '');
+        $filter = new Filter()->equal('name', '')->beginsWith('name', '')->contains('name', '')->atMost('ends_on', '');
 
         // THEN
         self::assertSame('', $filter->toString());
         self::assertSame(
-            "status == 'active' and ends_on <= '2027-01-01' and contract in ['a', 'b']",
-            $filter->equal('status', 'active')->atMost('ends_on', '2027-01-01')->in('contract', ['a', 'b'])->toString(),
+            "status == 'active' and name contains 'a\\'b' and ends_on <= '2027-01-01' and contract in ['a', 'b']",
+            $filter->equal('status', 'active')->contains('name', "a'b")->atMost('ends_on', '2027-01-01')->in('contract', ['a', 'b'])->toString(),
         );
     }
 
