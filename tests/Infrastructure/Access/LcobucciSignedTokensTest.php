@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Infrastructure\Access;
 
 use App\Domain\Access\Issuer\ClaimName;
-use App\Domain\Access\Issuer\SignedTokenText;
 use App\Domain\Access\Issuer\IssuerKey;
 use App\Domain\Access\Issuer\KeyAlgorithm;
 use App\Domain\Access\Issuer\KeyId;
 use App\Domain\Access\Issuer\PublicKey;
+use App\Domain\Access\Issuer\SignedTokenText;
 use App\Infrastructure\Access\LcobucciSignedTokens;
 use App\Tests\TokenSigner;
 use PHPUnit\Framework\TestCase;

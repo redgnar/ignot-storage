@@ -16,3 +16,4 @@ The first release.
 - An image with the application in it, which runs as a user without rights.
 - RoadRunner says at a port of its own whether a server is alive and ready, also while every worker is busy.
 - A page on [installing, upgrading and bringing a copy back](docs/installing.md).
+- [Access tokens signed by somebody you registered](docs/issuers.md): a login service, or a partner. Nothing changes for whoever registers nobody.

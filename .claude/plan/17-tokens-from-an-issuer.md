@@ -1,6 +1,6 @@
 # 17 — tokens signed by a registered issuer
 
-**Status: approved on 2027-01-02.** Chosen by the owner out of "Later" of the [review](11-architecture-review.md). Plans 12 and 13 are not approved yet. It can be built without them; it leans on plan 13 only for who wrote something. How a block is executed is in `CLAUDE.md`, "Executing a plan".
+**Status: approved and built on 2027-01-02**, without block 4. What the building changed is [at the end](#what-the-building-corrected). Chosen by the owner out of "Later" of the [review](11-architecture-review.md). Plans 12 and 13 are not approved yet. It can be built without them; it leans on plan 13 only for who wrote something. How a block is executed is in `CLAUDE.md`, "Executing a plan".
 
 Done when a page whose login service signs tokens reads from the public door without a service of ours in between, when a partner signs their own and reaches nothing but their own part, and when each mistake in the table below has a test that fails without its defence.
 
@@ -108,3 +108,28 @@ When it fails, the keys of before go on for a day, and `app:diagnose` says so.
 - **Signed tokens for one file** in an address: they would be in logs of others, and live longer than a minute.
 - **Signing anything ourselves**, and being the login of anybody.
 - Rules that compute a profile from groups or roles. The issuer writes the profile into the token, or there is a registration for each.
+
+## What the building corrected
+
+**The registration**
+
+- **The author is in the table and in the log, and not in the document.** `GET /issuers/{name}` answers with what can be sent back, and with the revision in `Object-Revision`. So `Caller-Identity` has to be there for `PUT` and `DELETE`, other than for a profile.
+- **The expected revision works for `DELETE` too.** It has the names and answers that plan 15 gives a profile.
+- There is no list of issuers, because the blocks name none.
+- **What the plan left open**: 1 to 20 profiles; a fixed value is checked against the fields it is compared with when the registration is saved; a name of a claim, an audience and an `issuer` have at most 200 printable characters without spaces.
+- **A profile that is deleted stays in the registration.** A foreign key would have let whoever deletes a profile change what an issuer may do. Its tokens are refused, and open again when a profile of that name is saved.
+
+**The token**
+
+- **The library reads the text and checks the signature, and nothing else.** Times and audience are checked by `CheckClaims`, with the rest: the constraint of the library that allows a token without `nbf` also allows one without `exp`, so it would have been two places.
+- **The library does not look at the key when the algorithm differs**, or when a signature of `ES256` has another length. So the time of an answer said whether a key exists. An unknown issuer took 2.9 ms, an unknown key 4.9 and a wrong signature 5.4.
+  Now a registration and a key that are nobody's stand in, and it is 4.7, 5.0 and 5.0 ms.
+- **The algorithm is compared twice**, by us and by the library. Each alone keeps `none` and `HS256` out, so the proof that the test fails took both away.
+- **Reading the registration costs more than the signature**: 2 ms against 0.3 to 0.6. Keeping it between requests would save that, and a change would not count at once any more.
+- A claim that is `null` counts as there where it names the profile, and is refused: with a single profile only a claim that is missing may be left out.
+- 20 000 tokens with one wrong character and 700 with odd claims and headers were tried. None with a wrong character was accepted, and none ended in an error.
+
+**The guide**
+
+- It is a page of its own, [`docs/issuers.md`](../../docs/issuers.md). `DocumentedIssuerTest` uses its examples, and holds its limits and its reasons for a refusal to the code.
+- **Bringing a copy back brings back what was taken out of a registration**: a stolen key, or an issuer that was deleted. The plan forgot it, and [the page on installing](../../docs/installing.md#bringing-a-copy-back) says it.

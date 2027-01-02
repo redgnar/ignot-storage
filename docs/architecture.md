@@ -346,11 +346,21 @@ The service is started twice, each time with a port of its own, and the setting 
 
 **The clocks of all machines that share a database have to agree**: one sets the end of a token, and another compares it.
 
+### Issuers
+
+`issuers` holds the [registrations](issuers.md) as documents, and `issuer_profiles` the profiles each may give, so that the issuer and its profiles are read with one query. No foreign key goes to `profiles`: a deleted profile stays in the registration, and opens nothing.
+
+- **The library sees a token twice and the registration never**: `LcobucciSignedTokens` reads the text, and checks the signature with the key and the algorithm of the registration. What is in `iss` and `kid` is used before that, to find the key, and nothing else is.
+- **`CheckClaims` is the only place that decides what the claims stand for.** It allows the clocks 30 seconds in each direction.
+- **Nothing is kept between requests**, so a change of a registration counts with the next one.
+- **A read with a signed token takes 2.5 ms more**: 8.0 ms in the middle against 5.5 ms, for a list without objects, with PostgreSQL and a worker on a busy machine. Most of it is reading the registration (2 ms). The check of a signature takes 0.3 to 0.6 ms with either algorithm.
+- **An unknown issuer, an unknown key and a wrong signature take the same time**: 4.7, 5.0 and 5.0 ms. Where there is nothing to read or to check, `DbalIssuerReader` reads a registration of nobody, and `LcobucciSignedTokens` checks with a key of nobody. An issuer with many keys and profiles takes longer than that one.
+
 ### Who reads
 
-`ReaderResolver` turns the token into a `Reader`, with one query for the token and its profile together. Every action that reads asks for it first, so nothing about a request is judged before the token.
+`ReaderResolver` turns the token into a `Reader`, with one query for the token and its profile together, or for the [issuer](#issuers) of a signed one and its profiles. A token of the store has no dot and a signed one has two, so neither is tried as the other. Every action that reads asks for it first, so nothing about a request is judged before the token.
 
-- **Every request refused with `401` or `403` writes one line** of the level `info`, with the reason and, where it is known, the name of the profile. It has no token, value, person or address. Nothing limits these lines, so limit requests in the proxy.
+- **Every request refused with `401` or `403` writes one line** of the level `info`, with the reason and, where they are known, the names of the profile and the issuer. It has no token, claim, value, person or address. Nothing limits these lines, so limit requests in the proxy.
 - **`VisibleTypes` is the only place that decides what a reader reaches.** Every use case that reads gets its types from there: a `VisibleType` is a type together with the condition its objects have to meet,
   with the values of the token in it.
 - **The type in a `VisibleType` has only the fields the reader sees**: `TypeRule::shown()` leaves the hidden ones out and puts a `MaskedField` around the masked ones. The whole type cannot be reached from it.
