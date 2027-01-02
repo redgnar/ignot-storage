@@ -1,6 +1,6 @@
 # 12 — offering data: for a page, for a partner, for a copy
 
-**Status: approved on 2027-01-02, with every recommendation in it.** Packages A and B of the [review](11-architecture-review.md), chosen by the owner. How a block is executed is in `CLAUDE.md`, "Executing a plan".
+**Status: approved on 2027-01-02, with every recommendation in it, and built.** Packages A and B of the [review](11-architecture-review.md), chosen by the owner. How a block is executed is in `CLAUDE.md`, "Executing a plan".
 
 Done when a page of another origin shows a list of a type that was defined a minute ago and builds its columns from the schema, and when a service keeps a copy through the public door and begins again by itself after a migration and after a restored backup.
 
@@ -144,3 +144,41 @@ ALLOWED_ORIGINS=https://register.example.org,https://partner.example.net
 - **Changes of the objects a filter reaches.** An object that leaves the filter would have to be told as gone, which needs its former state.
 - **Migrations and profiles among the changes.** The `409` tells of the first. A follower whose profile changed has to be told by whoever changed it.
 - A count of a list, sending changes out, a schema for writing.
+
+## What the building corrected
+
+**Both conditions of "done" were seen.** A page on another port, in Chrome, built its table from the schema of a type that had just been defined and read its one object; the same page from a port nobody named got nothing. `FollowingTest` keeps a copy while many write at once, over a migration and over a store brought back, on all three databases.
+
+**Places in the changes**
+
+- **Three codes instead of one `409`**: the type was migrated, the store is another one, or the place was never reached. Whoever follows begins again at each of them, and whoever looks into it learns why.
+- With several servers, one that is not upgraded yet answers a new `last` with `400`. Nothing is lost, and the changelog says so. What followers have from before goes on being taken.
+- `app:changes:restart` is the one command that is never scheduled.
+
+**Changes at the public door**
+
+- **An object that changed three times on a page is there once**, at its last change. Three copies of the same state would say nothing more.
+- A type that the profile closes, filters or shows nothing of is missing from `GET /changes`, and `next` is always a type that is shown: a page that ends early would otherwise say that one was left out.
+- **A follower learns that an object was written also when only hidden fields were.** The number and the revision have grown. The audit has always said as much, and the page on access names it.
+- `GET /changes` asks the database for each type by itself. With 100 types it took 0.2 s, on a machine that was busy.
+
+**The schema**
+
+- **An entry of a list leaves out what is empty**, so there `required` names what always has a value, and not every member.
+- A masked list is `[]` when it is empty and `null` when it is not, and the schema says both.
+- What a mask leaves of a text that always has eight characters is never `null`.
+- The limits of dates are not in it, because JSON Schema has no word for them.
+
+**A rule for every type**
+
+- **The name and the description of `payroll` are seen also with `{}`**, as the plan says of every type. Only its objects are not.
+- The profiles are read after the type is there, and the types after the profile is saved. So of two that happen at once, at least one answer names the other.
+- `POST /types` sent again names every profile that sees something of the type, also one that names it.
+
+**Origins**
+
+- **The origins are compared as a browser writes them**, so `https://register.example.org/`, a capital letter and the usual port are refused at the start. Each of them would never match, and nobody would learn why.
+- The management door does not read the setting, so a wrong one does not stop it.
+- The answer to `OPTIONS` is the same for every address. Otherwise it would tell what the management door has.
+- A page may also read the name of a file, its tag and when to try again, which a browser hides unless it is told.
+- **An enum that Symfony configures by itself counts as excluded, and its setting is then read as empty.** That closed the management door when two services came to share the setting `DOOR`, and a test of the doors saw it.
