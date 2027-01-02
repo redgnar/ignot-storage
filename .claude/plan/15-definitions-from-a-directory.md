@@ -154,6 +154,9 @@ command last; the store then has to keep who owns a definition, and every urgent
 - **A document has 2 MiB at most.** One of 3.6 MiB with 52 000 fields took a worker to 260 MB, which is what it may have. Of one file the first 100 findings are kept, and a file is no larger than the request it stands for.
 - **What a broken file is about is not reported a second time** by those that point at it.
 - **A definition that needs a migration, and a type that is being migrated, are findings until block 4.**
+- **The tables of all types are read at once**, which a review asked for: one type after the other took 140 s for 200 small types on MariaDB, and now 3 s. Most of it was Doctrine looking for JSON columns in the checks of every table. What looks wrong then is looked at again alone, so that a change somebody makes meanwhile is not reported. `app:types:check` does the same. On SQLite, whose tables Doctrine cannot read at once, 200 types take 8 to 10 s. Above 3000 tables they are read one by one: 700 types with 20 fields brought a worker to 180 MB.
+- **600 new types that point at each other in a row take 4 s** instead of 66.
+- **A number no float can have is a finding at its file**, and the other files are still checked.
 
 ### Expected versions, brought forward from plan 13 (block 2)
 
