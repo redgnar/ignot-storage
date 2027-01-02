@@ -178,7 +178,7 @@ final readonly class OrderTypes
             $one->definition,
             $former->version,
             DefinitionComparison::of($former->definition, $one->definition),
-            ($this->affectedProfiles)($former->definition, $one->definition, new FieldSuccession(), $type->beginnings),
+            ($this->affectedProfiles)($former->definition, $one->definition, new FieldSuccession(), $former->beginnings, $type->beginnings),
             true,
         ), $type, $one->file);
     }

@@ -69,7 +69,7 @@ final class TypeWalk
             $definition,
             $former->version,
             $differences,
-            ($this->affectedProfiles)($former->definition, $definition, new FieldSuccession(), $this->type->beginnings),
+            ($this->affectedProfiles)($former->definition, $definition, new FieldSuccession(), $former->beginnings, $this->type->beginnings),
             $definition->lookups->equals($sent->lookups),
             $with,
         ), $this->type, $file);
@@ -87,7 +87,7 @@ final class TypeWalk
             new MigrationRequest($definition, $sent->steps, false),
             $former->version,
             DefinitionComparison::of($former->definition, $definition, ...self::renames($sent)),
-            ($this->affectedProfiles)($former->definition, $definition, $became, $this->type->beginnings),
+            ($this->affectedProfiles)($former->definition, $definition, $became, $former->beginnings, $this->type->beginnings),
             $with,
             $definition->lookups->equals($sent->definition->lookups),
         ), $this->type, $file);

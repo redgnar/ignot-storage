@@ -169,7 +169,7 @@ The object says beside its content which values are not the real ones, with a JS
   added later under the old name does not open it either.
 - **A reference through a closed type is missing** where the objects that point at another one are listed. A refusal there would tell that such a reference exists.
 - **A new field, and one with another classification, is judged by its classification** like any other. So a profile can begin to show what nobody chose it for.
-- **The answer to a change names the profiles it affects**, and refuses nothing for them. So do a dry run and a migration:
+- **The answer to a change names the profiles it affects**, and refuses nothing for them. One that opened nothing of the type before is not named. So do a dry run and a migration:
 
 ```
 {"profiles": [

@@ -13,6 +13,8 @@ use App\Domain\Migrations\Migration;
 use App\Domain\Migrations\MigrationPlan;
 use App\Domain\Migrations\MigrationRepository;
 use App\Domain\Migrations\MigrationState;
+use App\Domain\Types\Change\FieldBeginnings;
+use App\Domain\Types\MajorVersion;
 use App\Domain\Types\TypeRepository;
 
 /** What a migration does to the access profiles as they are now, so one that was corrected is not named any more. */
@@ -32,11 +34,16 @@ final readonly class ProfilesOfMigration
         if ($type->migration?->value === $migration->id->value) {
             $plan = MigrationPlan::of($type->definition, $this->migrations->requestOf($migration), $this->formulas);
 
-            return ($this->affectedProfiles)($plan->former, $plan->new, $plan->succession(), $type->beginningsAfter($plan->new, $plan->succession()));
+            return ($this->affectedProfiles)($plan->former, $plan->new, $plan->succession(), $type->beginnings, $type->beginningsAfter($plan->new, $plan->succession()));
         }
 
         return $migration->state === MigrationState::Switched && $type->version->major->value === $migration->to()->value
-            ? ($this->affectedProfiles)($this->types->definitionIn($type, $migration->from), $type->definition, $this->types->history($type)->successionFrom($migration->from->major), $type->beginnings)
+            ? ($this->affectedProfiles)($this->types->definitionIn($type, $migration->from), $type->definition, $this->types->history($type)->successionFrom($migration->from->major), self::before($migration, $type->beginnings), $type->beginnings)
             : new AffectedProfiles();
+    }
+
+    private static function before(Migration $migration, FieldBeginnings $now): FieldBeginnings
+    {
+        return new FieldBeginnings(array_filter(iterator_to_array($now), static fn(MajorVersion $one): bool => $one->value < $migration->to()->value));
     }
 }

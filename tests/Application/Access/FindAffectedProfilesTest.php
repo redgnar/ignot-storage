@@ -22,12 +22,13 @@ final class FindAffectedProfilesTest extends AccessTestCase
         // GIVEN
         $public = '"classifications": {"public": "show"}';
         $this->save('all', \sprintf('{"description": "A.", "types": {"contract": {%s}}}', $public));
-        $this->save('closing', \sprintf('{"description": "A.", "types": {"contract": {%s, "filter": "number > 3 and place.city == \'x\'", "fields": {"note": "hide"}}, "unit": {}}}', $public));
+        $this->save('closing', \sprintf('{"description": "A.", "types": {"contract": {%s, "filter": "number > 3", "fields": {"note": "hide"}}, "unit": {}}}', $public));
         $this->save('filtered', \sprintf('{"description": "A.", "parameters": ["n"], "types": {"contract": {%s, "filter": "number == given.n"}}}', $public));
         $this->save('nothing_left', '{"description": "A.", "types": {"contract": {"fields": {"scan": "show"}}}}');
         $this->save('nothing_before', '{"description": "A.", "types": {"contract": {}}}');
         $this->save('others', \sprintf('{"description": "A.", "types": {"unit": {%s}}}', $public));
         $this->save('same', '{"description": "A.", "types": {"contract": {"fields": {"unit": "show"}}}}');
+        $this->save('closed_already', '{"description": "A.", "types": {"contract": {"classifications": {"public": "show"}, "filter": "place.city == \'x\'"}}}');
         $former = self::definition(['unit' => 'public', 'number' => 'public', 'note' => 'public', 'scan' => 'secret', 'inner' => 'secret']);
 
         // WHEN
@@ -36,18 +37,19 @@ final class FindAffectedProfilesTest extends AccessTestCase
             self::definition(['unit' => 'public', 'number' => 'public', 'text' => 'secret', 'scan' => 'secret', 'inner' => 'public', 'added' => 'public']),
             new FieldSuccession(['note' => new FieldPath('text')]),
             new FieldBeginnings(),
+            new FieldBeginnings(),
         );
 
         // THEN
         $shown = ['inner hide show', 'added hide show'];
         self::assertSame([
             'all' => [[], $shown],
-            'closing' => [['/types/contract/fields/note profile.unknown_field The type has no field "note".', '/types/contract/filter query.unknown_field The type has no field "place.city".'], []],
+            'closing' => [['/types/contract/fields/note profile.unknown_field The type has no field "note".'], []],
             'filtered' => [[], $shown],
         ], self::described($found));
 
         // WHEN
-        $found = new FindAffectedProfiles($this->profiles)($former, self::definition(['unit' => 'public', 'scan' => 'secret']), new FieldSuccession(), new FieldBeginnings());
+        $found = new FindAffectedProfiles($this->profiles)($former, self::definition(['unit' => 'public', 'scan' => 'secret']), new FieldSuccession(), new FieldBeginnings(), new FieldBeginnings());
 
         // THEN
         self::assertSame(['closing', 'filtered'], array_keys(self::described($found)));
@@ -61,7 +63,7 @@ final class FindAffectedProfilesTest extends AccessTestCase
         $this->save('nothing_before', '{"description": "A.", "types": {"contract": {}}}');
 
         // WHEN
-        $found = new FindAffectedProfiles($this->profiles)(self::definition(['unit' => 'public']), self::definition(['unit' => 'secret']), new FieldSuccession(), new FieldBeginnings());
+        $found = new FindAffectedProfiles($this->profiles)(self::definition(['unit' => 'public']), self::definition(['unit' => 'secret']), new FieldSuccession(), new FieldBeginnings(), new FieldBeginnings());
 
         // THEN
         self::assertSame(['nothing_left' => [['/types/contract profile.shows_nothing The profile shows no field of the type any more.'], []]], self::described($found));
@@ -75,14 +77,14 @@ final class FindAffectedProfilesTest extends AccessTestCase
         $definition = self::definition(['number' => 'public', 'note' => 'public']);
 
         // WHEN
-        $found = new FindAffectedProfiles($this->profiles)($definition, $definition, new FieldSuccession(), new FieldBeginnings(['note' => new MajorVersion(2), 'number' => new MajorVersion(1)]));
+        $found = new FindAffectedProfiles($this->profiles)($definition, $definition, new FieldSuccession(), new FieldBeginnings(), new FieldBeginnings(['note' => new MajorVersion(2), 'number' => new MajorVersion(1)]));
 
         // THEN
         $message = 'A migration has put another field under a name that is used here. Save the profile again when it is right for that one.';
         self::assertSame(['ruled' => [['/types/contract/fields/note profile.other_field ' . $message], []]], self::described($found));
 
         // WHEN
-        $found = new FindAffectedProfiles($this->profiles)($definition, $definition, new FieldSuccession(), new FieldBeginnings(['number' => new MajorVersion(2)]));
+        $found = new FindAffectedProfiles($this->profiles)($definition, $definition, new FieldSuccession(), new FieldBeginnings(), new FieldBeginnings(['number' => new MajorVersion(2)]));
 
         // THEN
         self::assertSame(['filtered' => [['/types/contract/filter profile.other_field ' . $message], []], 'ruled' => [['/types/contract/fields/number profile.other_field ' . $message], []]], self::described($found));

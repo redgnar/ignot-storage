@@ -58,6 +58,7 @@ final readonly class ChangeType
         $this->lock->holdForLong(function () use ($name, $definition, $expected, &$affected): void {
             $type = ($this->getType)($name);
             $former = $type->definition;
+            $beginnings = $type->beginnings;
             $major = $type->version->major;
             $keepsFiles = $type->keepsFiles();
             $type->change($definition, $this->clock->now(), $expected);
@@ -92,7 +93,7 @@ final readonly class ChangeType
 
             $this->tables->finish($definition, $major);
             $this->indexes->dropOthers($definition, $major);
-            $affected = ($this->affectedProfiles)($former, $definition, new FieldSuccession(), $type->beginnings);
+            $affected = ($this->affectedProfiles)($former, $definition, new FieldSuccession(), $beginnings, $type->beginnings);
         });
 
         return $affected;

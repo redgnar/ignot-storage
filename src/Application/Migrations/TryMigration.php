@@ -58,7 +58,7 @@ final readonly class TryMigration
         $type = ($this->getType)($name);
         $expected?->check($type->version);
         $plan = ($this->planMigration)($type, $request);
-        $report = new DryRunReport(($this->affectedProfiles)($plan->former, $plan->new, $plan->succession(), $type->beginningsAfter($plan->new, $plan->succession())));
+        $report = new DryRunReport(($this->affectedProfiles)($plan->former, $plan->new, $plan->succession(), $type->beginnings, $type->beginningsAfter($plan->new, $plan->succession())));
         $portion = new Portion(null, true);
 
         while ($portion->more && $report->lookedAt() < self::MAX_OBJECTS && $this->clock->now() < $until) {

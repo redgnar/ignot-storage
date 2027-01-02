@@ -23,14 +23,22 @@ final readonly class FindAffectedProfiles
 
     /**
      * @param FieldSuccession $became what the fields of the former definition become
+     * @param FieldBeginnings $before of the fields of the former one
      * @param FieldBeginnings $beginnings of the fields of the new one
+     *
+     * @return AffectedProfiles none that opened nothing of the type before either
      */
-    public function __invoke(TypeDefinition $former, TypeDefinition $new, FieldSuccession $became, FieldBeginnings $beginnings): AffectedProfiles
+    public function __invoke(TypeDefinition $former, TypeDefinition $new, FieldSuccession $became, FieldBeginnings $before, FieldBeginnings $beginnings): AffectedProfiles
     {
         $affected = [];
 
         foreach ($this->profiles->withRuleFor($new->name) as $profile) {
             $rule = $profile->types->of($new->name) ?? throw new \LogicException('It has a rule for the type.');
+
+            if (!RuleFit::findings($rule, $former->fields, $before)->isEmpty()) {
+                continue;
+            }
+
             $one = self::affected($profile, $rule, $former->fields, $new->fields, $became, $beginnings);
 
             if (!$one->findings->isEmpty() || \count($one->shown) > 0) {
