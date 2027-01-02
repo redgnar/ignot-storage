@@ -10,6 +10,7 @@ use App\Application\Access\Exception\ChangesNotReadable;
 use App\Application\Access\Exception\ProfileNotFound;
 use App\Application\Access\Exception\TokenForOneFile;
 use App\Application\Access\Exception\TypeNotReadable;
+use App\Application\Definitions\Exception\DefinitionsNotValid;
 use App\Application\Files\Exception\FileNotFound;
 use App\Application\Migrations\Exception\MigrationNotFound;
 use App\Application\Objects\Exception\ChangeNotReached;
@@ -76,7 +77,7 @@ final readonly class ProblemListener
     {
         $exception = $event->getThrowable();
         $response = match (true) {
-            $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid, $exception instanceof ProfileNotValid, $exception instanceof AccessTokenRequestNotValid, $exception instanceof MigrationNotValid, $exception instanceof WritesNotValid => self::bodyNotValid($exception)->toResponse(),
+            $exception instanceof DefinitionNotValid, $exception instanceof ObjectNotValid, $exception instanceof ProfileNotValid, $exception instanceof AccessTokenRequestNotValid, $exception instanceof MigrationNotValid, $exception instanceof WritesNotValid, $exception instanceof DefinitionsNotValid => self::bodyNotValid($exception)->toResponse(),
             $exception instanceof AccessTokenRefused => new Problem(Response::HTTP_UNAUTHORIZED, $exception->getMessage())->toResponse(['WWW-Authenticate' => 'Bearer']),
             $exception instanceof TokenForOneFile, $exception instanceof TypeNotReadable, $exception instanceof ChangesNotReadable => new Problem(Response::HTTP_FORBIDDEN, $exception->getMessage())->toResponse(),
             $exception instanceof RevisionNotRestorable, $exception instanceof TypeNeedsMigration => new Problem(Response::HTTP_CONFLICT, $exception->getMessage(), self::errors($exception->findings))->toResponse(),
@@ -130,7 +131,7 @@ final readonly class ProblemListener
         }
     }
 
-    private static function bodyNotValid(DefinitionNotValid|ObjectNotValid|ProfileNotValid|AccessTokenRequestNotValid|MigrationNotValid|WritesNotValid $exception): Problem
+    private static function bodyNotValid(DefinitionNotValid|ObjectNotValid|ProfileNotValid|AccessTokenRequestNotValid|MigrationNotValid|WritesNotValid|DefinitionsNotValid $exception): Problem
     {
         $errors = self::errors($exception->findings);
         $malformed = ($errors[0]['code'] ?? null) === 'source.malformed_json';

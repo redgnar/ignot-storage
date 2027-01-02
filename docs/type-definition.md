@@ -307,6 +307,7 @@ Content-Type: application/json
 - **A text without a `max_length`, or with one too long to be filtered by, needs a shorter one first**, so it cannot become `filterable` in place.
 - **The answer is `204`, or `200` with the [access profiles](access.md#when-a-type-changes) that do not fit the type any more or show more of it.** The change is made in both cases.
   What a profile begins to show is said only by this first answer. Sending the same again does not repeat it, so when the answer got lost, look at the profiles.
+- **To see what a change does before it is made**, or to change several types at once, send them to [`/definitions/plan`](definitions.md#what-would-change).
 - **A definition replaces the whole one.** Who sends a copy from before somebody else's change undoes that change, or is refused when that needs a migration. Read the type first.
 - Each change is a minor version, such as `1.1` after `1.0`. Other lookups alone are none. A revision is always read by the definition it was written with.
 - **It takes longer the more objects there are** when a field becomes `filterable` or `searchable`, fields become `unique`, a structure is added, or a text gets longer that is `filterable`. Objects are read and written meanwhile, by the former definition until the end.

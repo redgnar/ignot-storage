@@ -15,6 +15,9 @@ use Ingot\TreeMapper;
 
 final class TypeDefinitionParser
 {
+    /** Every finding costs time and memory, and a short document can hold very many of them. */
+    public const int MAX_BYTES = 512 * 1024;
+
     private readonly TreeMapper $mapper;
 
     private readonly DefinitionShape $shape;

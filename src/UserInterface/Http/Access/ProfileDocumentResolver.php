@@ -13,15 +13,13 @@ use Symfony\Component\HttpKernel\ControllerMetadata\ArgumentMetadata;
 
 final readonly class ProfileDocumentResolver implements ValueResolverInterface
 {
-    public const int MAX_BYTES = 256 * 1024;
-
     public function __construct(private AccessDocuments $documents) {}
 
     /** @return iterable<ProfileDocument> */
     public function resolve(Request $request, ArgumentMetadata $argument): iterable
     {
         return $argument->getType() === ProfileDocument::class
-            ? [$this->documents->profile(JsonBody::of($request, 'A profile', self::MAX_BYTES))]
+            ? [$this->documents->profile(JsonBody::of($request, 'A profile', AccessDocuments::MAX_PROFILE_BYTES))]
             : [];
     }
 }

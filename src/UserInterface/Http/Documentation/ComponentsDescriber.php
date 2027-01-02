@@ -37,12 +37,45 @@ final readonly class ComponentsDescriber implements DescriberInterface
     public function describe(OpenApi $api): void
     {
         new ExternalDocDescriber(['components' => [
-            'schemas' => self::definition() + self::shapeOf(ProfileDocument::class) + self::shapeOf(AccessTokenRequestDocument::class) + self::steps() + self::namedObject() + ['Object' => self::object(), 'Revision' => self::revision(true), 'Restored' => self::restored(), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem(), 'Writes' => self::writes(), 'WrittenObjects' => self::writtenObjects(), 'Migration' => self::migration(), 'DryRunReport' => self::dryRunReport(), 'MigrationJob' => self::migrationJob(), 'FailedObject' => self::failedObject(), 'AffectedProfiles' => self::affectedProfiles()],
+            'schemas' => self::definition() + self::shapeOf(ProfileDocument::class) + self::shapeOf(AccessTokenRequestDocument::class) + self::steps() + self::namedObject() + ['Object' => self::object(), 'Revision' => self::revision(true), 'Restored' => self::restored(), 'RevisionSummary' => self::revision(false), 'AuditEntry' => self::auditEntry(), 'Problem' => self::problem(), 'Writes' => self::writes(), 'WrittenObjects' => self::writtenObjects(), 'Migration' => self::migration(), 'DryRunReport' => self::dryRunReport(), 'MigrationJob' => self::migrationJob(), 'FailedObject' => self::failedObject(), 'AffectedProfiles' => self::affectedProfiles(), 'Definitions' => self::definitions(), 'DefinitionsPlan' => self::definitionsPlan()],
             'responses' => ['Problem' => [
                 'description' => 'The request was refused, and why.',
                 'content' => ['application/problem+json' => ['schema' => ['$ref' => '#/components/schemas/Problem']]],
             ]],
         ]])->describe($api);
+    }
+
+    /** @return array<mixed> */
+    private static function definitions(): array
+    {
+        return ['type' => 'object', 'additionalProperties' => false, 'properties' => [
+            'types' => ['type' => 'object', 'description' => 'By name, each as it is sent to define the type. Without "lookups", the type keeps those it has.', 'additionalProperties' => ['$ref' => '#/components/schemas/TypeDefinition']],
+            'profiles' => ['type' => 'object', 'description' => 'By name, each as it is sent to save the profile.', 'additionalProperties' => ['$ref' => '#/components/schemas/ProfileDocument']],
+        ]];
+    }
+
+    /** @return array<mixed> */
+    private static function definitionsPlan(): array
+    {
+        $names = ['type' => 'array', 'items' => ['type' => 'string']];
+        $step = static fn(string $do, string $what, array $properties, string $description): array => [
+            'type' => 'object',
+            'description' => $description,
+            'required' => ['do', $what, ...array_values(array_diff(array_keys($properties), ['definition']))],
+            'properties' => ['do' => ['type' => 'string', 'enum' => [$do]], $what => ['type' => 'string']] + $properties,
+        ];
+        $definition = ['definition' => ['$ref' => '#/components/schemas/TypeDefinition']];
+
+        return ['type' => 'object', 'required' => ['steps', 'lookups', 'only_in_the_store', 'findings'], 'properties' => [
+            'steps' => ['type' => 'array', 'description' => 'In their order. A "definition" is there when it is to be sent instead of the one in the document.', 'items' => ['oneOf' => [
+                $step('define', 'type', $definition, 'POST /types'),
+                $step('change', 'type', ['version' => ['type' => 'string', 'description' => 'The one that is changed.'], 'differences' => $names, 'profiles' => ['description' => 'Those the store has now that open nothing of the type afterwards, or show more.'] + $names] + $definition, 'PUT /types/{name}'),
+                $step('save', 'profile', ['new' => ['type' => 'boolean']], 'PUT /profiles/{name}'),
+            ]]],
+            'lookups' => ['type' => 'object', 'description' => 'Types whose documents have no "lookups".', 'required' => ['kept', 'lost'], 'properties' => ['kept' => ['description' => 'They keep those of the store.'] + $names, 'lost' => ['description' => 'Some of the store do not go with the fields any more.'] + $names]],
+            'only_in_the_store' => ['type' => 'object', 'description' => 'What is not in the document. It stays.', 'required' => ['types', 'profiles'], 'properties' => ['types' => $names, 'profiles' => $names]],
+            'findings' => ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['file', 'pointer', 'code', 'message'], 'properties' => ['file' => ['type' => 'string', 'example' => 'types/contract.json'], 'pointer' => ['type' => 'string'], 'code' => ['type' => 'string'], 'message' => ['type' => 'string']]]],
+        ]];
     }
 
     /** @return array<mixed> */

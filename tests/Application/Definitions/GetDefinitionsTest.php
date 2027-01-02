@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Definitions;
 
+use App\Application\Definitions\DefinedNames;
 use App\Application\Definitions\DefinitionsCursor;
 use App\Application\Definitions\DefinitionsPage;
 use App\Application\Definitions\GetDefinitions;
@@ -80,9 +81,8 @@ final class GetDefinitionsTest extends AccessTestCase
     private function page(int $size, ?string $cursor): DefinitionsPage
     {
         return new GetDefinitions(
-            new InMemoryCatalogue(['contract', 'half', 'unit', 'x_a', 'x_b', 'x_c', 'x_d', 'x_e', 'x_f', 'x_g', 'x_h']),
+            new DefinedNames(new InMemoryCatalogue(['contract', 'half', 'unit', 'x_a', 'x_b', 'x_c', 'x_d', 'x_e', 'x_f', 'x_g', 'x_h']), $this->profiles),
             $this->types,
-            $this->profiles,
             $this->profiles,
             new TypeDefinitionParser(),
             new AccessDocuments(),

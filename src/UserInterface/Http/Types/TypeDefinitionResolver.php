@@ -13,9 +13,6 @@ use Symfony\Component\HttpKernel\ControllerMetadata\ArgumentMetadata;
 
 final readonly class TypeDefinitionResolver implements ValueResolverInterface
 {
-    /** Every finding costs time and memory, and a short document can hold very many of them. */
-    public const int MAX_BYTES = 512 * 1024;
-
     public function __construct(private TypeDefinitionParser $parser) {}
 
     /** @return iterable<TypeDefinition> */
@@ -25,6 +22,6 @@ final readonly class TypeDefinitionResolver implements ValueResolverInterface
             return [];
         }
 
-        return [$this->parser->parse(JsonBody::of($request, 'A type definition', self::MAX_BYTES))];
+        return [$this->parser->parse(JsonBody::of($request, 'A type definition', TypeDefinitionParser::MAX_BYTES))];
     }
 }

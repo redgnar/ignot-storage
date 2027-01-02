@@ -223,6 +223,32 @@ paths:
                 type: object
         '400':
           $ref: '#/components/responses/Problem'
+  /definitions/plan:
+    post:
+      summary: 'Says what would have to be done for the store to have these types and profiles. It changes nothing.'
+      description: 'The steps are in an order in which each request is accepted. What the store has and the document does not is named, and stays. With findings there are no steps. Values that objects share are not looked for.'
+      operationId: post_plan_definitions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Definitions'
+      responses:
+        '200':
+          description: 'The plan, also when something is in the way.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DefinitionsPlan'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
   '/files/{type}/{id}':
     get:
       summary: 'The bytes of a file that an object has, or had in an earlier revision.'
@@ -3012,6 +3038,121 @@ components:
                   type: string
               type: object
         type: object
+    Definitions:
+      properties:
+        types:
+          description: 'By name, each as it is sent to define the type. Without "lookups", the type keeps those it has.'
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/TypeDefinition'
+        profiles:
+          description: 'By name, each as it is sent to save the profile.'
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ProfileDocument'
+      type: object
+      additionalProperties: false
+    DefinitionsPlan:
+      required:
+        - steps
+        - lookups
+        - only_in_the_store
+        - findings
+      properties:
+        steps:
+          description: 'In their order. A "definition" is there when it is to be sent instead of the one in the document.'
+          type: array
+          items:
+            oneOf:
+              -
+                description: 'POST /types'
+                required:
+                  - do
+                  - type
+                properties:
+                  do: { type: string, enum: [define] }
+                  type: { type: string }
+                  definition: { $ref: '#/components/schemas/TypeDefinition' }
+                type: object
+              -
+                description: 'PUT /types/{name}'
+                required:
+                  - do
+                  - type
+                  - version
+                  - differences
+                  - profiles
+                properties:
+                  do: { type: string, enum: [change] }
+                  type: { type: string }
+                  version: { description: 'The one that is changed.', type: string }
+                  differences: { type: array, items: { type: string } }
+                  profiles: { description: 'Those the store has now that open nothing of the type afterwards, or show more.', type: array, items: { type: string } }
+                  definition: { $ref: '#/components/schemas/TypeDefinition' }
+                type: object
+              -
+                description: 'PUT /profiles/{name}'
+                required:
+                  - do
+                  - profile
+                  - new
+                properties:
+                  do: { type: string, enum: [save] }
+                  profile: { type: string }
+                  new: { type: boolean }
+                type: object
+        lookups:
+          description: 'Types whose documents have no "lookups".'
+          required:
+            - kept
+            - lost
+          properties:
+            kept:
+              description: 'They keep those of the store.'
+              type: array
+              items:
+                type: string
+            lost:
+              description: 'Some of the store do not go with the fields any more.'
+              type: array
+              items:
+                type: string
+          type: object
+        only_in_the_store:
+          description: 'What is not in the document. It stays.'
+          required:
+            - types
+            - profiles
+          properties:
+            types:
+              type: array
+              items:
+                type: string
+            profiles:
+              type: array
+              items:
+                type: string
+          type: object
+        findings:
+          type: array
+          items:
+            required:
+              - file
+              - pointer
+              - code
+              - message
+            properties:
+              file:
+                type: string
+                example: types/contract.json
+              pointer:
+                type: string
+              code:
+                type: string
+              message:
+                type: string
+            type: object
+      type: object
     ListProfilesQuery:
       properties:
         limit:

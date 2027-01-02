@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\UserInterface\Http\Access;
 
-use App\UserInterface\Http\Access\ProfileDocumentResolver;
+use App\Domain\Access\Document\AccessDocuments;
 
 final class ProfilesTest extends AccessApiTestCase
 {
@@ -61,7 +61,7 @@ final class ProfilesTest extends AccessApiTestCase
     public function testABodyThatCannotBeReadIsRefused(): void
     {
         // GIVEN
-        $largest = str_pad(self::PROFILE, ProfileDocumentResolver::MAX_BYTES);
+        $largest = str_pad(self::PROFILE, AccessDocuments::MAX_PROFILE_BYTES);
 
         // THEN
         self::assertProblem(400, [['pointer' => '', 'code' => 'source.malformed_json']], $this->send('PUT', '/profiles/a', '{'));

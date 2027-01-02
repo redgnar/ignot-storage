@@ -6,8 +6,8 @@ namespace App\Tests\UserInterface\Http\Types;
 
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Port\DefinitionLock;
+use App\Domain\Types\TypeDefinitionParser;
 use App\Tests\UserInterface\Http\ApiTestCase;
-use App\UserInterface\Http\Types\TypeDefinitionResolver;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class ChangeTypeTest extends ApiTestCase
@@ -84,7 +84,7 @@ final class ChangeTypeTest extends ApiTestCase
         yield 'no definition' => [$path, '{"name":"contract"}', $json, 422, [['pointer' => '/description', 'code' => 'schema.required'], ['pointer' => '/fields', 'code' => 'schema.required']]];
         yield 'no JSON' => [$path, '{', $json, 400, [['pointer' => '', 'code' => 'source.malformed_json']]];
         yield 'another media type' => [$path, self::definition(), 'text/plain', 415, []];
-        yield 'too much' => [$path, str_pad(self::definition(), TypeDefinitionResolver::MAX_BYTES + 1), $json, 413, []];
+        yield 'too much' => [$path, str_pad(self::definition(), TypeDefinitionParser::MAX_BYTES + 1), $json, 413, []];
     }
 
     public function testATakenLockAsksToTryAgain(): void

@@ -142,3 +142,15 @@ command last; the store then has to keep who owns a definition, and every urgent
 - **Lookups of a file whose fields the store does not have any more are dropped and named.** Kept, they would make the file one that no store accepts.
 - **A store newer than the command is a refusal that says so.** The command reads each type by its own model, and would leave out what it does not know.
 - The documentation is a file of its own, `docs/definitions.md`: it is neither about describing a type nor about running the store.
+
+### Block 2
+
+- **The order is found by trying.** Each step is judged by the code that judges the request itself, against the types as they are after the steps before, so a plan cannot promise what a request refuses.
+- **Of a circle only the smallest part waits**: the field, or the structure or list around it when that can be left out and the field cannot. What `unique` says of it waits too.
+- **A step carries the definition when the file is not what has to be sent**: for lookups that stay, and for a field that waits. Otherwise somebody without the command could not do the plan by requests.
+- **`lookups` of a plan says which types keep those of the store, and which lose one.**
+- **A change that broke off after its definition was saved looked like nothing to do**, while an index or a foreign key was missing. So the tables of each type that is the same are looked at, as `app:types:check` does, and the change is sent again. Found by asking what a server leaves that stops at each step.
+- **A profile with the same document is saved again when it opens nothing any more**, because a migration has put another field under a name it uses.
+- **A document has 2 MiB at most.** One of 3.6 MiB with 52 000 fields took a worker to 260 MB, which is what it may have. Of one file the first 100 findings are kept, and a file is no larger than the request it stands for.
+- **What a broken file is about is not reported a second time** by those that point at it.
+- **A definition that needs a migration, and a type that is being migrated, are findings until block 4.**

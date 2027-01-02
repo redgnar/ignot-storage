@@ -23,3 +23,40 @@ bin/console app:definitions:export /definitions --store=https://store.internal
 - No object, file, token or key is in it.
 
 It asks for `GET /definitions`, which shows every type and profile whole, in pages by name: first the types, then the profiles. It needs no token, because whoever reaches the management door can save a profile that shows everything.
+
+## What would change
+
+`POST /definitions/plan` takes all files in one document and changes nothing:
+
+```json
+{
+  "types": {"unit": {"name": "unit", "description": "…", "fields": []}},
+  "profiles": {"unit_staff": {"description": "…", "types": {}}}
+}
+```
+
+The key is the name of the file without `.json`, and the value what is in it. The document has at most 2 MiB. The answer is `200` with a plan, also when something is in the way:
+
+```json
+{
+  "steps": [
+    {"do": "define", "type": "supplier"},
+    {"do": "change", "type": "unit", "version": "1.3", "differences": ["the field \"phone\" is new"], "profiles": ["auditor"]},
+    {"do": "save", "profile": "unit_staff", "new": false}
+  ],
+  "lookups": {"kept": ["unit"], "lost": []},
+  "only_in_the_store": {"types": ["payroll"], "profiles": []},
+  "findings": []
+}
+```
+
+- **Each step is a request**, and in this order each is accepted: `POST /types`, `PUT /types/{name}`, `PUT /profiles/{name}`. Its body is the file, unless the step has a `definition`: then send that.
+- **The directory wins.** What somebody changed in the store by hand is a difference like any other, and the plan shows it before it is undone.
+- **Nothing is removed because its file is missing.** `only_in_the_store` names it.
+- **A type without `lookups` in its file keeps those of the store**, and `kept` names it. `"lookups": []` is how a file says that there are none. `lost` names types of which a lookup cannot be kept, because one of its fields is not `filterable` any more.
+- **`profiles` of a change** are those the store has now that [open nothing of the type afterwards, or show more of it](access.md#when-a-type-changes).
+- **Types that point at each other** are defined without the fields that close the circle, and get them in a change. That takes one that is not `required`. When there is none, the finding `definition.circle` is at each of them.
+- **With `findings` there are no steps.** Each has the `file`, a `pointer` into it, a `code` and a `message`, and everything wrong is named at once, of one file the first 100. Profiles are checked against the types as they **will** be.
+- **A difference that [needs a migration](type-definition.md#changing-a-type) is a finding**, and so is a type that is being migrated.
+- **It is an answer about this moment.** Values that objects share are found when a field becomes [`unique`](type-definition.md#unique-values), not before.
+- **A change that broke off** because the store stopped is there again with the difference `its tables are not what the definition says`, also when the definition was saved already. Sent again, it is finished.

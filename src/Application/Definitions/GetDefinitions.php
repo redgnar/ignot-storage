@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Definitions;
 
-use App\Application\Access\Port\ProfileCatalogue;
 use App\Application\PageSize;
-use App\Application\Types\Port\TypeCatalogue;
-use App\Application\Types\SearchWords;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\ProfileRepository;
@@ -22,9 +19,8 @@ final readonly class GetDefinitions
     public const int MAX_BYTES = 1024 * 1024;
 
     public function __construct(
-        private TypeCatalogue $typeCatalogue,
+        private DefinedNames $names,
         private TypeRepository $types,
-        private ProfileCatalogue $profileCatalogue,
         private ProfileRepository $profiles,
         private TypeDefinitionParser $parser,
         private AccessDocuments $documents,
@@ -61,38 +57,24 @@ final readonly class GetDefinitions
     /** @return \Generator<int, StoredType> */
     private function typesAfter(?TypeName $after): \Generator
     {
-        $size = new PageSize(PageSize::MAX);
+        foreach ($this->names->types($after) as $name) {
+            $type = $this->types->find($name);
 
-        do {
-            $found = $this->typeCatalogue->search(SearchWords::in(''), $size, $after, null);
-
-            foreach ($found->first($size) as $summary) {
-                $after = $summary->name;
-                $type = $this->types->find($after);
-
-                if ($type?->isActive() === true) {
-                    yield new StoredType($after, $type->version, new DefinitionJson($this->parser->write($type->definition)));
-                }
+            if ($type?->isActive() === true) {
+                yield new StoredType($name, $type->version, new DefinitionJson($this->parser->write($type->definition)));
             }
-        } while (\count($found) > $size->value);
+        }
     }
 
     /** @return \Generator<int, StoredProfile> */
     private function profilesAfter(?ProfileName $after): \Generator
     {
-        $size = new PageSize(PageSize::MAX);
+        foreach ($this->names->profiles($after) as $name) {
+            $profile = $this->profiles->find($name);
 
-        do {
-            $found = $this->profileCatalogue->list($size, $after);
-
-            foreach ($found->first($size) as $summary) {
-                $after = $summary->name;
-                $profile = $this->profiles->find($after);
-
-                if ($profile !== null) {
-                    yield new StoredProfile($after, new DefinitionJson($this->documents->write($profile)));
-                }
+            if ($profile !== null) {
+                yield new StoredProfile($name, new DefinitionJson($this->documents->write($profile)));
             }
-        } while (\count($found) > $size->value);
+        }
     }
 }

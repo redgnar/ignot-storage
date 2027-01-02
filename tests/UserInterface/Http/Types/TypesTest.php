@@ -7,8 +7,8 @@ namespace App\Tests\UserInterface\Http\Types;
 use App\Application\Types\Exception\DefinitionLockTaken;
 use App\Application\Types\Port\DefinitionLock;
 use App\Application\Types\SentLookups;
+use App\Domain\Types\TypeDefinitionParser;
 use App\Tests\UserInterface\Http\ApiTestCase;
-use App\UserInterface\Http\Types\TypeDefinitionResolver;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class TypesTest extends ApiTestCase
@@ -85,7 +85,7 @@ final class TypesTest extends ApiTestCase
     public function testADefinitionOverTheLimitIsRefused(): void
     {
         // GIVEN
-        $largest = str_pad(self::definition('order'), TypeDefinitionResolver::MAX_BYTES);
+        $largest = str_pad(self::definition('order'), TypeDefinitionParser::MAX_BYTES);
 
         // WHEN
         $refused = $this->send('POST', '/types', $largest . ' ');

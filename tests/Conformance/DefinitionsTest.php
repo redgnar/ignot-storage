@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Conformance;
 
+use App\Domain\Types\TypeName;
 use App\Tests\StoredAccess;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Schema\Index;
 use Symfony\Component\Process\Process;
 
 /** The commands as they are run, against a server. */
@@ -43,6 +46,109 @@ final class DefinitionsTest extends ObjectsConformanceTestCase
         self::assertSame([0, "Lookups of the store that were left out (--with-lookups writes them): contract\nWritten: 0, as they were: 3\n"], $second);
         self::assertSame($files, $this->files());
         self::assertSame(['types/contract.json', 'types/unit.json', 'profiles/staff.json'], array_keys($files));
+    }
+
+    public function testAnotherStoreGetsTheSameStepByStep(): void
+    {
+        // GIVEN
+        $this->plant();
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $this->execute('app:definitions:export');
+        $files = $this->files();
+        $stored = $this->server->answer('GET', '/definitions')[1];
+        self::assertSame([[], ['kept' => ['contract'], 'lost' => []], [], []], $this->plan($files));
+
+        $this->forget();
+        $this->alsoDefined(new TypeName('unit'));
+        $this->alsoDefined(new TypeName('contract'));
+        // Nobody can define one of them as a whole before the other.
+        $files['types/unit.json'] = $this->withField($files['types/unit.json'], self::field('newest', ['kind' => 'reference', 'to' => 'contract']));
+
+        // WHEN
+        $steps = $this->plan($files)[0];
+
+        // THEN
+        self::assertSame(['define contract', 'define unit', 'change contract', 'save staff'], array_map(static fn(mixed $step): string => \is_array($step) ? implode(' ', array_filter([$step['do'], $step['type'] ?? $step['profile']], is_string(...))) : '', $steps));
+        $this->doAll($steps, $files);
+        self::assertSame([[], ['kept' => [], 'lost' => []], [], []], $this->plan($files));
+        self::assertSame(0, $this->execute('app:definitions:export')[0]);
+        self::assertSame(array_keys($files), array_keys($this->files()));
+        self::assertJsonStringEqualsJsonString($files['types/unit.json'], $this->files()['types/unit.json']);
+        self::assertNotSame($stored, $this->server->answer('GET', '/definitions')[1]);
+    }
+
+    /** As a server leaves it that stops between the two. */
+    public function testAChangeThatBrokeOffAfterItsDefinitionWasSavedIsFinished(): void
+    {
+        // GIVEN
+        $this->plant();
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $this->execute('app:definitions:export');
+        $index = array_find($this->connection->createSchemaManager()->introspectTable('data_contract_v1')->getIndexes(), static fn(Index $one): bool => $one->getUnquotedColumns()[0] === 'number');
+        self::assertNotNull($index);
+        $this->connection->executeStatement(\sprintf('DROP INDEX %s%s', $index->getObjectName()->toString(), $this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform ? ' ON data_contract_v1' : ''));
+        $steps = $this->plan($this->files())[0];
+
+        // WHEN
+        $this->doAll($steps, $this->files());
+
+        // THEN
+        self::assertSame([['its tables are not what the definition says']], array_column($steps, 'differences'));
+        self::assertSame([], $this->plan($this->files())[0]);
+    }
+
+    /**
+     * @param array<string, string> $files
+     *
+     * @return array{array<mixed>, mixed, array<mixed>, mixed} the steps, the lookups, what only the store has and the findings
+     */
+    private function plan(array $files): array
+    {
+        $sent = ['types' => new \stdClass(), 'profiles' => new \stdClass()];
+
+        foreach ($files as $path => $text) {
+            $sent[\dirname($path)]->{basename($path, '.json')} = json_decode($text, flags: \JSON_THROW_ON_ERROR);
+        }
+
+        [$status, $body] = $this->server?->answer('POST', '/definitions/plan', json_encode($sent, \JSON_THROW_ON_ERROR)) ?? self::fail('No server.');
+        self::assertSame(200, $status, $body);
+        $plan = json_decode($body, true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($plan);
+
+        return [(array) $plan['steps'], $plan['lookups'], array_filter((array) $plan['only_in_the_store'], static fn(mixed $names): bool => $names !== []), $plan['findings']];
+    }
+
+    /**
+     * By the requests somebody without the command would send.
+     *
+     * @param array<mixed> $steps
+     * @param array<string, string> $files
+     */
+    private function doAll(array $steps, array $files): void
+    {
+        foreach ($steps as $step) {
+            self::assertIsArray($step);
+            $name = $step['type'] ?? $step['profile'] ?? null;
+            self::assertIsString($name);
+            $body = isset($step['definition']) ? json_encode($step['definition'], \JSON_THROW_ON_ERROR) : $files[(isset($step['type']) ? 'types/' : 'profiles/') . $name . '.json'];
+            [$status, $answer] = $this->server?->answer(...match ($step['do']) {
+                'define' => ['POST', '/types', $body],
+                'change' => ['PUT', '/types/' . $name, $body],
+                'save' => ['PUT', '/profiles/' . $name, $body],
+                default => self::fail('There is no such step.'),
+            }) ?? self::fail('No server.');
+            self::assertLessThan(300, $status, $answer);
+        }
+    }
+
+    /** @param array<string, mixed> $field */
+    private function withField(string $definition, array $field): string
+    {
+        $document = json_decode($definition, true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($document);
+        $document['fields'] = [...(array) $document['fields'], $field];
+
+        return json_encode($document, \JSON_THROW_ON_ERROR);
     }
 
     private function plant(): void

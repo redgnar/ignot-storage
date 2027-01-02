@@ -55,6 +55,12 @@ final readonly class EveryRoute
             ['address' => '/definitions?limit=1', 'status' => 200, 'answer' => '{"types":[{"name":"ghost",%s}],"profiles":[],"next":"types/ghost"}'],
             ['address' => '/definitions?cursor=profiles/aaa', 'status' => 200, 'answer' => '{"types":[],"profiles":[{"name":"clerk","profile":' . self::PROFILE . '}],"next":null}'],
         ],
+        'POST plan_definitions' => [[
+            'address' => '/definitions/plan',
+            'body' => '{"types":{"fresh":' . self::TYPE . '},"profiles":{"clerk":' . self::PROFILE . '}}',
+            'status' => 200,
+            'answer' => '{"steps":[{"do":"define","type":"fresh"}],"lookups":{"kept":[],"lost":[]},"only_in_the_store":{"types":["ghost","leaflet","note","unit"],"profiles":[]},"findings":[]}',
+        ]],
         'POST issue_access_token' => [['address' => '/access-tokens', 'body' => '{"profile":"clerk","actor":"u-17"}', 'status' => 201, 'answer' => '{"token":"%s","ends_at":"%s"}']],
         'DELETE withdraw_access_token' => [['address' => '/access-tokens', 'status' => 204, 'answer' => '']],
         'DELETE delete_profile' => [['address' => '/profiles/clerk', 'status' => 204, 'answer' => '']],

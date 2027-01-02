@@ -17,6 +17,8 @@ use Ingot\TreeMapper;
 /** Reads the documents somebody sends about access, each finding at its own pointer. */
 final readonly class AccessDocuments
 {
+    public const int MAX_PROFILE_BYTES = 256 * 1024;
+
     private TreeMapper $mapper;
 
     public function __construct()
