@@ -28,6 +28,15 @@ final readonly class DefinitionJson
         return new self(json_encode($document, \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
     }
 
+    /** The same migration, done as the other one does it. */
+    public function withStepsOf(self $other): self
+    {
+        $document = (object) json_decode($this->text, flags: \JSON_THROW_ON_ERROR);
+        $document->steps = ((object) json_decode($other->text, flags: \JSON_THROW_ON_ERROR))->steps ?? [];
+
+        return new self(json_encode($document, \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
+    }
+
     /** Whether it says itself which lookups a type has, be it none. */
     public function decidesLookups(): bool
     {

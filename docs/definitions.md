@@ -19,12 +19,14 @@ bin/console app:definitions:export /definitions --store=https://store.internal
 
 - **It speaks HTTP to the [management door](architecture.md#two-doors)** and needs no database. Where that door asks for a key, set `APPLICATION_KEY`.
 - **A file that means the same stays as it is**, also when its members are in another order or it is formatted otherwise. Everything else is written over.
-- **No file is ever removed.** Those of types and profiles the store does not have are named.
+- **No file is ever removed.** Those of what the store does not have, or has not done, are named.
 - **Lookups are left out and named**, because they belong to the objects of one store. `--with-lookups` writes them. A file that has `lookups` keeps its own, also when there are none in the list, and is named when the store has others.
+- **Migrations that were switched are written**, without lookups and in their order, and before one the definition it started from, unless the file before leads to it: `03-in-place.json`, `04-migration.json`. They can be renamed as long as the order stays. One that was abandoned is left out, and one that is not over is named.
+- **A migration a file already has keeps its name and number.** When the store did it with other steps, the file gets those. Files that were taken away before the last one the store has done are not written again, so keep that one.
 - **Nothing is written when a file that would have to be compared cannot be read**, or the store stops answering half way.
 - No object, file, token or key is in it.
 
-It asks for `GET /definitions`, which shows every type and profile whole, in pages by name: first the types, then the profiles. It needs no token, because whoever reaches the management door can save a profile that shows everything.
+It asks for `GET /definitions`, which shows every type with its switched migrations and every profile whole, in pages by name: first the types, then the profiles. It needs no token, because whoever reaches the management door can save a profile that shows everything.
 
 ## What would change
 
@@ -72,6 +74,7 @@ A difference that [needs a migration](type-definition.md#changing-a-type) needs 
 - **The order is that of the numbers**, and two files of a type cannot have the same.
 - **A file with a definition alone is for what the next migration starts from**: a field that came in place and is then renamed. It is skipped when nothing that is still to be done needs it.
 - **A type that never was what one of its files leads to** gets the one migration that fits it, and those after it. When several fit, the finding `definition.several_fit` is at each: bring the type to what one of the files says first.
+- **Every attempt on a store that is exported comes along**: a field that was renamed twice is two migrations.
 - **A new store starts from `types/`** and does none of them. So a file can go when every store is past it.
 - **Lookups are kept here too**, with the new names of their fields, unless the definition of the migration has `lookups`.
 - `can_be_tried` says whether a dry run is possible now. It is not when something before it in its type has to be done first, or it points at a type that is still to come.

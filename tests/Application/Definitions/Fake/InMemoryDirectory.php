@@ -30,7 +30,7 @@ final class InMemoryDirectory implements DefinitionDirectories, DefinitionDirect
         foreach (DefinitionKind::cases() as $kind) {
             foreach (array_keys($this->files) as $path) {
                 if (str_starts_with($path, $kind->value . '/')) {
-                    $paths[] = new DefinitionPath($kind, basename($path, DefinitionPath::ENDING));
+                    $paths[] = new DefinitionPath($kind, substr($path, \strlen($kind->value) + 1, -\strlen(DefinitionPath::ENDING)));
                 }
             }
         }

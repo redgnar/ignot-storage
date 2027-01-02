@@ -15,6 +15,8 @@ use App\Application\Definitions\Exception\StoreRefused;
 use App\Application\Definitions\Port\RemoteStore;
 use App\Application\Definitions\SentFiles;
 use App\Application\Definitions\StoreAddress;
+use App\Application\Definitions\StoredMigration;
+use App\Application\Definitions\StoredMigrations;
 use App\Application\Definitions\StoredProfile;
 use App\Application\Definitions\StoredType;
 use App\Application\PageSize;
@@ -46,7 +48,10 @@ final readonly class HttpRemoteStore implements RemoteStore
 
             try {
                 foreach ($answer->lists('types') as $type) {
-                    yield new StoredType(new TypeName($type->text('name')), TypeVersion::parse($type->text('version')), new DefinitionJson($type->json('definition')));
+                    yield new StoredType(new TypeName($type->text('name')), TypeVersion::parse($type->text('version')), new DefinitionJson($type->json('definition')), new StoredMigrations(...array_map(
+                        static fn(RemoteAnswer $one): StoredMigration => new StoredMigration(TypeVersion::parse($one->text('version')), new DefinitionJson($one->json('from')), new DefinitionJson($one->json('migration'))),
+                        $type->lists('migrations'),
+                    )), $type->is('is_migrating'));
                 }
 
                 foreach ($answer->lists('profiles') as $profile) {

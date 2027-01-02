@@ -6,6 +6,7 @@ namespace App\UserInterface\Http\Definitions;
 
 use App\Application\Definitions\DefinitionsCursor;
 use App\Application\Definitions\GetDefinitions;
+use App\Application\Definitions\StoredMigration;
 use App\Application\Definitions\StoredType;
 use App\Application\PageSize;
 use App\UserInterface\Http\Door\Door;
@@ -30,11 +31,20 @@ final readonly class GetDefinitionsAction
             required: ['types', 'profiles', 'next'],
             properties: [
                 new OA\Property(property: 'types', type: 'array', items: new OA\Items(
-                    required: ['name', 'version', 'definition'],
+                    required: ['name', 'version', 'definition', 'migrations', 'is_migrating'],
                     properties: [
                         new OA\Property(property: 'name', type: 'string'),
                         new OA\Property(property: 'version', type: 'string', example: '1.0'),
                         new OA\Property(property: 'definition', ref: '#/components/schemas/TypeDefinition'),
+                        new OA\Property(property: 'migrations', description: 'Those that were switched, the oldest first.', type: 'array', items: new OA\Items(
+                            required: ['version', 'from', 'migration'],
+                            properties: [
+                                new OA\Property(property: 'version', description: 'The one it started from.', type: 'string', example: '1.2'),
+                                new OA\Property(property: 'from', ref: '#/components/schemas/TypeDefinition'),
+                                new OA\Property(property: 'migration', ref: '#/components/schemas/Migration'),
+                            ],
+                        )),
+                        new OA\Property(property: 'is_migrating', description: 'Whether there is a migration that is not over.', type: 'boolean'),
                     ],
                 )),
                 new OA\Property(property: 'profiles', type: 'array', items: new OA\Items(
@@ -59,7 +69,11 @@ final readonly class GetDefinitionsAction
 
         foreach ($page->definitions as $one) {
             if ($one instanceof StoredType) {
-                $types[] = \sprintf('{"name":"%s","version":"%s","definition":%s}', $one->name->value, $one->version->toString(), $one->definition->text);
+                $migrations = array_map(
+                    static fn(StoredMigration $migration): string => \sprintf('{"version":"%s","from":%s,"migration":%s}', $migration->version->toString(), $migration->from->text, $migration->request->text),
+                    iterator_to_array($one->migrations),
+                );
+                $types[] = \sprintf('{"name":"%s","version":"%s","definition":%s,"migrations":[%s],"is_migrating":%s}', $one->name->value, $one->version->toString(), $one->definition->text, implode(',', $migrations), $one->isMigrating ? 'true' : 'false');
             } else {
                 $profiles[] = \sprintf('{"name":"%s","revision":%d,"profile":%s}', $one->name->value, $one->revision->value, $one->profile->text);
             }

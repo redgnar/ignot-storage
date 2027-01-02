@@ -26,8 +26,8 @@ final class GetDefinitionsTest extends ApiTestCase
         $second = $this->send('GET', '/definitions?cursor=types/note');
 
         // THEN
-        self::assertSame(\sprintf('{"types":[{"name":"note","version":"1.0","definition":%s}],"profiles":[],"next":"types/note"}', \sprintf(self::TYPE, 'note')), $first->getContent());
-        self::assertSame(\sprintf('{"types":[{"name":"unit","version":"1.0","definition":%s}],"profiles":[{"name":"staff","revision":1,"profile":%s}],"next":null}', \sprintf(self::TYPE, 'unit'), $profile), $second->getContent());
+        self::assertSame(\sprintf('{"types":[{"name":"note","version":"1.0","definition":%s,"migrations":[],"is_migrating":false}],"profiles":[],"next":"types/note"}', \sprintf(self::TYPE, 'note')), $first->getContent());
+        self::assertSame(\sprintf('{"types":[{"name":"unit","version":"1.0","definition":%s,"migrations":[],"is_migrating":false}],"profiles":[{"name":"staff","revision":1,"profile":%s}],"next":null}', \sprintf(self::TYPE, 'unit'), $profile), $second->getContent());
     }
 
     #[TestWith(['limit=0', 'limit'])]

@@ -6,9 +6,13 @@ namespace App\Tests\UserInterface\Console;
 
 use App\Application\Definitions\DefinitionJson;
 use App\Application\Definitions\ExportDefinitions;
+use App\Application\Definitions\ExportMigrations;
 use App\Application\Definitions\Port\RemoteStores;
+use App\Application\Definitions\ReadFile;
+use App\Application\Definitions\StoredMigrations;
 use App\Application\Definitions\StoredType;
 use App\Domain\Access\Document\AccessDocuments;
+use App\Domain\Migrations\Document\MigrationDocuments;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeVersion;
@@ -30,7 +34,7 @@ final class ExportDefinitionsCommandTest extends TestCase
     public function testItNamesWhatItDidNotWrite(): void
     {
         // GIVEN
-        $store = new OneStore(...array_map(static fn(string $name, string $filterable, string $lookups): StoredType => new StoredType(new TypeName($name), TypeVersion::first(), new DefinitionJson(\sprintf(self::TYPE, $name, $filterable, $lookups))), ['lost', 'note', 'unit'], ['false', 'true', 'true'], ['', self::LOOKUP, '']));
+        $store = new OneStore(...array_map(static fn(string $name, string $filterable, string $lookups): StoredType => new StoredType(new TypeName($name), TypeVersion::first(), new DefinitionJson(\sprintf(self::TYPE, $name, $filterable, $lookups)), new StoredMigrations(), $name === 'unit'), ['lost', 'note', 'unit'], ['false', 'true', 'true'], ['', self::LOOKUP, '']));
         $files = ['lost' => \sprintf(self::TYPE, 'lost', 'true', self::LOOKUP), 'unit' => \sprintf(self::TYPE, 'unit', 'true', self::LOOKUP), 'old' => ''];
         $directory = new InMemoryDirectory(array_combine(array_map(static fn(string $name): string => "types/$name.json", array_keys($files)), $files));
 
@@ -41,7 +45,8 @@ final class ExportDefinitionsCommandTest extends TestCase
             Lookups of the store that were left out (--with-lookups writes them): note
             Files that keep lookups of their own, which the store does not have: unit
             Files that lost their lookups, because these do not go with the fields any more: lost
-            Files of what the store does not have: types/old.json
+            Types with a migration that is not over, which is in no file: unit
+            Files of what the store does not have, or has not done: types/old.json
             Written: 2, as they were: 1
 
             TEXT], self::export($store, $directory, 'https://store'));
@@ -61,7 +66,7 @@ final class ExportDefinitionsCommandTest extends TestCase
     private static function export(RemoteStores $stores, InMemoryDirectory $directory, string $store): array
     {
         $output = new BufferedOutput();
-        $command = new ExportDefinitionsCommand(new ExportDefinitions($stores, $directory, new TypeDefinitionParser(), new AccessDocuments()));
+        $command = new ExportDefinitionsCommand(new ExportDefinitions($stores, $directory, $parser = new TypeDefinitionParser(), $profiles = new AccessDocuments(), new ExportMigrations(new ReadFile($parser, $profiles, $migrations = new MigrationDocuments($parser)), $parser, $migrations)));
 
         return [$command(new SymfonyStyle(new ArrayInput([]), $output), '/definitions', $store), $output->fetch()];
     }

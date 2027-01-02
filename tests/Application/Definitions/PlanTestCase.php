@@ -18,6 +18,7 @@ use App\Application\Definitions\MigrateTypeStep;
 use App\Application\Definitions\OrderTypes;
 use App\Application\Definitions\PlanDefinitions;
 use App\Application\Definitions\PlanStep;
+use App\Application\Definitions\ReadFile;
 use App\Application\Definitions\ReadFiles;
 use App\Application\Definitions\SaveProfileStep;
 use App\Application\Definitions\WaitForMigrationStep;
@@ -124,7 +125,7 @@ abstract class PlanTestCase extends TestCase
             $tables,
             $repository,
             $this->profiles,
-            new ReadFiles($this->types, new TypeDefinitionParser(), new AccessDocuments(), new MigrationDocuments(new TypeDefinitionParser())),
+            new ReadFiles($this->types, new ReadFile(new TypeDefinitionParser(), new AccessDocuments(), new MigrationDocuments(new TypeDefinitionParser()))),
             new FindRoute($this->types, $repository, new FormulaParser(), new FindAffectedProfiles($this->profiles), $clock),
             new OrderTypes($this->types, $objects, new FindAffectedProfiles($this->profiles), $clock),
         )(new DefinitionsDocuments()->parse(\sprintf('{"types": {%s}, "profiles": {%s}, "migrations": {%s}}', self::members($types), self::members($profiles), self::members(array_map(static fn(array $files): string => '{' . self::members($files) . '}', $migrations)))));

@@ -11,13 +11,16 @@ use App\Application\Definitions\DirectoryPath;
 use App\Application\Definitions\Exception\DirectoryNotUsable;
 use App\Application\Definitions\Exception\StoreRefused;
 use App\Application\Definitions\ExportDefinitions;
+use App\Application\Definitions\ExportMigrations;
 use App\Application\Definitions\ExportReport;
+use App\Application\Definitions\ReadFile;
 use App\Application\Definitions\StoreAddress;
 use App\Application\Definitions\StoredProfile;
 use App\Application\Definitions\StoredType;
 use App\Application\Types\TypeNames;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\ProfileName;
+use App\Domain\Migrations\Document\MigrationDocuments;
 use App\Domain\Objects\RevisionNumber;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
@@ -177,7 +180,7 @@ final class ExportDefinitionsTest extends TestCase
     {
         $store = new OneStore(new StoredType(new TypeName('unit'), TypeVersion::first(), new DefinitionJson($type)), new StoredProfile(new ProfileName('staff'), new RevisionNumber(1), new DefinitionJson($profile)));
 
-        return new ExportDefinitions($store, $directory, new TypeDefinitionParser(), new AccessDocuments())(new StoreAddress('http://store'), new DirectoryPath('/definitions'), $withLookups);
+        return new ExportDefinitions($store, $directory, $parser = new TypeDefinitionParser(), $profiles = new AccessDocuments(), new ExportMigrations(new ReadFile($parser, $profiles, $migrations = new MigrationDocuments($parser)), $parser, $migrations))(new StoreAddress('http://store'), new DirectoryPath('/definitions'), $withLookups);
     }
 
     private static function with(string $definition, string $member): string

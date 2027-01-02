@@ -8,6 +8,11 @@ use App\Application\PageSize;
 use App\Domain\Access\Document\AccessDocuments;
 use App\Domain\Access\ProfileName;
 use App\Domain\Access\ProfileRepository;
+use App\Domain\Migrations\Document\MigrationDocuments;
+use App\Domain\Migrations\Migration;
+use App\Domain\Migrations\MigrationRepository;
+use App\Domain\Migrations\MigrationState;
+use App\Domain\Types\Type;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Domain\Types\TypeName;
 use App\Domain\Types\TypeRepository;
@@ -23,7 +28,9 @@ final readonly class GetDefinitions
         private TypeRepository $types,
         private ProfileRepository $profiles,
         private TypeDefinitionParser $parser,
-        private AccessDocuments $documents,
+        private AccessDocuments $profileDocuments,
+        private MigrationRepository $migrations,
+        private MigrationDocuments $documents,
     ) {}
 
     public function __invoke(PageSize $size, ?DefinitionsCursor $cursor): DefinitionsPage
@@ -37,7 +44,7 @@ final readonly class GetDefinitions
             }
 
             $page[] = $definition;
-            $bytes += \strlen(($definition instanceof StoredType ? $definition->definition : $definition->profile)->text);
+            $bytes += $definition instanceof StoredType ? $definition->bytes() : \strlen($definition->profile->text);
         }
 
         return new DefinitionsPage(new StoredDefinitions(...$page), null);
@@ -61,9 +68,20 @@ final readonly class GetDefinitions
             $type = $this->types->find($name);
 
             if ($type?->isActive() === true) {
-                yield new StoredType($name, $type->version, new DefinitionJson($this->parser->write($type->definition)));
+                yield new StoredType($name, $type->version, new DefinitionJson($this->parser->write($type->definition)), $this->switched($type), $type->migration !== null);
             }
         }
+    }
+
+    private function switched(Type $type): StoredMigrations
+    {
+        $switched = array_filter(array_reverse(iterator_to_array($this->migrations->ofType($type))), static fn(Migration $one): bool => $one->state === MigrationState::Switched);
+
+        return new StoredMigrations(...array_map(fn(Migration $one): StoredMigration => new StoredMigration(
+            $one->from,
+            new DefinitionJson($this->parser->write($this->types->definitionIn($type, $one->from))),
+            new DefinitionJson($this->documents->write($this->migrations->requestOf($one))),
+        ), $switched));
     }
 
     /** @return \Generator<int, StoredProfile> */
@@ -73,7 +91,7 @@ final readonly class GetDefinitions
             $profile = $this->profiles->find($name);
 
             if ($profile !== null) {
-                yield new StoredProfile($name, $profile->revision, new DefinitionJson($this->documents->write($profile)));
+                yield new StoredProfile($name, $profile->revision, new DefinitionJson($this->profileDocuments->write($profile)));
             }
         }
     }

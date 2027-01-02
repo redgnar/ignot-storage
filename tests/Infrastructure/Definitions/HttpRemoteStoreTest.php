@@ -25,6 +25,8 @@ use App\Application\Definitions\ProfileNames;
 use App\Application\Definitions\SentFile;
 use App\Application\Definitions\SentFiles;
 use App\Application\Definitions\StoreAddress;
+use App\Application\Definitions\StoredMigration;
+use App\Application\Definitions\StoredMigrations;
 use App\Application\Migrations\FindingCount;
 use App\Application\Migrations\FindingCounts;
 use App\Application\Types\TypeNames;
@@ -34,6 +36,7 @@ use App\Domain\Migrations\MigrationState;
 use App\Domain\Objects\ExpectedRevision;
 use App\Domain\Types\ExpectedVersion;
 use App\Domain\Types\TypeName;
+use App\Domain\Types\TypeVersion;
 use App\Infrastructure\Definitions\HttpRemoteStore;
 use App\Tests\Application\Definitions\Fake\PlannedStore;
 use Ingot\Error\MappingError;
@@ -45,7 +48,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 
 final class HttpRemoteStoreTest extends TestCase
 {
-    private const string TYPE = '{"name":"%s","version":"2.1","definition":{"name":"%1$s","empty":{},"min":1.0}}';
+    private const string TYPE = '{"name":"%s","version":"2.1","definition":{"name":"%1$s","empty":{},"min":1.0},"migrations":[{"version":"1.3","from":{"a":{}},"migration":{"steps":[]}}],"is_migrating":true}';
 
     public function testItFollowsThePagesToTheEnd(): void
     {
@@ -71,6 +74,7 @@ final class HttpRemoteStoreTest extends TestCase
         ], $asked);
         self::assertSame(['types/unit', 'types/work', 'profiles/staff'], array_map(static fn($one): string => DefinitionsCursor::at($one)->toString(), $found));
         self::assertSame('{"name":"unit","empty":{},"min":1.0}', $found[0]->definition->text ?? null);
+        self::assertEquals([new StoredMigrations(new StoredMigration(TypeVersion::parse('1.3'), new DefinitionJson('{"a":{}}'), new DefinitionJson('{"steps":[]}'))), true], [$found[0]->migrations ?? null, $found[0]->isMigrating ?? null]);
         self::assertSame('{"description":"Ä/b"}', $found[2]->profile->text ?? null);
     }
 

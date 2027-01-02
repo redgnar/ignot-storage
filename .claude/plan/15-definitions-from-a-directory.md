@@ -186,3 +186,12 @@ Block 3 needs them, and plan 13 was not approved yet. Built here: `Expected-Vers
 - **Between a migration of one type and the next nothing of another type has to wait**: changes in place come first, and migrations last.
 - 2 MiB of migrations, 300 files with 100 fields each, take 115 MB and 5 s.
 - Shown by stopping a store that is two migrations behind at each of six points, on all three databases.
+
+### Block 5
+
+- **The first definition is written too**, `01-in-place.json`, as what the first migration starts from. That is how a store that is still at the beginning is recognised.
+- **Files that were taken away stay away** as long as a later one is there that the store has done. Otherwise every export would bring back what is long over.
+- **Which file is which is found by the definitions**, and the longest row that goes together counts: a type can be renamed there and back, and then the same definition is there twice.
+- **A file that leads to the same with other steps gets the steps of the store.** A field that is renamed keeps its values, and one that is removed and added does not, though the definition is the same in the end. Its lookups stay.
+- **Each type in `GET /definitions` has the definition each migration started from**, because the request alone does not say it, and `is_migrating`.
+- Shown on all three databases: a store two migrations behind ends with the same definitions, versions and objects as the one that was exported, and that one has nothing to do.

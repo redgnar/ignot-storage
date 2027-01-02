@@ -12,6 +12,9 @@ use App\Application\Definitions\StoredProfile;
 use App\Application\Definitions\StoredType;
 use App\Application\PageSize;
 use App\Domain\Access\Document\AccessDocuments;
+use App\Domain\Migrations\Document\MigrationDocuments;
+use App\Domain\Migrations\MigrationRepository;
+use App\Domain\Migrations\Migrations;
 use App\Domain\Types\TypeDefinitionParser;
 use App\Tests\Application\Access\AccessTestCase;
 use App\Tests\Application\Types\Fake\InMemoryCatalogue;
@@ -80,12 +83,17 @@ final class GetDefinitionsTest extends AccessTestCase
 
     private function page(int $size, ?string $cursor): DefinitionsPage
     {
+        $migrations = self::createStub(MigrationRepository::class);
+        $migrations->method('ofType')->willReturn(new Migrations());
+
         return new GetDefinitions(
             new DefinedNames(new InMemoryCatalogue(['contract', 'half', 'unit', 'x_a', 'x_b', 'x_c', 'x_d', 'x_e', 'x_f', 'x_g', 'x_h']), $this->profiles),
             $this->types,
             $this->profiles,
             new TypeDefinitionParser(),
             new AccessDocuments(),
+            $migrations,
+            new MigrationDocuments(new TypeDefinitionParser()),
         )(new PageSize($size), $cursor === null ? null : DefinitionsCursor::parse($cursor));
     }
 

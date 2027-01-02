@@ -54,8 +54,10 @@ final readonly class ExportDefinitionsCommand
         self::name($io, 'Files that keep lookups of their own, which the store does not have', $report->ownLookups);
         self::name($io, 'Files that lost their lookups, because these do not go with the fields any more', $report->lostLookups);
 
+        self::name($io, 'Types with a migration that is not over, which is in no file', $report->migrating);
+
         if (\count($report->unknown) > 0) {
-            $io->writeln('Files of what the store does not have: ' . implode(', ', array_map(static fn(DefinitionPath $path): string => $path->value, iterator_to_array($report->unknown))));
+            $io->writeln('Files of what the store does not have, or has not done: ' . implode(', ', array_map(static fn(DefinitionPath $path): string => $path->value, iterator_to_array($report->unknown))));
         }
 
         $io->writeln(\sprintf('Written: %d, as they were: %d', \count($report->written), $report->same));

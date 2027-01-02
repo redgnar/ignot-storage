@@ -241,7 +241,7 @@ paths:
                   - profiles
                   - next
                 properties:
-                  types: { type: array, items: { required: [name, version, definition], properties: { name: { type: string }, version: { type: string, example: '1.0' }, definition: { $ref: '#/components/schemas/TypeDefinition' } }, type: object } }
+                  types: { type: array, items: { required: [name, version, definition, migrations, is_migrating], properties: { name: { type: string }, version: { type: string, example: '1.0' }, definition: { $ref: '#/components/schemas/TypeDefinition' }, migrations: { description: 'Those that were switched, the oldest first.', type: array, items: { required: [version, from, migration], properties: { version: { description: 'The one it started from.', type: string, example: '1.2' }, from: { $ref: '#/components/schemas/TypeDefinition' }, migration: { $ref: '#/components/schemas/Migration' } }, type: object } }, is_migrating: { description: 'Whether there is a migration that is not over.', type: boolean } }, type: object } }
                   profiles: { type: array, items: { required: [name, revision, profile], properties: { name: { type: string }, revision: { type: integer }, profile: { $ref: '#/components/schemas/ProfileDocument' } }, type: object } }
                   next: { description: 'Null on the last page.', type: [string, 'null'] }
                 type: object

@@ -184,11 +184,7 @@ final class DefinitionsTest extends ObjectsConformanceTestCase
 
             // THEN
             self::assertSame(0, $this->execute('app:definitions:apply', '--check')[0]);
-            $ends[] = [
-                json_decode($this->server->answer('GET', '/definitions')[1]),
-                array_map(fn(int $number): ?string => $this->contentOf('unit', $number), [1, 2, 3]),
-                $this->connection->fetchAllNumeric('SELECT major, minor FROM type_versions ORDER BY major, minor'),
-            ];
+            $ends[] = $this->stateOfUnit();
         }
 
         // The profile is saved once in each of them, and so has the same revision.
@@ -196,6 +192,37 @@ final class DefinitionsTest extends ObjectsConformanceTestCase
         self::assertSame(['{"depth":1,"twice":2}', '{"depth":2,"twice":4}', '{"depth":3,"twice":6}'], $ends[0][1]);
         self::assertEquals([[1, 0], [2, 0], [2, 1], [3, 0]], $ends[0][2]);
         self::assertStringContainsString('"lookups":[{"equal":["rank"],"sort":"depth"}]', $this->server->answer('GET', '/definitions')[1]);
+    }
+
+    public function testAnExportTakesAnOlderStoreTheSameWay(): void
+    {
+        // GIVEN
+        $this->server = new RunningServer('http.pool.num_workers=1');
+        $this->writeMigrations();
+        $this->plantOld();
+        $this->applyUntil(null);
+        $staging = $this->stateOfUnit();
+        $known = $this->execute('app:definitions:export');
+        $types = json_decode((string) file_get_contents($this->directory . '/types/unit.json'));
+        new Process(['rm', '-rf', $this->directory])->mustRun();
+
+        // WHEN
+        $first = $this->execute('app:definitions:export');
+        $files = $this->files();
+        $planned = $this->execute('app:definitions:apply', '--check');
+        $second = $this->execute('app:definitions:export');
+        $this->plantOld();
+        $this->applyUntil(null);
+
+        // THEN
+        self::assertSame([0, 0, 0, 0], [$known[0], $first[0], $planned[0], $second[0]], $known[1] . $first[1] . $planned[1] . $second[1]);
+        self::assertStringEndsWith("Written: 0, as they were: 5\n", $known[1]);
+        self::assertSame(['migrations/unit/01-in-place.json', 'migrations/unit/02-migration.json', 'migrations/unit/03-in-place.json', 'migrations/unit/04-migration.json', 'profiles/staff.json', 'types/unit.json'], self::sorted(array_keys($files)));
+        self::assertStringEndsWith("Written: 0, as they were: 6\n", $second[1]);
+        self::assertEquals($types, json_decode($files['types/unit.json']));
+        self::assertStringNotContainsString('lookups', implode('', $files));
+        self::assertEquals($staging, $this->stateOfUnit());
+        self::assertSame(['{"depth":1,"twice":2}', '{"depth":2,"twice":4}', '{"depth":3,"twice":6}'], $staging[1]);
     }
 
     public function testAMigrationThatCannotPassIsNotStarted(): void
@@ -291,6 +318,28 @@ final class DefinitionsTest extends ObjectsConformanceTestCase
         foreach ([1, 2, 3] as $height) {
             $this->write($this->connection, 'unit', $height, \sprintf('{"height": %d}', $height));
         }
+    }
+
+    /** @return array{mixed, list<string|null>, list<list<mixed>>} what is defined, the objects and the versions */
+    private function stateOfUnit(): array
+    {
+        return [
+            json_decode($this->server?->answer('GET', '/definitions')[1] ?? ''),
+            array_map(fn(int $number): ?string => $this->contentOf('unit', $number), [1, 2, 3]),
+            $this->connection->fetchAllNumeric('SELECT major, minor FROM type_versions ORDER BY major, minor'),
+        ];
+    }
+
+    /**
+     * @param list<string> $names
+     *
+     * @return list<string>
+     */
+    private static function sorted(array $names): array
+    {
+        sort($names);
+
+        return $names;
     }
 
     private function writeMigrations(): void
@@ -404,7 +453,7 @@ final class DefinitionsTest extends ObjectsConformanceTestCase
     {
         $files = [];
 
-        foreach (['types', 'profiles'] as $kind) {
+        foreach (['types', 'profiles', 'migrations/unit'] as $kind) {
             foreach ((array) glob($this->directory . '/' . $kind . '/*') as $path) {
                 $files[$kind . '/' . basename((string) $path)] = (string) file_get_contents((string) $path);
             }

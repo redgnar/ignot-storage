@@ -14,9 +14,7 @@ use App\Domain\Migrations\MigrationState;
 use App\Domain\Migrations\Steps;
 use App\Domain\Types\Change\DefinitionComparison;
 use App\Domain\Types\Change\FieldSuccession;
-use App\Domain\Types\Lookups;
 use App\Domain\Types\Type;
-use App\Domain\Types\TypeDefinition;
 use App\Domain\Types\TypeRepository;
 use Ingot\Error\ErrorReport;
 use Ingot\Error\MappingError;
@@ -168,14 +166,14 @@ final readonly class FindRoute
 
         // Two can lead to the same, such as one that takes the other back.
         foreach ($files as $file) {
-            $numbers[self::key($file->definition)] = $file->number;
+            $numbers[MigrationElement::keyOf($file->definition)] = $file->number;
         }
 
         // The store knows nothing of a version that is still to come.
-        $number = $numbers[self::key($type->definition)] ?? null;
+        $number = $numbers[MigrationElement::keyOf($type->definition)] ?? null;
 
         foreach (array_reverse(iterator_to_array($this->types->history($type), false)) as $one) {
-            $number ??= $numbers[self::key($this->types->definitionIn($type, $one->version))] ?? null;
+            $number ??= $numbers[MigrationElement::keyOf($this->types->definitionIn($type, $one->version))] ?? null;
         }
 
         return $number;
@@ -194,11 +192,6 @@ final readonly class FindRoute
         } catch (MigrationNotValid) {
             return false;
         }
-    }
-
-    private static function key(TypeDefinition $definition): string
-    {
-        return hash('xxh128', var_export($definition->withLookups(new Lookups()), true));
     }
 
     private static function one(DefinitionPath $file, string $code, string $message): DefinitionFindings

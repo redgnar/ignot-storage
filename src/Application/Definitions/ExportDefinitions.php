@@ -26,6 +26,7 @@ final readonly class ExportDefinitions
         private DefinitionDirectories $directories,
         private TypeDefinitionParser $parser,
         private AccessDocuments $documents,
+        private ExportMigrations $exportMigrations,
     ) {}
 
     /**
@@ -39,7 +40,7 @@ final readonly class ExportDefinitions
     {
         $directory = $this->directories->at($path);
         $there = $directory->paths();
-        $files = $changed = $left = $own = $lost = [];
+        $files = $changed = $left = $own = $lost = $migrating = [];
 
         foreach ($this->stores->at($address)->definitions() as $one) {
             $at = DefinitionPath::of($one->name);
@@ -62,19 +63,33 @@ final readonly class ExportDefinitions
             if ($export->changed !== null) {
                 $changed[] = [$at, $export->changed];
             }
+
+            $migrations = ($this->exportMigrations)($one, $directory, $there);
+            array_push($files, ...$migrations->known);
+
+            foreach ($migrations->changed as $file) {
+                $changed[] = [$file->path, $file->definition];
+            }
+
+            if ($one->isMigrating) {
+                $migrating[] = $one->name;
+            }
         }
 
         foreach ($changed as [$at, $definition]) {
             $directory->write($at, $definition);
         }
 
+        $written = new DefinitionPaths(...array_column($changed, 0));
+
         return new ExportReport(
-            new DefinitionPaths(...array_column($changed, 0)),
-            \count($files) - \count($changed),
+            $written,
+            \count(new DefinitionPaths(...$files)->without($written)),
             $there->without(new DefinitionPaths(...$files)),
             new TypeNames(...$left),
             new TypeNames(...$own),
             new TypeNames(...$lost),
+            new TypeNames(...$migrating),
         );
     }
 
