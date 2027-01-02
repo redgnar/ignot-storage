@@ -21,7 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { php: '8.5', target: ci }
+          # Together these two are `make ci`, which takes too long for one job.
+          - { php: '8.5', target: check }
+          - { php: '8.5', target: cs mutation }
           # php-cs-fixer and pcov do not support 8.6 yet.
           - { php: '8.6', target: check }
     env:
